@@ -1,0 +1,211 @@
+- generic [active] [ref=f1e1]:
+  - generic [ref=f1e3]:
+    - link "Skip to main content" [ref=f1e4] [cursor=pointer]:
+      - /url: "#main-content"
+    - complementary [ref=f1e5]:
+      - generic [ref=f1e6]:
+        - generic [ref=f1e7]: L
+        - generic [ref=f1e8]:
+          - paragraph [ref=f1e9]: LUVZY
+          - paragraph [ref=f1e10]: Administration
+      - navigation "Administration" [ref=f1e12]:
+        - generic [ref=f1e13]:
+          - paragraph [ref=f1e14]: Overview
+          - link "Dashboard" [ref=f1e16] [cursor=pointer]:
+            - /url: /admin/dashboard
+        - generic [ref=f1e23]:
+          - paragraph [ref=f1e24]: Community
+          - link "Users" [ref=f1e26] [cursor=pointer]:
+            - /url: /admin/users
+        - generic [ref=f1e33]:
+          - paragraph [ref=f1e34]: Trust & safety
+          - generic [ref=f1e35]:
+            - link "User reports" [ref=f1e36] [cursor=pointer]:
+              - /url: /admin/reports
+            - link "Stories" [ref=f1e40] [cursor=pointer]:
+              - /url: /admin/stories
+            - link "Story reports" [ref=f1e45] [cursor=pointer]:
+              - /url: /admin/story-reports
+        - generic [ref=f1e49]:
+          - paragraph [ref=f1e50]: Finance
+          - generic [ref=f1e51]:
+            - link "Coin packages" [ref=f1e52] [cursor=pointer]:
+              - /url: /admin/coin-packages
+            - link "Wallet ledger" [ref=f1e59] [cursor=pointer]:
+              - /url: /admin/wallets
+            - link "Withdrawals" [ref=f1e64] [cursor=pointer]:
+              - /url: /admin/withdrawals
+        - generic [ref=f1e70]:
+          - paragraph [ref=f1e71]: Administration
+          - generic [ref=f1e72]:
+            - link "Notification drafts" [ref=f1e73] [cursor=pointer]:
+              - /url: /admin/notification-templates
+            - link "Administrators" [ref=f1e80] [cursor=pointer]:
+              - /url: /admin/administrators
+            - link "Audit logs" [ref=f1e84] [cursor=pointer]:
+              - /url: /admin/audit-logs
+      - generic [ref=f1e90]:
+        - generic [ref=f1e91]: VP
+        - generic [ref=f1e92]:
+          - paragraph [ref=f1e93]: Violet Preview Admin
+          - paragraph [ref=f1e94]: preview@example.test
+        - button "Sign out" [ref=f1e95]
+    - generic [ref=f1e99]:
+      - banner [ref=f1e100]:
+        - generic [ref=f1e101]:
+          - button "Collapse sidebar" [ref=f1e102]
+          - generic [ref=f1e106]: LUVZY/Dashboard
+        - generic [ref=f1e107]:
+          - generic [ref=f1e108]: Administration workspace
+          - generic "Signed in as Violet Preview Admin" [ref=f1e109]: VP
+      - main [ref=f1e110]:
+        - generic [ref=f1e111]:
+          - generic [ref=f1e112]:
+            - generic [ref=f1e113]:
+              - paragraph [ref=f1e114]: Your workspace
+              - heading "Dashboard" [level=1] [ref=f1e115]
+              - paragraph [ref=f1e116]: A live summary of records currently stored in LUVZY.
+            - generic [ref=f1e117]:
+              - generic [ref=f1e118]:
+                - text: From
+                - textbox "From date" [ref=f1e119]: 2026-10-28
+              - generic [ref=f1e120]:
+                - text: To
+                - textbox "To date" [ref=f1e121]: 2026-11-10
+              - button "Apply" [ref=f1e122]
+          - region "Key metrics" [ref=f1e123]:
+            - article [ref=f1e124]:
+              - generic [ref=f1e126]:
+                - paragraph [ref=f1e127]: Registered users
+                - paragraph [ref=f1e128]: "51"
+              - paragraph [ref=f1e135]: All accounts in the database
+            - article [ref=f1e136]:
+              - generic [ref=f1e138]:
+                - paragraph [ref=f1e139]: New users
+                - paragraph [ref=f1e140]: "14"
+              - paragraph [ref=f1e145]: Selected reporting period
+            - article [ref=f1e146]:
+              - generic [ref=f1e148]:
+                - paragraph [ref=f1e149]: Open reports
+                - paragraph [ref=f1e150]: "102"
+              - paragraph [ref=f1e154]: 68 high or urgent
+            - article [ref=f1e155]:
+              - generic [ref=f1e157]:
+                - paragraph [ref=f1e158]: Pending withdrawals
+                - paragraph [ref=f1e159]: "51"
+              - paragraph [ref=f1e164]: Awaiting administrator review
+          - generic [ref=f1e165]:
+            - region "Safety and reports" [ref=f1e166]:
+              - generic [ref=f1e167]:
+                - generic [ref=f1e172]:
+                  - heading "Safety and reports" [level=2] [ref=f1e173]
+                  - paragraph [ref=f1e174]: Backlog is current; submitted counts use the selected reporting period.
+                - generic [ref=f1e175]: 2026-10-28 – 2026-11-10
+              - generic [ref=f1e176]:
+                - article [ref=f1e177]:
+                  - paragraph [ref=f1e178]: Unresolved user reports
+                  - paragraph [ref=f1e179]: "51"
+                  - paragraph [ref=f1e180]: Current backlog
+                - article [ref=f1e181]:
+                  - paragraph [ref=f1e182]: Unresolved story reports
+                  - paragraph [ref=f1e183]: "51"
+                  - paragraph [ref=f1e184]: Current backlog
+                - article [ref=f1e185]:
+                  - paragraph [ref=f1e186]: High or urgent cases
+                  - paragraph [ref=f1e187]: "68"
+                  - paragraph [ref=f1e188]: Users 34 · stories 34
+                - article [ref=f1e189]:
+                  - paragraph [ref=f1e190]: Reports submitted
+                  - paragraph [ref=f1e191]: "28"
+                  - paragraph [ref=f1e192]: Users 14 · stories 14
+              - generic [ref=f1e193]:
+                - generic [ref=f1e194]:
+                  - generic [ref=f1e195]:
+                    - heading "User report status" [level=3] [ref=f1e196]
+                    - link "Open queue" [ref=f1e197] [cursor=pointer]:
+                      - /url: /admin/reports
+                  - generic [ref=f1e199]:
+                    - text: open
+                    - strong [ref=f1e200]: "51"
+                - generic [ref=f1e201]:
+                  - generic [ref=f1e202]:
+                    - heading "Story report status" [level=3] [ref=f1e203]
+                    - link "Open queue" [ref=f1e204] [cursor=pointer]:
+                      - /url: /admin/story-reports
+                  - generic [ref=f1e206]:
+                    - text: open
+                    - strong [ref=f1e207]: "51"
+            - region "Story operations" [ref=f1e208]:
+              - generic [ref=f1e216]:
+                - heading "Story operations" [level=2] [ref=f1e217]
+                - paragraph [ref=f1e218]: Current status counts and stories created in the selected period. Media is not accessed.
+              - generic [ref=f1e219]:
+                - article [ref=f1e220]:
+                  - paragraph [ref=f1e221]: Active
+                  - paragraph [ref=f1e222]: "51"
+                - article [ref=f1e223]:
+                  - paragraph [ref=f1e224]: Expired
+                  - paragraph [ref=f1e225]: "0"
+                - article [ref=f1e226]:
+                  - paragraph [ref=f1e227]: Removed
+                  - paragraph [ref=f1e228]: "0"
+                - article [ref=f1e229]:
+                  - paragraph [ref=f1e230]: Created in period
+                  - paragraph [ref=f1e231]: "14"
+              - link "View story metadata" [ref=f1e232] [cursor=pointer]:
+                - /url: /admin/stories
+            - region "Finance operations" [ref=f1e233]:
+              - generic [ref=f1e239]:
+                - heading "Finance operations" [level=2] [ref=f1e240]
+                - paragraph [ref=f1e241]: Recorded ledger activity and withdrawal review data. Approval is not payout settlement.
+              - generic [ref=f1e242]:
+                - generic [ref=f1e243]:
+                  - heading "Wallet balances by asset and unit" [level=3] [ref=f1e244]
+                  - paragraph [ref=f1e245]: Different asset/unit balances are kept separate.
+                  - generic [ref=f1e247]:
+                    - generic [ref=f1e248]: coins · COIN
+                    - strong [ref=f1e249]: 1,83,600
+                  - generic [ref=f1e250]: "Ledger activity in range: 14 entries · 14 credits · 0 debits"
+                  - link "View wallet ledger" [ref=f1e251] [cursor=pointer]:
+                    - /url: /admin/wallets
+                - generic [ref=f1e252]:
+                  - generic [ref=f1e253]:
+                    - generic [ref=f1e254]:
+                      - heading "Pending withdrawal review" [level=3] [ref=f1e255]
+                      - paragraph [ref=f1e256]: 51 requests awaiting review · 14 requested in range
+                    - link "Review queue" [ref=f1e257] [cursor=pointer]:
+                      - /url: /admin/withdrawals
+                  - generic [ref=f1e259]:
+                    - generic [ref=f1e260]: INR · 51 requests
+                    - strong [ref=f1e261]: ₹38,760.00
+                  - paragraph [ref=f1e262]: Amounts requested; not verified payouts.
+          - generic [ref=f1e263]:
+            - generic [ref=f1e264]:
+              - generic [ref=f1e265]:
+                - generic [ref=f1e266]:
+                  - heading "New registrations" [level=2] [ref=f1e267]
+                  - generic [ref=f1e268]: Daily
+                - paragraph [ref=f1e269]: Account creation date · 2026-10-28 to 2026-11-10
+              - generic [ref=f1e270]: Registered accounts
+            - application [ref=f1e275]:
+              - generic [ref=f1e295]:
+                - generic [ref=f1e296]:
+                  - generic [ref=f1e297]: 29 Oct
+                  - generic [ref=f1e299]: 31 Oct
+                  - generic [ref=f1e301]: 1 Nov
+                  - generic [ref=f1e303]: 2 Nov
+                  - generic [ref=f1e305]: 3 Nov
+                  - generic [ref=f1e307]: 4 Nov
+                  - generic [ref=f1e309]: 5 Nov
+                  - generic [ref=f1e311]: 6 Nov
+                  - generic [ref=f1e313]: 7 Nov
+                  - generic [ref=f1e315]: 8 Nov
+                  - generic [ref=f1e317]: 10 Nov
+                - generic [ref=f1e319]:
+                  - generic [ref=f1e320]: "0"
+                  - generic [ref=f1e322]: "1"
+                  - generic [ref=f1e324]: "2"
+                  - generic [ref=f1e326]: "3"
+                  - generic [ref=f1e328]: "4"
+          - paragraph [ref=f1e333]: Metrics reflect records stored in the backend. User activity, purchases, verified payout settlements, and external provider delivery are not available until those integrations and definitions exist.
+  - generic [aria-hidden] [ref=f1e334]: "0"

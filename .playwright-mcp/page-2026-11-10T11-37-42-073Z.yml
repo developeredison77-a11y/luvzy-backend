@@ -1,0 +1,190 @@
+- generic [active] [ref=f21e1]:
+  - generic [ref=f21e42]:
+    - complementary [ref=f21e43]:
+      - generic [ref=f21e44]:
+        - generic [ref=f21e45]: L
+        - generic [ref=f21e46]:
+          - paragraph [ref=f21e47]: LUVZY
+          - paragraph [ref=f21e48]: Administration
+      - navigation "Administration" [ref=f21e50]:
+        - paragraph [ref=f21e51]: Workspace
+        - link "Overview" [ref=f21e52] [cursor=pointer]:
+          - /url: /admin/dashboard
+        - link "Users" [ref=f21e58] [cursor=pointer]:
+          - /url: /admin/users
+        - link "Reports" [ref=f21e64] [cursor=pointer]:
+          - /url: /admin/reports
+        - link "Stories" [ref=f21e67] [cursor=pointer]:
+          - /url: /admin/stories
+        - link "Story reports" [ref=f21e71] [cursor=pointer]:
+          - /url: /admin/story-reports
+        - link "Coin packages" [ref=f21e74] [cursor=pointer]:
+          - /url: /admin/coin-packages
+        - link "Wallet ledger" [ref=f21e80] [cursor=pointer]:
+          - /url: /admin/wallets
+        - link "Withdrawals" [ref=f21e84] [cursor=pointer]:
+          - /url: /admin/withdrawals
+        - link "Notification drafts" [ref=f21e89] [cursor=pointer]:
+          - /url: /admin/notification-templates
+        - link "Administrators" [ref=f21e95] [cursor=pointer]:
+          - /url: /admin/administrators
+        - link "Audit logs" [ref=f21e98] [cursor=pointer]:
+          - /url: /admin/audit-logs
+      - generic [ref=f21e103]:
+        - generic [ref=f21e104]: SB
+        - generic [ref=f21e105]:
+          - paragraph [ref=f21e106]: Story Browser
+          - paragraph [ref=f21e107]: story-browser@test.invalid
+        - button "Sign out" [ref=f21e108]
+    - generic [ref=f21e112]:
+      - banner [ref=f21e113]:
+        - generic [ref=f21e114]:
+          - button "Collapse sidebar" [ref=f21e115]
+          - generic [ref=f21e119]: LUVZY / Overview
+        - generic [ref=f21e120]:
+          - generic [ref=f21e121]: Administration workspace
+          - generic [ref=f21e122]: SB
+      - main [ref=f21e123]:
+        - generic [ref=f21e124]:
+          - generic [ref=f21e125]:
+            - generic [ref=f21e126]:
+              - paragraph [ref=f21e127]: Your workspace
+              - heading "Overview" [level=1] [ref=f21e128]
+              - paragraph [ref=f21e129]: A live summary of records currently stored in LUVZY.
+            - generic [ref=f21e130]:
+              - generic [ref=f21e131]:
+                - text: From
+                - textbox "From date" [ref=f21e132]: 2026-10-28
+              - generic [ref=f21e133]:
+                - text: To
+                - textbox "To date" [ref=f21e134]: 2026-11-10
+              - button "Apply" [ref=f21e135]
+          - region "Key metrics" [ref=f21e136]:
+            - article [ref=f21e137]:
+              - generic [ref=f21e139]:
+                - paragraph [ref=f21e140]: Registered users
+                - paragraph [ref=f21e141]: "2"
+              - paragraph [ref=f21e148]: All accounts in the database
+            - article [ref=f21e149]:
+              - generic [ref=f21e151]:
+                - paragraph [ref=f21e152]: New users
+                - paragraph [ref=f21e153]: "2"
+              - paragraph [ref=f21e158]: Selected reporting period
+            - article [ref=f21e159]:
+              - generic [ref=f21e161]:
+                - paragraph [ref=f21e162]: Admin accounts
+                - paragraph [ref=f21e163]: "1"
+              - paragraph [ref=f21e177]: Provisioned administrators
+          - region "Safety and reports" [ref=f21e178]:
+            - generic [ref=f21e179]:
+              - generic [ref=f21e184]:
+                - heading "Safety and reports" [level=2] [ref=f21e185]
+                - paragraph [ref=f21e186]: Backlog is current; submitted counts use the selected reporting period.
+              - generic [ref=f21e187]: 2026-10-28 – 2026-11-10
+            - generic [ref=f21e188]:
+              - article [ref=f21e189]:
+                - paragraph [ref=f21e190]: Unresolved user reports
+                - paragraph [ref=f21e191]: "1"
+                - paragraph [ref=f21e192]: Current backlog
+              - article [ref=f21e193]:
+                - paragraph [ref=f21e194]: Unresolved story reports
+                - paragraph [ref=f21e195]: "1"
+                - paragraph [ref=f21e196]: Current backlog
+              - article [ref=f21e197]:
+                - paragraph [ref=f21e198]: High or urgent cases
+                - paragraph [ref=f21e199]: "2"
+                - paragraph [ref=f21e200]: Users 1 · stories 1
+              - article [ref=f21e201]:
+                - paragraph [ref=f21e202]: Reports submitted
+                - paragraph [ref=f21e203]: "2"
+                - paragraph [ref=f21e204]: Users 1 · stories 1
+            - generic [ref=f21e205]:
+              - generic [ref=f21e206]:
+                - generic [ref=f21e207]:
+                  - heading "User report status" [level=3] [ref=f21e208]
+                  - link "Open queue" [ref=f21e209] [cursor=pointer]:
+                    - /url: /admin/reports
+                - generic [ref=f21e211]:
+                  - text: open
+                  - strong [ref=f21e212]: "1"
+              - generic [ref=f21e213]:
+                - generic [ref=f21e214]:
+                  - heading "Story report status" [level=3] [ref=f21e215]
+                  - link "Open queue" [ref=f21e216] [cursor=pointer]:
+                    - /url: /admin/story-reports
+                - generic [ref=f21e218]:
+                  - text: open
+                  - strong [ref=f21e219]: "1"
+          - region "Story operations" [ref=f21e220]:
+            - generic [ref=f21e228]:
+              - heading "Story operations" [level=2] [ref=f21e229]
+              - paragraph [ref=f21e230]: Current status counts and stories created in the selected period. Media is not accessed.
+            - generic [ref=f21e231]:
+              - article [ref=f21e232]:
+                - paragraph [ref=f21e233]: Active
+                - paragraph [ref=f21e234]: "1"
+              - article [ref=f21e235]:
+                - paragraph [ref=f21e236]: Expired
+                - paragraph [ref=f21e237]: "0"
+              - article [ref=f21e238]:
+                - paragraph [ref=f21e239]: Removed
+                - paragraph [ref=f21e240]: "1"
+              - article [ref=f21e241]:
+                - paragraph [ref=f21e242]: Created in period
+                - paragraph [ref=f21e243]: "2"
+            - link "View story metadata" [ref=f21e244] [cursor=pointer]:
+              - /url: /admin/stories
+          - region "Finance operations" [ref=f21e245]:
+            - generic [ref=f21e251]:
+              - heading "Finance operations" [level=2] [ref=f21e252]
+              - paragraph [ref=f21e253]: Recorded ledger activity and withdrawal review data. Approval is not payout settlement.
+            - generic [ref=f21e254]:
+              - generic [ref=f21e255]:
+                - heading "Wallet balances by asset and unit" [level=3] [ref=f21e256]
+                - paragraph [ref=f21e257]: Different asset/unit balances are kept separate.
+                - paragraph [ref=f21e259]: No wallet balances stored
+                - generic [ref=f21e260]: "Ledger activity in range: 0 entries · 0 credits · 0 debits"
+                - link "View wallet ledger" [ref=f21e261] [cursor=pointer]:
+                  - /url: /admin/wallets
+              - generic [ref=f21e262]:
+                - generic [ref=f21e263]:
+                  - generic [ref=f21e264]:
+                    - heading "Pending withdrawal review" [level=3] [ref=f21e265]
+                    - paragraph [ref=f21e266]: 0 requests awaiting review · 0 requested in range
+                  - link "Review queue" [ref=f21e267] [cursor=pointer]:
+                    - /url: /admin/withdrawals
+                - paragraph [ref=f21e269]: No pending requests
+                - paragraph [ref=f21e270]: Amounts requested; not verified payouts.
+          - generic [ref=f21e271]:
+            - generic [ref=f21e272]:
+              - generic [ref=f21e273]:
+                - generic [ref=f21e274]:
+                  - heading "New registrations" [level=2] [ref=f21e275]
+                  - generic [ref=f21e276]: Daily
+                - paragraph [ref=f21e277]: Account creation date · 2026-10-28 to 2026-11-10
+              - generic [ref=f21e278]: Registered accounts
+            - application [ref=f21e283]:
+              - generic [ref=f21e307]:
+                - generic [ref=f21e308]:
+                  - generic [ref=f21e309]: 28 Oct
+                  - generic [ref=f21e311]: 29 Oct
+                  - generic [ref=f21e313]: 30 Oct
+                  - generic [ref=f21e315]: 31 Oct
+                  - generic [ref=f21e317]: 1 Nov
+                  - generic [ref=f21e319]: 2 Nov
+                  - generic [ref=f21e321]: 3 Nov
+                  - generic [ref=f21e323]: 4 Nov
+                  - generic [ref=f21e325]: 5 Nov
+                  - generic [ref=f21e327]: 6 Nov
+                  - generic [ref=f21e329]: 7 Nov
+                  - generic [ref=f21e331]: 8 Nov
+                  - generic [ref=f21e333]: 9 Nov
+                  - generic [ref=f21e335]: 10 Nov
+                - generic [ref=f21e337]:
+                  - generic [ref=f21e338]: "0"
+                  - generic [ref=f21e340]: "1"
+                  - generic [ref=f21e342]: "2"
+                  - generic [ref=f21e344]: "3"
+                  - generic [ref=f21e346]: "4"
+          - paragraph [ref=f21e351]: Metrics reflect records stored in the backend. User activity, purchases, verified payout settlements, and external provider delivery are not available until those integrations and definitions exist.
+  - generic [aria-hidden] [ref=f21e352]: "0"

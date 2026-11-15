@@ -1,0 +1,74 @@
+- generic [ref=f6e42]:
+  - complementary [ref=f6e43]:
+    - generic [ref=f6e44]:
+      - generic [ref=f6e45]: L
+      - generic [ref=f6e46]:
+        - paragraph [ref=f6e47]: LUVZY
+        - paragraph [ref=f6e48]: Administration
+    - navigation "Administration" [ref=f6e50]:
+      - paragraph [ref=f6e51]: Workspace
+      - link "Overview" [ref=f6e52] [cursor=pointer]:
+        - /url: /admin/dashboard
+      - link "Users" [ref=f6e58] [cursor=pointer]:
+        - /url: /admin/users
+      - link "Reports" [ref=f6e64] [cursor=pointer]:
+        - /url: /admin/reports
+      - link "Stories" [ref=f6e67] [cursor=pointer]:
+        - /url: /admin/stories
+    - generic [ref=f6e72]:
+      - generic [ref=f6e73]: SB
+      - generic [ref=f6e74]:
+        - paragraph [ref=f6e75]: Story Browser
+        - paragraph [ref=f6e76]: story-browser@test.invalid
+      - button "Sign out" [ref=f6e77]
+  - generic [ref=f6e81]:
+    - banner [ref=f6e82]:
+      - generic [ref=f6e83]:
+        - button "Collapse sidebar" [ref=f6e84]
+        - generic [ref=f6e88]: LUVZY / Overview
+      - generic [ref=f6e89]:
+        - generic [ref=f6e90]: Administration workspace
+        - generic [ref=f6e91]: SB
+    - main [ref=f6e92]:
+      - generic [ref=f6e93]:
+        - generic [ref=f6e94]:
+          - generic [ref=f6e95]:
+            - paragraph [ref=f6e96]: Your workspace
+            - heading "Overview" [level=1] [ref=f6e97]
+            - paragraph [ref=f6e98]: A live summary of records currently stored in LUVZY.
+          - generic [ref=f6e99]:
+            - generic [ref=f6e100]:
+              - text: From
+              - textbox "From date" [ref=f6e101]: 2026-10-28
+            - generic [ref=f6e102]:
+              - text: To
+              - textbox "To date" [ref=f6e103]: 2026-11-10
+            - button "Apply" [ref=f6e104]
+        - region "Key metrics" [ref=f6e105]:
+          - article [ref=f6e106]:
+            - generic [ref=f6e108]:
+              - paragraph [ref=f6e109]: Registered users
+              - paragraph [ref=f6e110]: "0"
+            - paragraph [ref=f6e117]: All accounts in the database
+          - article [ref=f6e118]:
+            - generic [ref=f6e120]:
+              - paragraph [ref=f6e121]: New users
+              - paragraph [ref=f6e122]: "0"
+            - paragraph [ref=f6e127]: Selected reporting period
+          - article [ref=f6e128]:
+            - generic [ref=f6e130]:
+              - paragraph [ref=f6e131]: Admin accounts
+              - paragraph [ref=f6e132]: "1"
+            - paragraph [ref=f6e146]: Provisioned administrators
+        - generic [ref=f6e147]:
+          - generic [ref=f6e148]:
+            - generic [ref=f6e149]:
+              - generic [ref=f6e150]:
+                - heading "New registrations" [level=2] [ref=f6e151]
+                - generic [ref=f6e152]: Daily
+              - paragraph [ref=f6e153]: Account creation date · 2026-10-28 to 2026-11-10
+            - generic [ref=f6e154]: Registered accounts
+          - generic [ref=f6e157]:
+            - paragraph [ref=f6e161]: No registrations in this period
+            - paragraph [ref=f6e162]: The chart will reflect account records as they are created.
+        - paragraph [ref=f6e166]: Metrics are calculated from records currently stored in the backend. Activity, transactions, moderation and payout metrics are not available until those domain integrations and policies are implemented.

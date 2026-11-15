@@ -1,0 +1,150 @@
+- generic [active] [ref=f19e1]:
+  - generic [ref=f19e3]:
+    - complementary [ref=f19e4]:
+      - generic [ref=f19e5]:
+        - generic [ref=f19e6]: L
+        - generic [ref=f19e7]:
+          - paragraph [ref=f19e8]: LUVZY
+          - paragraph [ref=f19e9]: Administration
+      - navigation "Administration" [ref=f19e11]:
+        - paragraph [ref=f19e12]: Workspace
+        - link "Overview" [ref=f19e13] [cursor=pointer]:
+          - /url: /admin/dashboard
+        - link "Users" [ref=f19e19] [cursor=pointer]:
+          - /url: /admin/users
+        - link "Reports" [ref=f19e25] [cursor=pointer]:
+          - /url: /admin/reports
+        - link "Stories" [ref=f19e28] [cursor=pointer]:
+          - /url: /admin/stories
+        - link "Story reports" [ref=f19e32] [cursor=pointer]:
+          - /url: /admin/story-reports
+        - link "Coin packages" [ref=f19e35] [cursor=pointer]:
+          - /url: /admin/coin-packages
+        - link "Wallet ledger" [ref=f19e41] [cursor=pointer]:
+          - /url: /admin/wallets
+        - link "Withdrawals" [ref=f19e45] [cursor=pointer]:
+          - /url: /admin/withdrawals
+        - link "Notification drafts" [ref=f19e50] [cursor=pointer]:
+          - /url: /admin/notification-templates
+        - link "Administrators" [ref=f19e56] [cursor=pointer]:
+          - /url: /admin/administrators
+        - link "Audit logs" [ref=f19e59] [cursor=pointer]:
+          - /url: /admin/audit-logs
+      - generic [ref=f19e64]:
+        - generic [ref=f19e65]: SB
+        - generic [ref=f19e66]:
+          - paragraph [ref=f19e67]: Story Browser
+          - paragraph [ref=f19e68]: story-browser@test.invalid
+        - button "Sign out" [ref=f19e69]
+    - generic [ref=f19e73]:
+      - banner [ref=f19e74]:
+        - generic [ref=f19e75]:
+          - button "Collapse sidebar" [ref=f19e76]
+          - generic [ref=f19e80]: LUVZY / Overview
+        - generic [ref=f19e81]:
+          - generic [ref=f19e82]: Administration workspace
+          - generic [ref=f19e83]: SB
+      - main [ref=f19e84]:
+        - generic [ref=f19e85]:
+          - generic [ref=f19e86]:
+            - paragraph [ref=f19e87]: Governance
+            - heading "Audit log" [level=1] [ref=f19e88]
+            - paragraph [ref=f19e89]: All recorded administrative events. Sensitive values and free-text reasons are omitted from this view.
+          - region "Audit event totals" [ref=f19e90]:
+            - article [ref=f19e91]:
+              - paragraph [ref=f19e92]: succeeded events
+              - paragraph [ref=f19e93]: "1"
+            - article [ref=f19e94]:
+              - paragraph [ref=f19e95]: failed events
+              - paragraph [ref=f19e96]: "0"
+            - article [ref=f19e97]:
+              - paragraph [ref=f19e98]: denied events
+              - paragraph [ref=f19e99]: "0"
+          - generic [ref=f19e100]:
+            - generic [ref=f19e101]:
+              - generic [ref=f19e102]:
+                - heading "Administrative activity" [level=2] [ref=f19e103]
+                - paragraph [ref=f19e104]: Events by result · 2026-10-28 to 2026-11-10
+              - generic [ref=f19e105]:
+                - generic [ref=f19e106]: Succeeded
+                - generic [ref=f19e108]: Failed
+                - generic [ref=f19e110]: Denied
+            - application [ref=f19e115]:
+              - generic [ref=f19e123]:
+                - generic [ref=f19e124]:
+                  - generic [ref=f19e125]: 28 Oct
+                  - generic [ref=f19e127]: 29 Oct
+                  - generic [ref=f19e129]: 30 Oct
+                  - generic [ref=f19e131]: 31 Oct
+                  - generic [ref=f19e133]: 1 Nov
+                  - generic [ref=f19e135]: 2 Nov
+                  - generic [ref=f19e137]: 3 Nov
+                  - generic [ref=f19e139]: 4 Nov
+                  - generic [ref=f19e141]: 5 Nov
+                  - generic [ref=f19e143]: 6 Nov
+                  - generic [ref=f19e145]: 7 Nov
+                  - generic [ref=f19e147]: 8 Nov
+                  - generic [ref=f19e149]: 9 Nov
+                  - generic [ref=f19e151]: 10 Nov
+                - generic [ref=f19e153]:
+                  - generic [ref=f19e154]: "0"
+                  - generic [ref=f19e156]: "1"
+                  - generic [ref=f19e158]: "2"
+                  - generic [ref=f19e160]: "3"
+                  - generic [ref=f19e162]: "4"
+          - generic [ref=f19e164]:
+            - generic [ref=f19e165]:
+              - generic [ref=f19e166]:
+                - text: Search
+                - textbox "Search audit logs" [ref=f19e171]:
+                  - /placeholder: Action, subject, actor
+              - generic [ref=f19e172]:
+                - text: Exact action
+                - textbox "Filter by action" [ref=f19e173]:
+                  - /placeholder: users.suspend
+                  - text: notification_templates.updated
+              - generic [ref=f19e174]:
+                - text: Result
+                - combobox "Filter by result" [ref=f19e175]:
+                  - option "All results" [selected]
+                  - option "Succeeded"
+                  - option "Failed"
+                  - option "Denied"
+              - generic [ref=f19e176]:
+                - text: Actor ID
+                - textbox "Filter by administrator ID" [ref=f19e177]
+              - generic [ref=f19e178]:
+                - text: From
+                - textbox "Audit events from" [ref=f19e179]
+              - generic [ref=f19e180]:
+                - text: To
+                - textbox "Audit events to" [ref=f19e181]
+              - button "Apply" [ref=f19e182]
+              - button "Clear" [ref=f19e183]
+            - table [ref=f19e185]:
+              - rowgroup [ref=f19e186]:
+                - row [ref=f19e187]:
+                  - columnheader "Event" [ref=f19e188]
+                  - columnheader "Actor" [ref=f19e189]
+                  - columnheader "Subject" [ref=f19e190]
+                  - columnheader "Result" [ref=f19e191]
+                  - columnheader "Time" [ref=f19e192]
+              - rowgroup [ref=f19e193]:
+                - row [ref=f19e194]:
+                  - cell [ref=f19e195]:
+                    - paragraph [ref=f19e196]: notification_templates.updated
+                    - paragraph [ref=f19e197]: "Event #7"
+                  - cell "Story Browser" [ref=f19e198]
+                  - cell "App\\Models\\NotificationTemplate · 1" [ref=f19e199]
+                  - cell "succeeded" [ref=f19e200]
+                  - cell "10 Nov 2026, 4:57 pm" [ref=f19e201]
+            - generic [ref=f19e202]:
+              - generic [ref=f19e203]: 1–1 of 1
+              - navigation "Audit log pages" [ref=f19e204]:
+                - link [disabled] [ref=f19e205] [cursor=pointer]:
+                  - /url: ""
+                - link "1" [ref=f19e208] [cursor=pointer]:
+                  - /url: http://127.0.0.1:8765/admin/audit-logs?action=notification_templates.updated&page=1
+                - link [disabled] [ref=f19e209] [cursor=pointer]:
+                  - /url: ""
+  - generic [aria-hidden] [ref=f19e212]: "0"

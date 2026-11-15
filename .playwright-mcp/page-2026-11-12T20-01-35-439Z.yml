@@ -1,0 +1,288 @@
+- generic [ref=f3e3]:
+  - banner [ref=f3e4]:
+    - generic [ref=f3e5]:
+      - link "LUVZY home" [ref=f3e6] [cursor=pointer]:
+        - /url: /
+        - img "LUVZY" [ref=f3e7]
+      - navigation "Main navigation" [ref=f3e8]:
+        - link "Home" [ref=f3e9] [cursor=pointer]:
+          - /url: /
+        - link "How it works" [ref=f3e10] [cursor=pointer]:
+          - /url: /#how-it-works
+        - link "Safety" [ref=f3e11] [cursor=pointer]:
+          - /url: /safety
+        - link "Help" [ref=f3e12] [cursor=pointer]:
+          - /url: /help
+        - link "Terms" [ref=f3e13] [cursor=pointer]:
+          - /url: /terms
+      - generic [ref=f3e14]:
+        - link "Sign in" [ref=f3e15] [cursor=pointer]:
+          - /url: /login
+        - link "Join now" [ref=f3e16] [cursor=pointer]:
+          - /url: /register
+  - main [ref=f3e19]:
+    - generic [ref=f3e21]:
+      - generic [ref=f3e22]:
+        - generic [ref=f3e23]: THE LUVZY HELP CENTER
+        - heading "Here for the little questions. And the big ones." [level=1] [ref=f3e26]: Here for the little questions.And the big ones.
+        - paragraph [ref=f3e27]: Everything you need for smoother conversations, safer connections, and a better LUVZY experience — all in one place.
+        - search [ref=f3e28]:
+          - generic [ref=f3e29]: Search help articles
+          - searchbox "Search help articles" [ref=f3e33]
+          - button "Search" [ref=f3e34] [cursor=pointer]
+        - generic [ref=f3e37]:
+          - generic [ref=f3e38]: "Popular:"
+          - button "Not receiving an OTP?" [ref=f3e39] [cursor=pointer]
+          - button "Are video calls charged?" [ref=f3e42] [cursor=pointer]
+          - button "Missing Coins after paying?" [ref=f3e45] [cursor=pointer]
+          - button "How do I report someone?" [ref=f3e48] [cursor=pointer]
+      - generic [aria-hidden] [ref=f3e51]:
+        - generic [ref=f3e54]: ✦
+        - generic [ref=f3e55]: ✧
+        - generic [ref=f3e56]:
+          - generic [ref=f3e61]:
+            - strong [ref=f3e62]: You're in good hands.
+            - generic [ref=f3e63]: Your LUVZY guide
+          - generic [ref=f3e65]: What if I need help?
+          - generic [ref=f3e66]: We’ve got answers for that ♡
+        - generic [ref=f3e71]: A safer space starts with clarity
+    - generic [ref=f3e76]:
+      - generic [ref=f3e77]: START HERE
+      - generic [ref=f3e78]:
+        - heading "What can we help you with?" [level=2] [ref=f3e79]
+        - paragraph [ref=f3e80]: Jump into the topic that feels right.
+      - generic [ref=f3e81]:
+        - button "Account & login Sign in, verification, and your settings" [ref=f3e82] [cursor=pointer]:
+          - generic [ref=f3e87]:
+            - strong [ref=f3e88]: Account & login
+            - generic [ref=f3e89]: Sign in, verification, and your settings
+        - button "Video & Coins Calls, balances, and how usage works" [ref=f3e93] [cursor=pointer]:
+          - generic [ref=f3e98]:
+            - strong [ref=f3e99]: Video & Coins
+            - generic [ref=f3e100]: Calls, balances, and how usage works
+        - button "Safety & privacy Reporting, blocking, and staying in control" [ref=f3e104] [cursor=pointer]:
+          - generic [ref=f3e109]:
+            - strong [ref=f3e110]: Safety & privacy
+            - generic [ref=f3e111]: Reporting, blocking, and staying in control
+        - button "Troubleshooting Get back to what matters, faster" [ref=f3e115] [cursor=pointer]:
+          - generic [ref=f3e121]:
+            - strong [ref=f3e122]: Troubleshooting
+            - generic [ref=f3e123]: Get back to what matters, faster
+    - generic [ref=f3e128]:
+      - generic [ref=f3e129]: FREQUENTLY ASKED QUESTIONS
+      - generic [ref=f3e130]:
+        - generic [ref=f3e131]:
+          - heading "Answers, without the guesswork." [level=2] [ref=f3e132]
+          - paragraph [ref=f3e133]: Browse by topic or search for something specific.
+        - generic [ref=f3e134]:
+          - strong [ref=f3e135]: 44+
+          - text: helpful answers
+      - generic [ref=f3e136]:
+        - complementary "FAQ categories" [ref=f3e137]:
+          - generic [ref=f3e138]: BROWSE TOPICS
+          - button "All questions 44" [pressed] [ref=f3e139] [cursor=pointer]:
+            - generic [ref=f3e142]: All questions
+            - generic [ref=f3e143]: "44"
+          - button "Account & login 6" [ref=f3e144] [cursor=pointer]:
+            - generic [ref=f3e148]: Account & login
+            - generic [ref=f3e149]: "6"
+          - button "Profiles & discovery 5" [ref=f3e150] [cursor=pointer]:
+            - generic [ref=f3e153]: Profiles & discovery
+            - generic [ref=f3e154]: "5"
+          - button "Messages & stories 5" [ref=f3e155] [cursor=pointer]:
+            - generic [ref=f3e158]: Messages & stories
+            - generic [ref=f3e159]: "5"
+          - button "Video calls 6" [ref=f3e160] [cursor=pointer]:
+            - generic [ref=f3e164]: Video calls
+            - generic [ref=f3e165]: "6"
+          - button "Coins & purchases 6" [ref=f3e166] [cursor=pointer]:
+            - generic [ref=f3e170]: Coins & purchases
+            - generic [ref=f3e171]: "6"
+          - button "Earnings & withdrawals 5" [ref=f3e172] [cursor=pointer]:
+            - generic [ref=f3e176]: Earnings & withdrawals
+            - generic [ref=f3e177]: "5"
+          - button "Privacy & safety 6" [ref=f3e178] [cursor=pointer]:
+            - generic [ref=f3e182]: Privacy & safety
+            - generic [ref=f3e183]: "6"
+          - button "Troubleshooting 5" [ref=f3e184] [cursor=pointer]:
+            - generic [ref=f3e188]: Troubleshooting
+            - generic [ref=f3e189]: "5"
+          - generic [ref=f3e190]: Never share your password, OTP or complete payment details with anyone.
+        - generic [ref=f3e195]:
+          - generic [ref=f3e196]:
+            - generic [ref=f3e197]:
+              - status [ref=f3e198]: Showing 44 answers
+              - paragraph [ref=f3e199]: Clear answers to your most common questions.
+            - button "Expand all" [ref=f3e200] [cursor=pointer]
+          - region "Account & login" [ref=f3e203]:
+            - generic [ref=f3e209]:
+              - heading "Account & login" [level=3] [ref=f3e210]
+              - paragraph [ref=f3e211]: Your account, OTPs and access
+            - generic [ref=f3e212]:
+              - group [ref=f3e213]:
+                - generic "Who can use LUVZY?" [ref=f3e214] [cursor=pointer]
+              - group [ref=f3e219]:
+                - generic "How do I create a LUVZY account?" [ref=f3e220] [cursor=pointer]
+              - group [ref=f3e225]:
+                - generic "I am not receiving my OTP. What should I do?" [ref=f3e226] [cursor=pointer]
+              - group [ref=f3e231]:
+                - generic "I cannot sign in. How can I regain access?" [ref=f3e232] [cursor=pointer]
+              - group [ref=f3e237]:
+                - generic "Can I change my registered phone number or email?" [ref=f3e238] [cursor=pointer]
+              - group [ref=f3e243]:
+                - generic "How do I delete my account?" [ref=f3e244] [cursor=pointer]
+          - region "Profiles & discovery" [ref=f3e249]:
+            - generic [ref=f3e254]:
+              - heading "Profiles & discovery" [level=3] [ref=f3e255]
+              - paragraph [ref=f3e256]: Finding people and showing interest
+            - generic [ref=f3e257]:
+              - group [ref=f3e258]:
+                - generic "How do I discover people on LUVZY?" [ref=f3e259] [cursor=pointer]
+              - group [ref=f3e264]:
+                - generic "How can I update my profile photos or bio?" [ref=f3e265] [cursor=pointer]
+              - group [ref=f3e270]:
+                - generic "What happens when I send someone an interest?" [ref=f3e271] [cursor=pointer]
+              - group [ref=f3e276]:
+                - generic "Why can I see an interest button but not a call button?" [ref=f3e277] [cursor=pointer]
+              - group [ref=f3e282]:
+                - generic "Why is a profile missing from my suggestions?" [ref=f3e283] [cursor=pointer]
+          - region "Messages & stories" [ref=f3e288]:
+            - generic [ref=f3e293]:
+              - heading "Messages & stories" [level=3] [ref=f3e294]
+              - paragraph [ref=f3e295]: Chats, reactions and stories
+            - generic [ref=f3e296]:
+              - group [ref=f3e297]:
+                - generic "How can I start a conversation?" [ref=f3e298] [cursor=pointer]
+              - group [ref=f3e303]:
+                - generic "Why can’t I send a message?" [ref=f3e304] [cursor=pointer]
+              - group [ref=f3e309]:
+                - generic "Can I delete or unsend a message?" [ref=f3e310] [cursor=pointer]
+              - group [ref=f3e315]:
+                - generic "How do stories work?" [ref=f3e316] [cursor=pointer]
+              - group [ref=f3e321]:
+                - generic "Can people react or reply to my story?" [ref=f3e322] [cursor=pointer]
+          - region "Video calls" [ref=f3e327]:
+            - generic [ref=f3e333]:
+              - heading "Video calls" [level=3] [ref=f3e334]
+              - paragraph [ref=f3e335]: Permissions, calling and call costs
+            - generic [ref=f3e336]:
+              - group [ref=f3e337]:
+                - generic "How do I start a video call?" [ref=f3e338] [cursor=pointer]
+              - group [ref=f3e343]:
+                - generic "Why is my camera or microphone not working?" [ref=f3e344] [cursor=pointer]
+              - group [ref=f3e349]:
+                - generic "Will I be charged Coins for a video call?" [ref=f3e350] [cursor=pointer]
+              - group [ref=f3e355]:
+                - generic "What happens if I run out of Coins during a call?" [ref=f3e356] [cursor=pointer]
+              - group [ref=f3e361]:
+                - generic "What if a call disconnects unexpectedly?" [ref=f3e362] [cursor=pointer]
+              - group [ref=f3e367]:
+                - generic "Are video calls recorded?" [ref=f3e368] [cursor=pointer]
+          - region "Coins & purchases" [ref=f3e373]:
+            - generic [ref=f3e379]:
+              - heading "Coins & purchases" [level=3] [ref=f3e380]
+              - paragraph [ref=f3e381]: Coins, credits and receipts
+            - generic [ref=f3e382]:
+              - group [ref=f3e383]:
+                - generic "How do I buy Coins?" [ref=f3e384] [cursor=pointer]
+              - group [ref=f3e389]:
+                - generic "My payment succeeded, but Coins are missing. What now?" [ref=f3e390] [cursor=pointer]
+              - group [ref=f3e395]:
+                - generic "How can I see where my Coins were used?" [ref=f3e396] [cursor=pointer]
+              - group [ref=f3e401]:
+                - generic "Can I transfer Coins to another account or withdraw purchased Coins?" [ref=f3e402] [cursor=pointer]
+              - group [ref=f3e407]:
+                - generic "Can I request a refund for a Coin purchase?" [ref=f3e408] [cursor=pointer]
+              - group [ref=f3e413]:
+                - generic "Can Coin prices or call rates change?" [ref=f3e414] [cursor=pointer]
+          - region "Earnings & withdrawals" [ref=f3e419]:
+            - generic [ref=f3e425]:
+              - heading "Earnings & withdrawals" [level=3] [ref=f3e426]
+              - paragraph [ref=f3e427]: Eligibility and payout questions
+            - generic [ref=f3e428]:
+              - group [ref=f3e429]:
+                - generic "Does using LUVZY guarantee that I can earn money?" [ref=f3e430] [cursor=pointer]
+              - group [ref=f3e435]:
+                - generic "How can I request a withdrawal?" [ref=f3e436] [cursor=pointer]
+              - group [ref=f3e441]:
+                - generic "Why is my withdrawal request not available?" [ref=f3e442] [cursor=pointer]
+              - group [ref=f3e447]:
+                - generic "Where can I see a withdrawal request status?" [ref=f3e448] [cursor=pointer]
+              - group [ref=f3e453]:
+                - generic "How long does a withdrawal take?" [ref=f3e454] [cursor=pointer]
+          - region "Privacy & safety" [ref=f3e459]:
+            - generic [ref=f3e465]:
+              - heading "Privacy & safety" [level=3] [ref=f3e466]
+              - paragraph [ref=f3e467]: Blocking, reporting and your data
+            - generic [ref=f3e468]:
+              - group [ref=f3e469]:
+                - generic "How do I report inappropriate behaviour?" [ref=f3e470] [cursor=pointer]
+              - group [ref=f3e475]:
+                - generic "How do I block someone?" [ref=f3e476] [cursor=pointer]
+              - group [ref=f3e481]:
+                - generic "What should I do if someone asks for money or an OTP?" [ref=f3e482] [cursor=pointer]
+              - group [ref=f3e487]:
+                - generic "Who can see my profile, photos and stories?" [ref=f3e488] [cursor=pointer]
+              - group [ref=f3e493]:
+                - generic "How do I request a copy or deletion of my data?" [ref=f3e494] [cursor=pointer]
+              - group [ref=f3e499]:
+                - generic "How can I stay safe if I meet someone in person?" [ref=f3e500] [cursor=pointer]
+          - region "Troubleshooting" [ref=f3e505]:
+            - generic [ref=f3e511]:
+              - heading "Troubleshooting" [level=3] [ref=f3e512]
+              - paragraph [ref=f3e513]: Fixing common app and web issues
+            - generic [ref=f3e514]:
+              - group [ref=f3e515]:
+                - generic "The site or app is slow. What should I try?" [ref=f3e516] [cursor=pointer]
+              - group [ref=f3e521]:
+                - generic "I’m not receiving notifications. What can I check?" [ref=f3e522] [cursor=pointer]
+              - group [ref=f3e527]:
+                - generic "The video keeps freezing. How can I improve it?" [ref=f3e528] [cursor=pointer]
+              - group [ref=f3e533]:
+                - generic "Why is a feature missing in my account?" [ref=f3e534] [cursor=pointer]
+              - group [ref=f3e539]:
+                - generic "How can I report a bug?" [ref=f3e540] [cursor=pointer]
+    - generic [ref=f3e551]:
+      - generic [ref=f3e552]: STILL NEED A HAND?
+      - heading "Every good connection starts with a conversation." [level=2] [ref=f3e553]: Every good connectionstarts with a conversation.
+      - paragraph [ref=f3e554]: Didn't find your answer? Tell us what’s going on and prepare a support request. Our support form is a design preview until connected to your backend.
+      - generic [ref=f3e555]:
+        - button "Prepare a support request" [ref=f3e556] [cursor=pointer]
+        - link "Safety guidelines" [ref=f3e559] [cursor=pointer]:
+          - /url: /safety
+  - contentinfo [ref=f3e562]:
+    - generic [ref=f3e563]:
+      - generic [ref=f3e564]:
+        - generic [ref=f3e565]:
+          - link [ref=f3e566] [cursor=pointer]:
+            - /url: /
+            - img "LUVZY" [ref=f3e567]
+          - paragraph [ref=f3e568]: Real conversations. Meaningful connections. A place to meet at your own pace.
+          - text: 18+ only · Respect always
+        - generic [ref=f3e569]:
+          - heading "Explore" [level=3] [ref=f3e570]
+          - link "Home" [ref=f3e571] [cursor=pointer]:
+            - /url: /
+          - link "How it works" [ref=f3e572] [cursor=pointer]:
+            - /url: /#how-it-works
+          - link "Join LUVZY" [ref=f3e573] [cursor=pointer]:
+            - /url: /register
+        - generic [ref=f3e574]:
+          - heading "Support" [level=3] [ref=f3e575]
+          - link "Help & FAQ" [ref=f3e576] [cursor=pointer]:
+            - /url: /help
+          - link "Community guidelines" [ref=f3e577] [cursor=pointer]:
+            - /url: /safety
+          - link "Privacy requests" [ref=f3e578] [cursor=pointer]:
+            - /url: /privacy-policy
+        - generic [ref=f3e579]:
+          - heading "Legal" [level=3] [ref=f3e580]
+          - link "Privacy policy" [ref=f3e581] [cursor=pointer]:
+            - /url: /privacy-policy
+          - link "Terms of service" [ref=f3e582] [cursor=pointer]:
+            - /url: /terms
+          - link "Contact support" [ref=f3e583] [cursor=pointer]:
+            - /url: "#contact-support"
+      - generic [ref=f3e584]:
+        - generic [ref=f3e585]: © 2026 LUVZY. All rights reserved.
+        - generic [ref=f3e586]: Connections start with respect. ♡

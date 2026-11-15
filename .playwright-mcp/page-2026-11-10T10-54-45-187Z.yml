@@ -1,0 +1,122 @@
+- generic [ref=f11e3]:
+  - complementary [ref=f11e4]:
+    - generic [ref=f11e5]:
+      - generic [ref=f11e6]: L
+      - generic [ref=f11e7]:
+        - paragraph [ref=f11e8]: LUVZY
+        - paragraph [ref=f11e9]: Administration
+    - navigation "Administration" [ref=f11e11]:
+      - paragraph [ref=f11e12]: Workspace
+      - link "Overview" [ref=f11e13] [cursor=pointer]:
+        - /url: /admin/dashboard
+      - link "Users" [ref=f11e19] [cursor=pointer]:
+        - /url: /admin/users
+      - link "Reports" [ref=f11e25] [cursor=pointer]:
+        - /url: /admin/reports
+      - link "Stories" [ref=f11e28] [cursor=pointer]:
+        - /url: /admin/stories
+      - link "Story reports" [ref=f11e32] [cursor=pointer]:
+        - /url: /admin/story-reports
+      - link "Coin packages" [ref=f11e35] [cursor=pointer]:
+        - /url: /admin/coin-packages
+      - link "Wallet ledger" [ref=f11e41] [cursor=pointer]:
+        - /url: /admin/wallets
+      - link "Withdrawals" [ref=f11e45] [cursor=pointer]:
+        - /url: /admin/withdrawals
+      - link "Administrators" [ref=f11e50] [cursor=pointer]:
+        - /url: /admin/administrators
+      - link "Audit logs" [ref=f11e53] [cursor=pointer]:
+        - /url: /admin/audit-logs
+    - generic [ref=f11e58]:
+      - generic [ref=f11e59]: SB
+      - generic [ref=f11e60]:
+        - paragraph [ref=f11e61]: Story Browser
+        - paragraph [ref=f11e62]: story-browser@test.invalid
+      - button "Sign out" [ref=f11e63]
+  - generic [ref=f11e67]:
+    - banner [ref=f11e68]:
+      - generic [ref=f11e69]:
+        - button "Collapse sidebar" [ref=f11e70]
+        - generic [ref=f11e74]: LUVZY / Overview
+      - generic [ref=f11e75]:
+        - generic [ref=f11e76]: Administration workspace
+        - generic [ref=f11e77]: SB
+    - main [ref=f11e78]:
+      - generic [ref=f11e79]:
+        - generic [ref=f11e80]:
+          - paragraph [ref=f11e81]: Governance
+          - heading "Audit log" [level=1] [ref=f11e82]
+          - paragraph [ref=f11e83]: All recorded administrative events. Sensitive values and free-text reasons are omitted from this view.
+        - region "Audit event totals" [ref=f11e84]:
+          - article [ref=f11e85]:
+            - paragraph [ref=f11e86]: succeeded events
+            - paragraph [ref=f11e87]: "1"
+          - article [ref=f11e88]:
+            - paragraph [ref=f11e89]: failed events
+            - paragraph [ref=f11e90]: "0"
+          - article [ref=f11e91]:
+            - paragraph [ref=f11e92]: denied events
+            - paragraph [ref=f11e93]: "0"
+        - generic [ref=f11e95]:
+          - generic [ref=f11e96]:
+            - heading "Administrative activity" [level=2] [ref=f11e97]
+            - paragraph [ref=f11e98]: Events by result · 2026-10-28 to 2026-11-10
+          - generic [ref=f11e99]:
+            - generic [ref=f11e100]: Succeeded
+            - generic [ref=f11e102]: Failed
+            - generic [ref=f11e104]: Denied
+        - generic [ref=f11e108]:
+          - generic [ref=f11e109]:
+            - generic [ref=f11e110]:
+              - text: Search
+              - textbox "Search audit logs" [ref=f11e115]:
+                - /placeholder: Action, subject, actor
+            - generic [ref=f11e116]:
+              - text: Exact action
+              - textbox "Filter by action" [ref=f11e117]:
+                - /placeholder: users.suspend
+                - text: story_reports.evidence_accessed
+            - generic [ref=f11e118]:
+              - text: Result
+              - combobox "Filter by result" [ref=f11e119]:
+                - option "All results" [selected]
+                - option "Succeeded"
+                - option "Failed"
+                - option "Denied"
+            - generic [ref=f11e120]:
+              - text: Actor ID
+              - textbox "Filter by administrator ID" [ref=f11e121]
+            - generic [ref=f11e122]:
+              - text: From
+              - textbox "Audit events from" [ref=f11e123]
+            - generic [ref=f11e124]:
+              - text: To
+              - textbox "Audit events to" [ref=f11e125]
+            - button "Apply" [ref=f11e126]
+            - button "Clear" [ref=f11e127]
+          - table [ref=f11e129]:
+            - rowgroup [ref=f11e130]:
+              - row [ref=f11e131]:
+                - columnheader "Event" [ref=f11e132]
+                - columnheader "Actor" [ref=f11e133]
+                - columnheader "Subject" [ref=f11e134]
+                - columnheader "Result" [ref=f11e135]
+                - columnheader "Time" [ref=f11e136]
+            - rowgroup [ref=f11e137]:
+              - row [ref=f11e138]:
+                - cell [ref=f11e139]:
+                  - paragraph [ref=f11e140]: story_reports.evidence_accessed
+                  - paragraph [ref=f11e141]: "Event #3"
+                - cell "Story Browser" [ref=f11e142]
+                - cell "App\\Models\\StoryReport · 1" [ref=f11e143]
+                - cell "succeeded" [ref=f11e144]
+                - cell "10 Nov 2026, 4:24 pm" [ref=f11e145]
+          - generic [ref=f11e146]:
+            - generic [ref=f11e147]: 1–1 of 1
+            - navigation "Audit log pages" [ref=f11e148]:
+              - link [disabled] [ref=f11e149] [cursor=pointer]:
+                - /url: ""
+              - link "1" [ref=f11e152] [cursor=pointer]:
+                - /url: http://127.0.0.1:8765/admin/audit-logs?action=story_reports.evidence_accessed&page=1
+              - link [disabled] [ref=f11e153] [cursor=pointer]:
+                - /url: ""

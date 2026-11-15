@@ -1,0 +1,135 @@
+- generic [ref=f18e3]:
+  - complementary [ref=f18e4]:
+    - generic [ref=f18e5]:
+      - generic [ref=f18e6]: L
+      - generic [ref=f18e7]:
+        - paragraph [ref=f18e8]: LUVZY
+        - paragraph [ref=f18e9]: Administration
+    - navigation "Administration" [ref=f18e11]:
+      - paragraph [ref=f18e12]: Workspace
+      - link "Overview" [ref=f18e13] [cursor=pointer]:
+        - /url: /admin/dashboard
+      - link "Users" [ref=f18e19] [cursor=pointer]:
+        - /url: /admin/users
+      - link "Reports" [ref=f18e25] [cursor=pointer]:
+        - /url: /admin/reports
+      - link "Stories" [ref=f18e28] [cursor=pointer]:
+        - /url: /admin/stories
+      - link "Story reports" [ref=f18e32] [cursor=pointer]:
+        - /url: /admin/story-reports
+      - link "Coin packages" [ref=f18e35] [cursor=pointer]:
+        - /url: /admin/coin-packages
+      - link "Wallet ledger" [ref=f18e41] [cursor=pointer]:
+        - /url: /admin/wallets
+      - link "Withdrawals" [ref=f18e45] [cursor=pointer]:
+        - /url: /admin/withdrawals
+      - link "Notification drafts" [ref=f18e50] [cursor=pointer]:
+        - /url: /admin/notification-templates
+      - link "Administrators" [ref=f18e56] [cursor=pointer]:
+        - /url: /admin/administrators
+      - link "Audit logs" [ref=f18e59] [cursor=pointer]:
+        - /url: /admin/audit-logs
+    - generic [ref=f18e64]:
+      - generic [ref=f18e65]: SB
+      - generic [ref=f18e66]:
+        - paragraph [ref=f18e67]: Story Browser
+        - paragraph [ref=f18e68]: story-browser@test.invalid
+      - button "Sign out" [ref=f18e69]
+  - generic [ref=f18e73]:
+    - banner [ref=f18e74]:
+      - generic [ref=f18e75]:
+        - button "Collapse sidebar" [ref=f18e76]
+        - generic [ref=f18e80]: LUVZY / Overview
+      - generic [ref=f18e81]:
+        - generic [ref=f18e82]: Administration workspace
+        - generic [ref=f18e83]: SB
+    - main [ref=f18e84]:
+      - generic [ref=f18e85]:
+        - generic [ref=f18e86]:
+          - generic [ref=f18e87]:
+            - paragraph [ref=f18e88]: Customer communications
+            - heading "Notification drafts" [level=1] [ref=f18e89]
+            - paragraph [ref=f18e90]: Manage in-app notification copy. Saving a draft never schedules or sends a notification.
+          - button "New draft" [ref=f18e91]
+        - region "Notification template metrics" [ref=f18e93]:
+          - article [ref=f18e94]:
+            - paragraph [ref=f18e95]: Draft templates
+            - paragraph [ref=f18e96]: "0"
+          - article [ref=f18e97]:
+            - paragraph [ref=f18e98]: Created in range
+            - paragraph [ref=f18e99]: "0"
+          - article [ref=f18e100]:
+            - paragraph [ref=f18e101]: Updated in range
+            - paragraph [ref=f18e102]: "0"
+        - generic [ref=f18e103]:
+          - generic [ref=f18e104]:
+            - generic [ref=f18e105]:
+              - generic [ref=f18e106]: Search drafts
+              - textbox "Search notification drafts" [ref=f18e111]:
+                - /placeholder: Title or message
+            - generic [ref=f18e112]:
+              - text: Created from
+              - textbox "Created from" [ref=f18e113]
+            - generic [ref=f18e114]:
+              - text: Created to
+              - textbox "Created to" [ref=f18e115]
+            - generic [ref=f18e116]:
+              - text: Rows
+              - combobox "Rows per page" [ref=f18e117]:
+                - option "10"
+                - option "25" [selected]
+                - option "50"
+                - option "100"
+            - button "Apply" [ref=f18e118]
+            - button "Clear" [ref=f18e119]
+          - table [ref=f18e121]:
+            - rowgroup [ref=f18e122]:
+              - row [ref=f18e123]:
+                - columnheader "Template" [ref=f18e124]:
+                  - link "Template" [ref=f18e125] [cursor=pointer]:
+                    - /url: /admin/notification-templates?sort=title&direction=asc
+                - columnheader "Message preview" [ref=f18e126]
+                - columnheader "Channel" [ref=f18e127]
+                - columnheader "Updated" [ref=f18e128]:
+                  - link "Updated" [ref=f18e129] [cursor=pointer]:
+                    - /url: /admin/notification-templates?sort=updated_at&direction=asc
+                - columnheader "Action" [ref=f18e130]
+            - rowgroup [ref=f18e131]:
+              - row [ref=f18e132]:
+                - cell [ref=f18e133]:
+                  - paragraph [ref=f18e140]: No notification drafts found
+                  - paragraph [ref=f18e141]: No demo notifications are stored as real templates. Add approved copy to start a draft library.
+          - generic [ref=f18e142]:
+            - generic [ref=f18e143]: Showing 0–0 of 0
+            - navigation "Notification template pages" [ref=f18e144]:
+              - link [disabled]:
+                - /url: ""
+              - link "1" [ref=f18e145] [cursor=pointer]:
+                - /url: http://127.0.0.1:8765/admin/notification-templates?page=1
+              - link [disabled]:
+                - /url: ""
+        - paragraph [ref=f18e149]: Delivery providers, consent checks, campaign approvals, scheduling, and delivery analytics are not configured. These records are draft copy only.
+      - dialog "Create notification draft" [ref=f18e150]:
+        - generic [ref=f18e151]:
+          - generic [ref=f18e152]:
+            - generic [ref=f18e153]:
+              - paragraph [ref=f18e154]: In-app · draft only
+              - heading "Create notification draft" [level=2] [ref=f18e155]
+            - button "Close" [active] [ref=f18e156]
+          - generic [ref=f18e160]:
+            - generic [ref=f18e161]:
+              - text: Title
+              - textbox "Title" [ref=f18e162]
+            - generic [ref=f18e163]:
+              - text: Message
+              - textbox "Message" [ref=f18e164]
+            - generic [ref=f18e165]:
+              - text: Reason for change
+              - generic [ref=f18e166]: Required · 10–1000 characters
+              - textbox "Reason for change Required · 10–1000 characters" [ref=f18e167]:
+                - /placeholder: Why is this template being added or changed?
+          - generic [ref=f18e168]:
+            - paragraph [ref=f18e169]: Saving does not send or schedule this notification.
+            - generic [ref=f18e170]:
+              - button "Cancel" [ref=f18e171]
+              - button "Save draft" [ref=f18e172]

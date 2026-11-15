@@ -1,0 +1,237 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Controllers\Admin;
+
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\AdminCoinPackageIndexRequest;
+use App\Http\Requests\Admin\ReorderCoinPackageRequest;
+use App\Http\Requests\Admin\SaveCoinPackageRequest;
+use App\Models\CoinPackage;
+use App\Services\Admin\AdminAuditService;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+use Inertia\Inertia;
+use Inertia\Response;
+
+final class CoinPackageController extends Controller
+{
+    public function index(AdminCoinPackageIndexRequest $request): Response
+    {
+        $filters = $request->filters();
+        $defaultRange = ['from' => now()->subDays(29)->toDateString(), 'to' => now()->toDateString()];
+        $from = Carbon::parse($filters['from'] ?? $defaultRange['from'])->startOfDay();
+        $to = Carbon::parse($filters['to'] ?? $defaultRange['to'])->endOfDay();
+        $today = now()->toDateString();
+        $baseQuery = CoinPackage::query()
+            ->when($filters['search'] ?? null, function ($builder, string $search): void {
+                $term = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $search);
+                $builder->where(static fn ($nested) => $nested->where('name', 'like', '%'.$term.'%')->orWhere('code', 'like', '%'.$term.'%'));
+            })
+            ->whereBetween('created_at', [$from, $to]);
+        $query = clone $baseQuery;
+        $query->when($filters['status'] ?? null, function ($builder, string $status) use ($today): void {
+            match ($status) {
+                'disabled' => $builder->where('is_active', false),
+                'scheduled' => $builder->where('is_active', true)->whereDate('available_from', '>', $today),
+                'expired' => $builder->where('is_active', true)->whereNotNull('available_until')->whereDate('available_until', '<', $today),
+                'available' => $builder->where('is_active', true)
+                    ->where(fn ($nested) => $nested->whereNull('available_from')->orWhereDate('available_from', '<=', $today))
+                    ->where(fn ($nested) => $nested->whereNull('available_until')->orWhereDate('available_until', '>=', $today)),
+            };
+        });
+        $sortColumns = ['name' => 'name', 'price_minor' => 'price_minor', 'coin_amount' => 'coin_amount', 'display_order' => 'display_order', 'created_at' => 'created_at'];
+        $sort = $filters['sort'] ?? 'display_order';
+        $direction = $filters['direction'] ?? 'asc';
+        $packages = (clone $query)->orderBy($sortColumns[$sort], $direction)->orderBy('id', $direction)
+            ->paginate((int) ($filters['per_page'] ?? 10))->withQueryString();
+        $availabilityRows = (clone $baseQuery)
+            ->selectRaw("CASE WHEN is_active = 0 THEN 'disabled' WHEN DATE(available_from) > ? THEN 'scheduled' WHEN DATE(available_until) < ? THEN 'expired' ELSE 'available' END as availability, COUNT(*) as total", [$today, $today])
+            ->groupBy('availability')
+            ->get();
+        $availability = collect(['available', 'scheduled', 'expired', 'disabled'])
+            ->mapWithKeys(fn (string $status): array => [$status => (int) ($availabilityRows->firstWhere('availability', $status)->total ?? 0)]);
+        $dailyCounts = (clone $baseQuery)
+            ->selectRaw('DATE(created_at) as day, COUNT(*) as total')
+            ->groupBy('day')
+            ->orderBy('day')
+            ->get()
+            ->keyBy(static fn ($row): string => (string) $row->day);
+        $trend = [];
+        for ($date = $from->copy()->startOfDay(); $date->lte($to->copy()->startOfDay()); $date->addDay()) {
+            $key = $date->toDateString();
+            $trend[] = ['date' => $key, 'packages' => (int) ($dailyCounts->get($key)->total ?? 0)];
+        }
+
+        $usedDisplayOrders = array_fill_keys(CoinPackage::query()->pluck('display_order')->map(static fn ($order): int => (int) $order)->all(), true);
+        $nextDisplayOrder = 0;
+        while ($nextDisplayOrder <= 65_535 && isset($usedDisplayOrders[$nextDisplayOrder])) {
+            $nextDisplayOrder++;
+        }
+        $nextDisplayOrder = min($nextDisplayOrder, 65_535);
+
+        return Inertia::render('Admin/CoinPackages/Index', [
+            'packages' => $packages->through(static fn (CoinPackage $package): array => [
+                'id' => $package->id,
+                'code' => $package->code,
+                'name' => $package->name,
+                'coinAmount' => $package->coin_amount,
+                'bonusCoins' => $package->bonus_coins,
+                'priceMinor' => $package->price_minor,
+                'currencyCode' => $package->currency_code,
+                'isActive' => $package->is_active,
+                'availabilityStatus' => ! $package->is_active
+                    ? 'disabled'
+                    : ($package->available_from?->toDateString() > $today
+                        ? 'scheduled'
+                        : ($package->available_until !== null && $package->available_until->toDateString() < $today ? 'expired' : 'available')),
+                'availableFrom' => $package->available_from?->toISOString(),
+                'availableUntil' => $package->available_until?->toISOString(),
+                'displayOrder' => $package->display_order,
+                'promotionalLabel' => $package->promotional_label,
+            ]),
+            'filters' => [...$filters, 'from' => $from->toDateString(), 'to' => $to->toDateString()],
+            'nextDisplayOrder' => $nextDisplayOrder,
+            'analytics' => [
+                'summary' => [
+                    'total' => $availability->sum(),
+                    'available' => $availability['available'],
+                    'scheduled' => $availability['scheduled'],
+                    'expired' => $availability['expired'],
+                    'disabled' => $availability['disabled'],
+                ],
+                'availability' => $availability->map(static fn (int $count, string $status): array => ['status' => $status, 'count' => $count])->values(),
+                'trend' => $trend,
+                'range' => ['from' => $from->toDateString(), 'to' => $to->toDateString()],
+                'defaultRange' => $defaultRange,
+                'timezone' => config('app.timezone'),
+                'purchaseMetricsAvailable' => false,
+            ],
+        ]);
+    }
+
+    public function show(CoinPackage $package): Response
+    {
+        $today = now()->toDateString();
+        $availabilityStatus = ! $package->is_active
+            ? 'disabled'
+            : ($package->available_from?->toDateString() > $today
+                ? 'scheduled'
+                : ($package->available_until !== null && $package->available_until->toDateString() < $today ? 'expired' : 'available'));
+
+        return Inertia::render('Admin/CoinPackages/Show', [
+            'package' => [
+                'id' => $package->id,
+                'code' => $package->code,
+                'name' => $package->name,
+                'coinAmount' => $package->coin_amount,
+                'bonusCoins' => $package->bonus_coins,
+                'priceMinor' => $package->price_minor,
+                'currencyCode' => $package->currency_code,
+                'isActive' => $package->is_active,
+                'availabilityStatus' => $availabilityStatus,
+                'availableFrom' => $package->available_from?->toDateString(),
+                'availableUntil' => $package->available_until?->toDateString(),
+                'displayOrder' => $package->display_order,
+                'promotionalLabel' => $package->promotional_label,
+                'createdAt' => $package->created_at?->toISOString(),
+                'updatedAt' => $package->updated_at?->toISOString(),
+            ],
+        ]);
+    }
+
+    public function reorder(ReorderCoinPackageRequest $request, AdminAuditService $audit): RedirectResponse
+    {
+        $packageId = (int) $request->validated('package_id');
+        $targetId = (int) $request->validated('target_id');
+        $placement = $request->validated('placement');
+
+        DB::transaction(function () use ($request, $audit, $packageId, $targetId, $placement): void {
+            $packages = CoinPackage::query()
+                ->orderBy('display_order')
+                ->orderBy('id')
+                ->lockForUpdate()
+                ->get(['id', 'display_order']);
+
+            if ($packages->count() > 65_536) {
+                throw ValidationException::withMessages(['package_id' => 'The package catalog exceeds the supported display-order range.']);
+            }
+
+            $orderedIds = $packages->map(static fn (CoinPackage $package): int => (int) $package->id)->all();
+            $originalIndex = array_search($packageId, $orderedIds, true);
+            $targetIndex = array_search($targetId, $orderedIds, true);
+            if ($originalIndex === false || $targetIndex === false) {
+                throw ValidationException::withMessages(['package_id' => 'The selected package order is no longer current. Refresh and try again.']);
+            }
+
+            $previousOrder = (int) $packages->firstWhere('id', $packageId)->display_order;
+            array_splice($orderedIds, $originalIndex, 1);
+            $targetIndex = array_search($targetId, $orderedIds, true);
+            array_splice($orderedIds, $targetIndex + ($placement === 'after' ? 1 : 0), 0, [$packageId]);
+
+            $newOrder = array_search($packageId, $orderedIds, true);
+            $case = 'CASE id '.collect($orderedIds)
+                ->values()
+                ->map(static fn (int $id, int $order): string => 'WHEN '.$id.' THEN '.$order)
+                ->implode(' ').' END';
+            DB::table('coin_packages')->whereIn('id', $orderedIds)->update([
+                'display_order' => DB::raw($case),
+                'updated_at' => now(),
+            ]);
+
+            $audit->record(
+                $request,
+                'coin_packages.reordered',
+                'succeeded',
+                $request->user('admin'),
+                CoinPackage::class,
+                $packageId,
+                'Reordered package display positions in the catalog.',
+                ['display_order' => $previousOrder],
+                ['display_order' => $newOrder, 'target_package_id' => $targetId, 'placement' => $placement],
+            );
+        });
+
+        $filters = array_intersect_key($request->query(), array_flip(['search', 'status', 'from', 'to', 'per_page']));
+
+        return redirect()->route('admin.coin-packages.index', [
+            ...$filters,
+            'sort' => 'display_order',
+            'direction' => 'asc',
+        ])->with('success', 'Package display order updated.');
+    }
+
+    public function store(SaveCoinPackageRequest $request, AdminAuditService $audit): RedirectResponse
+    {
+        $data = $request->safe()->except(['reason']);
+        $data['currency_code'] = 'INR';
+        DB::transaction(function () use ($request, $audit, $data): void {
+            $package = CoinPackage::query()->create($data);
+            $audit->record($request, 'coin_packages.created', 'succeeded', $request->user('admin'), CoinPackage::class, $package->id, $request->string('reason')->trim()->toString(), null, $this->safeValues($package));
+        });
+
+        return back()->with('success', 'Coin package created. Existing purchases are not changed by future package edits.');
+    }
+
+    public function update(SaveCoinPackageRequest $request, CoinPackage $package, AdminAuditService $audit): RedirectResponse
+    {
+        $data = $request->safe()->except(['reason']);
+        unset($data['currency_code']);
+        DB::transaction(function () use ($request, $audit, $package, $data): void {
+            $locked = CoinPackage::query()->lockForUpdate()->findOrFail($package->getKey());
+            $before = $this->safeValues($locked);
+            $locked->fill($data)->save();
+            $audit->record($request, 'coin_packages.updated', 'succeeded', $request->user('admin'), CoinPackage::class, $locked->id, $request->string('reason')->trim()->toString(), $before, $this->safeValues($locked));
+        });
+
+        return back()->with('success', 'Coin package updated for future purchases.');
+    }
+
+    private function safeValues(CoinPackage $package): array
+    {
+        return $package->only(['code', 'name', 'coin_amount', 'bonus_coins', 'price_minor', 'currency_code', 'is_active', 'available_from', 'available_until', 'display_order', 'promotional_label']);
+    }
+}

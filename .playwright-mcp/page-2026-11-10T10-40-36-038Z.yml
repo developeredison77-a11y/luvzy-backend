@@ -1,0 +1,33 @@
+- main [ref=f3e3]:
+  - generic [ref=f3e4]:
+    - generic [ref=f3e7]: LUVZY
+    - generic [ref=f3e12]:
+      - paragraph [ref=f3e13]: Administration workspace
+      - heading "A thoughtful space to care for the community." [level=1] [ref=f3e14]
+      - paragraph [ref=f3e15]: Manage operations with clarity, care, and accountability.
+      - generic [ref=f3e16]: Restricted access for authorized administrators
+    - paragraph [ref=f3e21]: © 2026 LUVZY
+  - generic [ref=f3e23]:
+    - paragraph [ref=f3e24]: Secure sign in
+    - heading "Welcome back" [level=2] [ref=f3e25]
+    - paragraph [ref=f3e26]: Use your administrator account to continue.
+    - generic [ref=f3e27]:
+      - generic [ref=f3e28]:
+        - generic [ref=f3e29]: Work email
+        - textbox "Work email" [ref=f3e30]:
+          - /placeholder: name@company.com
+          - text: story-browser@test.invalid
+        - alert [ref=f3e42]: The provided credentials are invalid.
+      - generic [ref=f3e31]:
+        - generic [ref=f3e32]: Password
+        - textbox "Password" [ref=f3e33]:
+          - /placeholder: Enter your password
+          - text: browser-story-check-only-2026
+      - generic [ref=f3e34]:
+        - generic [ref=f3e35]:
+          - checkbox "Keep me signed in" [ref=f3e36]
+          - text: Keep me signed in
+        - link "Forgot password?" [ref=f3e37] [cursor=pointer]:
+          - /url: /admin/password/forgot
+      - button "Sign in" [ref=f3e38]
+    - paragraph [ref=f3e41]: Access is limited to accounts provisioned by your organization. Contact your administrator if you need help.

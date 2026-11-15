@@ -1,0 +1,50 @@
+- generic [ref=e3]:
+  - banner [ref=e4]:
+    - link "LUVZY home" [ref=e5] [cursor=pointer]:
+      - /url: /
+      - img "LUVZY · Meet, Talk, Connect" [ref=e6]
+    - navigation "Landing page" [ref=e7]:
+      - link "How it works" [ref=e8] [cursor=pointer]:
+        - /url: "#how-it-works"
+      - link "Why LUVZY" [ref=e9] [cursor=pointer]:
+        - /url: "#why-luvzy"
+      - link "Your safety" [ref=e10] [cursor=pointer]:
+        - /url: "#your-safety"
+      - link "FAQs" [ref=e11] [cursor=pointer]:
+        - /url: "#faqs"
+    - generic [ref=e12]:
+      - link "Sign in" [ref=e13] [cursor=pointer]:
+        - /url: /login
+      - link "Join now" [ref=e14] [cursor=pointer]:
+        - /url: /register
+  - main [ref=e15]:
+    - generic [ref=e16]:
+      - generic [ref=e18]:
+        - generic [ref=e19]: WE ARE HERE TO HELP
+        - heading "Help & FAQ" [level=1] [ref=e20]
+        - paragraph [ref=e21]: Answers to common questions about this concept.
+      - generic [ref=e22]:
+        - button "Can I read Help without signing in? Yes. Help & FAQ is a public page. You do not need an account or login to read it." [expanded] [active] [ref=e66] [cursor=pointer]:
+          - generic [ref=e24]:
+            - strong [ref=e25]: Can I read Help without signing in?
+            - generic [ref=e67]: Yes. Help & FAQ is a public page. You do not need an account or login to read it.
+        - button [ref=e28] [cursor=pointer]:
+          - strong [ref=e30]: Is LUVZY a real dating service?
+        - button [ref=e33] [cursor=pointer]:
+          - strong [ref=e35]: Can I send messages to another user?
+        - button [ref=e38] [cursor=pointer]:
+          - strong [ref=e40]: Does video calling connect two people?
+        - button [ref=e43] [cursor=pointer]:
+          - strong [ref=e45]: Are memberships or coins paid?
+        - button [ref=e48] [cursor=pointer]:
+          - strong [ref=e50]: How do I manage privacy?
+        - button [ref=e53] [cursor=pointer]:
+          - strong [ref=e55]: Can I remove my data?
+      - generic [ref=e58]: No live support service is connected.
+  - contentinfo [ref=e62]:
+    - link "LUVZY" [ref=e63] [cursor=pointer]:
+      - /url: /
+    - generic [ref=e64]: Account access and notifications are live; calls, messages and payments remain prototype previews.
+    - link "Help & FAQ" [ref=e65] [cursor=pointer]:
+      - /url: /help
+  - status

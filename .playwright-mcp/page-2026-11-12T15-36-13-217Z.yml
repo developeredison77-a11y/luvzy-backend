@@ -1,0 +1,76 @@
+- generic [ref=e3]:
+  - banner [ref=e4]:
+    - link "LUVZY home" [ref=e5] [cursor=pointer]:
+      - /url: /
+      - img "LUVZY · Meet, Talk, Connect" [ref=e6]
+    - generic [ref=e7]:
+      - link "Sign in" [ref=e8] [cursor=pointer]:
+        - /url: /login
+      - link "Join now" [ref=e9] [cursor=pointer]:
+        - /url: /register
+  - main [ref=e10]:
+    - generic [ref=e11]:
+      - complementary [ref=e12]:
+        - generic [ref=e13]:
+          - generic [ref=e14]: LUVZY
+          - heading "Connection starts with a hello." [level=2] [ref=e17]
+          - paragraph [ref=e18]: A warm, modern space to discover people, chat, and introduce yourself.
+        - img "Fictional LUVZY member" [ref=e19]
+        - text: ✦
+      - generic [ref=e20]:
+        - link "Back" [ref=e21] [cursor=pointer]:
+          - /url: /
+        - generic [ref=e24]:
+          - text: JOIN THE COMMUNITY
+          - heading "Create your account" [level=1] [ref=e28]
+          - paragraph [ref=e29]: Create a secure account to use your in-app notification inbox.
+        - generic [ref=e30]:
+          - generic [ref=e31]:
+            - generic [ref=e32]:
+              - generic [ref=e33]: Full name *
+              - textbox "Full name *" [ref=e34]:
+                - /placeholder: Your full name
+            - generic [ref=e35]:
+              - generic [ref=e36]: Email address *
+              - textbox "Email address *" [ref=e37]:
+                - /placeholder: you@example.com
+            - generic [ref=e38]:
+              - generic [ref=e39]:
+                - generic [ref=e40]: Date of birth *
+                - textbox "Date of birth *" [ref=e41]
+              - generic [ref=e42]:
+                - generic [ref=e43]: City *
+                - textbox "City *" [ref=e44]:
+                  - /placeholder: Where do you live?
+            - generic [ref=e45]:
+              - generic [ref=e46]: Profile type *
+              - combobox "Profile type *" [ref=e47]:
+                - option "Select your profile type" [disabled] [selected]
+                - option "Boy · make sample calls"
+                - option "Girl · send interest"
+            - generic [ref=e48]:
+              - generic [ref=e49]: Password *
+              - textbox "Password * At least 10 characters, with letters and numbers." [ref=e50]
+              - generic [ref=e51]: At least 10 characters, with letters and numbers.
+            - generic [ref=e52]:
+              - generic [ref=e53]: Confirm password *
+              - textbox "Confirm password *" [ref=e54]
+            - generic [ref=e55]:
+              - checkbox "I confirm I am 18 or older and accept the Terms and Privacy Policy for this preview." [ref=e56]
+              - generic [ref=e57]: I confirm I am 18 or older and accept the Terms and Privacy Policy for this preview.
+            - generic [ref=e58]:
+              - checkbox "Enable in-app notifications. You can change this later." [ref=e59]
+              - generic [ref=e60]: Enable in-app notifications. You can change this later.
+          - button "Create account" [ref=e61] [cursor=pointer]
+        - generic [ref=e64]:
+          - text: Already have an account?
+          - link "Sign in" [ref=e65] [cursor=pointer]:
+            - /url: /login
+        - paragraph [ref=e66]: Secure account sign-in. Other prototype features remain demo-only.
+  - contentinfo [ref=e69]:
+    - link "LUVZY" [ref=e70] [cursor=pointer]:
+      - /url: /
+    - generic [ref=e71]: Account access and notifications are live; calls, messages and payments remain prototype previews.
+    - link "Help & FAQ" [ref=e72] [cursor=pointer]:
+      - /url: /help
+  - status

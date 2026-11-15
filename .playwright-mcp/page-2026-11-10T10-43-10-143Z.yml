@@ -1,0 +1,108 @@
+- generic [ref=f7e3]:
+  - complementary [ref=f7e4]:
+    - generic [ref=f7e5]:
+      - generic [ref=f7e6]: L
+      - generic [ref=f7e7]:
+        - paragraph [ref=f7e8]: LUVZY
+        - paragraph [ref=f7e9]: Administration
+    - navigation "Administration" [ref=f7e11]:
+      - paragraph [ref=f7e12]: Workspace
+      - link "Overview" [ref=f7e13] [cursor=pointer]:
+        - /url: /admin/dashboard
+      - link "Users" [ref=f7e19] [cursor=pointer]:
+        - /url: /admin/users
+      - link "Reports" [ref=f7e25] [cursor=pointer]:
+        - /url: /admin/reports
+      - link "Stories" [ref=f7e28] [cursor=pointer]:
+        - /url: /admin/stories
+    - generic [ref=f7e33]:
+      - generic [ref=f7e34]: SB
+      - generic [ref=f7e35]:
+        - paragraph [ref=f7e36]: Story Browser
+        - paragraph [ref=f7e37]: story-browser@test.invalid
+      - button "Sign out" [ref=f7e38]
+  - generic [ref=f7e42]:
+    - banner [ref=f7e43]:
+      - generic [ref=f7e44]:
+        - button "Collapse sidebar" [ref=f7e45]
+        - generic [ref=f7e49]: LUVZY / Overview
+      - generic [ref=f7e50]:
+        - generic [ref=f7e51]: Administration workspace
+        - generic [ref=f7e52]: SB
+    - main [ref=f7e53]:
+      - generic [ref=f7e54]:
+        - generic [ref=f7e55]:
+          - generic [ref=f7e56]:
+            - paragraph [ref=f7e57]: Trust & safety
+            - heading "Stories" [level=1] [ref=f7e58]
+            - paragraph [ref=f7e59]: Review story metadata and record removal decisions. Media is not served in this console.
+          - generic [ref=f7e60]: Metadata only · no story content or media access
+        - region "Story analytics" [ref=f7e61]:
+          - article [ref=f7e62]:
+            - generic [ref=f7e63]: Matching stories
+            - paragraph [ref=f7e69]: "0"
+          - article [ref=f7e70]:
+            - generic [ref=f7e71]: Active
+            - paragraph [ref=f7e77]: "0"
+          - article [ref=f7e78]:
+            - generic [ref=f7e79]: Expired
+            - paragraph [ref=f7e85]: "0"
+          - article [ref=f7e86]:
+            - generic [ref=f7e87]: Removed
+            - paragraph [ref=f7e93]: "0"
+        - generic [ref=f7e94]:
+          - generic [ref=f7e95]:
+            - heading "Story creation trend" [level=2] [ref=f7e96]
+            - paragraph [ref=f7e97]: Creation date · 2026-10-28 to 2026-11-10
+          - generic [ref=f7e98]: No stories recorded in this period
+        - generic [ref=f7e100]:
+          - generic [ref=f7e101]:
+            - generic [ref=f7e102]:
+              - text: Search story/user ID
+              - textbox "Search story or user ID" [ref=f7e107]:
+                - /placeholder: Story ID or user ID
+            - generic [ref=f7e108]:
+              - text: Status
+              - combobox "Filter by story status" [ref=f7e109]:
+                - option "All statuses" [selected]
+                - option "active"
+                - option "expired"
+                - option "removed"
+            - generic [ref=f7e110]:
+              - text: Created from
+              - textbox "Stories created from" [ref=f7e111]
+            - generic [ref=f7e112]:
+              - text: Created to
+              - textbox "Stories created to" [ref=f7e113]
+            - generic [ref=f7e114]:
+              - text: Rows
+              - combobox "Rows per page" [ref=f7e115]:
+                - option "10"
+                - option "25" [selected]
+                - option "50"
+                - option "100"
+            - button "Apply" [ref=f7e116]
+            - button "Clear" [ref=f7e117]
+          - table [ref=f7e119]:
+            - rowgroup [ref=f7e120]:
+              - row [ref=f7e121]:
+                - columnheader "Story" [ref=f7e122]
+                - columnheader "Media type" [ref=f7e123]
+                - columnheader "Status" [ref=f7e124]
+                - columnheader "Created" [ref=f7e125]
+                - columnheader "Expires" [ref=f7e126]
+                - columnheader "View" [ref=f7e127]
+            - rowgroup [ref=f7e128]:
+              - row [ref=f7e129]:
+                - cell [ref=f7e130]:
+                  - paragraph [ref=f7e135]: No stories stored
+                  - paragraph [ref=f7e136]: The existing client prototype keeps stories locally; this list fills when a backend writer is integrated.
+          - generic [ref=f7e137]:
+            - paragraph [ref=f7e138]: Showing 0–0 of 0
+            - navigation "Story pages" [ref=f7e139]:
+              - link [disabled]:
+                - /url: ""
+              - link "1" [ref=f7e140] [cursor=pointer]:
+                - /url: http://127.0.0.1:8765/admin/stories?page=1
+              - link [disabled]:
+                - /url: ""

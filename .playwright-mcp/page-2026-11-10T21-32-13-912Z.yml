@@ -1,0 +1,573 @@
+- generic [active] [ref=f1e1]:
+  - generic [ref=f1e3]:
+    - link "Skip to main content" [ref=f1e4] [cursor=pointer]:
+      - /url: "#main-content"
+    - complementary [ref=f1e5]:
+      - generic [ref=f1e6]:
+        - generic [ref=f1e7]: L
+        - generic [ref=f1e8]:
+          - paragraph [ref=f1e9]: LUVZY
+          - paragraph [ref=f1e10]: Administration
+      - navigation "Administration" [ref=f1e12]:
+        - generic [ref=f1e13]:
+          - paragraph [ref=f1e14]: Overview
+          - link "Dashboard" [ref=f1e16] [cursor=pointer]:
+            - /url: /admin/dashboard
+        - generic [ref=f1e23]:
+          - paragraph [ref=f1e24]: Community
+          - link "Users" [ref=f1e26] [cursor=pointer]:
+            - /url: /admin/users
+        - generic [ref=f1e33]:
+          - paragraph [ref=f1e34]: Trust & safety
+          - generic [ref=f1e35]:
+            - link "User reports" [ref=f1e36] [cursor=pointer]:
+              - /url: /admin/reports
+            - link "Stories" [ref=f1e40] [cursor=pointer]:
+              - /url: /admin/stories
+            - link "Story reports" [ref=f1e45] [cursor=pointer]:
+              - /url: /admin/story-reports
+        - generic [ref=f1e49]:
+          - paragraph [ref=f1e50]: Finance
+          - generic [ref=f1e51]:
+            - link "Coin packages" [ref=f1e52] [cursor=pointer]:
+              - /url: /admin/coin-packages
+            - link "Wallet ledger" [ref=f1e59] [cursor=pointer]:
+              - /url: /admin/wallets
+            - link "Withdrawals" [ref=f1e64] [cursor=pointer]:
+              - /url: /admin/withdrawals
+        - generic [ref=f1e70]:
+          - paragraph [ref=f1e71]: Administration
+          - generic [ref=f1e72]:
+            - link "Notification drafts" [ref=f1e73] [cursor=pointer]:
+              - /url: /admin/notification-templates
+            - link "Administrators" [ref=f1e80] [cursor=pointer]:
+              - /url: /admin/administrators
+            - link "Audit logs" [ref=f1e84] [cursor=pointer]:
+              - /url: /admin/audit-logs
+      - generic [ref=f1e90]:
+        - generic [ref=f1e91]: LA
+        - generic [ref=f1e92]:
+          - paragraph [ref=f1e93]: Luvzy Admin
+          - paragraph [ref=f1e94]: admin@luvzy.com
+        - button "Sign out" [ref=f1e95]
+    - generic [ref=f1e99]:
+      - banner [ref=f1e100]:
+        - generic [ref=f1e101]:
+          - button "Collapse sidebar" [ref=f1e102]
+          - generic [ref=f1e106]: LUVZY/Users
+        - generic [ref=f1e107]:
+          - generic [ref=f1e108]: Administration workspace
+          - generic "Signed in as Luvzy Admin" [ref=f1e109]: LA
+      - main [ref=f1e110]:
+        - generic [ref=f1e111]:
+          - generic [ref=f1e112]:
+            - generic [ref=f1e113]:
+              - paragraph [ref=f1e114]: Community
+              - heading "Users" [level=1] [ref=f1e115]
+              - paragraph [ref=f1e116]: Review account status and basic profile metadata.
+            - generic [ref=f1e117]:
+              - button "Export CSV" [ref=f1e118]
+              - generic [ref=f1e122]: Records are drawn from the connected database.
+          - region "User analytics" [ref=f1e123]:
+            - article [ref=f1e124]:
+              - generic [ref=f1e125]: Matching users
+              - paragraph [ref=f1e133]: "52"
+            - article [ref=f1e134]:
+              - generic [ref=f1e135]: New in range
+              - paragraph [ref=f1e141]: "15"
+            - article [ref=f1e142]:
+              - generic [ref=f1e143]: Suspended
+              - paragraph [ref=f1e149]: "0"
+            - article [ref=f1e150]:
+              - generic [ref=f1e151]: No profile record
+              - paragraph [ref=f1e157]: "1"
+          - region "Profile data coverage" [ref=f1e158]:
+            - generic [ref=f1e159]:
+              - generic [ref=f1e160]:
+                - heading "Profile data coverage" [level=2] [ref=f1e161]
+                - paragraph [ref=f1e162]: Stored-field coverage for the matching user set. This is not a profile completion score.
+              - paragraph [ref=f1e163]: 52 matching users
+            - generic [ref=f1e164]:
+              - generic [ref=f1e166]:
+                - generic [ref=f1e167]: Profile record
+                - generic [ref=f1e168]:
+                  - text: "51"
+                  - generic [ref=f1e169]: · 98%
+              - generic [ref=f1e173]:
+                - generic [ref=f1e174]: Account type
+                - generic [ref=f1e175]:
+                  - text: "51"
+                  - generic [ref=f1e176]: · 98%
+              - generic [ref=f1e180]:
+                - generic [ref=f1e181]: Date of birth
+                - generic [ref=f1e182]:
+                  - text: "51"
+                  - generic [ref=f1e183]: · 98%
+              - generic [ref=f1e187]:
+                - generic [ref=f1e188]: City
+                - generic [ref=f1e189]:
+                  - text: "51"
+                  - generic [ref=f1e190]: · 98%
+              - generic [ref=f1e194]:
+                - generic [ref=f1e195]: Occupation
+                - generic [ref=f1e196]:
+                  - text: "51"
+                  - generic [ref=f1e197]: · 98%
+              - generic [ref=f1e201]:
+                - generic [ref=f1e202]: Bio
+                - generic [ref=f1e203]:
+                  - text: "51"
+                  - generic [ref=f1e204]: · 98%
+          - generic [ref=f1e207]:
+            - generic [ref=f1e208]:
+              - generic [ref=f1e209]:
+                - heading "Registration trend" [level=2] [ref=f1e210]
+                - paragraph [ref=f1e211]: 2026-10-28 – 2026-11-10
+              - generic [ref=f1e212]: New registrations
+            - application [ref=f1e217]:
+              - generic [ref=f1e229]:
+                - generic [ref=f1e230]:
+                  - generic [ref=f1e231]: 28 Oct
+                  - generic [ref=f1e233]: 29 Oct
+                  - generic [ref=f1e235]: 30 Oct
+                  - generic [ref=f1e237]: 31 Oct
+                  - generic [ref=f1e239]: 1 Nov
+                  - generic [ref=f1e241]: 2 Nov
+                  - generic [ref=f1e243]: 3 Nov
+                  - generic [ref=f1e245]: 4 Nov
+                  - generic [ref=f1e247]: 5 Nov
+                  - generic [ref=f1e249]: 6 Nov
+                  - generic [ref=f1e251]: 7 Nov
+                  - generic [ref=f1e253]: 8 Nov
+                  - generic [ref=f1e255]: 9 Nov
+                  - generic [ref=f1e257]: 10 Nov
+                - generic [ref=f1e259]:
+                  - generic [ref=f1e260]: "0"
+                  - generic [ref=f1e262]: "1"
+                  - generic [ref=f1e264]: "2"
+                  - generic [ref=f1e266]: "3"
+                  - generic [ref=f1e268]: "4"
+            - generic [ref=f1e270]:
+              - generic [ref=f1e271]: Account types
+              - generic [ref=f1e272]:
+                - text: boy
+                - strong [ref=f1e273]: "17"
+              - generic [ref=f1e274]:
+                - text: girl
+                - strong [ref=f1e275]: "17"
+              - generic [ref=f1e276]:
+                - text: non binary
+                - strong [ref=f1e277]: "17"
+              - generic [ref=f1e278]:
+                - text: not set
+                - strong [ref=f1e279]: "1"
+          - generic [ref=f1e280]:
+            - generic [ref=f1e281]:
+              - generic [ref=f1e282]:
+                - generic [ref=f1e283]: Search users
+                - textbox "Search users" [ref=f1e288]:
+                  - /placeholder: Name or email
+              - generic [ref=f1e289]:
+                - text: Status
+                - combobox "Filter by status" [ref=f1e290]:
+                  - option "All statuses" [selected]
+                  - option "Active"
+                  - option "Suspended"
+              - generic [ref=f1e291]:
+                - text: Account type
+                - combobox "Filter by account type" [ref=f1e292]:
+                  - option "All types" [selected]
+                  - option "Boy"
+                  - option "Girl"
+              - generic [ref=f1e293]:
+                - text: Joined from
+                - textbox "Joined from" [ref=f1e294]
+              - generic [ref=f1e295]:
+                - text: Joined to
+                - textbox "Joined to" [ref=f1e296]
+              - generic [ref=f1e297]:
+                - text: Rows
+                - combobox "Rows per page" [ref=f1e298]:
+                  - option "10"
+                  - option "25" [selected]
+                  - option "50"
+                  - option "100"
+              - button "Apply" [ref=f1e299]
+              - button "Clear" [ref=f1e300]
+            - table [ref=f1e302]:
+              - rowgroup [ref=f1e303]:
+                - row [ref=f1e304]:
+                  - columnheader "User" [ref=f1e305]
+                  - columnheader "Type" [ref=f1e306]
+                  - columnheader "Status" [ref=f1e307]:
+                    - link "Status" [ref=f1e308] [cursor=pointer]:
+                      - /url: /admin/users?sort=status&direction=asc
+                  - columnheader "Joined" [ref=f1e309]:
+                    - link "Joined" [ref=f1e310] [cursor=pointer]:
+                      - /url: /admin/users?sort=created_at&direction=asc
+                  - columnheader "View" [ref=f1e311]
+              - rowgroup [ref=f1e312]:
+                - row [ref=f1e313]:
+                  - cell [ref=f1e314]:
+                    - 'link "T Test User User #1" [ref=f1e315] [cursor=pointer]':
+                      - /url: /admin/users/1
+                      - generic [ref=f1e316]: T
+                      - generic [ref=f1e317]:
+                        - generic [ref=f1e318]: Test User
+                        - generic [ref=f1e319]: "User #1"
+                  - cell "Not set" [ref=f1e320]
+                  - cell "active" [ref=f1e321]
+                  - cell "11 Nov 2026" [ref=f1e322]
+                  - cell [ref=f1e323]:
+                    - link "Details" [ref=f1e324] [cursor=pointer]:
+                      - /url: /admin/users/1
+                - row [ref=f1e325]:
+                  - cell [ref=f1e326]:
+                    - 'link "D Demo User 051 User #103" [ref=f1e327] [cursor=pointer]':
+                      - /url: /admin/users/103
+                      - generic [ref=f1e328]: D
+                      - generic [ref=f1e329]:
+                        - generic [ref=f1e330]: Demo User 051
+                        - generic [ref=f1e331]: "User #103"
+                  - cell "non_binary" [ref=f1e332]
+                  - cell "active" [ref=f1e333]
+                  - cell "11 Nov 2026" [ref=f1e334]
+                  - cell [ref=f1e335]:
+                    - link "Details" [ref=f1e336] [cursor=pointer]:
+                      - /url: /admin/users/103
+                - row [ref=f1e337]:
+                  - cell [ref=f1e338]:
+                    - 'link "D Demo User 050 User #102" [ref=f1e339] [cursor=pointer]':
+                      - /url: /admin/users/102
+                      - generic [ref=f1e340]: D
+                      - generic [ref=f1e341]:
+                        - generic [ref=f1e342]: Demo User 050
+                        - generic [ref=f1e343]: "User #102"
+                  - cell "boy" [ref=f1e344]
+                  - cell "active" [ref=f1e345]
+                  - cell "10 Nov 2026" [ref=f1e346]
+                  - cell [ref=f1e347]:
+                    - link "Details" [ref=f1e348] [cursor=pointer]:
+                      - /url: /admin/users/102
+                - row [ref=f1e349]:
+                  - cell [ref=f1e350]:
+                    - 'link "D Demo User 049 User #101" [ref=f1e351] [cursor=pointer]':
+                      - /url: /admin/users/101
+                      - generic [ref=f1e352]: D
+                      - generic [ref=f1e353]:
+                        - generic [ref=f1e354]: Demo User 049
+                        - generic [ref=f1e355]: "User #101"
+                  - cell "girl" [ref=f1e356]
+                  - cell "active" [ref=f1e357]
+                  - cell "9 Nov 2026" [ref=f1e358]
+                  - cell [ref=f1e359]:
+                    - link "Details" [ref=f1e360] [cursor=pointer]:
+                      - /url: /admin/users/101
+                - row [ref=f1e361]:
+                  - cell [ref=f1e362]:
+                    - 'link "D Demo User 048 User #100" [ref=f1e363] [cursor=pointer]':
+                      - /url: /admin/users/100
+                      - generic [ref=f1e364]: D
+                      - generic [ref=f1e365]:
+                        - generic [ref=f1e366]: Demo User 048
+                        - generic [ref=f1e367]: "User #100"
+                  - cell "non_binary" [ref=f1e368]
+                  - cell "active" [ref=f1e369]
+                  - cell "8 Nov 2026" [ref=f1e370]
+                  - cell [ref=f1e371]:
+                    - link "Details" [ref=f1e372] [cursor=pointer]:
+                      - /url: /admin/users/100
+                - row [ref=f1e373]:
+                  - cell [ref=f1e374]:
+                    - 'link "D Demo User 047 User #99" [ref=f1e375] [cursor=pointer]':
+                      - /url: /admin/users/99
+                      - generic [ref=f1e376]: D
+                      - generic [ref=f1e377]:
+                        - generic [ref=f1e378]: Demo User 047
+                        - generic [ref=f1e379]: "User #99"
+                  - cell "boy" [ref=f1e380]
+                  - cell "active" [ref=f1e381]
+                  - cell "7 Nov 2026" [ref=f1e382]
+                  - cell [ref=f1e383]:
+                    - link "Details" [ref=f1e384] [cursor=pointer]:
+                      - /url: /admin/users/99
+                - row [ref=f1e385]:
+                  - cell [ref=f1e386]:
+                    - 'link "D Demo User 046 User #98" [ref=f1e387] [cursor=pointer]':
+                      - /url: /admin/users/98
+                      - generic [ref=f1e388]: D
+                      - generic [ref=f1e389]:
+                        - generic [ref=f1e390]: Demo User 046
+                        - generic [ref=f1e391]: "User #98"
+                  - cell "girl" [ref=f1e392]
+                  - cell "active" [ref=f1e393]
+                  - cell "6 Nov 2026" [ref=f1e394]
+                  - cell [ref=f1e395]:
+                    - link "Details" [ref=f1e396] [cursor=pointer]:
+                      - /url: /admin/users/98
+                - row [ref=f1e397]:
+                  - cell [ref=f1e398]:
+                    - 'link "D Demo User 045 User #97" [ref=f1e399] [cursor=pointer]':
+                      - /url: /admin/users/97
+                      - generic [ref=f1e400]: D
+                      - generic [ref=f1e401]:
+                        - generic [ref=f1e402]: Demo User 045
+                        - generic [ref=f1e403]: "User #97"
+                  - cell "non_binary" [ref=f1e404]
+                  - cell "active" [ref=f1e405]
+                  - cell "5 Nov 2026" [ref=f1e406]
+                  - cell [ref=f1e407]:
+                    - link "Details" [ref=f1e408] [cursor=pointer]:
+                      - /url: /admin/users/97
+                - row [ref=f1e409]:
+                  - cell [ref=f1e410]:
+                    - 'link "D Demo User 044 User #96" [ref=f1e411] [cursor=pointer]':
+                      - /url: /admin/users/96
+                      - generic [ref=f1e412]: D
+                      - generic [ref=f1e413]:
+                        - generic [ref=f1e414]: Demo User 044
+                        - generic [ref=f1e415]: "User #96"
+                  - cell "boy" [ref=f1e416]
+                  - cell "active" [ref=f1e417]
+                  - cell "4 Nov 2026" [ref=f1e418]
+                  - cell [ref=f1e419]:
+                    - link "Details" [ref=f1e420] [cursor=pointer]:
+                      - /url: /admin/users/96
+                - row [ref=f1e421]:
+                  - cell [ref=f1e422]:
+                    - 'link "D Demo User 043 User #95" [ref=f1e423] [cursor=pointer]':
+                      - /url: /admin/users/95
+                      - generic [ref=f1e424]: D
+                      - generic [ref=f1e425]:
+                        - generic [ref=f1e426]: Demo User 043
+                        - generic [ref=f1e427]: "User #95"
+                  - cell "girl" [ref=f1e428]
+                  - cell "active" [ref=f1e429]
+                  - cell "3 Nov 2026" [ref=f1e430]
+                  - cell [ref=f1e431]:
+                    - link "Details" [ref=f1e432] [cursor=pointer]:
+                      - /url: /admin/users/95
+                - row [ref=f1e433]:
+                  - cell [ref=f1e434]:
+                    - 'link "D Demo User 042 User #94" [ref=f1e435] [cursor=pointer]':
+                      - /url: /admin/users/94
+                      - generic [ref=f1e436]: D
+                      - generic [ref=f1e437]:
+                        - generic [ref=f1e438]: Demo User 042
+                        - generic [ref=f1e439]: "User #94"
+                  - cell "non_binary" [ref=f1e440]
+                  - cell "active" [ref=f1e441]
+                  - cell "2 Nov 2026" [ref=f1e442]
+                  - cell [ref=f1e443]:
+                    - link "Details" [ref=f1e444] [cursor=pointer]:
+                      - /url: /admin/users/94
+                - row [ref=f1e445]:
+                  - cell [ref=f1e446]:
+                    - 'link "D Demo User 041 User #93" [ref=f1e447] [cursor=pointer]':
+                      - /url: /admin/users/93
+                      - generic [ref=f1e448]: D
+                      - generic [ref=f1e449]:
+                        - generic [ref=f1e450]: Demo User 041
+                        - generic [ref=f1e451]: "User #93"
+                  - cell "boy" [ref=f1e452]
+                  - cell "active" [ref=f1e453]
+                  - cell "1 Nov 2026" [ref=f1e454]
+                  - cell [ref=f1e455]:
+                    - link "Details" [ref=f1e456] [cursor=pointer]:
+                      - /url: /admin/users/93
+                - row [ref=f1e457]:
+                  - cell [ref=f1e458]:
+                    - 'link "D Demo User 040 User #92" [ref=f1e459] [cursor=pointer]':
+                      - /url: /admin/users/92
+                      - generic [ref=f1e460]: D
+                      - generic [ref=f1e461]:
+                        - generic [ref=f1e462]: Demo User 040
+                        - generic [ref=f1e463]: "User #92"
+                  - cell "girl" [ref=f1e464]
+                  - cell "active" [ref=f1e465]
+                  - cell "31 Oct 2026" [ref=f1e466]
+                  - cell [ref=f1e467]:
+                    - link "Details" [ref=f1e468] [cursor=pointer]:
+                      - /url: /admin/users/92
+                - row [ref=f1e469]:
+                  - cell [ref=f1e470]:
+                    - 'link "D Demo User 039 User #91" [ref=f1e471] [cursor=pointer]':
+                      - /url: /admin/users/91
+                      - generic [ref=f1e472]: D
+                      - generic [ref=f1e473]:
+                        - generic [ref=f1e474]: Demo User 039
+                        - generic [ref=f1e475]: "User #91"
+                  - cell "non_binary" [ref=f1e476]
+                  - cell "active" [ref=f1e477]
+                  - cell "30 Oct 2026" [ref=f1e478]
+                  - cell [ref=f1e479]:
+                    - link "Details" [ref=f1e480] [cursor=pointer]:
+                      - /url: /admin/users/91
+                - row [ref=f1e481]:
+                  - cell [ref=f1e482]:
+                    - 'link "D Demo User 038 User #90" [ref=f1e483] [cursor=pointer]':
+                      - /url: /admin/users/90
+                      - generic [ref=f1e484]: D
+                      - generic [ref=f1e485]:
+                        - generic [ref=f1e486]: Demo User 038
+                        - generic [ref=f1e487]: "User #90"
+                  - cell "boy" [ref=f1e488]
+                  - cell "active" [ref=f1e489]
+                  - cell "29 Oct 2026" [ref=f1e490]
+                  - cell [ref=f1e491]:
+                    - link "Details" [ref=f1e492] [cursor=pointer]:
+                      - /url: /admin/users/90
+                - row [ref=f1e493]:
+                  - cell [ref=f1e494]:
+                    - 'link "D Demo User 037 User #89" [ref=f1e495] [cursor=pointer]':
+                      - /url: /admin/users/89
+                      - generic [ref=f1e496]: D
+                      - generic [ref=f1e497]:
+                        - generic [ref=f1e498]: Demo User 037
+                        - generic [ref=f1e499]: "User #89"
+                  - cell "girl" [ref=f1e500]
+                  - cell "active" [ref=f1e501]
+                  - cell "28 Oct 2026" [ref=f1e502]
+                  - cell [ref=f1e503]:
+                    - link "Details" [ref=f1e504] [cursor=pointer]:
+                      - /url: /admin/users/89
+                - row [ref=f1e505]:
+                  - cell [ref=f1e506]:
+                    - 'link "D Demo User 036 User #88" [ref=f1e507] [cursor=pointer]':
+                      - /url: /admin/users/88
+                      - generic [ref=f1e508]: D
+                      - generic [ref=f1e509]:
+                        - generic [ref=f1e510]: Demo User 036
+                        - generic [ref=f1e511]: "User #88"
+                  - cell "non_binary" [ref=f1e512]
+                  - cell "active" [ref=f1e513]
+                  - cell "27 Oct 2026" [ref=f1e514]
+                  - cell [ref=f1e515]:
+                    - link "Details" [ref=f1e516] [cursor=pointer]:
+                      - /url: /admin/users/88
+                - row [ref=f1e517]:
+                  - cell [ref=f1e518]:
+                    - 'link "D Demo User 035 User #87" [ref=f1e519] [cursor=pointer]':
+                      - /url: /admin/users/87
+                      - generic [ref=f1e520]: D
+                      - generic [ref=f1e521]:
+                        - generic [ref=f1e522]: Demo User 035
+                        - generic [ref=f1e523]: "User #87"
+                  - cell "boy" [ref=f1e524]
+                  - cell "active" [ref=f1e525]
+                  - cell "26 Oct 2026" [ref=f1e526]
+                  - cell [ref=f1e527]:
+                    - link "Details" [ref=f1e528] [cursor=pointer]:
+                      - /url: /admin/users/87
+                - row [ref=f1e529]:
+                  - cell [ref=f1e530]:
+                    - 'link "D Demo User 034 User #86" [ref=f1e531] [cursor=pointer]':
+                      - /url: /admin/users/86
+                      - generic [ref=f1e532]: D
+                      - generic [ref=f1e533]:
+                        - generic [ref=f1e534]: Demo User 034
+                        - generic [ref=f1e535]: "User #86"
+                  - cell "girl" [ref=f1e536]
+                  - cell "active" [ref=f1e537]
+                  - cell "25 Oct 2026" [ref=f1e538]
+                  - cell [ref=f1e539]:
+                    - link "Details" [ref=f1e540] [cursor=pointer]:
+                      - /url: /admin/users/86
+                - row [ref=f1e541]:
+                  - cell [ref=f1e542]:
+                    - 'link "D Demo User 033 User #85" [ref=f1e543] [cursor=pointer]':
+                      - /url: /admin/users/85
+                      - generic [ref=f1e544]: D
+                      - generic [ref=f1e545]:
+                        - generic [ref=f1e546]: Demo User 033
+                        - generic [ref=f1e547]: "User #85"
+                  - cell "non_binary" [ref=f1e548]
+                  - cell "active" [ref=f1e549]
+                  - cell "24 Oct 2026" [ref=f1e550]
+                  - cell [ref=f1e551]:
+                    - link "Details" [ref=f1e552] [cursor=pointer]:
+                      - /url: /admin/users/85
+                - row [ref=f1e553]:
+                  - cell [ref=f1e554]:
+                    - 'link "D Demo User 032 User #84" [ref=f1e555] [cursor=pointer]':
+                      - /url: /admin/users/84
+                      - generic [ref=f1e556]: D
+                      - generic [ref=f1e557]:
+                        - generic [ref=f1e558]: Demo User 032
+                        - generic [ref=f1e559]: "User #84"
+                  - cell "boy" [ref=f1e560]
+                  - cell "active" [ref=f1e561]
+                  - cell "23 Oct 2026" [ref=f1e562]
+                  - cell [ref=f1e563]:
+                    - link "Details" [ref=f1e564] [cursor=pointer]:
+                      - /url: /admin/users/84
+                - row [ref=f1e565]:
+                  - cell [ref=f1e566]:
+                    - 'link "D Demo User 031 User #83" [ref=f1e567] [cursor=pointer]':
+                      - /url: /admin/users/83
+                      - generic [ref=f1e568]: D
+                      - generic [ref=f1e569]:
+                        - generic [ref=f1e570]: Demo User 031
+                        - generic [ref=f1e571]: "User #83"
+                  - cell "girl" [ref=f1e572]
+                  - cell "active" [ref=f1e573]
+                  - cell "22 Oct 2026" [ref=f1e574]
+                  - cell [ref=f1e575]:
+                    - link "Details" [ref=f1e576] [cursor=pointer]:
+                      - /url: /admin/users/83
+                - row [ref=f1e577]:
+                  - cell [ref=f1e578]:
+                    - 'link "D Demo User 030 User #82" [ref=f1e579] [cursor=pointer]':
+                      - /url: /admin/users/82
+                      - generic [ref=f1e580]: D
+                      - generic [ref=f1e581]:
+                        - generic [ref=f1e582]: Demo User 030
+                        - generic [ref=f1e583]: "User #82"
+                  - cell "non_binary" [ref=f1e584]
+                  - cell "active" [ref=f1e585]
+                  - cell "21 Oct 2026" [ref=f1e586]
+                  - cell [ref=f1e587]:
+                    - link "Details" [ref=f1e588] [cursor=pointer]:
+                      - /url: /admin/users/82
+                - row [ref=f1e589]:
+                  - cell [ref=f1e590]:
+                    - 'link "D Demo User 029 User #81" [ref=f1e591] [cursor=pointer]':
+                      - /url: /admin/users/81
+                      - generic [ref=f1e592]: D
+                      - generic [ref=f1e593]:
+                        - generic [ref=f1e594]: Demo User 029
+                        - generic [ref=f1e595]: "User #81"
+                  - cell "boy" [ref=f1e596]
+                  - cell "active" [ref=f1e597]
+                  - cell "20 Oct 2026" [ref=f1e598]
+                  - cell [ref=f1e599]:
+                    - link "Details" [ref=f1e600] [cursor=pointer]:
+                      - /url: /admin/users/81
+                - row [ref=f1e601]:
+                  - cell [ref=f1e602]:
+                    - 'link "D Demo User 028 User #80" [ref=f1e603] [cursor=pointer]':
+                      - /url: /admin/users/80
+                      - generic [ref=f1e604]: D
+                      - generic [ref=f1e605]:
+                        - generic [ref=f1e606]: Demo User 028
+                        - generic [ref=f1e607]: "User #80"
+                  - cell "girl" [ref=f1e608]
+                  - cell "active" [ref=f1e609]
+                  - cell "19 Oct 2026" [ref=f1e610]
+                  - cell [ref=f1e611]:
+                    - link "Details" [ref=f1e612] [cursor=pointer]:
+                      - /url: /admin/users/80
+            - generic [ref=f1e613]:
+              - paragraph [ref=f1e614]: Showing 1–25 of 52
+              - navigation "User pages" [ref=f1e615]:
+                - link [disabled]:
+                  - /url: ""
+                - link "1" [ref=f1e616] [cursor=pointer]:
+                  - /url: http://127.0.0.1:8765/admin/users?page=1
+                - link "2" [ref=f1e617] [cursor=pointer]:
+                  - /url: http://127.0.0.1:8765/admin/users?page=2
+                - link "3" [ref=f1e618] [cursor=pointer]:
+                  - /url: http://127.0.0.1:8765/admin/users?page=3
+                - link [ref=f1e619] [cursor=pointer]:
+                  - /url: http://127.0.0.1:8765/admin/users?page=2
+  - generic [aria-hidden] [ref=f1e622]: "0"

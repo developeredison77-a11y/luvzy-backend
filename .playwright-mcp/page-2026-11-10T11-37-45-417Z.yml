@@ -1,0 +1,143 @@
+- generic [ref=f22e3]:
+  - complementary [ref=f22e4]:
+    - generic [ref=f22e5]:
+      - generic [ref=f22e6]: L
+      - generic [ref=f22e7]:
+        - paragraph [ref=f22e8]: LUVZY
+        - paragraph [ref=f22e9]: Administration
+    - navigation "Administration" [ref=f22e11]:
+      - paragraph [ref=f22e12]: Workspace
+      - link "Overview" [ref=f22e13] [cursor=pointer]:
+        - /url: /admin/dashboard
+      - link "Users" [ref=f22e19] [cursor=pointer]:
+        - /url: /admin/users
+      - link "Reports" [ref=f22e25] [cursor=pointer]:
+        - /url: /admin/reports
+      - link "Stories" [ref=f22e28] [cursor=pointer]:
+        - /url: /admin/stories
+      - link "Story reports" [ref=f22e32] [cursor=pointer]:
+        - /url: /admin/story-reports
+      - link "Coin packages" [ref=f22e35] [cursor=pointer]:
+        - /url: /admin/coin-packages
+      - link "Wallet ledger" [ref=f22e41] [cursor=pointer]:
+        - /url: /admin/wallets
+      - link "Withdrawals" [ref=f22e45] [cursor=pointer]:
+        - /url: /admin/withdrawals
+      - link "Notification drafts" [ref=f22e50] [cursor=pointer]:
+        - /url: /admin/notification-templates
+      - link "Administrators" [ref=f22e56] [cursor=pointer]:
+        - /url: /admin/administrators
+      - link "Audit logs" [ref=f22e59] [cursor=pointer]:
+        - /url: /admin/audit-logs
+    - generic [ref=f22e64]:
+      - generic [ref=f22e65]: SB
+      - generic [ref=f22e66]:
+        - paragraph [ref=f22e67]: Story Browser
+        - paragraph [ref=f22e68]: story-browser@test.invalid
+      - button "Sign out" [ref=f22e69]
+  - generic [ref=f22e73]:
+    - banner [ref=f22e74]:
+      - generic [ref=f22e75]:
+        - button "Collapse sidebar" [ref=f22e76]
+        - generic [ref=f22e80]: LUVZY / Overview
+      - generic [ref=f22e81]:
+        - generic [ref=f22e82]: Administration workspace
+        - generic [ref=f22e83]: SB
+    - main [ref=f22e84]:
+      - generic [ref=f22e85]:
+        - generic [ref=f22e86]:
+          - generic [ref=f22e87]:
+            - paragraph [ref=f22e88]: Trust & safety
+            - heading "Stories" [level=1] [ref=f22e89]
+            - paragraph [ref=f22e90]: Review story metadata and record removal decisions. Media is not served in this console.
+          - generic [ref=f22e91]: Metadata only · no story content or media access
+        - region "Story analytics" [ref=f22e92]:
+          - article [ref=f22e93]:
+            - generic [ref=f22e94]: Matching stories
+            - paragraph [ref=f22e100]: "2"
+          - article [ref=f22e101]:
+            - generic [ref=f22e102]: Active
+            - paragraph [ref=f22e108]: "1"
+          - article [ref=f22e109]:
+            - generic [ref=f22e110]: Expired
+            - paragraph [ref=f22e116]: "0"
+          - article [ref=f22e117]:
+            - generic [ref=f22e118]: Removed
+            - paragraph [ref=f22e124]: "1"
+        - generic [ref=f22e126]:
+          - heading "Story creation trend" [level=2] [ref=f22e127]
+          - paragraph [ref=f22e128]: Creation date · 2026-10-28 to 2026-11-10
+        - generic [ref=f22e131]:
+          - generic [ref=f22e132]:
+            - generic [ref=f22e133]:
+              - text: Search story/user ID
+              - textbox "Search story or user ID" [ref=f22e138]:
+                - /placeholder: Story ID or user ID
+            - generic [ref=f22e139]:
+              - text: Status
+              - combobox "Filter by story status" [ref=f22e140]:
+                - option "All statuses" [selected]
+                - option "active"
+                - option "expired"
+                - option "removed"
+            - generic [ref=f22e141]:
+              - text: Created from
+              - textbox "Stories created from" [ref=f22e142]
+            - generic [ref=f22e143]:
+              - text: Created to
+              - textbox "Stories created to" [ref=f22e144]
+            - generic [ref=f22e145]:
+              - text: Rows
+              - combobox "Rows per page" [ref=f22e146]:
+                - option "10"
+                - option "25" [selected]
+                - option "50"
+                - option "100"
+            - button "Apply" [ref=f22e147]
+            - button "Clear" [ref=f22e148]
+          - table [ref=f22e150]:
+            - rowgroup [ref=f22e151]:
+              - row [ref=f22e152]:
+                - columnheader "Story" [ref=f22e153]
+                - columnheader "Sort by Media type" [ref=f22e154]:
+                  - button "Sort by Media type" [ref=f22e155]: Media type
+                - columnheader "Sort by Status" [ref=f22e159]:
+                  - button "Sort by Status" [ref=f22e160]: Status
+                - columnheader "Sort by Created" [ref=f22e164]:
+                  - button "Sort by Created" [ref=f22e165]: Created
+                - columnheader "Expires" [ref=f22e169]
+                - columnheader "View" [ref=f22e170]
+            - rowgroup [ref=f22e171]:
+              - row [ref=f22e172]:
+                - cell [ref=f22e173]:
+                  - 'link "Story #2" [ref=f22e174] [cursor=pointer]':
+                    - /url: /admin/stories/2
+                  - paragraph [ref=f22e175]: "Owner #1"
+                - cell "video" [ref=f22e176]
+                - cell "active" [ref=f22e177]
+                - cell "10 Nov 2026" [ref=f22e178]
+                - cell "11 Nov 2026" [ref=f22e179]
+                - cell [ref=f22e180]:
+                  - link "Details" [ref=f22e181] [cursor=pointer]:
+                    - /url: /admin/stories/2
+              - row [ref=f22e182]:
+                - cell [ref=f22e183]:
+                  - 'link "Story #1" [ref=f22e184] [cursor=pointer]':
+                    - /url: /admin/stories/1
+                  - paragraph [ref=f22e185]: "Owner #1"
+                - cell "image" [ref=f22e186]
+                - cell "removed" [ref=f22e187]
+                - cell "10 Nov 2026" [ref=f22e188]
+                - cell "11 Nov 2026" [ref=f22e189]
+                - cell [ref=f22e190]:
+                  - link "Details" [ref=f22e191] [cursor=pointer]:
+                    - /url: /admin/stories/1
+          - generic [ref=f22e192]:
+            - paragraph [ref=f22e193]: Showing 1–2 of 2
+            - navigation "Story pages" [ref=f22e194]:
+              - link [disabled]:
+                - /url: ""
+              - link "1" [ref=f22e195] [cursor=pointer]:
+                - /url: http://127.0.0.1:8765/admin/stories?page=1
+              - link [disabled]:
+                - /url: ""

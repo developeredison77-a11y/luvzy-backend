@@ -1,0 +1,157 @@
+- generic [active] [ref=f23e1]:
+  - generic [ref=f23e3]:
+    - complementary [ref=f23e4]:
+      - generic [ref=f23e5]:
+        - generic [ref=f23e6]: L
+        - generic [ref=f23e7]:
+          - paragraph [ref=f23e8]: LUVZY
+          - paragraph [ref=f23e9]: Administration
+      - navigation "Administration" [ref=f23e11]:
+        - paragraph [ref=f23e12]: Workspace
+        - link "Overview" [ref=f23e13] [cursor=pointer]:
+          - /url: /admin/dashboard
+        - link "Users" [ref=f23e19] [cursor=pointer]:
+          - /url: /admin/users
+        - link "Reports" [ref=f23e25] [cursor=pointer]:
+          - /url: /admin/reports
+        - link "Stories" [ref=f23e28] [cursor=pointer]:
+          - /url: /admin/stories
+        - link "Story reports" [ref=f23e32] [cursor=pointer]:
+          - /url: /admin/story-reports
+        - link "Coin packages" [ref=f23e35] [cursor=pointer]:
+          - /url: /admin/coin-packages
+        - link "Wallet ledger" [ref=f23e41] [cursor=pointer]:
+          - /url: /admin/wallets
+        - link "Withdrawals" [ref=f23e45] [cursor=pointer]:
+          - /url: /admin/withdrawals
+        - link "Notification drafts" [ref=f23e50] [cursor=pointer]:
+          - /url: /admin/notification-templates
+        - link "Administrators" [ref=f23e56] [cursor=pointer]:
+          - /url: /admin/administrators
+        - link "Audit logs" [ref=f23e59] [cursor=pointer]:
+          - /url: /admin/audit-logs
+      - generic [ref=f23e64]:
+        - generic [ref=f23e65]: SB
+        - generic [ref=f23e66]:
+          - paragraph [ref=f23e67]: Story Browser
+          - paragraph [ref=f23e68]: story-browser@test.invalid
+        - button "Sign out" [ref=f23e69]
+    - generic [ref=f23e73]:
+      - banner [ref=f23e74]:
+        - generic [ref=f23e75]:
+          - button "Collapse sidebar" [ref=f23e76]
+          - generic [ref=f23e80]: LUVZY / Overview
+        - generic [ref=f23e81]:
+          - generic [ref=f23e82]: Administration workspace
+          - generic [ref=f23e83]: SB
+      - main [ref=f23e84]:
+        - generic [ref=f23e85]:
+          - generic [ref=f23e86]:
+            - generic [ref=f23e87]:
+              - paragraph [ref=f23e88]: Trust & safety
+              - heading "Stories" [level=1] [ref=f23e89]
+              - paragraph [ref=f23e90]: Review story metadata and record removal decisions. Media is not served in this console.
+            - generic [ref=f23e91]: Metadata only · no story content or media access
+          - region "Story analytics" [ref=f23e92]:
+            - article [ref=f23e93]:
+              - generic [ref=f23e94]: Matching stories
+              - paragraph [ref=f23e100]: "1"
+            - article [ref=f23e101]:
+              - generic [ref=f23e102]: Active
+              - paragraph [ref=f23e108]: "1"
+            - article [ref=f23e109]:
+              - generic [ref=f23e110]: Expired
+              - paragraph [ref=f23e116]: "0"
+            - article [ref=f23e117]:
+              - generic [ref=f23e118]: Removed
+              - paragraph [ref=f23e124]: "1"
+          - generic [ref=f23e125]:
+            - generic [ref=f23e126]:
+              - heading "Story creation trend" [level=2] [ref=f23e127]
+              - paragraph [ref=f23e128]: Creation date · 2026-10-28 to 2026-11-10
+            - application [ref=f23e132]:
+              - generic [ref=f23e144]:
+                - generic [ref=f23e145]:
+                  - generic [ref=f23e146]: 28 Oct
+                  - generic [ref=f23e148]: 29 Oct
+                  - generic [ref=f23e150]: 30 Oct
+                  - generic [ref=f23e152]: 31 Oct
+                  - generic [ref=f23e154]: 1 Nov
+                  - generic [ref=f23e156]: 2 Nov
+                  - generic [ref=f23e158]: 3 Nov
+                  - generic [ref=f23e160]: 4 Nov
+                  - generic [ref=f23e162]: 5 Nov
+                  - generic [ref=f23e164]: 6 Nov
+                  - generic [ref=f23e166]: 7 Nov
+                  - generic [ref=f23e168]: 8 Nov
+                  - generic [ref=f23e170]: 9 Nov
+                  - generic [ref=f23e172]: 10 Nov
+                - generic [ref=f23e174]:
+                  - generic [ref=f23e175]: "0"
+                  - generic [ref=f23e177]: "1"
+                  - generic [ref=f23e179]: "2"
+                  - generic [ref=f23e181]: "3"
+                  - generic [ref=f23e183]: "4"
+          - generic [ref=f23e185]:
+            - generic [ref=f23e186]:
+              - generic [ref=f23e187]:
+                - text: Search story/user ID
+                - textbox "Search story or user ID" [ref=f23e192]:
+                  - /placeholder: Story ID or user ID
+              - generic [ref=f23e193]:
+                - text: Status
+                - combobox "Filter by story status" [ref=f23e194]:
+                  - option "All statuses"
+                  - option "active" [selected]
+                  - option "expired"
+                  - option "removed"
+              - generic [ref=f23e195]:
+                - text: Created from
+                - textbox "Stories created from" [ref=f23e196]
+              - generic [ref=f23e197]:
+                - text: Created to
+                - textbox "Stories created to" [ref=f23e198]
+              - generic [ref=f23e199]:
+                - text: Rows
+                - combobox "Rows per page" [ref=f23e200]:
+                  - option "10" [selected]
+                  - option "25"
+                  - option "50"
+                  - option "100"
+              - button "Apply" [ref=f23e201]
+              - button "Clear" [ref=f23e202]
+            - table [ref=f23e204]:
+              - rowgroup [ref=f23e205]:
+                - row [ref=f23e206]:
+                  - columnheader "Story" [ref=f23e207]
+                  - columnheader "Sort by Media type" [ref=f23e208]:
+                    - button "Sort by Media type" [ref=f23e209]: Media type
+                  - columnheader "Sort by Status" [ref=f23e213]:
+                    - button "Sort by Status" [ref=f23e214]: Status
+                  - columnheader "Sort by Created, currently descending" [ref=f23e218]:
+                    - button "Sort by Created, currently descending" [ref=f23e219]: Created
+                  - columnheader "Expires" [ref=f23e222]
+                  - columnheader "View" [ref=f23e223]
+              - rowgroup [ref=f23e224]:
+                - row [ref=f23e225]:
+                  - cell [ref=f23e226]:
+                    - 'link "Story #2" [ref=f23e227] [cursor=pointer]':
+                      - /url: /admin/stories/2?status=active&per_page=10
+                    - paragraph [ref=f23e228]: "Owner #1"
+                  - cell "video" [ref=f23e229]
+                  - cell "active" [ref=f23e230]
+                  - cell "10 Nov 2026" [ref=f23e231]
+                  - cell "11 Nov 2026" [ref=f23e232]
+                  - cell [ref=f23e233]:
+                    - link "Details" [ref=f23e234] [cursor=pointer]:
+                      - /url: /admin/stories/2?status=active&per_page=10
+            - generic [ref=f23e235]:
+              - paragraph [ref=f23e236]: Showing 1–1 of 1
+              - navigation "Story pages" [ref=f23e237]:
+                - link [disabled]:
+                  - /url: ""
+                - link "1" [ref=f23e238] [cursor=pointer]:
+                  - /url: http://127.0.0.1:8765/admin/stories?status=active&per_page=10&page=1
+                - link [disabled]:
+                  - /url: ""
+  - generic [aria-hidden] [ref=f23e239]: "0"

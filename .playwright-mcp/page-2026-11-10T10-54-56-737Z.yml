@@ -1,0 +1,173 @@
+- generic [active] [ref=f12e1]:
+  - generic [ref=f12e3]:
+    - complementary [ref=f12e4]:
+      - generic [ref=f12e5]:
+        - generic [ref=f12e6]: L
+        - generic [ref=f12e7]:
+          - paragraph [ref=f12e8]: LUVZY
+          - paragraph [ref=f12e9]: Administration
+      - navigation "Administration" [ref=f12e11]:
+        - paragraph [ref=f12e12]: Workspace
+        - link "Overview" [ref=f12e13] [cursor=pointer]:
+          - /url: /admin/dashboard
+        - link "Users" [ref=f12e19] [cursor=pointer]:
+          - /url: /admin/users
+        - link "Reports" [ref=f12e25] [cursor=pointer]:
+          - /url: /admin/reports
+        - link "Stories" [ref=f12e28] [cursor=pointer]:
+          - /url: /admin/stories
+        - link "Story reports" [ref=f12e32] [cursor=pointer]:
+          - /url: /admin/story-reports
+        - link "Coin packages" [ref=f12e35] [cursor=pointer]:
+          - /url: /admin/coin-packages
+        - link "Wallet ledger" [ref=f12e41] [cursor=pointer]:
+          - /url: /admin/wallets
+        - link "Withdrawals" [ref=f12e45] [cursor=pointer]:
+          - /url: /admin/withdrawals
+        - link "Administrators" [ref=f12e50] [cursor=pointer]:
+          - /url: /admin/administrators
+        - link "Audit logs" [ref=f12e53] [cursor=pointer]:
+          - /url: /admin/audit-logs
+      - generic [ref=f12e58]:
+        - generic [ref=f12e59]: SB
+        - generic [ref=f12e60]:
+          - paragraph [ref=f12e61]: Story Browser
+          - paragraph [ref=f12e62]: story-browser@test.invalid
+        - button "Sign out" [ref=f12e63]
+    - generic [ref=f12e67]:
+      - banner [ref=f12e68]:
+        - generic [ref=f12e69]:
+          - button "Collapse sidebar" [ref=f12e70]
+          - generic [ref=f12e74]: LUVZY / Overview
+        - generic [ref=f12e75]:
+          - generic [ref=f12e76]: Administration workspace
+          - generic [ref=f12e77]: SB
+      - main [ref=f12e78]:
+        - generic [ref=f12e79]:
+          - generic [ref=f12e80]:
+            - generic [ref=f12e81]:
+              - paragraph [ref=f12e82]: Trust & safety
+              - heading "Story reports" [level=1] [ref=f12e83]
+              - paragraph [ref=f12e84]: Review report metadata and record decisions. Evidence requires a separate permission and audited purpose.
+            - generic [ref=f12e85]: Evidence hidden by default
+          - region "Story report analytics" [ref=f12e86]:
+            - article [ref=f12e87]:
+              - generic [ref=f12e88]: Matching reports
+              - paragraph [ref=f12e93]: "1"
+            - article [ref=f12e94]:
+              - generic [ref=f12e95]: Open
+              - paragraph [ref=f12e101]: "1"
+            - article [ref=f12e102]:
+              - generic [ref=f12e103]: High priority open
+              - paragraph [ref=f12e108]: "1"
+            - article [ref=f12e109]:
+              - generic [ref=f12e110]: Resolved in range
+              - paragraph [ref=f12e116]: "0"
+          - generic [ref=f12e117]:
+            - generic [ref=f12e118]:
+              - generic [ref=f12e119]:
+                - heading "Story report volume" [level=2] [ref=f12e120]
+                - paragraph [ref=f12e121]: Submitted date · 2026-10-28 to 2026-11-10
+              - generic [ref=f12e123]:
+                - text: open
+                - strong [ref=f12e124]: "1"
+            - application [ref=f12e128]:
+              - generic [ref=f12e140]:
+                - generic [ref=f12e141]:
+                  - generic [ref=f12e142]: 28 Oct
+                  - generic [ref=f12e144]: 29 Oct
+                  - generic [ref=f12e146]: 30 Oct
+                  - generic [ref=f12e148]: 31 Oct
+                  - generic [ref=f12e150]: 1 Nov
+                  - generic [ref=f12e152]: 2 Nov
+                  - generic [ref=f12e154]: 3 Nov
+                  - generic [ref=f12e156]: 4 Nov
+                  - generic [ref=f12e158]: 5 Nov
+                  - generic [ref=f12e160]: 6 Nov
+                  - generic [ref=f12e162]: 7 Nov
+                  - generic [ref=f12e164]: 8 Nov
+                  - generic [ref=f12e166]: 9 Nov
+                  - generic [ref=f12e168]: 10 Nov
+                - generic [ref=f12e170]:
+                  - generic [ref=f12e171]: "0"
+                  - generic [ref=f12e173]: "1"
+                  - generic [ref=f12e175]: "2"
+                  - generic [ref=f12e177]: "3"
+                  - generic [ref=f12e179]: "4"
+          - generic [ref=f12e181]:
+            - generic [ref=f12e182]:
+              - generic [ref=f12e183]:
+                - text: Search report/story ID
+                - textbox "Search story report" [ref=f12e188]:
+                  - /placeholder: ID or category
+              - generic [ref=f12e189]:
+                - text: Status
+                - combobox "Filter by story report status" [ref=f12e190]:
+                  - option "All statuses" [selected]
+                  - option "open"
+                  - option "under review"
+                  - option "resolved"
+                  - option "dismissed"
+              - generic [ref=f12e191]:
+                - text: Priority
+                - combobox "Filter by story report priority" [ref=f12e192]:
+                  - option "All priorities" [selected]
+                  - option "low"
+                  - option "normal"
+                  - option "high"
+                  - option "urgent"
+              - generic [ref=f12e193]:
+                - text: From
+                - textbox "Story report from date" [ref=f12e194]
+              - generic [ref=f12e195]:
+                - text: To
+                - textbox "Story report to date" [ref=f12e196]
+              - generic [ref=f12e197]:
+                - text: Rows
+                - combobox "Story report rows per page" [ref=f12e198]:
+                  - option "10"
+                  - option "25" [selected]
+                  - option "50"
+                  - option "100"
+              - button "Apply" [ref=f12e199]
+              - button "Clear" [ref=f12e200]
+            - table [ref=f12e202]:
+              - rowgroup [ref=f12e203]:
+                - row [ref=f12e204]:
+                  - columnheader "Report" [ref=f12e205]
+                  - columnheader "Category" [ref=f12e206]:
+                    - link "Category" [ref=f12e207] [cursor=pointer]:
+                      - /url: /admin/story-reports?sort=category&direction=asc
+                  - columnheader "Priority" [ref=f12e208]:
+                    - link "Priority" [ref=f12e209] [cursor=pointer]:
+                      - /url: /admin/story-reports?sort=priority&direction=asc
+                  - columnheader "Status" [ref=f12e210]:
+                    - link "Status" [ref=f12e211] [cursor=pointer]:
+                      - /url: /admin/story-reports?sort=status&direction=asc
+                  - columnheader "Submitted" [ref=f12e212]:
+                    - link "Submitted" [ref=f12e213] [cursor=pointer]:
+                      - /url: /admin/story-reports?sort=created_at&direction=asc
+                  - columnheader "View" [ref=f12e214]
+              - rowgroup [ref=f12e215]:
+                - row [ref=f12e216]:
+                  - cell [ref=f12e217]:
+                    - 'link "Report #1" [ref=f12e218] [cursor=pointer]':
+                      - /url: /admin/story-reports/1
+                    - paragraph [ref=f12e219]: "Story #1"
+                  - cell "safety concern" [ref=f12e220]
+                  - cell "high" [ref=f12e221]
+                  - cell "open" [ref=f12e222]
+                  - cell "10 Nov 2026" [ref=f12e223]
+                  - cell [ref=f12e224]:
+                    - link "Review" [ref=f12e225] [cursor=pointer]:
+                      - /url: /admin/story-reports/1
+            - generic [ref=f12e226]:
+              - paragraph [ref=f12e227]: Showing 1–1 of 1
+              - navigation "Story report pages" [ref=f12e228]:
+                - link [disabled]:
+                  - /url: ""
+                - link "1" [ref=f12e229] [cursor=pointer]:
+                  - /url: http://127.0.0.1:8765/admin/story-reports?page=1
+                - link [disabled]:
+                  - /url: ""
+  - generic [aria-hidden] [ref=f12e230]: "0"

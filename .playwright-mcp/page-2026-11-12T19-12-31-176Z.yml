@@ -1,0 +1,296 @@
+- generic [ref=f1e3]:
+  - generic [ref=f1e4]:
+    - link "Skip to terms" [ref=f1e5] [cursor=pointer]:
+      - /url: "#terms-main"
+    - banner [ref=f1e6]:
+      - generic [ref=f1e7]:
+        - link "LUVZY home" [ref=f1e8] [cursor=pointer]:
+          - /url: /
+          - img "LUVZY" [ref=f1e9]
+        - navigation "Main navigation" [ref=f1e10]:
+          - link "Home" [ref=f1e11] [cursor=pointer]:
+            - /url: /
+          - link "How it works" [ref=f1e12] [cursor=pointer]:
+            - /url: /#how-it-works
+          - link "Safety" [ref=f1e13] [cursor=pointer]:
+            - /url: /#your-safety
+          - link "Help" [ref=f1e14] [cursor=pointer]:
+            - /url: /help
+          - link "Terms" [ref=f1e15] [cursor=pointer]:
+            - /url: /terms#top
+        - generic [ref=f1e16]:
+          - link "Sign in" [ref=f1e17] [cursor=pointer]:
+            - /url: /login
+          - link "Join now" [ref=f1e18] [cursor=pointer]:
+            - /url: /register
+            - text: Join now
+            - generic [aria-hidden] [ref=f1e19]: ↗
+    - generic [ref=f1e20]:
+      - strong [ref=f1e21]: Legal draft · not for publication.
+      - text: Confirm the operator, payment rules, user-protection systems and contact details.
+    - main [ref=f1e22]:
+      - generic [ref=f1e23]:
+        - region "Respect first. Connections always." [ref=f1e24]:
+          - generic [ref=f1e25]:
+            - generic [ref=f1e26]:
+              - generic [aria-hidden] [ref=f1e27]: ✦
+              - text: The rules behind real connections
+            - heading "Respect first. Connections always." [level=1] [ref=f1e28]: Respect first.Connections always.
+            - paragraph [ref=f1e29]: A better dating experience starts with clarity and care. These terms explain how LUVZY works, what you can expect, and how we keep our community respectful.
+            - generic [ref=f1e30]:
+              - generic [ref=f1e31]: Terms of service
+              - generic [ref=f1e33]: "Updated: 12 November 2026"
+              - generic [ref=f1e35]: Adults 18+ only
+        - region "LUVZY principles" [ref=f1e42]:
+          - article [ref=f1e43]:
+            - generic [aria-hidden] [ref=f1e44]: ♡
+            - generic [ref=f1e45]:
+              - heading "Be kind & genuine" [level=2] [ref=f1e46]
+              - paragraph [ref=f1e47]: Respect boundaries, consent, and the privacy of people you meet.
+          - article [ref=f1e48]:
+            - generic [aria-hidden] [ref=f1e49]: ✧
+            - generic [ref=f1e50]:
+              - heading "Know what costs" [level=2] [ref=f1e51]
+              - paragraph [ref=f1e52]: Understand coins, call charges, purchases, and any earnings rules.
+          - article [ref=f1e53]:
+            - generic [aria-hidden] [ref=f1e54]: ♧
+            - generic [ref=f1e55]:
+              - heading "Stay in control" [level=2] [ref=f1e56]
+              - paragraph [ref=f1e57]: Learn your choices for reports, blocking, account settings and deletion.
+        - generic [ref=f1e58]:
+          - complementary "On this page" [ref=f1e59]:
+            - paragraph [ref=f1e60]: On this page
+            - navigation "Terms sections" [ref=f1e61]:
+              - link "Agreement and service operator" [ref=f1e62] [cursor=pointer]:
+                - /url: "#agreement"
+              - 'link "Eligibility: adults aged 18+" [ref=f1e63] [cursor=pointer]':
+                - /url: "#eligibility"
+              - link "Account creation and security" [ref=f1e64] [cursor=pointer]:
+                - /url: "#account-security"
+              - link "What LUVZY provides" [ref=f1e65] [cursor=pointer]:
+                - /url: "#what-luvzy-provides"
+              - link "Respect, consent and safe behaviour" [ref=f1e66] [cursor=pointer]:
+                - /url: "#respect-consent"
+              - link "Profiles, media and stories" [ref=f1e67] [cursor=pointer]:
+                - /url: "#profiles-media"
+              - link "Messages, interests and interactions" [ref=f1e68] [cursor=pointer]:
+                - /url: "#messages"
+              - link "Video calls and introductions" [ref=f1e69] [cursor=pointer]:
+                - /url: "#video-calls"
+              - link "Coins and digital purchases" [ref=f1e70] [cursor=pointer]:
+                - /url: "#coins"
+              - link "Eligible earnings and withdrawal requests" [ref=f1e71] [cursor=pointer]:
+                - /url: "#earnings-withdrawals"
+              - link "Billing, refunds and chargebacks" [ref=f1e72] [cursor=pointer]:
+                - /url: "#billing-refunds"
+              - link "Reports, blocking and moderation" [ref=f1e73] [cursor=pointer]:
+                - /url: "#reports-blocking"
+              - link "Offline meetings and personal safety" [ref=f1e74] [cursor=pointer]:
+                - /url: "#offline-safety"
+              - link "Privacy, permissions and personal data" [ref=f1e75] [cursor=pointer]:
+                - /url: "#privacy"
+              - link "Suspension, termination and account deletion" [ref=f1e76] [cursor=pointer]:
+                - /url: "#suspension-deletion"
+              - link "Our intellectual property" [ref=f1e77] [cursor=pointer]:
+                - /url: "#intellectual-property"
+              - link "Third-party services and app stores" [ref=f1e78] [cursor=pointer]:
+                - /url: "#third-parties"
+              - link "Changes, availability and service interruptions" [ref=f1e79] [cursor=pointer]:
+                - /url: "#availability"
+              - link "Disclaimers and limits of liability" [ref=f1e80] [cursor=pointer]:
+                - /url: "#disclaimers"
+              - link "Governing law and disputes" [ref=f1e81] [cursor=pointer]:
+                - /url: "#governing-law"
+              - link "Contact, notices and grievances" [ref=f1e82] [cursor=pointer]:
+                - /url: "#contact"
+              - link "Questions about these terms?" [ref=f1e83] [cursor=pointer]:
+                - /url: "#questions"
+          - generic [ref=f1e84]:
+            - region "Agreement and service operator" [ref=f1e85]:
+              - generic [ref=f1e86]: Section 01
+              - heading "Agreement and service operator" [level=2] [ref=f1e87]
+              - paragraph [ref=f1e88]: These Terms of Service (the “Terms”) govern access to and use of LUVZY, a dating and social-connection service offered through a website, mobile application and related features (the “Service”). By creating an account or using the Service, you agree to these Terms and the policies incorporated by reference, including the Privacy Policy and Community Guidelines.
+              - paragraph [ref=f1e89]: The Service is operated by [INSERT VERIFIED LEGAL ENTITY / INDIVIDUAL NAME], located at [INSERT REGISTERED ADDRESS] (“LUVZY”, “we”, “us” or “our”). Replace these draft details with verified operator and notice information before publication.
+            - 'region "Eligibility: adults aged 18+" [ref=f1e90]':
+              - generic [ref=f1e91]: Section 02
+              - 'heading "Eligibility: adults aged 18+" [level=2] [ref=f1e92]'
+              - paragraph [ref=f1e93]: You must be at least 18 years old, or the age of legal majority where you live if that age is higher, to create an account or use the Service. By using LUVZY, you confirm that you meet this requirement and can enter into a binding agreement.
+              - paragraph [ref=f1e94]: The Service is not intended for children. We may ask for information or take reasonable steps to confirm eligibility. Do not use the Service if you are legally prohibited from doing so or have previously been removed for a serious violation, unless we have reinstated your access.
+            - region "Account creation and security" [ref=f1e95]:
+              - generic [ref=f1e96]: Section 03
+              - heading "Account creation and security" [level=2] [ref=f1e97]
+              - paragraph [ref=f1e98]: Provide accurate, current information when you create and maintain an account. Keep your login credentials private, use only one account for yourself, and tell us promptly if you suspect unauthorized access.
+              - paragraph [ref=f1e99]: You are responsible for activity carried out through your account, except to the extent caused by our failure to use reasonable security measures. Do not impersonate another person, misrepresent your age or identity, or create an account for someone else without their permission.
+            - region "What LUVZY provides" [ref=f1e100]:
+              - generic [ref=f1e101]: Section 04
+              - heading "What LUVZY provides" [level=2] [ref=f1e102]
+              - paragraph [ref=f1e103]: LUVZY provides profile, discovery, messaging, interest, media and other social-connection features. Feature availability can vary by platform, location, account status and product version. We may add, change or remove features as the Service develops.
+              - paragraph [ref=f1e104]: LUVZY helps people connect; it does not verify every user, guarantee compatibility, or promise that another person will respond, meet you, or behave in a particular way. You decide whether and how to interact with other users.
+            - region "Respect, consent and safe behaviour" [ref=f1e105]:
+              - generic [ref=f1e106]: Section 05
+              - heading "Respect, consent and safe behaviour" [level=2] [ref=f1e107]
+              - paragraph [ref=f1e108]: Treat other people with respect. Consent must be freely given, specific and ongoing. A match, message, purchase, prior interaction or relationship does not imply consent to another interaction or to share someone’s information or media.
+              - paragraph [ref=f1e109]: You must not use LUVZY to harass, threaten, stalk, exploit, deceive or discriminate against anyone; promote violence or illegal activity; distribute intimate content without permission; or pressure another person for money, sexual activity or personal information.
+              - paragraph [ref=f1e110]: Do not use the Service to facilitate trafficking, coercion, scams, impersonation, or the sale of prohibited goods or services. Follow the Community Guidelines and all laws that apply to your use.
+              - complementary [ref=f1e111]:
+                - generic [aria-hidden] [ref=f1e112]: ✦
+                - text: Before publishing, confirm these rules match the final Community Guidelines and moderation process.
+            - region "Profiles, media and stories" [ref=f1e113]:
+              - generic [ref=f1e114]: Section 06
+              - heading "Profiles, media and stories" [level=2] [ref=f1e115]
+              - paragraph [ref=f1e116]: You are responsible for the text, photos, videos, stories and other materials you submit (“User Content”). Share only content you have the right to use and that does not violate another person’s privacy, intellectual-property rights or safety.
+              - paragraph [ref=f1e117]: You retain ownership of your User Content. You give LUVZY a non-exclusive, worldwide, royalty-free licence to host, store, reproduce, adapt, display and distribute it only as reasonably needed to operate, secure, improve and promote the Service. This licence ends when the content is deleted from our active systems, subject to backups, legal duties and content already shared with others.
+              - paragraph [ref=f1e118]: Do not upload content that is unlawful, deceptive, abusive, sexually exploitative, non-consensual, or that exposes another person’s private information. We may remove content or limit its visibility when we reasonably believe it creates risk or breaches these Terms.
+            - region "Messages, interests and interactions" [ref=f1e119]:
+              - generic [ref=f1e120]: Section 07
+              - heading "Messages, interests and interactions" [level=2] [ref=f1e121]
+              - paragraph [ref=f1e122]: Use messaging, interest and connection features only for lawful, respectful communication. Do not send spam, malware, deceptive links, bulk promotions or messages that violate another person’s boundaries.
+              - paragraph [ref=f1e123]: Messages and other interactions are between the people involved. Do not assume that a conversation is confidential or that content can be recalled after it has been delivered, viewed, copied or captured by another person.
+            - region "Video calls and introductions" [ref=f1e124]:
+              - generic [ref=f1e125]: Section 08
+              - heading "Video calls and introductions" [level=2] [ref=f1e126]
+              - paragraph [ref=f1e127]: Where available, video and introduction features let users communicate directly. You control whether to start, answer or end an interaction. Check that your camera, microphone and surroundings are appropriate before joining.
+              - paragraph [ref=f1e128]: Do not record, photograph, stream or redistribute another person’s call or intimate interaction without their clear permission and any consent required by law. LUVZY does not guarantee call quality, identity, conduct or uninterrupted availability.
+            - region "Coins and digital purchases" [ref=f1e129]:
+              - generic [ref=f1e130]: Section 09
+              - heading "Coins and digital purchases" [level=2] [ref=f1e131]
+              - paragraph [ref=f1e132]: Some Service features may use coins, credits or other digital items (“Coins”). Prices, bundles, eligible features, taxes and payment terms must be shown at the point of purchase and confirmed by the relevant payment provider before a transaction is completed.
+              - paragraph [ref=f1e133]: Coins are a limited, personal, non-transferable licence for use within LUVZY. Unless applicable law requires otherwise, they have no cash value, cannot be redeemed for money, and cannot be sold, gifted or transferred. We may correct an erroneous balance or restrict use where required to prevent fraud or comply with law.
+              - paragraph [ref=f1e134]: The final Coin conversion, expiry, refund and purchase rules are not yet verified. Do not publish this draft until the operator and payment terms below are confirmed.
+              - region "Coins and digital purchases table" [ref=f1e135]:
+                - table [ref=f1e136]:
+                  - rowgroup [ref=f1e137]:
+                    - row [ref=f1e138]:
+                      - columnheader "Item" [ref=f1e139]
+                      - columnheader "Terms to confirm" [ref=f1e140]
+                  - rowgroup [ref=f1e141]:
+                    - row [ref=f1e142]:
+                      - cell "Purchase price and currency" [ref=f1e143]
+                      - cell "[INSERT VERIFIED PRICE, CURRENCY AND TAX TREATMENT]" [ref=f1e144]
+                    - row [ref=f1e145]:
+                      - cell "Coins received" [ref=f1e146]
+                      - cell "[INSERT VERIFIED PACKAGE AND DELIVERY RULES]" [ref=f1e147]
+                    - row [ref=f1e148]:
+                      - cell "Feature or call charges" [ref=f1e149]
+                      - cell "[INSERT VERIFIED CHARGES AND BILLING UNIT]" [ref=f1e150]
+                    - row [ref=f1e151]:
+                      - cell "Refunds and expired balances" [ref=f1e152]
+                      - cell "[INSERT VERIFIED REFUND AND EXPIRY RULES]" [ref=f1e153]
+            - region "Eligible earnings and withdrawal requests" [ref=f1e154]:
+              - generic [ref=f1e155]: Section 10
+              - heading "Eligible earnings and withdrawal requests" [level=2] [ref=f1e156]
+              - paragraph [ref=f1e157]: If LUVZY offers an earnings feature, only activities expressly identified in the applicable program terms may qualify. Any displayed balance can be subject to eligibility review, verification, adjustments for errors or fraud, tax withholding and applicable legal requirements.
+              - paragraph [ref=f1e158]: Withdrawal availability, minimum amounts, fees, processing times, identity checks, payment methods, taxes and appeal steps must be provided in verified program terms before the feature is offered. A request is not a guarantee of payment. Do not rely on any amount or example until these terms are completed.
+              - complementary [ref=f1e159]:
+                - generic [aria-hidden] [ref=f1e160]: ✦
+                - text: Operator must confirm the earnings program, eligibility, payout timing, tax handling and dispute process before publication.
+            - region "Billing, refunds and chargebacks" [ref=f1e161]:
+              - generic [ref=f1e162]: Section 11
+              - heading "Billing, refunds and chargebacks" [level=2] [ref=f1e163]
+              - paragraph [ref=f1e164]: Payments may be processed by an app store or another payment provider. Their checkout, billing, cancellation and refund terms may also apply. Review the price, renewal period and payment method shown before confirming a purchase.
+              - paragraph [ref=f1e165]: For subscriptions purchased through a third party, manage renewal and cancellation through that provider where required. Except where law or the applicable provider requires otherwise, digital purchases are final once delivered. This does not limit mandatory consumer rights.
+              - paragraph [ref=f1e166]: Contact [INSERT VERIFIED BILLING SUPPORT CONTACT] promptly about an unrecognized charge. We may suspend paid features or investigate a transaction where a payment is reversed, disputed or appears unauthorized, while following applicable law and provider rules.
+            - region "Reports, blocking and moderation" [ref=f1e167]:
+              - generic [ref=f1e168]: Section 12
+              - heading "Reports, blocking and moderation" [level=2] [ref=f1e169]
+              - paragraph [ref=f1e170]: You can use available in-product tools to block users and report content or conduct that may violate these Terms or create a safety concern. Include enough detail for us to understand the issue, but do not submit another person’s sensitive information unless it is needed for the report.
+              - paragraph [ref=f1e171]: We may review reports, preserve relevant information when legally permitted, remove content, restrict features, suspend accounts or take other proportionate action. We may consider context, severity, history, reliability and safety. We do not guarantee that every report will result in a particular outcome or response time.
+              - paragraph [ref=f1e172]: Where available and required by law, we will provide a way to appeal certain moderation decisions. Nothing in this section prevents you from contacting emergency services when someone faces immediate danger.
+            - region "Offline meetings and personal safety" [ref=f1e173]:
+              - generic [ref=f1e174]: Section 13
+              - heading "Offline meetings and personal safety" [level=2] [ref=f1e175]
+              - paragraph [ref=f1e176]: You are responsible for your choices when communicating or meeting with another user. Protect your home address, financial details, identity documents and other sensitive information. Consider meeting in a public place, arranging your own transport and telling someone you trust about your plans.
+              - paragraph [ref=f1e177]: LUVZY does not conduct background checks unless we expressly say otherwise, and a profile or platform verification indicator is not a guarantee of identity, character or safety. Use your judgment and stop contact if you feel unsafe.
+            - region "Privacy, permissions and personal data" [ref=f1e178]:
+              - generic [ref=f1e179]: Section 14
+              - heading "Privacy, permissions and personal data" [level=2] [ref=f1e180]
+              - paragraph [ref=f1e181]: Our Privacy Policy explains what personal data we collect, why we use it, how long we keep it, and the choices available to you. It forms part of these Terms and should be read alongside them.
+              - paragraph [ref=f1e182]: Device permissions such as camera, microphone, photos and notifications are optional unless a feature needs them to work. You can manage permissions in your device settings. Turning a permission off may limit the related feature.
+              - paragraph [ref=f1e183]: We may disclose or preserve information when reasonably necessary to provide the Service, protect people, investigate abuse, comply with law or enforce these Terms, as described in the Privacy Policy.
+            - region "Suspension, termination and account deletion" [ref=f1e184]:
+              - generic [ref=f1e185]: Section 15
+              - heading "Suspension, termination and account deletion" [level=2] [ref=f1e186]
+              - paragraph [ref=f1e187]: You may stop using LUVZY at any time and request account deletion through the available account controls or by contacting [INSERT VERIFIED PRIVACY CONTACT]. We may need to verify your request before acting.
+              - paragraph [ref=f1e188]: We may restrict or end access if we reasonably believe you breached these Terms, created a safety or legal risk, or if we discontinue the Service. Where appropriate and legally permitted, we will explain the reason and available appeal route.
+              - paragraph [ref=f1e189]: After deletion or termination, some information may remain in backups for a limited period or be retained where necessary for legal, safety, fraud-prevention or dispute purposes. Deletion does not automatically reverse completed purchases or remove content another user has already received.
+            - region "Our intellectual property" [ref=f1e190]:
+              - generic [ref=f1e191]: Section 16
+              - heading "Our intellectual property" [level=2] [ref=f1e192]
+              - paragraph [ref=f1e193]: LUVZY and its licensors own the Service, including its software, design, name, logos and other materials, except for User Content and third-party materials. These Terms grant you a limited, personal, revocable, non-transferable right to use the Service for its intended purpose.
+              - paragraph [ref=f1e194]: Do not copy, modify, distribute, sell, reverse engineer or create derivative works from the Service except where applicable law permits or we give written permission. Send copyright or other intellectual-property notices to [INSERT VERIFIED RIGHTS CONTACT AND PROCESS].
+            - region "Third-party services and app stores" [ref=f1e195]:
+              - generic [ref=f1e196]: Section 17
+              - heading "Third-party services and app stores" [level=2] [ref=f1e197]
+              - paragraph [ref=f1e198]: The Service may link to or rely on third-party services, including app stores, payment providers and device platforms. Those services are governed by their own terms and privacy notices. LUVZY does not control third-party services and is not responsible for their availability or practices, subject to rights that cannot be excluded by law.
+              - paragraph [ref=f1e199]: If you download LUVZY through an app store, the applicable store terms may give that store and its affiliates rights as third-party beneficiaries of the relevant app-store provisions. Any required store-specific terms must be added before publication.
+            - region "Changes, availability and service interruptions" [ref=f1e200]:
+              - generic [ref=f1e201]: Section 18
+              - heading "Changes, availability and service interruptions" [level=2] [ref=f1e202]
+              - paragraph [ref=f1e203]: We work to keep LUVZY available, but the Service may be interrupted for maintenance, security, technical issues, provider outages or events outside our reasonable control. We do not promise continuous or error-free operation.
+              - paragraph [ref=f1e204]: We may update or discontinue features. If a change materially affects your rights or paid access, we will provide notice or options where required by law. We may also apply updates needed for security, legal compliance or safe operation.
+            - region "Disclaimers and limits of liability" [ref=f1e205]:
+              - generic [ref=f1e206]: Section 19
+              - heading "Disclaimers and limits of liability" [level=2] [ref=f1e207]
+              - paragraph [ref=f1e208]: To the extent permitted by law, the Service is provided “as available” and without warranties that cannot be excluded. We do not warrant that user-provided information is accurate, that another user is who they claim to be, or that the Service will meet every expectation.
+              - paragraph [ref=f1e209]: Nothing in these Terms excludes or limits liability, consumer protections, remedies or warranties that applicable law does not allow us to exclude or limit. Subject to that rule, the final terms for allocating liability, including any cap or excluded loss, must be reviewed for the operator’s jurisdiction before publication.
+              - complementary [ref=f1e210]:
+                - generic [aria-hidden] [ref=f1e211]: ✦
+                - text: "Legal review required: insert jurisdiction-appropriate liability language. Do not treat this draft as legal advice or a final limitation of liability."
+            - region "Governing law and disputes" [ref=f1e212]:
+              - generic [ref=f1e213]: Section 20
+              - heading "Governing law and disputes" [level=2] [ref=f1e214]
+              - paragraph [ref=f1e215]: These Terms and disputes arising from the Service will be governed by [INSERT VERIFIED GOVERNING LAW AND JURISDICTION], subject to any mandatory consumer protections that apply where you live.
+              - paragraph [ref=f1e216]: Before filing a formal claim, you may contact us at [INSERT VERIFIED DISPUTE CONTACT] so we can try to resolve the issue. Any required complaint, mediation, arbitration, court or consumer-redress process must be stated here after legal review. No term limits a right that cannot legally be waived.
+              - complementary [ref=f1e217]:
+                - generic [aria-hidden] [ref=f1e218]: ✦
+                - text: Replace every bracketed jurisdiction and dispute placeholder with approved legal details.
+            - region "Contact, notices and grievances" [ref=f1e219]:
+              - generic [ref=f1e220]: Section 21
+              - heading "Contact, notices and grievances" [level=2] [ref=f1e221]
+              - paragraph [ref=f1e222]: For support, legal notices or questions about these Terms, contact [INSERT VERIFIED SUPPORT EMAIL AND POSTAL ADDRESS]. Notices are effective when received, unless applicable law provides otherwise.
+              - paragraph [ref=f1e223]: For privacy requests, contact [INSERT VERIFIED PRIVACY CONTACT]. For complaints or grievances, contact [INSERT VERIFIED GRIEVANCE OFFICER, EMAIL, POSTAL ADDRESS AND RESPONSE TIMELINE]. The operator must confirm that these channels are monitored and legally appropriate before publication.
+            - region "Questions about these terms?" [ref=f1e224]:
+              - generic [ref=f1e225]:
+                - paragraph [ref=f1e226]: Need a hand?
+                - heading "Questions about these terms?" [level=2] [ref=f1e227]
+                - paragraph [ref=f1e228]: Find answers and support options in our Help Center.
+              - link "View help" [ref=f1e229] [cursor=pointer]:
+                - /url: /help
+                - text: View help
+                - generic [aria-hidden] [ref=f1e230]: ↗
+    - contentinfo [ref=f1e231]:
+      - generic [ref=f1e232]:
+        - generic [ref=f1e233]:
+          - generic [ref=f1e234]:
+            - link "LUVZY home" [ref=f1e235] [cursor=pointer]:
+              - /url: /
+              - img "LUVZY" [ref=f1e236]
+            - paragraph [ref=f1e237]: Meet with intention.Connect with care.
+          - generic [ref=f1e238]:
+            - heading "EXPLORE" [level=2] [ref=f1e239]
+            - link "Home" [ref=f1e240] [cursor=pointer]:
+              - /url: /
+            - link "How it works" [ref=f1e241] [cursor=pointer]:
+              - /url: /#how-it-works
+            - link "Safety" [ref=f1e242] [cursor=pointer]:
+              - /url: /#your-safety
+          - generic [ref=f1e243]:
+            - heading "SUPPORT" [level=2] [ref=f1e244]
+            - link "Help & contact" [ref=f1e245] [cursor=pointer]:
+              - /url: /help
+            - link "Connect" [ref=f1e246] [cursor=pointer]:
+              - /url: /help#contact
+            - link "Report a concern" [ref=f1e247] [cursor=pointer]:
+              - /url: /help#safety
+          - generic [ref=f1e248]:
+            - heading "LEGAL" [level=2] [ref=f1e249]
+            - link "Terms of service" [ref=f1e250] [cursor=pointer]:
+              - /url: /terms#top
+            - link "Privacy policy" [ref=f1e251] [cursor=pointer]:
+              - /url: /privacy-policy
+            - link "Payments" [ref=f1e252] [cursor=pointer]:
+              - /url: /help
+        - generic [ref=f1e253]:
+          - generic [ref=f1e254]: © 2026 LUVZY. All rights reserved.
+          - generic [ref=f1e255]: Adults 18+ only · Be kind. Be safe.
+  - status

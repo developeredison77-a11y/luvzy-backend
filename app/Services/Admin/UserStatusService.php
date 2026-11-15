@@ -1,0 +1,50 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Admin;
+
+use App\Models\AdminUser;
+use App\Models\User;
+use App\Models\UserStatusHistory;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+final class UserStatusService
+{
+    public function update(Request $request, AdminUser $actor, User $user, string $status, string $reason): User
+    {
+        return DB::transaction(function () use ($request, $actor, $user, $status, $reason): User {
+            $locked = User::query()->lockForUpdate()->findOrFail($user->getKey());
+            $before = $locked->status;
+
+            if ($before === $status) {
+                throw ValidationException::withMessages(['status' => 'The account already has this status.']);
+            }
+
+            $locked->forceFill(['status' => $status])->save();
+            UserStatusHistory::query()->create([
+                'user_id' => $locked->getKey(),
+                'admin_user_id' => $actor->getKey(),
+                'from_status' => $before,
+                'to_status' => $status,
+                'reason' => $reason,
+            ]);
+
+            app(AdminAuditService::class)->record(
+                $request,
+                'users.status_changed',
+                'succeeded',
+                $actor,
+                User::class,
+                $locked->getKey(),
+                $reason,
+                ['status' => $before],
+                ['status' => $status],
+            );
+
+            return $locked;
+        });
+    }
+}

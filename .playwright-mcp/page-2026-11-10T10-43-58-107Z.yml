@@ -1,0 +1,75 @@
+- generic [active] [ref=f8e1]:
+  - generic [ref=f8e200]:
+    - complementary [ref=f8e201]:
+      - generic [ref=f8e202]:
+        - generic [ref=f8e203]: L
+        - generic [ref=f8e204]:
+          - paragraph [ref=f8e205]: LUVZY
+          - paragraph [ref=f8e206]: Administration
+      - navigation "Administration" [ref=f8e208]:
+        - paragraph [ref=f8e209]: Workspace
+        - link "Overview" [ref=f8e210] [cursor=pointer]:
+          - /url: /admin/dashboard
+        - link "Users" [ref=f8e216] [cursor=pointer]:
+          - /url: /admin/users
+        - link "Reports" [ref=f8e222] [cursor=pointer]:
+          - /url: /admin/reports
+        - link "Stories" [ref=f8e225] [cursor=pointer]:
+          - /url: /admin/stories
+      - generic [ref=f8e230]:
+        - generic [ref=f8e231]: SB
+        - generic [ref=f8e232]:
+          - paragraph [ref=f8e233]: Story Browser
+          - paragraph [ref=f8e234]: story-browser@test.invalid
+        - button "Sign out" [ref=f8e235]
+    - generic [ref=f8e239]:
+      - banner [ref=f8e240]:
+        - generic [ref=f8e241]:
+          - button "Collapse sidebar" [ref=f8e242]
+          - generic [ref=f8e246]: LUVZY / Overview
+        - generic [ref=f8e247]:
+          - generic [ref=f8e248]: Administration workspace
+          - generic [ref=f8e249]: SB
+      - main [ref=f8e250]:
+        - generic [ref=f8e251]:
+          - link "Back to stories" [ref=f8e252] [cursor=pointer]:
+            - /url: /admin/stories
+          - generic [ref=f8e255]:
+            - generic [ref=f8e256]:
+              - generic [ref=f8e262]:
+                - paragraph [ref=f8e263]: "Story #1"
+                - heading "Metadata review" [level=1] [ref=f8e264]
+                - paragraph [ref=f8e265]: Content and media are not available in the admin console.
+              - generic [ref=f8e266]:
+                - generic [ref=f8e267]:
+                  - paragraph [ref=f8e268]: Owner ID
+                  - paragraph [ref=f8e269]: "User #1"
+                - generic [ref=f8e270]:
+                  - paragraph [ref=f8e271]: Media type
+                  - paragraph [ref=f8e272]: image
+                - generic [ref=f8e273]:
+                  - paragraph [ref=f8e274]: Media size
+                  - paragraph [ref=f8e275]: 1,200 byte
+                - generic [ref=f8e276]:
+                  - paragraph [ref=f8e277]: Status
+                  - paragraph [ref=f8e278]: active
+                - generic [ref=f8e279]:
+                  - paragraph [ref=f8e280]: Created
+                  - paragraph [ref=f8e281]: 10 Nov 2026, 4:13 pm
+                - generic [ref=f8e282]:
+                  - paragraph [ref=f8e283]: Expires
+                  - paragraph [ref=f8e284]: 11 Nov 2026, 4:13 pm
+              - paragraph [ref=f8e288]: This page contains story metadata only. It does not provide a media URL, preview, or content body.
+            - generic [ref=f8e289]:
+              - heading "Moderation action" [level=2] [ref=f8e290]
+              - paragraph [ref=f8e291]: Removal requires a reason and is recorded in immutable history and the admin audit log. Restoration is not enabled until policy is approved.
+              - generic [ref=f8e292]:
+                - generic [ref=f8e293]:
+                  - generic [ref=f8e294]: Reason for removal *
+                  - textbox "Reason for removal *" [ref=f8e295]:
+                    - /placeholder: Record the moderation basis and relevant policy context.
+                - button "Remove story" [disabled] [ref=f8e296]
+          - generic [ref=f8e297]:
+            - heading "Moderation history" [level=2] [ref=f8e298]
+            - paragraph [ref=f8e299]: No moderation actions recorded.
+  - generic [aria-hidden] [ref=f8e197]: "0"

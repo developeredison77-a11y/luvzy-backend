@@ -1,0 +1,91 @@
+- generic [ref=f10e3]:
+  - complementary [ref=f10e4]:
+    - generic [ref=f10e5]:
+      - generic [ref=f10e6]: L
+      - generic [ref=f10e7]:
+        - paragraph [ref=f10e8]: LUVZY
+        - paragraph [ref=f10e9]: Administration
+    - navigation "Administration" [ref=f10e11]:
+      - paragraph [ref=f10e12]: Workspace
+      - link "Overview" [ref=f10e13] [cursor=pointer]:
+        - /url: /admin/dashboard
+      - link "Users" [ref=f10e19] [cursor=pointer]:
+        - /url: /admin/users
+      - link "Reports" [ref=f10e25] [cursor=pointer]:
+        - /url: /admin/reports
+      - link "Stories" [ref=f10e28] [cursor=pointer]:
+        - /url: /admin/stories
+      - link "Story reports" [ref=f10e32] [cursor=pointer]:
+        - /url: /admin/story-reports
+      - link "Coin packages" [ref=f10e35] [cursor=pointer]:
+        - /url: /admin/coin-packages
+      - link "Wallet ledger" [ref=f10e41] [cursor=pointer]:
+        - /url: /admin/wallets
+      - link "Withdrawals" [ref=f10e45] [cursor=pointer]:
+        - /url: /admin/withdrawals
+      - link "Administrators" [ref=f10e50] [cursor=pointer]:
+        - /url: /admin/administrators
+      - link "Audit logs" [ref=f10e53] [cursor=pointer]:
+        - /url: /admin/audit-logs
+    - generic [ref=f10e58]:
+      - generic [ref=f10e59]: SB
+      - generic [ref=f10e60]:
+        - paragraph [ref=f10e61]: Story Browser
+        - paragraph [ref=f10e62]: story-browser@test.invalid
+      - button "Sign out" [ref=f10e63]
+  - generic [ref=f10e67]:
+    - banner [ref=f10e68]:
+      - generic [ref=f10e69]:
+        - button "Collapse sidebar" [ref=f10e70]
+        - generic [ref=f10e74]: LUVZY / Overview
+      - generic [ref=f10e75]:
+        - generic [ref=f10e76]: Administration workspace
+        - generic [ref=f10e77]: SB
+    - main [ref=f10e78]:
+      - generic [ref=f10e79]:
+        - link "Back to story reports" [ref=f10e80] [cursor=pointer]:
+          - /url: /admin/story-reports
+        - generic [ref=f10e83]:
+          - generic [ref=f10e84]:
+            - generic [ref=f10e85]:
+              - generic [ref=f10e86]:
+                - paragraph [ref=f10e87]: "Story report #1"
+                - heading "safety concern" [level=1] [ref=f10e88]
+                - paragraph [ref=f10e89]: Submitted 10 Nov 2026, 4:23 pm
+              - generic [ref=f10e90]: high priority
+            - generic [ref=f10e91]:
+              - generic [ref=f10e92]:
+                - paragraph [ref=f10e93]: Reported story
+                - paragraph [ref=f10e94]: "Story #1"
+              - generic [ref=f10e95]:
+                - paragraph [ref=f10e96]: Story status
+                - paragraph [ref=f10e97]: removed
+              - generic [ref=f10e98]:
+                - paragraph [ref=f10e99]: Report status
+                - paragraph [ref=f10e100]: open
+            - generic [ref=f10e101]:
+              - generic [ref=f10e102]: Report evidence
+              - paragraph [ref=f10e105]: Evidence is withheld until you record a case-specific purpose. The access is audited.
+              - generic [ref=f10e106]:
+                - generic [ref=f10e107]: Purpose for access *
+                - textbox "Purpose for access *" [ref=f10e108]:
+                  - /placeholder: Explain why this report's evidence is needed for review.
+                - button "Record purpose and view evidence" [disabled] [ref=f10e109]
+          - generic [ref=f10e110]:
+            - heading "Review decision" [level=2] [ref=f10e111]
+            - paragraph [ref=f10e112]: Each valid transition needs a reason and is added to the audit trail.
+            - generic [ref=f10e113]:
+              - generic [ref=f10e114]:
+                - generic [ref=f10e115]: Move report to
+                - combobox "Move report to" [ref=f10e116]:
+                  - option "under review" [selected]
+                  - option "resolved"
+                  - option "dismissed"
+              - generic [ref=f10e117]:
+                - generic [ref=f10e118]: Decision reason *
+                - textbox "Decision reason *" [ref=f10e119]:
+                  - /placeholder: Record the decision and relevant policy context.
+              - button "Record decision" [ref=f10e120]
+        - generic [ref=f10e121]:
+          - heading "Review history" [level=2] [ref=f10e122]
+          - paragraph [ref=f10e123]: No review actions have been recorded.

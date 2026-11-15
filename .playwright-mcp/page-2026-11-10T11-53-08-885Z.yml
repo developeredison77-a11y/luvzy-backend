@@ -1,0 +1,87 @@
+- generic [ref=f26e3]:
+  - complementary [ref=f26e4]:
+    - generic [ref=f26e5]:
+      - generic [ref=f26e6]: L
+      - generic [ref=f26e7]:
+        - paragraph [ref=f26e8]: LUVZY
+        - paragraph [ref=f26e9]: Administration
+    - navigation "Administration" [ref=f26e11]:
+      - paragraph [ref=f26e12]: Workspace
+      - link "Overview" [ref=f26e13] [cursor=pointer]:
+        - /url: /admin/dashboard
+      - link "Users" [ref=f26e19] [cursor=pointer]:
+        - /url: /admin/users
+      - link "Reports" [ref=f26e25] [cursor=pointer]:
+        - /url: /admin/reports
+      - link "Stories" [ref=f26e28] [cursor=pointer]:
+        - /url: /admin/stories
+      - link "Story reports" [ref=f26e32] [cursor=pointer]:
+        - /url: /admin/story-reports
+      - link "Coin packages" [ref=f26e35] [cursor=pointer]:
+        - /url: /admin/coin-packages
+      - link "Wallet ledger" [ref=f26e41] [cursor=pointer]:
+        - /url: /admin/wallets
+      - link "Withdrawals" [ref=f26e45] [cursor=pointer]:
+        - /url: /admin/withdrawals
+      - link "Notification drafts" [ref=f26e50] [cursor=pointer]:
+        - /url: /admin/notification-templates
+      - link "Administrators" [ref=f26e56] [cursor=pointer]:
+        - /url: /admin/administrators
+      - link "Audit logs" [ref=f26e59] [cursor=pointer]:
+        - /url: /admin/audit-logs
+    - generic [ref=f26e64]:
+      - generic [ref=f26e65]: SB
+      - generic [ref=f26e66]:
+        - paragraph [ref=f26e67]: Story Browser
+        - paragraph [ref=f26e68]: story-browser@test.invalid
+      - button "Sign out" [ref=f26e69]
+  - generic [ref=f26e73]:
+    - banner [ref=f26e74]:
+      - generic [ref=f26e75]:
+        - button "Collapse sidebar" [ref=f26e76]
+        - generic [ref=f26e80]: LUVZY / Overview
+      - generic [ref=f26e81]:
+        - generic [ref=f26e82]: Administration workspace
+        - generic [ref=f26e83]: SB
+    - main [ref=f26e84]:
+      - generic [ref=f26e85]:
+        - link "Back to stories" [ref=f26e86] [cursor=pointer]:
+          - /url: /admin/stories?sort=status&direction=asc
+        - generic [ref=f26e89]:
+          - generic [ref=f26e90]:
+            - generic [ref=f26e96]:
+              - paragraph [ref=f26e97]: "Story #3"
+              - heading "Metadata review" [level=1] [ref=f26e98]
+              - paragraph [ref=f26e99]: Content and media are not available in the admin console.
+            - generic [ref=f26e100]:
+              - generic [ref=f26e101]:
+                - paragraph [ref=f26e102]: Owner ID
+                - paragraph [ref=f26e103]: "User #1"
+              - generic [ref=f26e104]:
+                - paragraph [ref=f26e105]: Media type
+                - paragraph [ref=f26e106]: image
+              - generic [ref=f26e107]:
+                - paragraph [ref=f26e108]: Media size
+                - paragraph [ref=f26e109]: Not recorded
+              - generic [ref=f26e110]:
+                - paragraph [ref=f26e111]: Status
+                - paragraph [ref=f26e112]: expired
+              - generic [ref=f26e113]:
+                - paragraph [ref=f26e114]: Created · UTC
+                - paragraph [ref=f26e115]: 10 Nov 2026, 11:52 am
+              - generic [ref=f26e116]:
+                - paragraph [ref=f26e117]: Expires · UTC
+                - paragraph [ref=f26e118]: 9 Nov 2026, 11:52 am
+            - paragraph [ref=f26e122]: This page contains story metadata only. It does not provide a media URL, preview, or content body.
+          - generic [ref=f26e123]:
+            - heading "Moderation action" [level=2] [ref=f26e124]
+            - paragraph [ref=f26e125]: Removal requires a reason and is recorded in immutable history and the admin audit log. Restoration is not enabled until policy is approved.
+            - generic [ref=f26e126]:
+              - generic [ref=f26e127]:
+                - generic [ref=f26e128]: Reason for removal *
+                - textbox "Reason for removal *" [ref=f26e129]:
+                  - /placeholder: Record the moderation basis and relevant policy context.
+              - button "Remove story" [disabled] [ref=f26e130]
+        - generic [ref=f26e131]:
+          - heading "Moderation history" [level=2] [ref=f26e132]
+          - paragraph [ref=f26e133]: No moderation actions recorded.

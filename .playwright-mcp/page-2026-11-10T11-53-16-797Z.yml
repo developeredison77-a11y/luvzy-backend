@@ -1,0 +1,214 @@
+- generic [active] [ref=f27e1]:
+  - generic [ref=f27e3]:
+    - complementary [ref=f27e4]:
+      - generic [ref=f27e5]:
+        - generic [ref=f27e6]: L
+        - generic [ref=f27e7]:
+          - paragraph [ref=f27e8]: LUVZY
+          - paragraph [ref=f27e9]: Administration
+      - navigation "Administration" [ref=f27e11]:
+        - paragraph [ref=f27e12]: Workspace
+        - link "Overview" [ref=f27e13] [cursor=pointer]:
+          - /url: /admin/dashboard
+        - link "Users" [ref=f27e19] [cursor=pointer]:
+          - /url: /admin/users
+        - link "Reports" [ref=f27e25] [cursor=pointer]:
+          - /url: /admin/reports
+        - link "Stories" [ref=f27e28] [cursor=pointer]:
+          - /url: /admin/stories
+        - link "Story reports" [ref=f27e32] [cursor=pointer]:
+          - /url: /admin/story-reports
+        - link "Coin packages" [ref=f27e35] [cursor=pointer]:
+          - /url: /admin/coin-packages
+        - link "Wallet ledger" [ref=f27e41] [cursor=pointer]:
+          - /url: /admin/wallets
+        - link "Withdrawals" [ref=f27e45] [cursor=pointer]:
+          - /url: /admin/withdrawals
+        - link "Notification drafts" [ref=f27e50] [cursor=pointer]:
+          - /url: /admin/notification-templates
+        - link "Administrators" [ref=f27e56] [cursor=pointer]:
+          - /url: /admin/administrators
+        - link "Audit logs" [ref=f27e59] [cursor=pointer]:
+          - /url: /admin/audit-logs
+      - generic [ref=f27e64]:
+        - generic [ref=f27e65]: SB
+        - generic [ref=f27e66]:
+          - paragraph [ref=f27e67]: Story Browser
+          - paragraph [ref=f27e68]: story-browser@test.invalid
+        - button "Sign out" [ref=f27e69]
+    - generic [ref=f27e73]:
+      - banner [ref=f27e74]:
+        - generic [ref=f27e75]:
+          - button "Collapse sidebar" [ref=f27e76]
+          - generic [ref=f27e80]: LUVZY / Overview
+        - generic [ref=f27e81]:
+          - generic [ref=f27e82]: Administration workspace
+          - generic [ref=f27e83]: SB
+      - main [ref=f27e84]:
+        - generic [ref=f27e85]:
+          - generic [ref=f27e86]:
+            - generic [ref=f27e87]:
+              - paragraph [ref=f27e88]: Trust & safety
+              - heading "Stories" [level=1] [ref=f27e89]
+              - paragraph [ref=f27e90]: Review story metadata and record removal decisions. Media is not served in this console.
+            - generic [ref=f27e91]: Metadata only · no story content or media access
+          - region "Story analytics" [ref=f27e92]:
+            - article [ref=f27e93]:
+              - generic [ref=f27e94]: Matching stories
+              - paragraph [ref=f27e100]: "3"
+            - article [ref=f27e101]:
+              - generic [ref=f27e102]: Active
+              - paragraph [ref=f27e108]: "1"
+            - article [ref=f27e109]:
+              - generic [ref=f27e110]: Expired
+              - paragraph [ref=f27e116]: "1"
+            - article [ref=f27e117]:
+              - generic [ref=f27e118]: Removed
+              - paragraph [ref=f27e124]: "1"
+          - generic [ref=f27e125]:
+            - generic [ref=f27e126]:
+              - heading "Story creation trend" [level=2] [ref=f27e127]
+              - paragraph [ref=f27e128]: Creation date · UTC · 2026-10-28 to 2026-11-10
+            - application [ref=f27e132]:
+              - generic [ref=f27e144]:
+                - generic [ref=f27e145]:
+                  - generic [ref=f27e146]: 28 Oct
+                  - generic [ref=f27e148]: 29 Oct
+                  - generic [ref=f27e150]: 30 Oct
+                  - generic [ref=f27e152]: 31 Oct
+                  - generic [ref=f27e154]: 1 Nov
+                  - generic [ref=f27e156]: 2 Nov
+                  - generic [ref=f27e158]: 3 Nov
+                  - generic [ref=f27e160]: 4 Nov
+                  - generic [ref=f27e162]: 5 Nov
+                  - generic [ref=f27e164]: 6 Nov
+                  - generic [ref=f27e166]: 7 Nov
+                  - generic [ref=f27e168]: 8 Nov
+                  - generic [ref=f27e170]: 9 Nov
+                  - generic [ref=f27e172]: 10 Nov
+                - generic [ref=f27e174]:
+                  - generic [ref=f27e175]: "0"
+                  - generic [ref=f27e177]: "1"
+                  - generic [ref=f27e179]: "2"
+                  - generic [ref=f27e181]: "3"
+                  - generic [ref=f27e183]: "4"
+          - region "Story status and media analytics" [ref=f27e185]:
+            - article [ref=f27e186]:
+              - generic [ref=f27e187]:
+                - heading "Current status distribution" [level=2] [ref=f27e188]
+                - paragraph [ref=f27e189]: All stored stories · expiry is derived from expires_at
+              - application [ref=f27e193]:
+                - generic [ref=f27e197]:
+                  - generic [ref=f27e198]:
+                    - generic [ref=f27e199]: "0"
+                    - generic [ref=f27e201]: "1"
+                    - generic [ref=f27e203]: "2"
+                    - generic [ref=f27e205]: "3"
+                    - generic [ref=f27e207]: "4"
+                  - generic [ref=f27e209]:
+                    - generic [ref=f27e210]: Active
+                    - generic [ref=f27e212]: Expired
+                    - generic [ref=f27e214]: Removed
+            - article [ref=f27e216]:
+              - generic [ref=f27e217]:
+                - heading "Media types in selected period" [level=2] [ref=f27e218]
+                - paragraph [ref=f27e219]: Story creation date · UTC · 2026-10-28 to 2026-11-10
+              - application [ref=f27e223]:
+                - generic [ref=f27e227]:
+                  - generic [ref=f27e228]:
+                    - generic [ref=f27e229]: "0"
+                    - generic [ref=f27e231]: "1"
+                    - generic [ref=f27e233]: "2"
+                    - generic [ref=f27e235]: "3"
+                    - generic [ref=f27e237]: "4"
+                  - generic [ref=f27e239]:
+                    - generic [ref=f27e240]: Image
+                    - generic [ref=f27e242]: Video
+          - generic [ref=f27e244]:
+            - generic [ref=f27e245]:
+              - generic [ref=f27e246]:
+                - text: Search story/user ID
+                - textbox "Search story or user ID" [ref=f27e251]:
+                  - /placeholder: Story ID or user ID
+              - generic [ref=f27e252]:
+                - text: Status
+                - combobox "Filter by story status" [ref=f27e253]:
+                  - option "All statuses" [selected]
+                  - option "active"
+                  - option "expired"
+                  - option "removed"
+              - generic [ref=f27e254]:
+                - text: Created from · UTC
+                - textbox "Stories created from · UTC" [ref=f27e255]
+              - generic [ref=f27e256]:
+                - text: Created to · UTC
+                - textbox "Stories created to · UTC" [ref=f27e257]
+              - generic [ref=f27e258]:
+                - text: Rows
+                - combobox "Rows per page" [ref=f27e259]:
+                  - option "10" [selected]
+                  - option "25"
+                  - option "50"
+                  - option "100"
+              - button "Apply" [ref=f27e260]
+              - button "Clear" [ref=f27e261]
+            - table [ref=f27e263]:
+              - rowgroup [ref=f27e264]:
+                - row [ref=f27e265]:
+                  - columnheader "Story" [ref=f27e266]
+                  - columnheader "Sort by Media type" [ref=f27e267]:
+                    - button "Sort by Media type" [ref=f27e268]: Media type
+                  - columnheader "Sort by Status, currently ascending" [ref=f27e272]:
+                    - button "Sort by Status, currently ascending" [ref=f27e273]: Status
+                  - columnheader "Sort by Created · UTC" [ref=f27e276]:
+                    - button "Sort by Created · UTC" [ref=f27e277]: Created · UTC
+                  - columnheader "Expires · UTC" [ref=f27e281]
+                  - columnheader "View" [ref=f27e282]
+              - rowgroup [ref=f27e283]:
+                - row [ref=f27e284]:
+                  - cell [ref=f27e285]:
+                    - 'link "Story #2" [ref=f27e286] [cursor=pointer]':
+                      - /url: /admin/stories/2?sort=status&direction=asc&per_page=10
+                    - paragraph [ref=f27e287]: "Owner #1"
+                  - cell "video" [ref=f27e288]
+                  - cell "active" [ref=f27e289]
+                  - cell "10 Nov 2026" [ref=f27e290]
+                  - cell "11 Nov 2026" [ref=f27e291]
+                  - cell [ref=f27e292]:
+                    - link "Details" [ref=f27e293] [cursor=pointer]:
+                      - /url: /admin/stories/2?sort=status&direction=asc&per_page=10
+                - row [ref=f27e294]:
+                  - cell [ref=f27e295]:
+                    - 'link "Story #3" [ref=f27e296] [cursor=pointer]':
+                      - /url: /admin/stories/3?sort=status&direction=asc&per_page=10
+                    - paragraph [ref=f27e297]: "Owner #1"
+                  - cell "image" [ref=f27e298]
+                  - cell "expired" [ref=f27e299]
+                  - cell "10 Nov 2026" [ref=f27e300]
+                  - cell "9 Nov 2026" [ref=f27e301]
+                  - cell [ref=f27e302]:
+                    - link "Details" [ref=f27e303] [cursor=pointer]:
+                      - /url: /admin/stories/3?sort=status&direction=asc&per_page=10
+                - row [ref=f27e304]:
+                  - cell [ref=f27e305]:
+                    - 'link "Story #1" [ref=f27e306] [cursor=pointer]':
+                      - /url: /admin/stories/1?sort=status&direction=asc&per_page=10
+                    - paragraph [ref=f27e307]: "Owner #1"
+                  - cell "image" [ref=f27e308]
+                  - cell "removed" [ref=f27e309]
+                  - cell "10 Nov 2026" [ref=f27e310]
+                  - cell "11 Nov 2026" [ref=f27e311]
+                  - cell [ref=f27e312]:
+                    - link "Details" [ref=f27e313] [cursor=pointer]:
+                      - /url: /admin/stories/1?sort=status&direction=asc&per_page=10
+            - generic [ref=f27e314]:
+              - paragraph [ref=f27e315]: Showing 1–3 of 3
+              - navigation "Story pages" [ref=f27e316]:
+                - link "Previous page" [disabled]:
+                  - /url: ""
+                - link "Page 1" [ref=f27e317] [cursor=pointer]:
+                  - /url: http://127.0.0.1:8765/admin/stories?sort=status&direction=asc&per_page=10&page=1
+                  - text: "1"
+                - link "Next page" [disabled]:
+                  - /url: ""
+  - generic [aria-hidden] [ref=f27e318]: Image

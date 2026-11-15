@@ -1,0 +1,221 @@
+- generic [active] [ref=f5e1]:
+  - generic [ref=f5e3]:
+    - complementary [ref=f5e4]:
+      - generic [ref=f5e5]:
+        - generic [ref=f5e6]: L
+        - generic [ref=f5e7]:
+          - paragraph [ref=f5e8]: LUVZY
+          - paragraph [ref=f5e9]: Administration
+      - navigation "Administration" [ref=f5e11]:
+        - paragraph [ref=f5e12]: Workspace
+        - link "Overview" [ref=f5e13] [cursor=pointer]:
+          - /url: /admin/dashboard
+        - link "Users" [ref=f5e19] [cursor=pointer]:
+          - /url: /admin/users
+        - link "Reports" [ref=f5e25] [cursor=pointer]:
+          - /url: /admin/reports
+        - link "Stories" [ref=f5e28] [cursor=pointer]:
+          - /url: /admin/stories
+        - link "Story reports" [ref=f5e32] [cursor=pointer]:
+          - /url: /admin/story-reports
+        - link "Coin packages" [ref=f5e35] [cursor=pointer]:
+          - /url: /admin/coin-packages
+        - link "Wallet ledger" [ref=f5e41] [cursor=pointer]:
+          - /url: /admin/wallets
+        - link "Withdrawals" [ref=f5e45] [cursor=pointer]:
+          - /url: /admin/withdrawals
+        - link "Notification drafts" [ref=f5e50] [cursor=pointer]:
+          - /url: /admin/notification-templates
+        - link "Administrators" [ref=f5e56] [cursor=pointer]:
+          - /url: /admin/administrators
+        - link "Audit logs" [ref=f5e59] [cursor=pointer]:
+          - /url: /admin/audit-logs
+      - generic [ref=f5e64]:
+        - generic [ref=f5e65]: SB
+        - generic [ref=f5e66]:
+          - paragraph [ref=f5e67]: Story Browser
+          - paragraph [ref=f5e68]: story-browser@test.invalid
+        - button "Sign out" [ref=f5e69]
+    - generic [ref=f5e73]:
+      - banner [ref=f5e74]:
+        - generic [ref=f5e75]:
+          - button "Collapse sidebar" [ref=f5e76]
+          - generic [ref=f5e80]: LUVZY / Overview
+        - generic [ref=f5e81]:
+          - generic [ref=f5e82]: Administration workspace
+          - generic [ref=f5e83]: SB
+      - main [ref=f5e84]:
+        - generic [ref=f5e85]:
+          - generic [ref=f5e86]:
+            - generic [ref=f5e87]:
+              - paragraph [ref=f5e88]: Finance configuration
+              - heading "Coin packages" [level=1] [ref=f5e89]
+              - paragraph [ref=f5e90]: Manage package terms for future purchases. Existing purchase snapshots are immutable.
+            - button "New package" [ref=f5e91]
+          - region "Package availability analytics" [ref=f5e93]:
+            - article [ref=f5e94]:
+              - paragraph [ref=f5e95]: Packages in date range
+              - paragraph [ref=f5e96]: "4"
+            - article [ref=f5e97]:
+              - paragraph [ref=f5e98]: Available now
+              - paragraph [ref=f5e99]: "1"
+            - article [ref=f5e100]:
+              - paragraph [ref=f5e101]: Scheduled
+              - paragraph [ref=f5e102]: "1"
+            - article [ref=f5e103]:
+              - paragraph [ref=f5e104]: Expired schedule
+              - paragraph [ref=f5e105]: "1"
+            - article [ref=f5e106]:
+              - paragraph [ref=f5e107]: Disabled
+              - paragraph [ref=f5e108]: "1"
+          - region "Package creation trend" [ref=f5e109]:
+            - generic [ref=f5e110]:
+              - generic [ref=f5e111]:
+                - heading "Package catalog activity" [level=2] [ref=f5e112]
+                - paragraph [ref=f5e113]: New package records by creation date · UTC
+              - generic [ref=f5e114]: 2026-10-12 – 2026-11-10
+            - img "Daily new package records in selected date range" [ref=f5e115]:
+              - application [ref=f5e118]:
+                - generic [ref=f5e130]:
+                  - generic [ref=f5e131]:
+                    - generic [ref=f5e132]: 10-12
+                    - generic [ref=f5e134]: 10-13
+                    - generic [ref=f5e136]: 10-14
+                    - generic [ref=f5e138]: 10-15
+                    - generic [ref=f5e140]: 10-16
+                    - generic [ref=f5e142]: 10-17
+                    - generic [ref=f5e144]: 10-18
+                    - generic [ref=f5e146]: 10-19
+                    - generic [ref=f5e148]: 10-20
+                    - generic [ref=f5e150]: 10-21
+                    - generic [ref=f5e152]: 10-22
+                    - generic [ref=f5e154]: 10-23
+                    - generic [ref=f5e156]: 10-24
+                    - generic [ref=f5e158]: 10-25
+                    - generic [ref=f5e160]: 10-26
+                    - generic [ref=f5e162]: 10-27
+                    - generic [ref=f5e164]: 10-28
+                    - generic [ref=f5e166]: 10-29
+                    - generic [ref=f5e168]: 10-30
+                    - generic [ref=f5e170]: 10-31
+                    - generic [ref=f5e172]: 11-01
+                    - generic [ref=f5e174]: 11-02
+                    - generic [ref=f5e176]: 11-03
+                    - generic [ref=f5e178]: 11-04
+                    - generic [ref=f5e180]: 11-05
+                    - generic [ref=f5e182]: 11-06
+                    - generic [ref=f5e184]: 11-07
+                    - generic [ref=f5e186]: 11-08
+                    - generic [ref=f5e188]: 11-09
+                    - generic [ref=f5e190]: 11-10
+                  - generic [ref=f5e192]:
+                    - generic [ref=f5e193]: "0"
+                    - generic [ref=f5e195]: "1"
+                    - generic [ref=f5e197]: "2"
+                    - generic [ref=f5e199]: "3"
+                    - generic [ref=f5e201]: "4"
+          - generic [ref=f5e203]:
+            - generic [ref=f5e204]:
+              - generic [ref=f5e205]:
+                - generic [ref=f5e206]:
+                  - text: Search
+                  - textbox "Search packages" [ref=f5e211]:
+                    - /placeholder: Name or code
+                - generic [ref=f5e212]:
+                  - text: Availability
+                  - combobox "Filter package availability" [ref=f5e213]:
+                    - option "All states" [selected]
+                    - option "Available now"
+                    - option "Scheduled"
+                    - option "Expired schedule"
+                    - option "Disabled"
+                - generic [ref=f5e214]:
+                  - text: Created from · UTC
+                  - textbox "Packages created from · UTC" [ref=f5e215]: 2026-10-12
+                - generic [ref=f5e216]:
+                  - text: Created to · UTC
+                  - textbox "Packages created to · UTC" [ref=f5e217]: 2026-11-10
+                - button "Apply" [ref=f5e218]
+                - button "Clear" [ref=f5e219]
+              - generic [ref=f5e220]: Purchase performance unavailable until verified order records exist.
+            - table [ref=f5e225]:
+              - rowgroup [ref=f5e226]:
+                - row [ref=f5e227]:
+                  - columnheader "Sort by Package" [ref=f5e228]:
+                    - button "Sort by Package" [ref=f5e229]: Package
+                  - columnheader "Sort by Coin offer" [ref=f5e233]:
+                    - button "Sort by Coin offer" [ref=f5e234]: Coin offer
+                  - columnheader "Sort by Price" [ref=f5e238]:
+                    - button "Sort by Price" [ref=f5e239]: Price
+                  - columnheader "Availability" [ref=f5e243]
+                  - columnheader "Sort by Display order, currently ascending" [ref=f5e244]:
+                    - button "Sort by Display order, currently ascending" [ref=f5e245]: Display order
+                  - columnheader "Action" [ref=f5e248]
+              - rowgroup [ref=f5e249]:
+                - row [ref=f5e250]:
+                  - cell [ref=f5e251]:
+                    - paragraph [ref=f5e252]: Browser Available
+                    - paragraph [ref=f5e253]: browser-available
+                  - cell [ref=f5e254]:
+                    - paragraph [ref=f5e255]: 100 coins
+                    - paragraph [ref=f5e256]: No bonus
+                  - cell "₹20.00" [ref=f5e257]
+                  - cell [ref=f5e258]:
+                    - text: available
+                    - paragraph [ref=f5e259]: 10 Nov 2026 · until 30 Nov 2026
+                  - cell "1" [ref=f5e260]
+                  - cell [ref=f5e261]:
+                    - button "Edit" [ref=f5e262]
+                - row [ref=f5e266]:
+                  - cell [ref=f5e267]:
+                    - paragraph [ref=f5e268]: Browser Scheduled
+                    - paragraph [ref=f5e269]: browser-scheduled
+                  - cell [ref=f5e270]:
+                    - paragraph [ref=f5e271]: 300 coins
+                    - paragraph [ref=f5e272]: +20 bonus
+                  - cell "₹50.00" [ref=f5e273]
+                  - cell [ref=f5e274]:
+                    - text: scheduled
+                    - paragraph [ref=f5e275]: 11 Nov 2026
+                  - cell "2" [ref=f5e276]
+                  - cell [ref=f5e277]:
+                    - button "Edit" [ref=f5e278]
+                - row [ref=f5e282]:
+                  - cell [ref=f5e283]:
+                    - paragraph [ref=f5e284]: Browser Expired
+                    - paragraph [ref=f5e285]: browser-expired
+                  - cell [ref=f5e286]:
+                    - paragraph [ref=f5e287]: 700 coins
+                    - paragraph [ref=f5e288]: No bonus
+                  - cell "₹100.00" [ref=f5e289]
+                  - cell [ref=f5e290]:
+                    - text: expired
+                    - paragraph [ref=f5e291]: No schedule · until 9 Nov 2026
+                  - cell "3" [ref=f5e292]
+                  - cell [ref=f5e293]:
+                    - button "Edit" [ref=f5e294]
+                - row [ref=f5e298]:
+                  - cell [ref=f5e299]:
+                    - paragraph [ref=f5e300]: Browser Disabled
+                    - paragraph [ref=f5e301]: browser-disabled
+                  - cell [ref=f5e302]:
+                    - paragraph [ref=f5e303]: 1,600 coins
+                    - paragraph [ref=f5e304]: No bonus
+                  - cell "₹200.00" [ref=f5e305]
+                  - cell [ref=f5e306]:
+                    - text: disabled
+                    - paragraph [ref=f5e307]: No schedule
+                  - cell "4" [ref=f5e308]
+                  - cell [ref=f5e309]:
+                    - button "Edit" [ref=f5e310]
+            - generic [ref=f5e314]:
+              - generic [ref=f5e315]: 1–4 of 4
+              - navigation "Package pages" [ref=f5e316]:
+                - link "&laquo; Previous" [disabled] [ref=f5e317] [cursor=pointer]:
+                  - /url: ""
+                - link "1" [ref=f5e318] [cursor=pointer]:
+                  - /url: http://127.0.0.1:8766/admin/coin-packages?page=1
+                - link "Next &raquo;" [disabled] [ref=f5e319] [cursor=pointer]:
+                  - /url: ""
+          - paragraph [ref=f5e320]: Prices are stored as integer paise. Package edits apply prospectively. Payment-provider integration and historical purchase price snapshots are not present yet.
+  - generic [aria-hidden] [ref=f5e321]: "0"
