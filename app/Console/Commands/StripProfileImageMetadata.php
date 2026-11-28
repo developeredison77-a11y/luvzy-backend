@@ -21,6 +21,9 @@ final class StripProfileImageMetadata extends Command
 
     protected $description = 'Re-strip EXIF/GPS and other metadata from stored profile images (one-off after deploying metadata stripping)';
 
+    /** libgd stamps every JPEG it writes with this fixed comment; it carries no member data. */
+    private const GD_COMMENT = '~\ACREATOR: gd-jpeg v\d{1,2}\.\d{1,2} \(using IJG JPEG v\d{1,3}\), (?:quality = \d{1,3}|default quality)\n?\z~';
+
     private const EXTENSIONS = ['jpg', 'jpeg', 'png', 'webp'];
 
     public function handle(MediaMetadataStripper $stripper): int
@@ -96,10 +99,16 @@ final class StripProfileImageMetadata extends Command
                 if ($marker === 0xDA || $marker === 0xD9) {
                     return false;
                 }
+                $segmentLength = (int) unpack('n', substr($bytes, $offset + 2, 2))[1];
+                if ($marker === 0xFE && preg_match(self::GD_COMMENT, substr($bytes, $offset + 4, $segmentLength - 2)) === 1) {
+                    $offset += 2 + $segmentLength;
+
+                    continue;
+                }
                 if (in_array($marker, [0xE1, 0xED, 0xFE], true)) { // APP1 (EXIF/XMP), APP13 (IPTC), COM
                     return true;
                 }
-                $offset += 2 + (int) unpack('n', substr($bytes, $offset + 2, 2))[1];
+                $offset += 2 + $segmentLength;
             }
 
             return null;

@@ -138,8 +138,9 @@ final class StoryRound3Test extends TestCase
 
     public function test_hourly_prune_removes_stale_media_temp_files_only(): void
     {
-        $stale = tempnam(sys_get_temp_dir(), 'luvzy-media-');
-        $fresh = tempnam(sys_get_temp_dir(), 'luvzy-media-');
+        $stale = sys_get_temp_dir().DIRECTORY_SEPARATOR.'luvzy-media-'.bin2hex(random_bytes(6));
+        $fresh = sys_get_temp_dir().DIRECTORY_SEPARATOR.'luvzy-media-'.bin2hex(random_bytes(6));
+        touch($fresh);
         $other = tempnam(sys_get_temp_dir(), 'unrelated-');
         touch($stale, time() - 7200);
         $this->beforeApplicationDestroyed(static function () use ($stale, $fresh, $other): void {
@@ -192,8 +193,9 @@ final class StoryRound3Test extends TestCase
     {
         $dir = sys_get_temp_dir().DIRECTORY_SEPARATOR.'luvzy-bin-'.bin2hex(random_bytes(4));
         mkdir($dir.'/bin', 0777, true);
-        file_put_contents($dir.'/bin/ffmpeg', "#!/bin/sh\n");
-        chmod($dir.'/bin/ffmpeg', 0755);
+        $ffmpeg = PHP_OS_FAMILY === 'Windows' ? 'ffmpeg.exe' : 'ffmpeg';
+        file_put_contents($dir.'/bin/'.$ffmpeg, "#!/bin/sh\n");
+        chmod($dir.'/bin/'.$ffmpeg, 0755);
         $stripper = new class extends MediaMetadataStripper
         {
             public function binary(): ?string
@@ -211,10 +213,10 @@ final class StoryRound3Test extends TestCase
             config(['stories.ffprobe_binary' => 'ffprobe']);
             $this->assertSame($viaPath, $stripper->binary());
             config(['stories.ffprobe_binary' => $dir.'/bin/ffprobe']);
-            $this->assertSame($dir.'/bin/ffmpeg', $stripper->binary(), 'an absolute ffprobe path uses the sibling ffmpeg');
+            $this->assertSame($dir.'/bin'.DIRECTORY_SEPARATOR.$ffmpeg, $stripper->binary(), 'an absolute ffprobe path uses the sibling ffmpeg');
         } finally {
             chdir($cwd);
-            @unlink($dir.'/bin/ffmpeg');
+            @unlink($dir.'/bin/'.$ffmpeg);
             @rmdir($dir.'/bin');
             @rmdir($dir);
         }

@@ -241,8 +241,12 @@ class MediaMetadataStripper
         // Next to a configured ffprobe (the usual install layout) when that path is absolute, otherwise anywhere on
         // PATH. A relative ffprobe setting must never resolve ffmpeg against the working directory.
         $probe = config('stories.ffprobe_binary');
-        if (is_string($probe) && $this->isAbsolutePath($probe) && is_executable($sibling = dirname($probe).DIRECTORY_SEPARATOR.'ffmpeg')) {
-            return $sibling;
+        if (is_string($probe) && $this->isAbsolutePath($probe)) {
+            // Windows only runs files with an executable extension, so the sibling there is ffmpeg.exe.
+            $sibling = dirname($probe).DIRECTORY_SEPARATOR.(PHP_OS_FAMILY === 'Windows' ? 'ffmpeg.exe' : 'ffmpeg');
+            if (is_executable($sibling)) {
+                return $sibling;
+            }
         }
 
         return (new ExecutableFinder)->find('ffmpeg');
@@ -288,7 +292,20 @@ class MediaMetadataStripper
 
     private function temporaryPath(): string
     {
-        $path = tempnam(sys_get_temp_dir(), 'luvzy-media-');
+        // tempnam() creates the file atomically with mode 0600. On Windows it keeps only 3 prefix characters
+        // (luvXXXX.tmp), which the hourly `luvzy-media-*` prune never matches, so Windows names the file explicitly.
+        // Mode 'x' is O_CREAT|O_EXCL, so an existing file is never reused.
+        $directory = rtrim(sys_get_temp_dir(), '/\\');
+        $path = PHP_OS_FAMILY === 'Windows' ? false : tempnam($directory, 'luvzy-media-');
+        for ($attempt = 0; PHP_OS_FAMILY === 'Windows' && $attempt < 3 && $path === false; $attempt++) {
+            $candidate = $directory.DIRECTORY_SEPARATOR.'luvzy-media-'.bin2hex(random_bytes(8));
+            $handle = @fopen($candidate, 'x');
+            if ($handle !== false) {
+                fclose($handle);
+                @chmod($candidate, 0600); // 0600 on POSIX, set before any media bytes are written; on Windows chmod only toggles the read-only attribute and the file inherits the temp folder ACL, as GetTempFileName did
+                $path = $candidate;
+            }
+        }
         if ($path === false) {
             throw ValidationException::withMessages(['media' => __('errors.media.upload_failed')]);
         }
