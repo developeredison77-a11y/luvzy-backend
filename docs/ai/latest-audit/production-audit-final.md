@@ -2,6 +2,14 @@
 
 **Verdict: NOT READY — CRITICAL BLOCKERS REMAIN.** Payment gateway and payout provider integrations were excluded. The internal wallet, call billing, chat entitlement and host earnings were included.
 
+## 2026-11-28 Windows continuation checkpoint
+
+The verdict remains **NOT READY**. Work moved to a Windows machine. The interrupted MySQL verification was recovered and extended to 23 multi-process race tests on an isolated local MySQL 9.7.1 database, covering wallet debits, chat allowance and extension purchases, call minute settlement, late-leave reversal with receivable, withdrawals and admin approval. They reproduced three withdrawal snapshot defects (AUD-019): a same-key double submit returned 422 instead of replaying, and two valid operations were refused after a concurrent receivable recovery. No money was lost in any reproduced race. The defects were fixed without business-rule changes. After the fixes, the suite ran 10 consecutive clean times.
+
+The AUD-017 session fix was independently confirmed. The full suite had not been rerun after it, so it had silently broken five permission tests (AUD-020); those tests were repaired. Stale-session hardening was added. A cross-platform media defect (AUD-021) was also fixed: the profile-image maintenance command re-encoded already-clean JPEGs on every run. Windows-only portability gaps were fixed as AUD-022.
+
+Results: full Laravel suite 1,057 tests with one Windows Defender environment failure (AUD-023), so rejection of disguised PHP uploads remains unverified until a Linux/macOS or CI run; website 442/442; Flutter analyzer clean and 265 tests passing. This is local MySQL evidence, not staging or production load. Ratings stay **UNRATED** for the reasons below.
+
 ## 2026-11-28 continuation checkpoint
 
 The verdict remains **NOT READY**. An independent security pass reproduced a high-severity admin session defect: a pre-reset cookie still accessed the dashboard after password recovery. A scoped fix and regression are implemented; independent review is pending. The same pass ran 225 synthetic defensive tests with 1,769 assertions, including production demo-credit denial and cross-account wallet/chat/media checks. These results do not establish exhaustive penetration coverage.

@@ -1,3 +1,21 @@
+# Windows continuation handoff — 2026-11-28 (Claude lead) — READ FIRST
+
+Machine moved from macOS to Windows. Start here, then `current-task.md` (top section) and `verification.md` (last section). Verdict unchanged: **NOT READY** — owner blockers remain (isolated Agora staging/provider enforcement, Android/iOS devices, release signing/package ID, final legal text, signed-out deletion path, production infrastructure checks). Keep `AGORA_PAID_ENFORCEMENT_VERIFIED=false`.
+
+How to run on this machine:
+- PHP: `C:\Users\user\.config\herd\bin\php85\php.exe` (Git Bash: `/c/Users/user/.config/herd/bin/php85/php.exe`). Use `php.exe -d memory_limit=2G vendor/bin/phpunit`; `artisan test` does not forward `-d`. `php.bat` breaks on `|` inside `--filter`.
+- MySQL: DBngin 9.7.1, 127.0.0.1:3306, root without password; other projects' databases live there, never touch them. App DB `luvzy_db` (owner `.env`, not committed). Financial race DB credentials: `C:\Users\user\.luvzy\financial-mysql.env`; load with `set -a; . /c/Users/user/.luvzy/financial-mysql.env; set +a`, then `php.exe -d memory_limit=1G vendor/bin/phpunit --filter FinancialMySql` (23 tests). The DB is never reset; tests use per-entity deltas.
+- Website Vitest on Node 26: `NODE_OPTIONS=--no-experimental-webstorage pnpm exec vitest run --no-file-parallelism`.
+- Flutter: `C:\Users\user\sdk\flutter-3.32.8\bin\flutter.bat` (not on PATH).
+- Run one phpunit process per checkout at a time: `Storage::fake('local')` shares `storage/framework/testing/disks/local`, so parallel runs cause media test flakes.
+- Expected local-only failure: `QaStoriesVisibilityTest` "php as jpg" 500 because Windows Defender quarantines the PHP-payload temp upload (AUD-023). The disguised-PHP upload rejection is therefore UNVERIFIED on this machine; confirm it on Linux/macOS or CI. Do not weaken or remove the test, and do not add broad Defender exclusions (owner instruction).
+
+Commits (pushed to origin/main, no force, no deployment): backend `3021a24` admin session hardening + admin test fixes, `35ce21c` withdrawal REPEATABLE READ fixes + MySQL race tests, `9487f38` media GD/Windows fixes, then the docs commit that contains this file; luvzy-app `0e57d91` Flutter test path fix. Website unchanged at `8926022`.
+
+Done this round: AUD-017 verified with follow-ups, AUD-018 MySQL race matrix 23 tests (10 consecutive clean runs after the fixture email fix), AUD-019 withdrawal snapshot races fixed, AUD-020 admin test regression fixed, AUD-021 GD re-encode loop fixed, AUD-022 Windows media portability, one Flutter test path fix. Issue rows in `production-audit-issues.md`.
+
+Next candidates (not started): admin 17 NOT TESTED inventory pages and API rows at browser level on an isolated DB; Android SDK/emulator setup for device smoke if the owner approves the install; owner blockers above.
+
 # English-only removal handoff — 2026-11-27
 
 Implementation is complete in the shared dirty root worktree. Preserve all unrelated uncommitted files. No commit, push or deployment was made. The forward localization migration has already run on the local database; do not edit that migration or reset the database.
