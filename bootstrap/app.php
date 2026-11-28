@@ -9,6 +9,8 @@ use App\Http\Middleware\EnsurePrivateHostFinancialResponses;
 use App\Http\Middleware\EnsureVerifiedMember;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\RequireAdminPermission;
+use App\Http\Middleware\SecurityHeaders;
+use App\Http\Middleware\TrustConfiguredProxies;
 use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Application;
@@ -16,6 +18,7 @@ use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Exceptions\PostTooLargeException;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -35,6 +38,18 @@ return Application::configure(basePath: dirname(__DIR__))
         ReportLegacyHostPricing::class,
     ])
     ->withMiddleware(function (Middleware $middleware): void {
+        // Only proxies listed in TRUSTED_PROXIES are trusted, and never X-Forwarded-Host (see TrustConfiguredProxies).
+        $middleware->replace(TrustProxies::class, TrustConfiguredProxies::class);
+        // Laravel skips this check in local and test environments; elsewhere only the APP_URL host and TRUSTED_HOSTS are accepted.
+        $middleware->trustHosts(at: static fn (): array => array_map(
+            static fn (string $host): string => '^'.preg_quote($host, '/').'$',
+            array_values(array_unique(array_filter([
+                ...(array) config('app.trusted_hosts', []),
+                strtolower((string) parse_url((string) config('app.url'), PHP_URL_HOST)),
+            ], static fn ($host): bool => is_string($host) && $host !== ''))),
+        ), subdomains: false);
+        // Global so auth short-circuits (401, login redirects, 403) and 404s also carry the headers.
+        $middleware->append(SecurityHeaders::class);
         $middleware->web(append: [HandleInertiaRequests::class]);
         $middleware->api(append: [EnsurePrivateHostFinancialResponses::class, AttachApiActionToast::class]);
         $middleware->statefulApi();

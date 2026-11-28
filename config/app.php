@@ -99,6 +99,18 @@ return [
 
     'key' => env('APP_KEY'),
 
+    /*
+    | Proxy IPs/CIDRs allowed to set X-Forwarded-For/Proto/Port, comma-separated in TRUSTED_PROXIES. Empty trusts none.
+    */
+
+    'trusted_proxies' => array_values(array_filter(array_map('trim', explode(',', (string) env('TRUSTED_PROXIES', ''))))),
+
+    /*
+    | Extra hosts accepted in the Host header (staging/production only), comma-separated in TRUSTED_HOSTS, in addition to the APP_URL host.
+    */
+
+    'trusted_hosts' => array_values(array_filter(array_map('trim', explode(',', (string) env('TRUSTED_HOSTS', ''))))),
+
     'previous_keys' => [
         ...array_filter(
             explode(',', (string) env('APP_PREVIOUS_KEYS', ''))

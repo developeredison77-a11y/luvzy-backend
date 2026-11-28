@@ -7,6 +7,7 @@ use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -14,16 +15,15 @@ class AppServiceProvider extends ServiceProvider
     /**
      * Register any application services.
      */
-    public function register(): void
-    {
-
-    }
+    public function register(): void {}
 
     /**
      * Bootstrap any application services.
      */
     public function boot(): void
     {
+        $this->pinCanonicalUrlInProduction();
+
         Gate::before(static function ($user, string $ability): ?bool {
             return $user instanceof AdminUser ? $user->hasPermission($ability) : null;
         });
@@ -44,21 +44,24 @@ class AppServiceProvider extends ServiceProvider
 
         RateLimiter::for('customer-otp-request', static function ($request): array {
             $limits = [
-                Limit::perMinutes(10, 3)->by('phone:'.hash('sha256', (string) $request->input('phone')).'|'.$request->ip()),
-                Limit::perMinutes(10, 10)->by('ip:'.$request->ip()),
+                Limit::perMinutes(10, 3)->by('phone:'.hash('sha256', (string) $request->input('phone')).'|'.self::ipKey($request)),
+                Limit::perMinutes(10, 10)->by('ip:'.self::ipKey($request)),
             ];
 
+            // The IP-independent per-phone and global hourly SMS caps are counted on actual sends in OtpChallengeService.
             $email = mb_strtolower((string) $request->input('email'));
             if ($email !== '') {
-                $limits[] = Limit::perMinutes(10, 5)->by('email:'.hash('sha256', $email).'|'.$request->ip());
+                $limits[] = Limit::perMinutes(10, 5)->by('email:'.hash('sha256', $email).'|'.self::ipKey($request));
             }
 
             return $limits;
         });
 
+        // No per-phone hourly limit here: throttling runs before validation, so anyone could lock a victim out.
+        // Guessing is bounded per challenge (5 attempts) instead.
         RateLimiter::for('customer-otp-verify', static fn ($request): array => [
-            Limit::perMinutes(10, 10)->by('phone:'.hash('sha256', (string) $request->input('phone')).'|'.$request->ip()),
-            Limit::perMinutes(10, 30)->by('ip:'.$request->ip()),
+            Limit::perMinutes(10, 10)->by('phone:'.hash('sha256', (string) $request->input('phone')).'|'.self::ipKey($request)),
+            Limit::perMinutes(10, 30)->by('ip:'.self::ipKey($request)),
         ]);
 
         RateLimiter::for('api', static fn ($request) => Limit::perMinute(120)->by((string) ($request->user()?->getAuthIdentifier() ?? $request->ip())));
@@ -73,5 +76,39 @@ class AppServiceProvider extends ServiceProvider
             'token' => $token,
             'email' => $user->getEmailForPasswordReset(),
         ]));
+    }
+
+    /** Links built from the request (admin password reset mail) must not take their host from a spoofable Host header. */
+    private function pinCanonicalUrlInProduction(): void
+    {
+        if (! $this->app->isProduction()) {
+            return;
+        }
+
+        $appUrl = rtrim((string) config('app.url'), '/');
+        if ($appUrl === '') {
+            return;
+        }
+
+        URL::forceRootUrl($appUrl);
+        if (str_starts_with($appUrl, 'https://')) {
+            URL::forceScheme('https');
+        }
+    }
+
+    /** IPv4 as is; IPv6 collapsed to its /64 prefix, since one subscriber controls a whole /64. */
+    private static function ipKey($request): string
+    {
+        $ip = (string) $request->ip();
+        if (! filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6)) {
+            return $ip;
+        }
+        $packed = inet_pton($ip);
+        if ($packed !== false && str_starts_with($packed, str_repeat("\0", 10)."\xff\xff")) {
+            // IPv4-mapped (::ffff:a.b.c.d): key on the plain IPv4 address, not the shared ::/64 prefix.
+            return (string) inet_ntop(substr($packed, 12));
+        }
+
+        return $packed === false ? $ip : bin2hex(substr($packed, 0, 8)).'::/64';
     }
 }

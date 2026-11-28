@@ -129,4 +129,13 @@ return [
 
     'password_timeout' => env('AUTH_PASSWORD_TIMEOUT', 10800),
 
+    /*
+    | OTP: the demo code 123456 works only with this opt-in, APP_ENV local/testing and a dev APP_URL host.
+    | Hourly send caps are counted per phone number and across the whole app (cost control).
+    */
+
+    'demo_otp_enabled' => (bool) env('LUVZY_DEMO_OTP', false),
+    'otp_phone_hourly_limit' => (int) env('OTP_PHONE_HOURLY_LIMIT', 10),
+    'otp_global_hourly_limit' => (int) env('OTP_GLOBAL_HOURLY_LIMIT', 0),
+
 ];

@@ -7,8 +7,10 @@ namespace App\Services\Auth;
 use App\Models\User;
 use App\Models\WebsiteLoginOtpChallenge;
 use App\Support\Auth\PhoneNumber;
+use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
@@ -21,7 +23,23 @@ final class OtpChallengeService
 
     public function demoOtpEnabled(): bool
     {
-        return app()->environment(['local', 'testing']);
+        return (bool) config('auth.demo_otp_enabled')
+            && app()->environment(['local', 'testing'])
+            && $this->appUrlIsDevHost();
+    }
+
+    /** A server mistakenly run with APP_ENV=local on a public domain must not accept the demo code. */
+    private function appUrlIsDevHost(): bool
+    {
+        $host = parse_url((string) config('app.url'), PHP_URL_HOST);
+        if (! is_string($host) || $host === '') {
+            return false;
+        }
+        $host = strtolower(trim($host, '[]'));
+
+        return in_array($host, ['localhost', '127.0.0.1', '::1'], true)
+            || str_ends_with($host, '.test')
+            || str_ends_with($host, '.localhost');
     }
 
     public function requestLoginOtp(string $phone, string $client): string
@@ -85,8 +103,41 @@ final class OtpChallengeService
         return $this->createAndSendChallenge($phone, $client.'_link', (int) $user->getKey());
     }
 
+    /**
+     * Per-phone and global hourly caps, counted only when a challenge is actually issued (after validation and
+     * account checks), so bogus requests cannot use up a victim's budget.
+     */
+    private function assertWithinSendLimits(string $phone): void
+    {
+        $limits = [['otp-phone-hour:'.PhoneNumber::fingerprint($phone), (int) config('auth.otp_phone_hourly_limit', 10)]];
+        if ($this->globalHourlyLimit() > 0) {
+            $limits[] = ['otp-global-hour', $this->globalHourlyLimit()];
+        }
+
+        foreach ($limits as [$key, $max]) {
+            if (RateLimiter::tooManyAttempts($key, $max)) {
+                throw new ThrottleRequestsException('Too Many Attempts.', null, ['Retry-After' => RateLimiter::availableIn($key)]);
+            }
+        }
+    }
+
+    private function recordSend(string $phone): void
+    {
+        RateLimiter::hit('otp-phone-hour:'.PhoneNumber::fingerprint($phone), 3600);
+        if ($this->globalHourlyLimit() > 0) {
+            RateLimiter::hit('otp-global-hour', 3600);
+        }
+    }
+
+    /** Opt-in app-wide hourly cap; 0 or unset means disabled. */
+    private function globalHourlyLimit(): int
+    {
+        return max(0, (int) config('auth.otp_global_hourly_limit', 0));
+    }
+
     private function createAndSendChallenge(string $phone, string $purpose, ?int $userId): string
     {
+        $this->assertWithinSendLimits($phone);
         $challengeId = (string) Str::uuid();
         $demoOtpEnabled = $this->demoOtpEnabled();
         $code = $demoOtpEnabled ? self::DEMO_OTP_CODE : (string) random_int(100000, 999999);
@@ -105,6 +156,8 @@ final class OtpChallengeService
                 'expires_at' => now()->addMinutes(5),
             ]);
         });
+
+        $this->recordSend($phone);
 
         if (! $demoOtpEnabled) {
             try {

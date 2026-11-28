@@ -21,6 +21,10 @@ final class AdminSeeder extends Seeder
             throw new RuntimeException('Set valid ADMIN_MAIL and non-empty ADMIN_PASSWORD values before seeding the administrator.');
         }
 
+        if (mb_strlen($password) < 14) {
+            throw new RuntimeException('ADMIN_PASSWORD must be at least 14 characters long.');
+        }
+
         $this->call(AdminAccessSeeder::class);
 
         DB::transaction(function () use ($email, $password): void {
