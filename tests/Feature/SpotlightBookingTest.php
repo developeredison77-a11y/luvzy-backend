@@ -117,7 +117,7 @@ final class SpotlightBookingTest extends TestCase
 
         $admin = $this->adminWithPermissions(['spotlight.view', 'spotlight.cancel', 'spotlight.refund']);
         $this->assertTrue($admin->hasPermission('spotlight.cancel'));
-        $this->actingAs($admin, 'admin')->patch('/admin/spotlight/bookings/'.$booking->id.'/cancel', ['reason' => 'Platform scheduling conflict.'])
+        $this->actingAsAdmin($admin)->patch('/admin/spotlight/bookings/'.$booking->id.'/cancel', ['reason' => 'Platform scheduling conflict.'])
             ->assertRedirect()->assertSessionHas('success');
         $this->patch('/admin/spotlight/bookings/'.$booking->id.'/cancel', ['reason' => 'Platform scheduling conflict.'])->assertRedirect();
 
@@ -138,7 +138,7 @@ final class SpotlightBookingTest extends TestCase
         ])->assertCreated();
         $admin = $this->adminWithPermissions(['spotlight.view']);
 
-        $this->actingAs($admin, 'admin')->get('/admin/spotlight?tab=bookings&status=upcoming')->assertOk()->assertInertia(fn ($page) => $page
+        $this->actingAsAdmin($admin)->get('/admin/spotlight?tab=bookings&status=upcoming')->assertOk()->assertInertia(fn ($page) => $page
             ->where('can.viewAnalytics', false)
             ->where('metrics', null)
             ->where('trend', [])

@@ -91,7 +91,7 @@ class AdminAuthenticationTest extends TestCase
     public function test_logout_invalidates_admin_session_and_audit_log_cannot_be_mutated(): void
     {
         $admin = $this->createAdmin('super-admin');
-        $this->actingAs($admin, 'admin');
+        $this->actingAsAdmin($admin);
         $log = AdminAuditLog::query()->create(['admin_user_id' => $admin->id, 'action' => 'test.audit', 'result' => 'succeeded']);
 
         $log->update(['action' => 'changed']);
@@ -101,6 +101,7 @@ class AdminAuthenticationTest extends TestCase
 
         $this->post('/admin/logout')->assertRedirect('/admin/login');
         $this->assertGuest('admin');
+        $this->assertDatabaseHas('admin_audit_logs', ['admin_user_id' => $admin->id, 'action' => 'admin.logout', 'result' => 'succeeded']);
     }
 
     private function createAdmin(string $roleSlug, bool $active = true): AdminUser

@@ -125,8 +125,8 @@ final class MoneyHardeningTest extends TestCase
         $boy = $this->member('boy', 'Arjun');
         $boy->forceFill(['coin_spending_paused_at' => now(), 'coin_spending_pause_reason' => 'Chargeback'])->save();
 
-        $this->actingAs($this->admin('customer-support'), 'admin')->patch("/admin/users/{$boy->id}/coin-spending", ['coin_spending_paused' => false, 'reason' => 'Chargeback resolved with the bank.'])->assertForbidden();
-        $this->actingAs($this->admin('finance-manager'), 'admin')->patch("/admin/users/{$boy->id}/coin-spending", ['coin_spending_paused' => false, 'reason' => 'Chargeback resolved with the bank.'])->assertRedirect();
+        $this->actingAsAdmin($this->admin('customer-support'))->patch("/admin/users/{$boy->id}/coin-spending", ['coin_spending_paused' => false, 'reason' => 'Chargeback resolved with the bank.'])->assertForbidden();
+        $this->actingAsAdmin($this->admin('finance-manager'))->patch("/admin/users/{$boy->id}/coin-spending", ['coin_spending_paused' => false, 'reason' => 'Chargeback resolved with the bank.'])->assertRedirect();
 
         $this->assertNull($boy->fresh()->coin_spending_paused_at);
         $this->assertDatabaseHas('admin_audit_logs', ['action' => 'users.coin_spending_resumed', 'subject_id' => (string) $boy->id]);
@@ -148,9 +148,9 @@ final class MoneyHardeningTest extends TestCase
         $this->assertSame('pending', $withdrawal->fresh()->status);
 
         // Only an admin who may approve withdrawals can release, with a reason, and it is audited.
-        $this->actingAs($this->admin('customer-support'), 'admin')->patch("/admin/users/{$girl->id}/earnings-hold", ['earnings_held' => false, 'reason' => 'Payment reviewed, fine.'])->assertForbidden();
-        $this->actingAs($finance, 'admin')->patch("/admin/users/{$girl->id}/earnings-hold", ['earnings_held' => false, 'reason' => 'short'])->assertSessionHasErrors('reason');
-        $this->actingAs($finance, 'admin')->patch("/admin/users/{$girl->id}/earnings-hold", ['earnings_held' => false, 'reason' => 'Payment reviewed with the bank, legitimate.'])->assertRedirect();
+        $this->actingAsAdmin($this->admin('customer-support'))->patch("/admin/users/{$girl->id}/earnings-hold", ['earnings_held' => false, 'reason' => 'Payment reviewed, fine.'])->assertForbidden();
+        $this->actingAsAdmin($finance)->patch("/admin/users/{$girl->id}/earnings-hold", ['earnings_held' => false, 'reason' => 'short'])->assertSessionHasErrors('reason');
+        $this->actingAsAdmin($finance)->patch("/admin/users/{$girl->id}/earnings-hold", ['earnings_held' => false, 'reason' => 'Payment reviewed with the bank, legitimate.'])->assertRedirect();
         $this->assertNull($girl->fresh()->earnings_held_at);
         $this->assertDatabaseHas('admin_audit_logs', ['action' => 'users.earnings_hold_released', 'subject_id' => (string) $girl->id]);
 
@@ -226,7 +226,7 @@ final class MoneyHardeningTest extends TestCase
         $this->assertNull($account->verification_status);
         $this->assertNull($account->verified_at);
 
-        $this->actingAs($this->admin('super-admin'), 'admin')->from('/admin/host-plans')
+        $this->actingAsAdmin($this->admin('super-admin'))->from('/admin/host-plans')
             ->patch('/admin/host-plans/settings', ['minimum_change_interval_days' => 0, 'chat_low_message_warning_threshold' => 3, 'reason' => 'Let hosts change any time.'])
             ->assertSessionHasErrors('minimum_change_interval_days');
     }

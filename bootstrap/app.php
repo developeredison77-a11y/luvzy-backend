@@ -4,10 +4,12 @@ use App\Console\Commands\ReportLegacyHostPricing;
 use App\Http\Middleware\AttachApiActionToast;
 use App\Http\Middleware\BroadcastMemberPageUpdates;
 use App\Http\Middleware\EnsureActiveMember;
+use App\Http\Middleware\EnsureAdminSessionIsCurrent;
 use App\Http\Middleware\EnsurePrivateHostFinancialResponses;
 use App\Http\Middleware\EnsureVerifiedMember;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\RequireAdminPermission;
+use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -36,6 +38,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->web(append: [HandleInertiaRequests::class]);
         $middleware->api(append: [EnsurePrivateHostFinancialResponses::class, AttachApiActionToast::class]);
         $middleware->statefulApi();
+        // Reject stale admin sessions before route model binding so a stale session cannot probe which IDs exist.
+        $middleware->appendToPriorityList(AuthenticatesRequests::class, EnsureAdminSessionIsCurrent::class);
         $middleware->redirectGuestsTo(fn () => route('admin.login'));
         $middleware->alias([
             'admin.permission' => RequireAdminPermission::class,

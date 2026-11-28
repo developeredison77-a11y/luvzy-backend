@@ -61,6 +61,27 @@ final class AdminSessionRevocationTest extends TestCase
         $this->get('/admin/dashboard')->assertOk();
     }
 
+    public function test_stale_session_inertia_patch_is_redirected_with_303_to_admin_login(): void
+    {
+        $this->seed(AdminAccessSeeder::class);
+        $admin = AdminUser::query()->create([
+            'name' => 'Test Administrator',
+            'email' => 'stale-patch-admin@example.test',
+            'password' => Hash::make('original-password-123'),
+            'is_active' => true,
+        ]);
+        $admin->roles()->attach(AdminRole::query()->where('slug', 'super-admin')->value('id'));
+        $this->post('/admin/login', ['email' => $admin->email, 'password' => 'original-password-123'])->assertRedirect('/admin/dashboard');
+        $admin->forceFill(['password' => Hash::make('changed-password-456')])->save();
+
+        $this->app['auth']->forgetGuards(); // the guard still caches the admin loaded at login
+        // A 302 would make the browser repeat PATCH on /admin/login (405).
+        $this->patch('/admin/users/order', [], ['X-Inertia' => 'true'])
+            ->assertStatus(303)
+            ->assertRedirect(route('admin.login'));
+        $this->assertGuest('admin');
+    }
+
     public function test_legacy_session_requires_fresh_login(): void
     {
         $this->seed(AdminAccessSeeder::class);
@@ -104,6 +125,56 @@ final class AdminSessionRevocationTest extends TestCase
 
         $this->newBrowserRequest();
         $this->call('GET', '/admin/dashboard', [], [$recallerName => $cookie->getValue()])->assertOk();
+    }
+
+    public function test_stale_session_gets_no_admin_identity_on_public_pages(): void
+    {
+        $this->seed(AdminAccessSeeder::class);
+        $admin = $this->superAdmin('stale-public@example.test');
+
+        $this->actingAs($admin, 'admin')
+            ->withSession(['admin_password_fingerprint' => 'stale-fingerprint'])
+            ->get('/admin/password/forgot')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('auth.admin', null)
+                ->where('navigationCounts.userReports', null));
+    }
+
+    public function test_deactivated_admin_gets_no_identity_on_public_pages(): void
+    {
+        $this->seed(AdminAccessSeeder::class);
+        $admin = $this->superAdmin('inactive-public@example.test');
+        $admin->forceFill(['is_active' => false])->save();
+
+        $this->actingAsAdmin($admin)
+            ->get('/admin/password/forgot')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->where('auth.admin', null));
+    }
+
+    public function test_stale_session_redirects_before_route_model_binding_can_return_404(): void
+    {
+        $this->seed(AdminAccessSeeder::class);
+        $admin = $this->superAdmin('stale-binding@example.test');
+
+        $this->actingAs($admin, 'admin')
+            ->withSession(['admin_password_fingerprint' => 'stale-fingerprint'])
+            ->get('/admin/users/999999')
+            ->assertRedirect('/admin/login');
+    }
+
+    private function superAdmin(string $email): AdminUser
+    {
+        $admin = AdminUser::query()->create([
+            'name' => 'Test Administrator',
+            'email' => $email,
+            'password' => Hash::make('original-password-123'),
+            'is_active' => true,
+        ]);
+        $admin->roles()->attach(AdminRole::query()->where('slug', 'super-admin')->value('id'));
+
+        return $admin;
     }
 
     private function newBrowserRequest(): void
