@@ -1,0 +1,111 @@
+# LUVZY production audit — 2026-11-28
+
+**Verdict: NOT READY — CRITICAL BLOCKERS REMAIN.** Payment gateway and payout provider integrations were excluded. The internal wallet, call billing, chat entitlement and host earnings were included.
+
+## 2026-11-28 continuation checkpoint
+
+The verdict remains **NOT READY**. An independent security pass reproduced a high-severity admin session defect: a pre-reset cookie still accessed the dashboard after password recovery. A scoped fix and regression are implemented; independent review is pending. The same pass ran 225 synthetic defensive tests with 1,769 assertions, including production demo-credit denial and cross-account wallet/chat/media checks. These results do not establish exhaustive penetration coverage.
+
+Agora's documented channel-ban request uses `time`; the backend sent `time_in_seconds`. The request was corrected and its focused mock-contract suite passes 27 tests/188 assertions. Live Agora kick, Co-host privilege, media transmission and paid-boundary termination remain **BLOCKED** by missing isolated project confirmation and REST/NCS settings. The readiness flag remains false. See [Agora staging verification](agora-staging-verification.md) for exact owner inputs and provider acceptance tests.
+
+Isolated MySQL 8.0.33 migrations, including call-minute reversals, passed. Three new independent-PHP-process wallet tests passed with 17 assertions; a synthetic dump restored to another isolated database with 67 matching table row counts and selected wallet/migration rows. This is partial evidence only: forced lock overlap and concurrent chat/call/reversal/withdrawal flows remain **NOT TESTED**. Existing page, device and API matrix statuses below are unchanged until actual runtime verification occurs.
+
+## Executive summary
+
+The audit fixed a reproducible late-call billing overcharge, an audio-token video privilege flaw, vulnerable Composer packages, a discovery/profile mismatch, Flutter notification pagination, stale test expectations and build configuration. Automated suites pass across Laravel, React and Flutter. A local two-account browser test confirmed Reverb private-channel authorization, delivery and reconnection. None of this proves that Agora will stop paid media at the funded boundary: the required provider credentials and isolated provider test environment were unavailable. Paid calling is therefore disabled by default through `AGORA_PAID_ENFORCEMENT_VERIFIED=false`. This is a launch blocker by the owner's criteria.
+
+The review also found draft legal pages, an intentionally unfinished signed-out account-recovery request path, debug Android signing, and large gaps in device, live calling, MySQL concurrency, production infrastructure and exhaustive page/API testing. These are listed below without converting source inspection into a runtime PASS.
+
+## Inventory and page-by-page status
+
+[The complete route, page, screen and API inventory](production-audit-inventory.md) lists 215 Laravel routes, including 41 admin GET endpoints and 118 API endpoints, 35 website paths, and 24 Flutter route constants. Every row carries one of the required statuses. The inventory includes nested detail/edit routes and hidden or parameterized paths. Recorded statuses after the second browser pass are: admin 24 PASS/17 NOT TESTED; website 31 PASS/4 BLOCKED at the route loading or redirect level; Flutter 24 NOT TESTED; APIs 1 PASS/2 FIXED AND VERIFIED/115 NOT TESTED. Its status is narrow: a browser PASS establishes the exercised page loading or interaction scenario only. No website row means every control, role or business workflow passed.
+
+| Area | PASS or FIXED AND VERIFIED | BLOCKED | NOT TESTED and limits |
+|---|---|---|---|
+| Admin | Login, users list/detail/edit, wallet detail, 19 primary navigation pages and one coin-package detail loaded in isolated browser; user verification action completed. Guest direct access to users redirected to login. Users at mobile width and Dashboard at tablet width had no horizontal overflow. | None proven at page-loading level. | Complete CRUD, search, sort, filters, pagination, every tab/modal, duplicate submission and every permission role were not executed page by page. Remaining inventory rows stay NOT TESTED. |
+| Website | Guest landing, login, register and Help loaded. All other nonblocked declared website routes loaded or redirected as expected for the synthetic boy account, including Home, Explore, likes, matches, online, calls, wallet, notifications, profile/edit, Settings, Safety, chat thread, Spotlight eligibility, alias routes and fallback. Synthetic boy/girl OTP login, girl profile edit, admin host verification, profile opening after city entry, zero-balance video-call dialog, and two-account chat were exercised. Mobile-width chat and mobile/tablet Settings had no horizontal overflow. | Terms, Privacy and Guidelines rendered but carry draft warnings; `/delete-account` rendered but its signed-out recovery form sends nothing. | Most control combinations, all roles and complete end-to-end journeys remain NOT TESTED. A rapid first pass hit the intended 120/minute API throttle; affected pages were retested after reset. |
+| Flutter | No screen earned a device-runtime PASS. Notification widget tests and the full Flutter test suite passed. | Android device/emulator and iOS toolchain unavailable. | All 24 route screens remain NOT TESTED on a device. Camera, microphone, backgrounding, push, lifecycle, keyboard and app-to-web communication were not exercised. |
+| APIs | Private Reverb channel auth returned 200 in local browser; Home active list and favorites mismatches were fixed and verified by feature tests. | Provider-dependent Agora enforcement and live media endpoints. | Remaining API inventory rows are NOT TESTED individually at the live HTTP/browser layer. Broad Laravel feature-suite success is separate evidence. |
+
+## Critical workflows and parity
+
+| Workflow | Status | Evidence or limit |
+|---|---|---|
+| Registration/login | PASS | Two synthetic customer OTP logins and one admin login in isolated browser; broad backend auth tests. Every account state and recovery path was not exercised. |
+| Settings/navigation | PASS | Authenticated Settings loaded and primary navigation smoke tested. Every control and role was not exercised. |
+| Website-to-website chat and Reverb | PASS | Independent browser profiles connected, subscribed private user/audience channels, exchanged messages, then received a reply after a Reverb restart. This was local synthetic SQLite/Reverb, not production deployment. |
+| Mobile-to-website/mobile chat | BLOCKED | No Android device/emulator or iOS toolchain. |
+| Chat entitlement at zero coins | PASS | Browser accepted a message covered by the existing 20-message allowance and decremented it to 19. Backend critical chat tests passed. Concurrent multi-device/provider cases remain unverified. |
+| Audio/video media and cross-platform calls | BLOCKED | No isolated live Agora call or audio/video transmission test. Only API/token/billing tests and a zero-balance browser dialog were executed. |
+| Paid call cut-off and provider enforcement | BLOCKED | Funded-horizon tokens and a default-off readiness flag were implemented; actual Co-host privilege enforcement, expiry, ban and media termination at the paid boundary were not verified with Agora. |
+| Late provider leave / financial reversal | FIXED AND VERIFIED | Additive reversal records, caller refund, host recovery/receivable, idempotency and reporting/history updates; backend full suite and focused regressions pass. Verification is SQLite only; production MySQL concurrency and real provider timing are not verified. |
+| Wallet, host earnings and withdrawals | PASS | Backend feature tests for wallet, earnings, refund history and receivable-safe withdrawal approval pass. No real financial load/concurrency test on MySQL was executed. |
+| Flutter notification history | FIXED AND VERIFIED | Pagination, retry and duplicate-boundary handling tested by four focused widget tests; full Flutter suite passes. Device behavior and cursor/snapshot consistency under concurrent inserts remain unverified. |
+
+Website and mobile use the same backend authority for wallet and call-plan decisions. Full parity is **NOT TESTED**. One known gap remains: website notification category tabs are absent on Flutter; offset pagination alone cannot guarantee a stable snapshot during concurrent changes. No unrelated UI redesign was made.
+
+## Security, authorization and privacy
+
+The audio Agora token builder formerly issued video-publish privilege for audio-priced calls. Signed tokens now issue video privilege only for video calls, with accept/renewal regressions. Agora must still be tested with Co-host token authentication enabled; a signed privilege only restricts media if the provider enforces it. The paid-call readiness flag defaults to false and requires configured RTC, REST and NCS credentials. The previous 60-second extra token window was removed. The live provider-side guarantee remains BLOCKED.
+
+Five production Composer advisories in Symfony HTTP Kernel, Mailer and Routing lock versions were eliminated by bounded lock updates. `composer audit --locked --no-dev` and website `pnpm audit --prod` report zero known advisories. This is dependency evidence, not a full penetration test. Independent security and financial read-only reviews were performed. No production attack testing, complete ASVS/MASVS assessment, authenticated role matrix or private-media inspection was completed. No claim of zero high-severity vulnerabilities is made.
+
+The public Terms, Privacy and Community Guidelines visibly contain review/draft notices. Signed-out account deletion recovery currently validates locally and explicitly does not transmit/store a request. Authenticated deletion has backend API coverage but no browser completion test. Owner-approved legal text and a secure recovery policy/support process are required.
+
+## Code, database and build changes
+
+- English-only cleanup from the preceding work was preserved and completed: translation/language management tables, admin module, custom APIs/providers/selectors/sync and related caches were removed; published English catalogue text is now supplied through fixed English helpers and literals. Laravel `lang/en` and Flutter framework localization delegates remain for validation/native widgets. A forward migration removed eight localization tables and `user_notifications.i18n` after translation backup; the local post-migration check retained 6,786 notifications. Backups and hashes are in `current-task.md` and `verification.md`. A final source search found no obsolete localization API requests in website/Flutter source or backend routes/controllers. Browser guest pages showed English with no raw keys; exhaustive content review remains NOT TESTED.
+- Laravel: call readiness/token scope and late-leave reconciliation in `app/Services/Calls/CallService.php`, `app/Services/Calls/AgoraTokenService.php`, `app/Support/Agora/RtcTokenBuilder2.php`, `app/Services/Wallet/CallEarningsReceivableService.php`, wallet/earnings/withdrawal/report controllers/services, and the Home discovery controller. Regression tests cover tokens, billing, history, withdrawals and profile eligibility.
+- Database: forward migration `2026_11_28_000001_create_call_minute_reversals.php` adds a unique `(call_session_id, minute)` reversal ledger, indexes and references. It never deletes genuine user data. Its down migration refuses to discard nonempty reversal history. No production database migration or reset was run. Earlier English-only cleanup had a private translation-data backup and a separate forward migration; the audit preserved it.
+- React/admin: removed unused formatter arguments after English-only cleanup, repaired an obsolete earnings-route test, and allowed pinned esbuild in the admin package build policy. The finalized theme/layout was retained.
+- Flutter: notification history/retry handling and focused widget tests; `tool/build_android_release.sh` prepares a generated release registrant without dev-only plugins. The release signing config still uses debug keys and the default application ID.
+- Dependencies: `composer.lock` updates eight bounded packages; the production advisory scan is clean.
+
+Primary audit change manifest: backend `config/agora.php`, `app/Services/Calls/{CallService,CallBillingService,AgoraTokenService}.php`, `app/Support/Agora/{AccessToken2,RtcTokenBuilder2}.php`, `app/Services/Wallet/{CallEarningsReceivableService,HostEarningsCreditService}.php`, `app/Services/{HostEarningsService,HostWithdrawalService}.php`, `app/Services/Admin/{WithdrawalReviewService,CallSessionReportService,PlatformEarningsService}.php`, `app/Http/Controllers/Api/{WalletController,HostEarningsController}.php`, `app/Http/Controllers/Api/Website/Home/HomeController.php`, the new reversal migration, `composer.lock`, and related feature tests; website `src/text/format.ts`, `src/app/App.tsx` and earnings test; admin `pnpm-workspace.yaml`; Flutter `lib/core/network/customer_api.dart`, `lib/features/wallet/presentation/screens/wallet_screens.dart`, notification widget test, release script and README; and the `docs/ai` audit records. The worktree contained 1,374 dirty entries before this audit, including the earlier English-only work, so the manifest names this audit's primary files rather than treating the full dirty tree as new audit changes.
+
+## Verification results
+
+| Check | Result |
+|---|---|
+| Laravel full suite, SQLite in-memory | PASS — 1,027 tests, 20,113 assertions with `PHPRC` temporary 512 MB PHP memory setting. |
+| Independent focused financial/token/discovery verification | PASS — 39 tests, 416 assertions across five feature files; no source edits by tester. |
+| Website Vitest, serial | PASS — 442/442. A parallel timing failure in Explore passed alone and in serial full rerun. |
+| Website TypeScript, ESLint, Vite production build | PASS — lint has one Fast Refresh warning; bundle size warning remains. |
+| Admin TypeScript and `pnpm run build` | PASS. |
+| Flutter pinned 3.32.8 serial tests | PASS — 264/264. A parallel chat polling-count timing failure passed alone and in serial full rerun. |
+| Flutter analyzer | PASS — no issues in `lib`, `test`, `integration_test`. |
+| Android debug APK | PASS. |
+| Composer validation/audit; website dependency audit | PASS — zero reported production advisories. |
+| Local backend `/up`, scheduler listing | PASS — HTTP 200 and six scheduled jobs listed; worker operation/monitoring not proven. |
+| Android release build script | PASS — APK built (309.3 MB) with one dev plugin excluded and 11 production plugins retained. Compiled release registrant references Agora, secure storage and video playback plugins. No device installation was tested; production signing is BLOCKED. |
+| Browser screenshots | [Local Reverb two-account chat](/Users/edisonkpaul/.t3/userdata/browser-artifacts/browser-screenshot-127-0-0-1-mwzcirce-e93cec1a.png), [mobile-width website Settings](/Users/edisonkpaul/.t3/userdata/browser-artifacts/browser-screenshot-127-0-0-1-mwznb0jp-87c81c2c.png), [tablet-width admin Dashboard](/Users/edisonkpaul/.t3/userdata/browser-artifacts/browser-screenshot-127-0-0-1-mwznb7rh-fff47bf2.png). |
+
+## Remaining release blockers and manual owner actions
+
+1. Provide an **isolated Agora staging project** and enable/verify Co-host token authentication. Supply RTC App ID/certificate plus REST/NCS credentials through secure environment management. Test audio and video website↔website, website↔mobile and mobile↔mobile calls, expiry/ban at the exact paid boundary, media cut-off, reconnect and malicious publish attempts. Keep `AGORA_PAID_ENFORCEMENT_VERIFIED=false` until provider behavior passes.
+2. Run MySQL staging concurrency and failure-injection tests for simultaneous chat/call wallet usage, duplicate charge/reversal, withdrawals and receivable recovery. Restore-test database backups. SQLite feature tests do not establish MySQL isolation behavior.
+3. Test on Android and iOS devices with camera/microphone permissions, app lifecycle, push, session expiry, slow network and real cross-platform calls/chat. Provide a production Android package ID and release keystore; current build signs with debug keys.
+4. Approve and publish final Terms, Privacy and Guidelines. Define a secure owner-verified path for users who cannot sign in to request deletion, with support ownership and retention policy.
+5. Exercise all admin/website controls and roles in isolated staging; verify production queue workers, scheduler, Reverb TLS/channel auth, HTTPS, secure cookies, backups, monitoring, alerting and rollback. Controlled load testing and production configuration review remain outstanding.
+
+No deployment was performed. Payment gateway and payout provider integrations remain excluded; internal coin/wallet/host earnings evidence above is in scope.
+
+## Evidence-based quality ratings
+
+The requested **9.5/10 threshold is not established**. A numeric score would invent evidence where provider, device, MySQL, role-by-role or page-by-page checks are missing. Ratings therefore remain **UNRATED** until the missing gates are run.
+
+| Category | Rating | Decisive evidence still needed |
+|---|---|---|
+| Security | UNRATED | Complete authorized role/IDOR/privacy assessment and live Agora privilege enforcement. |
+| Backend code quality | UNRATED | MySQL concurrency/failure testing and production worker behavior despite 1,027 passing SQLite tests. |
+| Website code quality | UNRATED | Full user-role/browser interaction coverage despite 442 passing component tests and a production build. |
+| Flutter code quality | UNRATED | Device lifecycle, permissions, crashes and release signing despite 264 tests, analyzer and APK build. |
+| Admin panel functionality | UNRATED | CRUD, validation and authorization on every page, form and role. |
+| Website functionality | UNRATED | Every page/control and end-to-end role journey. |
+| Mobile application functionality | UNRATED | All 24 route screens on Android/iOS devices. |
+| Audio and video calling | UNRATED | Live media in both directions for each required platform combination and paid-boundary cut-off. |
+| Real-time chat | UNRATED | Mobile cross-platform, network and concurrent-entitlement scenarios beyond the local two-browser Reverb pass. |
+| Financial integrity | UNRATED | Production-like MySQL concurrency and actual provider leave/termination timing. |
+| Production readiness excluding payments | UNRATED | Provider, device, legal, signing and infrastructure gates above. |
+
+The mandatory paid-media enforcement and unverified critical financial conditions alone prevent a production-ready rating.
