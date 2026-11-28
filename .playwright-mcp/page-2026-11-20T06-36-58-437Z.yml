@@ -1,0 +1,135 @@
+- generic [ref=f13e3]:
+  - banner [ref=f13e4]:
+    - link "LUVZY home" [ref=f13e5] [cursor=pointer]:
+      - /url: /home
+      - img "LUVZY · Meet, Talk, Connect" [ref=f13e6]
+    - navigation "Main navigation" [ref=f13e236]:
+      - link "Home" [ref=f13e237] [cursor=pointer]:
+        - /url: /home
+      - link "Explore" [ref=f13e241] [cursor=pointer]:
+        - /url: /explore
+      - link "Matches" [ref=f13e245] [cursor=pointer]:
+        - /url: /matches
+      - link "Chats" [ref=f13e248] [cursor=pointer]:
+        - /url: /chats
+      - link "Calls" [ref=f13e251] [cursor=pointer]:
+        - /url: /calls
+      - link "Earnings" [ref=f13e255] [cursor=pointer]:
+        - /url: /earnings
+    - generic [ref=f13e29]:
+      - switch "Online" [checked] [ref=f13e258] [cursor=pointer]
+      - link "Notifications, 0 unread" [ref=f13e260] [cursor=pointer]:
+        - /url: /notifications
+      - link "My profile" [ref=f13e264] [cursor=pointer]:
+        - /url: /profile
+      - button "Open navigation menu" [ref=f13e265] [cursor=pointer]
+  - main [ref=f13e43]:
+    - generic [ref=f13e267]:
+      - region "Good to see you, Tara!" [ref=f13e268]:
+        - generic [ref=f13e269]:
+          - text: YOUR VIDEO DATING COMMUNITY
+          - heading [level=1] [ref=f13e270]:
+            - text: Good to see you,
+            - emphasis [ref=f13e271]: Tara!
+          - paragraph [ref=f13e272]: Meet new people, start a video call, chat, and make real connections.
+          - generic [ref=f13e273]:
+            - button "Start Random Call" [ref=f13e274] [cursor=pointer]
+            - link "Explore People" [ref=f13e279] [cursor=pointer]:
+              - /url: /explore
+        - generic "Community profile preview" [ref=f13e283]:
+          - img "Profile photo of Tara Pillai" [ref=f13e288]
+          - img "QA Registration Member" [ref=f13e290]
+        - complementary "Community activity" [ref=f13e297]:
+          - heading "Today’s Activity" [level=2] [ref=f13e298]
+          - status [ref=f13e301]: Loading today’s activity
+          - link [ref=f13e302] [cursor=pointer]:
+            - /url: /explore
+            - strong [ref=f13e305]: 2 Boys Online
+          - link "Favorites" [ref=f13e308] [cursor=pointer]:
+            - /url: /home#home-interested
+          - link "Unread Chats" [ref=f13e316] [cursor=pointer]:
+            - /url: /chats
+          - generic [ref=f13e324]: Activity from your community
+      - region "Active Boys" [ref=f13e325]:
+        - generic [ref=f13e326]:
+          - generic [ref=f13e327]:
+            - generic [ref=f13e328]:
+              - text: NOW ONLINE ·
+              - generic [ref=f13e330]: LIVE
+            - heading "Active Boys" [level=2] [ref=f13e331]
+            - paragraph [ref=f13e332]: Explore adult members who are online now.
+          - generic [ref=f13e333]:
+            - generic [ref=f13e334]: 2 active now
+            - generic "Scroll active profiles" [ref=f13e335]:
+              - button "Show previous profiles" [ref=f13e336] [cursor=pointer]
+              - button "Show more profiles" [ref=f13e339] [cursor=pointer]
+        - region "Online boys profiles" [ref=f13e343]:
+          - article [ref=f13e344]:
+            - generic "QA Registration Member" [ref=f13e345]:
+              - img "Profile photo of QA Registration Member" [ref=f13e346]
+              - generic [ref=f13e347]: Online
+            - strong [ref=f13e349]: QA Registration Member ✓
+            - group "QA Registration Member available contact options" [ref=f13e350]:
+              - button "Withdraw interest in QA Registration Member" [pressed] [ref=f13e351] [cursor=pointer]:
+                - generic [ref=f13e354]: Interested
+              - img "Chat available as a standard interaction with no paid rate" [ref=f13e355]
+          - article [ref=f13e358]:
+            - generic "George" [ref=f13e359]:
+              - img "Sample profile photo for George" [ref=f13e360]
+              - generic [ref=f13e361]: Online
+            - strong [ref=f13e363]: George ✓
+            - group "George available contact options" [ref=f13e364]:
+              - button "Withdraw interest in George" [pressed] [ref=f13e365] [cursor=pointer]:
+                - generic [ref=f13e368]: Interested
+              - img "Chat available as a standard interaction with no paid rate" [ref=f13e369]
+      - region "Stories" [ref=f13e372]:
+        - generic [ref=f13e373]:
+          - generic [ref=f13e379]:
+            - generic [ref=f13e380]: YOUR DAILY MOMENT
+            - heading "Stories" [level=2] [ref=f13e381]:
+              - text: Stories
+              - generic [aria-hidden] [ref=f13e382]: ▶
+            - paragraph [ref=f13e383]: Real moments, daily updates, and stories from people on Luvzy.
+          - group "Filter stories" [ref=f13e384]:
+            - button "All Stories" [pressed] [ref=f13e385] [cursor=pointer]
+            - button "Following" [ref=f13e386] [cursor=pointer]
+        - generic "Stories from Luvzy members" [ref=f13e387]:
+          - status [ref=f13e388]: Loading stories
+          - generic [aria-hidden]:
+            - strong
+          - generic [aria-hidden]:
+            - strong
+          - generic [aria-hidden]:
+            - strong
+          - generic [aria-hidden]:
+            - strong
+          - generic [aria-hidden]:
+            - strong
+          - generic [aria-hidden]:
+            - strong
+      - region "Loading featured spotlight":
+        - status: Loading featured spotlight
+        - generic [aria-hidden]:
+          - generic: FEATURED SPOTLIGHT
+          - heading [level=2]: Your Moment in the Spotlight
+          - paragraph: Feature your profile and get noticed by more people.
+        - generic [aria-hidden]: Get Featured
+      - region "Your favorites" [ref=f13e389]:
+        - generic [ref=f13e396]:
+          - heading "Your favorites" [level=2] [ref=f13e397]
+          - paragraph [ref=f13e398]: Profiles you’ve marked with interest.
+        - generic [aria-hidden] [ref=f13e401]:
+          - article
+          - article
+          - article
+  - contentinfo [ref=f13e140]:
+    - generic [ref=f13e141]:
+      - link "LUVZY home" [ref=f13e198] [cursor=pointer]:
+        - /url: /
+        - img "LUVZY" [ref=f13e199]
+      - paragraph [ref=f13e200]: © 2026 LUVZY. All rights reserved.
+  - status [ref=f13e201]:
+    - generic [ref=f13e229]:
+      - strong [ref=f13e230]: Verification complete
+      - generic [ref=f13e231]: Your verification was completed.
+    - button "Dismiss notification" [ref=f13e232] [cursor=pointer]

@@ -6,95 +6,552 @@ namespace App\Http\Controllers\Api\Website\Home;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\Website\Home\CreateCommunityPostRequest;
-use App\Http\Requests\Api\Website\Home\CreateStoryCommentRequest;
+use App\Http\Requests\Api\Website\Home\RandomCallModeRequest;
 use App\Http\Requests\Api\Website\Home\UpdateInteractionRequest;
 use App\Http\Requests\Api\Website\Home\UpdatePresenceRequest;
 use App\Http\Requests\Api\Website\Home\UpdateProfileRequest;
-use App\Http\Requests\Api\Website\Home\UpdateStoryReactionRequest;
-use App\Http\Requests\Api\Website\Home\UploadStoryRequest;
-use App\Models\City;
 use App\Models\CommunityPost;
+use App\Models\Interest;
 use App\Models\Story;
 use App\Models\StoryComment;
-use App\Models\StoryReaction;
+use App\Models\StorySetting;
 use App\Models\User;
 use App\Models\UserInteraction;
+use App\Models\UserProfile;
+use App\Services\HostCallPricingService;
+use App\Services\Legal\HostTermsService;
+use App\Services\Notifications\GirlOnlineAlerts;
+use App\Services\Notifications\MemberNotificationService;
+use App\Services\Stories\StoryAccessService;
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\StreamedResponse;
-use Throwable;
 
 final class HomeController extends Controller
 {
+    public function activeProfiles(Request $request, HostCallPricingService $pricing): JsonResponse
+    {
+        $viewer = $request->user();
+        abort_unless($this->mayBrowseActiveProfiles($viewer), 403);
+        $viewer->loadMissing('profile');
+        $targetType = $viewer->profile?->account_type === 'girl' ? 'boy' : 'girl';
+
+        $onlineProfiles = User::query()
+            ->with(['profile', 'hostCallPlan'])
+            ->where('status', 'active')
+            ->where('explore_visible', true)
+            ->when($targetType !== 'boy', function (Builder $query): void {
+                $query->where(fn (Builder $eligible) => $eligible->where('is_paid_host', false)->orWhereHas('hostCallPlan'))
+                    ->where('presence_status', 'online');
+                // A host who has not accepted the current Host Terms is locked out of the app: she is offline.
+                app(HostTermsService::class)->whereAcceptedCurrent($query);
+            })
+            ->where('is_verified', true)
+            ->whereKeyNot($viewer->id)
+            ->whereHas('profile', function (Builder $query) use ($targetType): void {
+                $query->where('account_type', $targetType);
+                UserProfile::whereAgeAllowed($query);
+                $this->whereProfileHasCity($query);
+            });
+        $this->excludeBlocked($onlineProfiles, $viewer);
+
+        $onlineCount = (clone $onlineProfiles)->count();
+        // `limit`: Home's carousel asks for the first few only; the full list is the /online page. Without it
+        // (the mobile app) everyone is returned as before. online_count is always the full number.
+        $limit = $request->validate(['limit' => ['sometimes', 'integer', 'min:1', 'max:100']])['limit'] ?? null;
+        $profiles = $onlineProfiles->orderBy('users.order_number')->orderBy('users.id')->when($limit !== null, fn (Builder $query) => $query->limit((int) $limit))->get();
+        $likedIds = UserInteraction::query()
+            ->where('user_id', $viewer->id)
+            ->where('type', 'like')
+            ->whereIn('target_user_id', $profiles->modelKeys())
+            ->pluck('target_user_id')
+            ->all();
+        // A like (Home's heart) and an interest (profile page) are one "interested" state for every profile type.
+        $likedIds = array_values(array_unique([...$likedIds, ...Interest::query()
+            ->where('user_id', $viewer->id)
+            ->whereIn('target_user_id', $profiles->modelKeys())
+            ->pluck('target_user_id')
+            ->all()]));
+        $interestedIds = Interest::query()
+            ->where('user_id', $viewer->id)
+            ->whereIn('target_user_id', $profiles->modelKeys())
+            ->pluck('target_user_id')
+            ->all();
+
+        return response()->json([
+            'data' => $profiles->map(function (User $person) use ($likedIds, $interestedIds, $pricing): array {
+                $profileKey = $this->profileKey($person);
+                $plan = $person->is_paid_host ? $pricing->getHostPlan($person) : null;
+
+                return [
+                    // The member reference GET /home/profiles/{member} accepts, as Explore and Favorites already return it.
+                    'id' => $person->id,
+                    'handle' => $person->handle(),
+                    'profile_key' => $profileKey,
+                    'name' => $person->name,
+                    'age' => $person->displayAge(),
+                    'photo' => $person->profile_image_path ? route('api.website.home.active-profiles.photo', ['profileKey' => $profileKey]) : null,
+                    'online' => true,
+                    'verified' => $person->profile?->account_type === 'boy' ? true : $person->is_verified,
+                    'is_paid_host' => $person->is_paid_host,
+                    'liked' => in_array($person->id, $likedIds, true),
+                    'interested' => in_array($person->id, $interestedIds, true),
+                    'video_call_enabled' => $person->video_call_enabled,
+                    'audio_call_enabled' => $person->audio_call_enabled,
+                    // Only offer Chat when it can open (e.g. not for a boy who has not saved his date of birth).
+                    'chat_enabled' => $person->canChat(),
+                    'coins_per_minute_video' => $plan ? $pricing->getVideoRate($person) : null,
+                    'coins_per_minute_audio' => $plan ? $pricing->getAudioRate($person) : null,
+                    'host_call_plan' => $plan ? $pricing->toPublicSnapshot($plan) : null,
+                    'chat_coins_per_package' => $plan ? (int) $plan->chat_coins_per_package : null,
+                    'chat_message_limit' => $plan ? (int) $plan->chat_message_limit : null,
+                ];
+            })->all(),
+            'online_count' => $onlineCount,
+        ]);
+    }
+
+    public function favorites(Request $request): JsonResponse
+    {
+        $viewer = $request->user();
+        abort_unless($this->mayBrowseActiveProfiles($viewer), 403);
+        $viewer->loadMissing('profile');
+        $targetType = $viewer->profile?->account_type === 'girl' ? 'boy' : 'girl';
+        $favoriteIds = UserInteraction::query()
+            ->where('user_id', $viewer->id)
+            ->where('type', 'like')
+            ->pluck('target_user_id');
+        $favoriteIds = $favoriteIds->merge(Interest::query()
+            ->where('user_id', $viewer->id)
+            ->pluck('target_user_id'))
+            ->unique()
+            ->values();
+
+        $profiles = User::query()
+            ->with(['profile', 'hostCallPlan'])
+            ->whereIn('users.id', $favoriteIds)
+            ->where('users.status', 'active')
+            ->where('users.is_verified', true)
+            ->whereKeyNot($viewer->id)
+            ->when($targetType !== 'boy', function (Builder $query): void {
+                $query->where(fn (Builder $eligible) => $eligible->where('is_paid_host', false)->orWhereHas('hostCallPlan'))
+                    ->where('presence_status', 'online');
+                // A host who has not accepted the current Host Terms is locked out of the app: she is offline.
+                app(HostTermsService::class)->whereAcceptedCurrent($query);
+            })
+            ->whereHas('profile', function (Builder $query) use ($targetType): void {
+                $query->where('account_type', $targetType);
+                UserProfile::whereAgeAllowed($query);
+            })
+            ->tap(fn (Builder $query) => $this->excludeBlocked($query, $viewer))
+            ->orderBy('users.order_number')
+            ->orderBy('users.id')
+            ->get();
+
+        // The list keeps every favorite the member saved; `id` (and can_open) only say whether the profile can
+        // actually be opened right now, i.e. whether GET /home/profiles/{id} would answer 200 for this viewer.
+        return response()->json(['data' => $profiles->map(function (User $person) use ($viewer): array {
+            $profileKey = $this->profileKey($person);
+            // Also false for every favorite when the viewer's own profile is incomplete (the endpoint answers 403).
+            $canOpen = $this->isEligibleCounterpart($viewer, $person);
+
+            return [
+                'id' => $canOpen ? $person->id : null,
+                'handle' => $canOpen ? $person->handle() : null,
+                'can_open' => $canOpen,
+                'profile_key' => $profileKey,
+                'name' => $person->name,
+                'age' => $person->displayAge(),
+                'city' => $this->profileCity($person) ?? '',
+                'photo' => $person->profile_image_path ? route('api.website.home.active-profiles.photo', ['profileKey' => $profileKey]) : null,
+                'online' => $person->profile?->account_type === 'boy' || $person->presence_status === 'online',
+                'verified' => $person->is_verified,
+                'role' => $person->profile?->account_type,
+            ];
+        })->all()]);
+    }
+
+    /**
+     * Members who liked the viewer or showed interest in them, newest first. Only members the viewer may see and open
+     * are listed (the same rules as Explore and GET /home/profiles/{id}): active, verified, the opposite profile type,
+     * adults, paid hosts with a call plan, and nobody blocked in either direction.
+     */
+    public function likesReceived(Request $request): JsonResponse
+    {
+        $filters = $request->validate([
+            'q' => ['nullable', 'string', 'max:100'],
+            'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
+            'page' => ['sometimes', 'integer', 'min:1'],
+        ]);
+        $viewer = $request->user()->loadMissing('profile');
+        abort_unless($this->mayBrowseActiveProfiles($viewer), 403);
+        $targetType = $viewer->profile?->account_type === 'girl' ? 'boy' : 'girl';
+
+        $likes = DB::table('user_interactions')
+            ->select('user_id', 'created_at', DB::raw('1 as is_like'), DB::raw('0 as is_interest'))
+            ->where('target_user_id', $viewer->id)
+            ->where('type', 'like');
+        $interests = DB::table('interests')
+            ->select('user_id', 'created_at', DB::raw('0 as is_like'), DB::raw('1 as is_interest'))
+            ->where('target_user_id', $viewer->id);
+        $received = DB::query()
+            ->fromSub($likes->unionAll($interests), 'received_rows')
+            ->select('user_id', DB::raw('MAX(created_at) as received_at'), DB::raw('MAX(is_like) as liked_you'), DB::raw('MAX(is_interest) as interested_in_you'))
+            ->groupBy('user_id');
+
+        $query = User::query()
+            ->with(['profile', 'hostCallPlan'])
+            ->joinSub($received, 'received', 'received.user_id', '=', 'users.id')
+            ->select('users.*', 'received.received_at', 'received.liked_you', 'received.interested_in_you')
+            ->where('users.status', 'active')
+            ->where('users.is_verified', true)
+            ->whereKeyNot($viewer->id)
+            ->where(fn (Builder $eligible) => $eligible->where('users.is_paid_host', false)->orWhereHas('hostCallPlan'))
+            ->whereHas('profile', function (Builder $profile) use ($targetType): void {
+                $profile->where('account_type', $targetType);
+                UserProfile::whereAgeAllowed($profile);
+            })
+            ->tap(fn (Builder $members) => $this->excludeBlocked($members, $viewer));
+
+        if (isset($filters['q']) && trim($filters['q']) !== '') {
+            $term = addcslashes(trim($filters['q']), '\\%_');
+            $query->where(function (Builder $search) use ($term): void {
+                $search->where('users.name', 'like', '%'.$term.'%')
+                    ->orWhereHas('profile', fn (Builder $profile) => $profile
+                        ->where('city', 'like', '%'.$term.'%')
+                        ->orWhere('occupation', 'like', '%'.$term.'%'));
+            });
+        }
+
+        $profiles = $query->orderByDesc('received.received_at')->orderByDesc('users.id')->paginate($filters['per_page'] ?? 24);
+        $pageIds = $profiles->getCollection()->modelKeys();
+        $likedBackIds = UserInteraction::query()->where('user_id', $viewer->id)->where('type', 'like')
+            ->whereIn('target_user_id', $pageIds)->pluck('target_user_id')
+            ->merge(Interest::query()->where('user_id', $viewer->id)->whereIn('target_user_id', $pageIds)->pluck('target_user_id'))
+            ->map(fn ($id): int => (int) $id)
+            ->unique()
+            ->all();
+
+        $data = $profiles->getCollection()->map(function (User $person) use ($likedBackIds): array {
+            $receivedAt = $person->getAttribute('received_at');
+
+            return array_merge($this->profilePayload($person), [
+                // Only verified members reach this list (see the query above).
+                'verified' => true,
+                'liked_you' => (bool) $person->getAttribute('liked_you'),
+                'interested_in_you' => (bool) $person->getAttribute('interested_in_you'),
+                'received_at' => $receivedAt ? Carbon::parse($receivedAt)->toISOString() : null,
+                'liked_back' => in_array((int) $person->id, $likedBackIds, true),
+            ]);
+        })->values()->all();
+
+        return response()->json([
+            'data' => $data,
+            'meta' => ['current_page' => $profiles->currentPage(), 'last_page' => $profiles->lastPage(), 'total' => $profiles->total()],
+        ]);
+    }
+
+    public function randomCallProfiles(RandomCallModeRequest $request, HostCallPricingService $pricing): JsonResponse
+    {
+        $mode = $request->validated('mode', 'video');
+        $availabilityColumn = $mode === 'audio' ? 'audio_call_enabled' : 'video_call_enabled';
+        $viewer = $request->user();
+        abort_unless($this->mayBrowseActiveProfiles($viewer), 403);
+
+        $onlineGirls = User::query()
+            ->with(['profile', 'hostCallPlan'])
+            ->where('status', 'active')
+            ->where('explore_visible', true)
+            ->where(fn (Builder $query) => $query->where('is_paid_host', false)->orWhereHas('hostCallPlan'))
+            ->where('is_verified', true)
+            ->where($availabilityColumn, true)
+            ->where('presence_status', 'online')
+            ->whereKeyNot($viewer->id)
+            ->whereNotNull('profile_image_path')
+            ->whereHas('profile', function (Builder $query): void {
+                $query->where('account_type', 'girl')
+                    ->where(fn ($age) => UserProfile::whereAgeAllowed($age));
+            });
+        // Every candidate is a girl: one who has not accepted the current Host Terms is locked out, so she is offline.
+        app(HostTermsService::class)->whereAcceptedCurrent($onlineGirls);
+        $this->excludeBlocked($onlineGirls, $viewer);
+
+        $girls = (clone $onlineGirls)
+            ->orderBy('users.order_number')
+            ->orderBy('users.id')
+            ->get();
+        $minimumCoinsPerMinute = $girls
+            ->filter(fn (User $girl): bool => $girl->is_paid_host)
+            ->map(fn (User $girl): int => $mode === 'audio' ? $pricing->getAudioRate($girl) : $pricing->getVideoRate($girl))
+            ->min();
+        $minimumVideoRate = $girls
+            ->filter(fn (User $girl): bool => $girl->is_paid_host)
+            ->map(fn (User $girl): int => $pricing->getVideoRate($girl))
+            ->min();
+        $minimumAudioRate = $girls
+            ->filter(fn (User $girl): bool => $girl->is_paid_host)
+            ->map(fn (User $girl): int => $pricing->getAudioRate($girl))
+            ->min();
+
+        return response()->json([
+            'data' => $girls->map(function (User $girl) use ($pricing, $mode): array {
+                $profileKey = $this->profileKey($girl);
+                $plan = $girl->is_paid_host ? $pricing->getHostPlan($girl) : null;
+
+                return [
+                    'profile_key' => $profileKey,
+                    'name' => $girl->name,
+                    'age' => $girl->displayAge(),
+                    'photo' => route('api.website.home.random-call-profile-photo', ['profileKey' => $profileKey, 'mode' => $mode]),
+                    'is_paid_host' => $girl->is_paid_host,
+                    'coins_per_minute_video' => $plan ? $pricing->getVideoRate($girl) : null,
+                    'coins_per_minute_audio' => $plan ? $pricing->getAudioRate($girl) : null,
+                    'host_call_plan' => $plan ? $pricing->toPublicSnapshot($plan) : null,
+                ];
+            })->all(),
+            'mode' => $mode,
+            'minimum_coins_per_minute' => $minimumCoinsPerMinute === null ? null : (int) $minimumCoinsPerMinute,
+            'minimum_coins_per_minute_video' => $minimumVideoRate === null ? null : (int) $minimumVideoRate,
+            'minimum_coins_per_minute_audio' => $minimumAudioRate === null ? null : (int) $minimumAudioRate,
+        ]);
+    }
+
+    public function randomCallProfilePhoto(RandomCallModeRequest $request, string $profileKey): StreamedResponse
+    {
+        $mode = $request->validated('mode', 'video');
+        $availabilityColumn = $mode === 'audio' ? 'audio_call_enabled' : 'video_call_enabled';
+        $viewer = $request->user();
+        abort_unless($this->mayBrowseActiveProfiles($viewer), 403);
+
+        $girl = $this->resolveProfileKey($profileKey);
+        $girl->loadMissing(['profile', 'hostCallPlan']);
+        abort_unless(
+            $girl->status === 'active'
+            && $girl->is_verified
+            && (! $girl->is_paid_host || $girl->hostCallPlan !== null)
+            && $girl->{$availabilityColumn}
+            && $girl->presence_status === 'online'
+            && $girl->profile?->account_type === 'girl'
+            && $girl->meetsAgeRule()
+            && $girl->profile_image_path !== null,
+            404,
+        );
+        abort_if($this->isBlockedEitherWay($viewer, $girl), 404);
+
+        return Storage::disk('local')->response($girl->profile_image_path, null, [
+            'Cache-Control' => 'private, no-store',
+            'X-Content-Type-Options' => 'nosniff',
+        ], 'inline');
+    }
+
+    public function activeProfileLike(Request $request, string $profileKey): JsonResponse
+    {
+        $viewer = $request->user();
+        abort_unless($this->mayBrowseActiveProfiles($viewer), 403);
+        $viewer->loadMissing('profile');
+        $targetType = $viewer->profile?->account_type === 'girl' ? 'boy' : 'girl';
+
+        $person = $this->resolveProfileKey($profileKey);
+        $person->loadMissing(['profile', 'hostCallPlan']);
+        abort_unless(
+            $person->status === 'active'
+            && $person->is_verified
+            && $person->profile?->account_type === $targetType
+            && $person->meetsAgeRule()
+            && ($targetType === 'boy' || (
+                $person->is_verified
+                && (! $person->is_paid_host || $person->hostCallPlan !== null)
+                && $person->presence_status === 'online'
+            )),
+            404,
+        );
+        $data = $request->validate(['active' => ['required', 'boolean']]);
+        // A block hides each member from the other: no new like across one (undoing an old like still works).
+        abort_if($data['active'] && $this->isBlockedEitherWay($viewer, $person), 404);
+
+        if ($data['active']) {
+            $created = DB::table('user_interactions')->insertOrIgnore([
+                'user_id' => $viewer->id,
+                'target_user_id' => $person->id,
+                'type' => 'like',
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]) > 0;
+            if ($created) {
+                $this->notifyProfileInteraction($viewer, $person, 'like');
+            }
+        } else {
+            UserInteraction::query()->where([
+                'user_id' => $viewer->id,
+                'target_user_id' => $person->id,
+                'type' => 'like',
+            ])->delete();
+        }
+        // The heart replaces any interest sent from the profile page, so turning it off withdraws both.
+        Interest::query()->where('user_id', $viewer->id)
+            ->where('target_user_id', $person->id)
+            ->delete();
+
+        return response()->json(['active' => $data['active']]);
+    }
+
+    public function activeProfileInterest(Request $request, string $profileKey): JsonResponse
+    {
+        $viewer = $request->user();
+        abort_unless($this->mayBrowseActiveProfiles($viewer), 403);
+        $viewer->loadMissing('profile');
+        $targetType = $viewer->profile?->account_type === 'girl' ? 'boy' : 'girl';
+        $person = $this->resolveProfileKey($profileKey);
+        $person->loadMissing(['profile', 'hostCallPlan']);
+        abort_unless(
+            $person->status === 'active'
+            && $person->id !== $viewer->id
+            && $person->profile?->account_type === $targetType
+            && $person->meetsAgeRule()
+            && $person->is_verified
+            && ($targetType === 'boy' || (
+                (! $person->is_paid_host || $person->hostCallPlan !== null)
+                && $person->presence_status === 'online'
+            )),
+            404,
+        );
+        $data = $request->validate(['active' => ['required', 'boolean']]);
+        abort_if($data['active'] && $this->isBlockedEitherWay($viewer, $person), 404);
+
+        if ($data['active']) {
+            $created = Interest::query()->firstOrCreate([
+                'user_id' => $viewer->id,
+                'target_user_id' => $person->id,
+            ])->wasRecentlyCreated;
+            if ($created) {
+                $this->notifyProfileInteraction($viewer, $person, 'interest');
+            }
+        } else {
+            Interest::query()->where('user_id', $viewer->id)
+                ->where('target_user_id', $person->id)
+                ->delete();
+        }
+
+        return response()->json(['active' => $data['active']]);
+    }
+
+    public function activeProfilePhoto(Request $request, string $profileKey): StreamedResponse
+    {
+        $viewer = $request->user();
+        abort_unless($this->mayBrowseActiveProfiles($viewer), 403);
+        $viewer->loadMissing('profile');
+        $targetType = $viewer->profile?->account_type === 'girl' ? 'boy' : 'girl';
+        $person = $this->resolveProfileKey($profileKey);
+        $person->loadMissing(['profile', 'hostCallPlan']);
+        abort_unless(
+            $person->status === 'active'
+            && $person->is_verified
+            && $person->profile?->account_type === $targetType
+            && $person->meetsAgeRule()
+            && ($targetType === 'boy' || (
+                $person->is_verified
+                && (! $person->is_paid_host || $person->hostCallPlan !== null)
+                && $person->presence_status === 'online'
+            ))
+            && $person->profile_image_path !== null,
+            404,
+        );
+        abort_if($this->isBlockedEitherWay($viewer, $person), 404);
+
+        return Storage::disk('local')->response($person->profile_image_path, null, [
+            'Cache-Control' => 'private, no-store',
+            'X-Content-Type-Options' => 'nosniff',
+        ], 'inline');
+    }
+
     public function show(Request $request): JsonResponse
     {
-        $user = $request->user()->loadMissing('profile.cityRecord');
+        $user = $request->user()->loadMissing('profile');
         $profile = $user->profile;
         abort_unless($user->status === 'active', 403);
         abort_unless(in_array($profile?->account_type, ['boy', 'girl'], true), 422);
         $viewerEligible = $this->isDiscoverableProfile($user);
         $counterpart = $profile?->account_type === 'boy' ? 'girl' : 'boy';
+        // Same visibility as Explore: verified, and a paid host only with a call plan (new sign-ups wait for review).
         $eligibleUsers = User::query()
-            ->with('profile.cityRecord')
+            ->with('profile')
             ->where('status', 'active')
+            ->where('is_verified', true)
+            ->where(fn (Builder $eligible) => $eligible->where('is_paid_host', false)->orWhereHas('hostCallPlan'))
+            ->where('explore_visible', true)
             ->whereKeyNot($user->id)
             ->whereHas('profile', function ($query) use ($counterpart): void {
                 $query->where('account_type', $counterpart)
-                    ->whereNotNull('date_of_birth')
-                    ->whereDate('date_of_birth', '<=', now()->subYears(18)->toDateString());
+                    ->where(fn ($age) => UserProfile::whereAgeAllowed($age));
                 $this->whereProfileHasCity($query);
             });
         if (! $viewerEligible) {
             $eligibleUsers->whereRaw('1 = 0');
         }
+        $this->excludeBlocked($eligibleUsers, $user);
         $peopleCount = (clone $eligibleUsers)->count();
-        $onlineCount = (clone $eligibleUsers)->where('presence_status', 'online')->count();
+        $onlineCount = $counterpart === 'boy'
+            ? (clone $eligibleUsers)->count()
+            : (clone $eligibleUsers)->where('presence_status', 'online')->count();
         $people = $eligibleUsers->orderByDesc('presence_status')->orderByDesc('users.created_at')->limit(90)->get()
             ->filter(fn (User $person): bool => $this->hasUsableCity($this->profileCity($person)))
             ->take(30)
             ->values();
         $eligibleIds = $people->modelKeys();
-        $myInteractions = UserInteraction::query()->where('user_id', $user->id)->get(['target_user_id', 'type']);
-        $receivedInterestsQuery = UserInteraction::query()
+        $myInteractions = UserInteraction::query()->where('user_id', $user->id)->where('type', 'like')->get(['target_user_id', 'type']);
+        $myInterests = Interest::query()->where('user_id', $user->id)->get(['target_user_id']);
+        $receivedInterestsQuery = Interest::query()
             ->where('target_user_id', $user->id)
-            ->where('type', 'interest')
-            ->whereHas('user', fn ($query) => $query->where('status', 'active'))
+            ->whereHas('user', fn ($query) => $query->where('status', 'active')->where('is_verified', true))
             ->whereHas('user.profile', function ($query) use ($counterpart): void {
                 $query->where('account_type', $counterpart)
-                    ->whereNotNull('date_of_birth')
-                    ->whereDate('date_of_birth', '<=', now()->subYears(18)->toDateString());
+                    ->where(fn ($age) => UserProfile::whereAgeAllowed($age));
                 $this->whereProfileHasCity($query);
             });
         if (! $viewerEligible) {
             $receivedInterestsQuery->whereRaw('1 = 0');
         }
+        $this->excludeBlocked($receivedInterestsQuery, $user, 'interests.user_id');
         $interestCount = (clone $receivedInterestsQuery)->count();
         $receivedInterests = $receivedInterestsQuery
-            ->with('user.profile.cityRecord')
+            ->with('user.profile')
             ->latest()
             ->limit(36)
             ->get()
-            ->filter(fn (UserInteraction $interaction): bool => $this->hasUsableCity($this->profileCity($interaction->user)))
+            ->filter(fn (Interest $interest): bool => $this->hasUsableCity($this->profileCity($interest->user)))
             ->take(12)
             ->pluck('user')
             ->filter();
-        $followingIds = $myInteractions->pluck('target_user_id')->unique()->values();
+        $followingIds = UserInteraction::query()->where('user_id', $user->id)->where('type', 'follow')->pluck('target_user_id')->values();
         $storyRows = Story::query()
             ->whereIn('user_id', $viewerEligible ? [...$eligibleIds, $user->id] : [])
-            ->where('status', 'active')
+            ->whereIn('status', ['approved', 'active'])
+            ->whereNull('hidden_at')
             ->whereNotNull('media_path')
-            ->whereNotNull('expires_at')
             ->where('expires_at', '>', now())
-            ->whereHas('user', fn ($query) => $query->where('status', 'active'))
+            ->whereNotNull('published_at')
+            ->whereHas('user', fn ($query) => $query->where('status', 'active')->where('is_verified', true)
+                ->where(fn ($host) => $host->where('is_paid_host', false)->orWhereHas('hostCallPlan')))
+            ->when(! StorySetting::current()->enabled, fn ($query) => $query->whereRaw('1 = 0'))
+            ->whereNotExists(function ($blocked) use ($user): void {
+                $blocked->selectRaw('1')->from('user_interactions as story_blocks')
+                    ->where('story_blocks.type', 'block')
+                    ->where(function ($pair) use ($user): void {
+                        $pair->whereColumn('story_blocks.user_id', 'stories.user_id')->where('story_blocks.target_user_id', $user->id)
+                            ->orWhere('story_blocks.user_id', $user->id)->whereColumn('story_blocks.target_user_id', 'stories.user_id');
+                    });
+            })
             ->with([
                 'user.profile',
                 'reactions' => fn ($query) => $query->where('user_id', $user->id),
-                'comments' => fn ($query) => $query->with('user:id,name')->latest()->limit(20),
+                'comments' => fn ($query) => $query->with('user:id,name')->tap(fn ($comments) => $this->excludeBlocked($comments, $user, 'story_comments.user_id'))->latest()->limit(20),
             ])
             ->withCount('reactions')
             ->latest()
@@ -103,9 +560,9 @@ final class HomeController extends Controller
         $posts = CommunityPost::query()
             ->whereHas('user', fn ($query) => $query->where('status', 'active'))
             ->whereHas('user.profile', fn ($query) => $query
-                ->whereNotNull('date_of_birth')
-                ->whereDate('date_of_birth', '<=', now()->subYears(18)->toDateString()))
+                ->where(fn ($age) => UserProfile::whereAgeAllowed($age)))
             ->when(! $viewerEligible, fn ($query) => $query->whereRaw('1 = 0'))
+            ->tap(fn ($query) => $this->excludeBlocked($query, $user, 'community_posts.user_id'))
             ->with('user.profile')
             ->latest()
             ->limit(20)
@@ -124,7 +581,7 @@ final class HomeController extends Controller
             'online_count' => $onlineCount,
             'interest_count' => $interestCount,
             'liked_ids' => $myInteractions->where('type', 'like')->pluck('target_user_id')->values(),
-            'interests_sent' => $myInteractions->where('type', 'interest')->pluck('target_user_id')->values(),
+            'interests_sent' => $myInterests->pluck('target_user_id')->values(),
             'interested_people' => $receivedInterests->map(fn (User $person): array => $this->profilePayload($person)),
             'following_ids' => $followingIds,
             'stories' => $storyRows->map(fn (Story $story): array => $this->storyPayload($story, $user->id)),
@@ -143,41 +600,241 @@ final class HomeController extends Controller
         ]);
     }
 
-    public function profile(Request $request, User $user): JsonResponse
+    public function explore(Request $request, HostCallPricingService $pricing): JsonResponse
     {
-        $viewer = $request->user()->loadMissing('profile.cityRecord');
-        abort_unless($viewer->status === 'active' && $this->isDiscoverableProfile($viewer), 403);
-        $user->loadMissing('profile.cityRecord');
-        abort_unless($user->status === 'active' && $this->isEligibleCounterpart($viewer, $user), 404);
+        $filters = $request->validate([
+            'q' => ['nullable', 'string', 'max:100'],
+            'city' => ['nullable', 'string', 'max:160'],
+            'interest' => ['nullable', 'string', 'max:100'],
+            'age_range' => ['nullable', 'in:any,18-24,25-29,30+'],
+            'actions' => ['sometimes', 'array', 'max:3'],
+            'actions.*' => ['string', 'in:video,audio,chat'],
+            'favorites_only' => ['sometimes', 'boolean'],
+            'mutual_only' => ['sometimes', 'boolean'],
+            'online_only' => ['sometimes', 'boolean'],
+            'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
+            'page' => ['sometimes', 'integer', 'min:1'],
+        ]);
+        $viewer = $request->user()->loadMissing('profile');
+        abort_unless($this->mayBrowseActiveProfiles($viewer), 403);
+        $targetType = $viewer->profile->account_type === 'girl' ? 'boy' : 'girl';
+
+        $eligible = User::query()
+            ->select([
+                'users.id', 'users.public_id', 'users.name', 'users.status', 'users.profile_image_path', 'users.is_verified',
+                'users.is_paid_host', 'users.host_call_plan_id', 'users.presence_status', 'users.video_call_enabled',
+                'users.audio_call_enabled', 'users.chat_enabled', 'users.order_number',
+            ])
+            ->where('users.status', 'active')
+            ->where('users.is_verified', true)
+            ->where('users.explore_visible', true)
+            ->whereKeyNot($viewer->id)
+            ->where(fn (Builder $query) => $query->where('users.is_paid_host', false)->orWhereHas('hostCallPlan'))
+            ->whereHas('profile', function (Builder $query) use ($targetType): void {
+                $query->where('account_type', $targetType);
+                UserProfile::whereAgeAllowed($query);
+            })
+            ->whereNotExists(function ($blocked) use ($viewer): void {
+                $blocked->selectRaw('1')->from('user_interactions as explore_blocks')
+                    ->where('explore_blocks.type', 'block')
+                    ->where(function ($pair) use ($viewer): void {
+                        $pair->whereColumn('explore_blocks.user_id', 'users.id')->where('explore_blocks.target_user_id', $viewer->id)
+                            ->orWhere('explore_blocks.user_id', $viewer->id)->whereColumn('explore_blocks.target_user_id', 'users.id');
+                    });
+            });
+
+        $favoritesOnly = $request->boolean('favorites_only');
+        if ($favoritesOnly) {
+            $eligible->where(function (Builder $favorites) use ($viewer): void {
+                $favorites->whereExists(function ($likes) use ($viewer): void {
+                    $likes->selectRaw('1')->from('user_interactions as explore_likes')
+                        ->where('explore_likes.user_id', $viewer->id)
+                        ->whereColumn('explore_likes.target_user_id', 'users.id')
+                        ->where('explore_likes.type', 'like');
+                });
+                $favorites->orWhereExists(function ($interests) use ($viewer): void {
+                    $interests->selectRaw('1')->from('interests as explore_interests')
+                        ->where('explore_interests.user_id', $viewer->id)
+                        ->whereColumn('explore_interests.target_user_id', 'users.id');
+                });
+            });
+        }
+
+        // Online now (the website's /online page): girls who switched themselves Online. Boys have no
+        // Online/Offline switch and always count as online, so for a girl this is the whole list.
+        // A host who has not accepted the current Host Terms keeps a stored 'online' presence but is not offered.
+        if ($request->boolean('online_only') && $targetType === 'girl') {
+            $eligible->where('users.presence_status', 'online');
+            app(HostTermsService::class)->whereAcceptedCurrent($eligible);
+        }
+
+        // Matches: both members liked (or showed interest in) each other.
+        if ($request->boolean('mutual_only')) {
+            $eligible->where(fn (Builder $mine) => $this->whereLikedBy($mine, (int) $viewer->id, 'users.id', 'mine'))
+                ->where(fn (Builder $theirs) => $this->whereLikes($theirs, 'users.id', (int) $viewer->id, 'theirs'));
+        }
+
+        // The website no longer exposes City or Interest selectors, so avoid an
+        // unpaginated profile read just to build unused filter options.
+        $cities = collect();
+        $interests = collect();
+
+        $query = (clone $eligible)->with(['profile', 'hostCallPlan']);
+        if (isset($filters['q']) && trim($filters['q']) !== '') {
+            $term = addcslashes(trim($filters['q']), '\\\\%_');
+            $query->where(function (Builder $search) use ($term): void {
+                $search->where('users.name', 'like', '%'.$term.'%')
+                    ->orWhereHas('profile', fn (Builder $profile) => $profile
+                        ->where('city', 'like', '%'.$term.'%')
+                        ->orWhere('occupation', 'like', '%'.$term.'%')
+                        ->orWhereRaw('CAST(interests AS CHAR) LIKE ?', ['%'.$term.'%']));
+            });
+        }
+        if (isset($filters['city']) && $filters['city'] !== '') {
+            $query->whereHas('profile', fn (Builder $profile) => $profile->where('city', $filters['city']));
+        }
+        if (isset($filters['interest']) && $filters['interest'] !== '') {
+            $query->whereHas('profile', fn (Builder $profile) => $profile->whereJsonContains('interests', $filters['interest']));
+        }
+        match ($filters['age_range'] ?? 'any') {
+            '18-24' => $query->whereHas('profile', fn (Builder $profile) => $profile
+                ->whereDate('date_of_birth', '>', now()->subYears(25)->toDateString())
+                ->whereDate('date_of_birth', '<=', now()->subYears(18)->toDateString())),
+            '25-29' => $query->whereHas('profile', fn (Builder $profile) => $profile
+                ->whereDate('date_of_birth', '>', now()->subYears(30)->toDateString())
+                ->whereDate('date_of_birth', '<=', now()->subYears(25)->toDateString())),
+            '30+' => $query->whereHas('profile', fn (Builder $profile) => $profile->whereDate('date_of_birth', '<=', now()->subYears(30)->toDateString())),
+            default => null,
+        };
+        if (! empty($filters['actions'])) {
+            $query->where(function (Builder $availability) use ($filters): void {
+                foreach ($filters['actions'] as $action) {
+                    $availability->orWhere('users.'.match ($action) {
+                        'video' => 'video_call_enabled',
+                        'audio' => 'audio_call_enabled',
+                        default => 'chat_enabled',
+                    }, true);
+                }
+            });
+        }
+
+        $profiles = $query->orderBy('users.order_number')->orderBy('users.id')->paginate($filters['per_page'] ?? 8);
+        // The viewer's own like / interest per card, so Explore shows the same heart and Interest state as Home.
+        $pageIds = $profiles->getCollection()->modelKeys();
+        // Hosts on this page who have not accepted the current Host Terms (one query): no chat or calls on their card.
+        $lockedHostIds = $targetType === 'girl' ? app(HostTermsService::class)->lockedAmong($pageIds) : [];
+        $likedIds = UserInteraction::query()->where('user_id', $viewer->id)->where('type', 'like')
+            ->whereIn('target_user_id', $pageIds)->pluck('target_user_id')->map(fn ($id): int => (int) $id)->all();
+        $interestIds = Interest::query()->where('user_id', $viewer->id)
+            ->whereIn('target_user_id', $pageIds)->pluck('target_user_id')->map(fn ($id): int => (int) $id)->all();
+        $profiles->getCollection()->transform(fn (User $person): array => array_merge(
+            $this->profilePayload($person, in_array((int) $person->id, $lockedHostIds, true)),
+            ['verified' => true],
+            $this->contactPayload($person, $pricing, in_array((int) $person->id, $lockedHostIds, true)),
+            [
+                'liked' => in_array((int) $person->id, $likedIds, true),
+                'interest_sent' => in_array((int) $person->id, $interestIds, true),
+            ],
+        ));
+
+        return response()->json([
+            'data' => $profiles->items(),
+            'meta' => ['current_page' => $profiles->currentPage(), 'last_page' => $profiles->lastPage(), 'total' => $profiles->total()],
+            'filters' => ['cities' => $cities, 'interests' => $interests],
+        ]);
+    }
+
+    /** One member's profile. {member} is a handle ("meera-nair-k7x9q2mb"), a public code, or a numeric id. */
+    public function profile(Request $request, string $member, HostCallPricingService $pricing): JsonResponse
+    {
+        $user = User::findByHandle($member) ?? abort(404);
+        $viewer = $request->user()->loadMissing('profile');
+        abort_unless($this->mayBrowseActiveProfiles($viewer), 403);
+        $user->loadMissing('profile');
+        abort_unless($user->status === 'active' && $user->is_verified && $this->isEligibleCounterpart($viewer, $user), 404);
+        abort_if($this->isBlockedEitherWay($viewer, $user), 404);
 
         $interactions = UserInteraction::query()
             ->where('user_id', $viewer->id)
             ->where('target_user_id', $user->id)
-            ->pluck('type');
+            ->where('type', 'like')
+            ->exists();
+        $interestSent = Interest::query()->where('user_id', $viewer->id)->where('target_user_id', $user->id)->exists();
+
+        $hostTermsLocked = app(HostTermsService::class)->requiresAcceptance($user);
 
         return response()->json([
-            'data' => $this->profilePayload($user),
-            'liked' => $interactions->contains('like'),
-            'interest_sent' => $interactions->contains('interest'),
+            'data' => array_merge($this->profilePayload($user, $hostTermsLocked), $this->contactPayload($user, $pricing, $hostTermsLocked)),
+            'liked' => $interactions,
+            'interest_sent' => $interestSent,
         ]);
+    }
+
+    /**
+     * How a member can be reached (Explore cards and the profile page): the call types and chat they allow, and what a
+     * paid host charges per minute (0 when the member is not a paid host). A paid host without a usable calling plan
+     * cannot be called, so her call types are left out instead of failing the request.
+     *
+     * @return array{available_actions: list<string>, video_coins_per_minute: int, audio_coins_per_minute: int, host_call_plan: array<string, mixed>|null}
+     */
+    private function contactPayload(User $person, HostCallPricingService $pricing, bool $hostTermsLocked = false): array
+    {
+        $plan = null;
+        // A host who has not accepted the current Host Terms is locked out of the app: no call or chat is offered.
+        $callable = ! $hostTermsLocked;
+        if ($person->is_paid_host) {
+            try {
+                $plan = $pricing->getHostPlan($person);
+            } catch (ValidationException) {
+                $callable = false;
+            }
+        }
+
+        return [
+            'available_actions' => array_values(array_filter([
+                $callable && $person->video_call_enabled ? 'video' : null,
+                $callable && $person->audio_call_enabled ? 'audio' : null,
+                ! $hostTermsLocked && $person->canChat() ? 'chat' : null,
+            ])),
+            'video_coins_per_minute' => $plan ? (int) $plan->video_coins_per_minute : 0,
+            'audio_coins_per_minute' => $plan ? (int) $plan->audio_coins_per_minute : 0,
+            'host_call_plan' => $plan ? $pricing->toPublicSnapshot($plan) : null,
+        ];
     }
 
     public function interaction(UpdateInteractionRequest $request, User $target): JsonResponse
     {
         $current = $request->user();
-        abort_unless($this->isDiscoverableProfile($current), 403);
-        abort_unless($target->status === 'active' && $target->id !== $current->id, 404);
-        abort_unless($this->isEligibleCounterpart($current, $target), 404);
         $data = $request->validated();
-
+        abort_if($target->id === $current->id, 404);
+        // Turning an interaction off (unblock, unfollow, unlike, withdraw interest) must always work, even when
+        // the other member has since been suspended or stopped being an eligible counterpart.
         if ($data['active']) {
-            DB::table('user_interactions')->insertOrIgnore([
+            abort_unless($this->mayBrowseActiveProfiles($current), 403);
+            abort_unless($target->status === 'active', 404);
+            abort_unless($this->isEligibleCounterpart($current, $target), 404);
+            // A member the LUVZY team has not verified (a girl waiting for verification) cannot be liked, followed or
+            // sent interest, as on every other path to a member; blocking her stays possible.
+            abort_if($data['type'] !== 'block' && ! $target->is_verified, 404);
+            // Blocking is the one interaction that is allowed across (and toward) a blocked member.
+            abort_if($data['type'] !== 'block' && $this->isBlockedEitherWay($current, $target), 404);
+        }
+
+        $created = false;
+        if ($data['type'] === 'interest') {
+            if ($data['active']) {
+                $created = Interest::query()->firstOrCreate(['user_id' => $current->id, 'target_user_id' => $target->id])->wasRecentlyCreated;
+            } else {
+                Interest::query()->where('user_id', $current->id)->where('target_user_id', $target->id)->delete();
+            }
+        } elseif ($data['active']) {
+            $created = DB::table('user_interactions')->insertOrIgnore([
                 'user_id' => $current->id,
                 'target_user_id' => $target->id,
                 'type' => $data['type'],
                 'created_at' => now(),
                 'updated_at' => now(),
-            ]);
+            ]) > 0;
         } else {
             UserInteraction::query()->where([
                 'user_id' => $current->id,
@@ -186,14 +843,58 @@ final class HomeController extends Controller
             ])->delete();
         }
 
+        if ($created && in_array($data['type'], ['like', 'interest'], true)) {
+            $this->notifyProfileInteraction($current, $target, $data['type']);
+        }
+
         return response()->json(['active' => $data['active']]);
+    }
+
+    private function notifyProfileInteraction(User $actor, User $recipient, string $type): void
+    {
+        // A like or interest back makes it a match: both members hear about the match instead of a plain "New like".
+        if ($this->likesOrInterested((int) $recipient->getKey(), (int) $actor->getKey())) {
+            $pair = [(int) $actor->getKey(), (int) $recipient->getKey()];
+            sort($pair);
+            foreach ([[$recipient, $actor], [$actor, $recipient]] as [$member, $other]) {
+                app(MemberNotificationService::class)->notifyKey(
+                    $member,
+                    'notifications.match.title',
+                    'notifications.match.message',
+                    ['name' => $other->name],
+                    'profile.match',
+                    ['actor_id' => (int) $other->getKey()],
+                    'match:'.$pair[0].':'.$pair[1],
+                    $other,
+                    coalesceWhileUnread: true,
+                );
+            }
+
+            return;
+        }
+
+        $isInterest = $type === 'interest';
+        app(MemberNotificationService::class)->notifyKey(
+            $recipient,
+            $isInterest ? 'notifications.interest.title' : 'notifications.like.title',
+            $isInterest ? 'notifications.interest.message' : 'notifications.like.message',
+            ['name' => $actor->name],
+            $isInterest ? 'profile.interest' : 'profile.like',
+            ['actor_id' => (int) $actor->getKey()],
+            'profile-'.$type.':'.$actor->getKey(),
+            $actor,
+            coalesceWhileUnread: true,
+        );
     }
 
     public function presence(UpdatePresenceRequest $request): JsonResponse
     {
         abort_unless($this->isDiscoverableProfile($request->user()), 403);
-        $online = $request->validated('online');
+        $request->user()->loadMissing('profile');
+        $online = $request->user()->profile?->account_type === 'boy' || $request->validated('online');
+        $before = $request->user()->presence_status;
         $request->user()->forceFill(['presence_status' => $online ? 'online' : 'offline'])->save();
+        app(GirlOnlineAlerts::class)->presenceChanged($request->user(), $before, $online ? 'online' : 'offline');
 
         return response()->json(['online' => $online]);
     }
@@ -203,19 +904,15 @@ final class HomeController extends Controller
         $data = $request->validated();
         $profile = $request->user()->profile()->firstOrCreate([], ['account_type' => null]);
         $cityName = trim($data['city']);
-        $canonicalCity = City::query()->active()
-            ->whereRaw('LOWER(name) = ?', [mb_strtolower($cityName)])
-            ->first(['id', 'name']);
         $profile->fill([
             'date_of_birth' => $data['date_of_birth'],
-            'city' => $canonicalCity?->name ?? $cityName,
-            'city_id' => $canonicalCity?->id,
+            'city' => $cityName,
             'bio' => isset($data['bio']) ? trim($data['bio']) : null,
             'occupation' => isset($data['occupation']) ? trim($data['occupation']) : null,
             'interests' => $data['interests'] ?? $profile->interests,
         ])->save();
 
-        return response()->json(['message' => 'Profile updated.']);
+        return response()->json(['message' => __('profile.edit.updated')]);
     }
 
     public function createPost(CreateCommunityPostRequest $request): JsonResponse
@@ -232,108 +929,18 @@ final class HomeController extends Controller
         ]], 201);
     }
 
-    public function createStory(UploadStoryRequest $request): JsonResponse
-    {
-        abort_unless($this->isDiscoverableProfile($request->user()), 403);
-        $file = $request->file('media');
-        abort_unless($file instanceof UploadedFile, 422);
-        $storedPath = null;
-        try {
-            $story = DB::transaction(function () use ($file, $request, &$storedPath): Story {
-                $owner = User::query()->lockForUpdate()->findOrFail($request->user()->id);
-                $recentBytes = (int) $owner->stories()
-                    ->where('created_at', '>=', now()->subDay())
-                    ->sum('media_size_bytes');
-                abort_if($recentBytes + (int) $file->getSize() > 50 * 1024 * 1024, 429, 'Daily story upload limit reached.');
-
-                $storedPath = $file->store('website/stories', 'local');
-                if (! is_string($storedPath)) {
-                    throw new \RuntimeException('Unable to store story media.');
-                }
-
-                return $owner->stories()->create([
-                    'media_type' => str_starts_with((string) $file->getMimeType(), 'video/') ? 'video' : 'image',
-                    'media_size_bytes' => $file->getSize(),
-                    'media_path' => $storedPath,
-                    'caption' => $request->validated('caption'),
-                    'status' => 'active',
-                    'expires_at' => now()->addHours(24),
-                ]);
-            });
-        } catch (Throwable $exception) {
-            if ($storedPath !== null) {
-                try {
-                    $disk = Storage::disk('local');
-                    $cleanupFailed = ! $disk->delete($storedPath) && $disk->exists($storedPath);
-                } catch (Throwable $cleanupException) {
-                    $cleanupFailed = true;
-                }
-                if ($cleanupFailed) {
-                    Log::error('A failed story transaction left an unreferenced media file for scheduled cleanup.', [
-                        'path' => $storedPath,
-                    ]);
-                }
-            }
-            throw $exception;
-        }
-
-        $story->load('user.profile', 'reactions', 'comments.user')->loadCount('reactions');
-
-        return response()->json(['data' => $this->storyPayload($story, $request->user()->id)], 201);
-    }
-
-    public function storyReaction(UpdateStoryReactionRequest $request, Story $story): JsonResponse
-    {
-        $viewer = $request->user();
-        $this->authorizeStoryVisibility($viewer, $story);
-        $data = $request->validated();
-
-        if ($data['active']) {
-            DB::table('story_reactions')->updateOrInsert(
-                ['story_id' => $story->id, 'user_id' => $viewer->id],
-                ['reaction' => $data['reaction'], 'created_at' => now(), 'updated_at' => now()],
-            );
-        } else {
-            StoryReaction::query()->where('story_id', $story->id)->where('user_id', $viewer->id)->delete();
-        }
-
-        return response()->json(['active' => $data['active'], 'reaction' => $data['active'] ? $data['reaction'] : null]);
-    }
-
-    public function createStoryComment(CreateStoryCommentRequest $request, Story $story): JsonResponse
-    {
-        $this->authorizeStoryVisibility($request->user(), $story);
-        $comment = StoryComment::query()->create([
-            'story_id' => $story->id,
-            'user_id' => $request->user()->id,
-            'body' => trim($request->validated('body')),
-        ])->load('user');
-
-        return response()->json(['data' => [
-            'id' => $comment->id,
-            'body' => $comment->body,
-            'created_at' => $comment->created_at?->toISOString(),
-            'author' => ['id' => $comment->user->id, 'name' => $comment->user->name],
-        ]], 201);
-    }
-
-    public function storyMedia(Request $request, Story $story): StreamedResponse
-    {
-        abort_unless($request->user()->status === 'active', 403);
-        $this->authorizeStoryVisibility($request->user(), $story);
-
-        return Storage::disk('local')->response($story->media_path, null, [
-            'Cache-Control' => 'private, no-store',
-            'X-Content-Type-Options' => 'nosniff',
-        ], 'inline');
-    }
-
     public function profilePhoto(Request $request, User $user): StreamedResponse
     {
-        abort_unless($request->user()->status === 'active', 403);
-        abort_unless($this->isDiscoverableProfile($request->user()), 403);
+        $viewer = $request->user();
+        abort_unless($viewer->status === 'active', 403);
         abort_unless($user->status === 'active' && $user->profile_image_path !== null, 404);
-        abort_unless($this->isEligibleCounterpart($request->user(), $user) || $request->user()->is($user), 404);
+        if (! $viewer->is($user)) {
+            abort_unless($this->mayBrowseActiveProfiles($viewer), 403);
+            abort_unless($user->is_verified && $this->isEligibleCounterpart($viewer, $user), 404);
+            abort_if($this->isBlockedEitherWay($viewer, $user), 404);
+        }
+        // A photo file removed from disk is a 404, not a 500.
+        abort_unless(Storage::disk('local')->exists($user->profile_image_path), 404);
 
         return Storage::disk('local')->response($user->profile_image_path, null, [
             'Cache-Control' => 'private, no-store',
@@ -341,24 +948,73 @@ final class HomeController extends Controller
         ], 'inline');
     }
 
-    private function profilePayload(User $user): array
+    /** True when $fromId has liked $toId or shown interest in them (both count as "interested"). */
+    private function likesOrInterested(int $fromId, int $toId): bool
+    {
+        return DB::table('user_interactions')->where('user_id', $fromId)->where('target_user_id', $toId)->where('type', 'like')->exists()
+            || DB::table('interests')->where('user_id', $fromId)->where('target_user_id', $toId)->exists();
+    }
+
+    /** Limit to members (column $memberColumn) that $viewerId liked or showed interest in. */
+    private function whereLikedBy(Builder $query, int $viewerId, string $memberColumn, string $alias): void
+    {
+        $query->whereExists(fn ($likes) => $likes->selectRaw('1')->from('user_interactions as '.$alias.'_likes')
+            ->where($alias.'_likes.user_id', $viewerId)->whereColumn($alias.'_likes.target_user_id', $memberColumn)->where($alias.'_likes.type', 'like'))
+            ->orWhereExists(fn ($interests) => $interests->selectRaw('1')->from('interests as '.$alias.'_interests')
+                ->where($alias.'_interests.user_id', $viewerId)->whereColumn($alias.'_interests.target_user_id', $memberColumn));
+    }
+
+    /** Limit to members (column $memberColumn) who liked or showed interest in $viewerId. */
+    private function whereLikes(Builder $query, string $memberColumn, int $viewerId, string $alias): void
+    {
+        $query->whereExists(fn ($likes) => $likes->selectRaw('1')->from('user_interactions as '.$alias.'_likes')
+            ->whereColumn($alias.'_likes.user_id', $memberColumn)->where($alias.'_likes.target_user_id', $viewerId)->where($alias.'_likes.type', 'like'))
+            ->orWhereExists(fn ($interests) => $interests->selectRaw('1')->from('interests as '.$alias.'_interests')
+                ->whereColumn($alias.'_interests.user_id', $memberColumn)->where($alias.'_interests.target_user_id', $viewerId));
+    }
+
+    /** A host who has not accepted the current Host Terms is reported offline whatever her stored presence says. */
+    private function profilePayload(User $user, bool $hostTermsLocked = false): array
     {
         $profile = $user->profile;
-        $dateOfBirth = $profile?->date_of_birth;
 
         return [
             'id' => $user->id,
+            'handle' => $user->handle(),
             'name' => $user->name,
-            'age' => $dateOfBirth?->age,
+            'age' => $user->displayAge(),
             'city' => $this->profileCity($user) ?? '',
             'bio' => $profile?->bio ?? '',
             'work' => $profile?->occupation ?? '',
             'interests' => $profile?->interests ?? [],
             'photo' => $user->profile_image_path ? route('api.website.home.profile-photo', ['user' => $user->id]) : null,
             'role' => $profile?->account_type,
-            'online' => $user->presence_status === 'online',
-            'verified' => $user->phone_verified_at !== null,
+            'online' => $user->profile?->account_type === 'boy' || (! $hostTermsLocked && $user->presence_status === 'online'),
+            'verified' => $user->profile?->account_type === 'boy' ? $user->is_verified : $user->phone_verified_at !== null,
+            'is_paid_host' => $user->is_paid_host,
         ];
+    }
+
+    private function profileKey(User $user): string
+    {
+        return rtrim(strtr(Crypt::encryptString((string) $user->getKey()), '+/', '-_'), '=');
+    }
+
+    private function resolveProfileKey(string $profileKey): User
+    {
+        abort_unless(preg_match('/\A[A-Za-z0-9_-]+\z/', $profileKey) === 1, 404);
+
+        try {
+            $encoded = strtr($profileKey, '-_', '+/');
+            $encrypted = $encoded.str_repeat('=', (4 - strlen($encoded) % 4) % 4);
+            $userId = Crypt::decryptString($encrypted);
+        } catch (DecryptException) {
+            abort(404);
+        }
+
+        abort_unless(ctype_digit($userId) && (int) $userId > 0, 404);
+
+        return User::query()->findOrFail((int) $userId);
     }
 
     private function storyPayload(Story $story, int $viewerId): array
@@ -372,7 +1028,7 @@ final class HomeController extends Controller
             : $story->reactions()->count();
         $comments = $story->relationLoaded('comments')
             ? $story->comments->reverse()->values()
-            : $story->comments()->with('user:id,name')->latest()->limit(20)->get()->reverse()->values();
+            : $story->comments()->with('user:id,name')->tap(fn ($query) => $this->excludeBlocked($query, $viewerId, 'story_comments.user_id'))->latest()->limit(20)->get()->reverse()->values();
 
         return [
             'id' => $story->id,
@@ -394,25 +1050,32 @@ final class HomeController extends Controller
         ];
     }
 
-    private function authorizeStoryVisibility(User $viewer, Story $story): void
+    /** Same block table the story feed and favorites use: a block hides each member from the other. */
+    private function isBlockedEitherWay(User $viewer, User $other): bool
     {
-        abort_unless($viewer->status === 'active' && $this->isDiscoverableProfile($viewer), 403);
-        abort_unless($story->status === 'active' && $story->media_path !== null, 404);
-        abort_unless($story->expires_at !== null && $story->expires_at->isFuture(), 404);
-        $author = $story->user()->where('status', 'active')->with('profile')->first();
-        abort_unless($author && ($author->is($viewer) || $this->isEligibleCounterpart($viewer, $author)), 404);
+        return app(StoryAccessService::class)->isBlockedEitherWay($viewer, $other);
+    }
+
+    /** Hide members blocked in either direction from a query over users (or over rows owned by a user column). */
+    private function excludeBlocked($query, User|int $viewer, string $memberColumn = 'users.id'): void
+    {
+        app(StoryAccessService::class)->excludeBlocked($query, $viewer, $memberColumn);
     }
 
     private function isEligibleCounterpart(User $viewer, User $target): bool
     {
+        $viewer->loadMissing('profile');
         $viewerType = $viewer->profile?->account_type;
+        $target->loadMissing('profile');
         $targetProfile = $target->profile;
+        $targetAgeIsEligible = $target->meetsAgeRule();
 
-        return $this->isDiscoverableProfile($viewer)
+        return $this->mayBrowseActiveProfiles($viewer)
             && in_array($viewerType, ['boy', 'girl'], true)
+            && (! $target->is_paid_host || ($target->relationLoaded('hostCallPlan') ? $target->hostCallPlan !== null : $target->hostCallPlan()->exists()))
             && $targetProfile?->account_type === ($viewerType === 'boy' ? 'girl' : 'boy')
             && $this->hasUsableCity($this->profileCity($target))
-            && $targetProfile?->date_of_birth?->age >= 18;
+            && $targetAgeIsEligible;
     }
 
     private function isDiscoverableProfile(User $user): bool
@@ -421,16 +1084,21 @@ final class HomeController extends Controller
 
         return in_array($profile?->account_type, ['boy', 'girl'], true)
             && $this->hasUsableCity($this->profileCity($user))
-            && $profile?->date_of_birth?->age >= 18;
+            && $user->meetsAgeRule();
+    }
+
+    private function mayBrowseActiveProfiles(User $viewer): bool
+    {
+        $viewer->loadMissing('profile');
+
+        return $viewer->status === 'active'
+            && in_array($viewer->profile?->account_type, ['boy', 'girl'], true)
+            && $viewer->meetsAgeRule();
     }
 
     private function whereProfileHasCity(Builder $query): void
     {
-        $query->where(function (Builder $query): void {
-            $query->where(function (Builder $query): void {
-                $query->whereNotNull('city')->whereRaw("TRIM(city) <> ''");
-            })->orWhereHas('cityRecord', fn (Builder $cityQuery) => $cityQuery->where('is_active', true)->whereRaw("TRIM(name) <> ''"));
-        });
+        $query->whereNotNull('city')->whereRaw("TRIM(city) <> ''");
     }
 
     private function hasUsableCity(?string $city): bool
@@ -446,11 +1114,9 @@ final class HomeController extends Controller
 
     private function profileCity(User $user): ?string
     {
-        $user->loadMissing('profile.cityRecord');
+        $user->loadMissing('profile');
         $profile = $user->profile;
 
-        return $profile?->cityRecord?->is_active
-            ? $profile->cityRecord->name
-            : $profile?->city;
+        return $profile?->city;
     }
 }

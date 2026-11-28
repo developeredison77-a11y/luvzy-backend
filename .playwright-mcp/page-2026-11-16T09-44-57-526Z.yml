@@ -1,0 +1,216 @@
+- generic [ref=f19e3]:
+  - link "Skip to main content" [ref=f19e4] [cursor=pointer]:
+    - /url: "#main-content"
+  - complementary [ref=f19e5]:
+    - img "Luvzy" [ref=f19e8]
+    - navigation "Administration" [ref=f19e10]:
+      - generic [ref=f19e11]:
+        - paragraph [ref=f19e12]: Overview
+        - link "Dashboard" [ref=f19e14] [cursor=pointer]:
+          - /url: /admin/dashboard
+      - generic [ref=f19e21]:
+        - paragraph [ref=f19e22]: User Management
+        - generic [ref=f19e23]:
+          - link "Users" [ref=f19e24] [cursor=pointer]:
+            - /url: /admin/users
+          - link "Stories" [ref=f19e31] [cursor=pointer]:
+            - /url: /admin/stories
+      - generic [ref=f19e36]:
+        - paragraph [ref=f19e37]: Host Management
+        - link "Host Plans" [ref=f19e39] [cursor=pointer]:
+          - /url: /admin/host-plans
+      - generic [ref=f19e44]:
+        - paragraph [ref=f19e45]: Trust & Safety
+        - generic [ref=f19e46]:
+          - link "User Reports" [ref=f19e47] [cursor=pointer]:
+            - /url: /admin/reports
+          - link "Story Reports" [ref=f19e51] [cursor=pointer]:
+            - /url: /admin/story-reports
+      - generic [ref=f19e55]:
+        - paragraph [ref=f19e56]: Finance
+        - generic [ref=f19e57]:
+          - link "Withdrawals" [ref=f19e58] [cursor=pointer]:
+            - /url: /admin/withdrawals
+          - link "Wallet Ledger" [ref=f19e64] [cursor=pointer]:
+            - /url: /admin/wallets
+          - link "Coin Packages" [ref=f19e69] [cursor=pointer]:
+            - /url: /admin/coin-packages
+      - generic [ref=f19e76]:
+        - paragraph [ref=f19e77]: Administration
+        - generic [ref=f19e78]:
+          - link "Notification Drafts" [ref=f19e79] [cursor=pointer]:
+            - /url: /admin/notification-templates
+          - link "Administrators" [ref=f19e86] [cursor=pointer]:
+            - /url: /admin/administrators
+          - link "Audit Logs" [ref=f19e90] [cursor=pointer]:
+            - /url: /admin/audit-logs
+    - generic [ref=f19e96]:
+      - generic [ref=f19e97]: LA
+      - generic [ref=f19e98]:
+        - paragraph [ref=f19e99]: Luvzy Admin
+        - paragraph [ref=f19e100]: admin@luvzy.com
+      - button "Sign out" [ref=f19e101] [cursor=pointer]
+  - generic [ref=f19e105]:
+    - banner [ref=f19e106]:
+      - generic [ref=f19e107]:
+        - button "Collapse sidebar" [ref=f19e108] [cursor=pointer]
+        - search [ref=f19e114]:
+          - searchbox "Search admin pages" [ref=f19e115]
+          - generic: ⌘ K
+          - button "Open first matching admin page" [ref=f19e116] [cursor=pointer]
+      - generic [ref=f19e117]:
+        - link "Notification drafts" [ref=f19e118] [cursor=pointer]:
+          - /url: /admin/notification-templates
+        - button "Account menu for Luvzy Admin" [ref=f19e131] [cursor=pointer]: LA
+    - main [ref=f19e132]:
+      - generic [ref=f19e133]:
+        - generic [ref=f19e134]:
+          - paragraph [ref=f19e135]: Governance
+          - heading "Audit log" [level=1] [ref=f19e136]
+          - paragraph [ref=f19e137]: All recorded administrative events. Sensitive values and free-text reasons are omitted from this view.
+        - region "Audit event totals" [ref=f19e138]:
+          - article [ref=f19e139]:
+            - paragraph [ref=f19e140]: succeeded events
+            - paragraph [ref=f19e141]: "429"
+          - article [ref=f19e142]:
+            - paragraph [ref=f19e143]: failed events
+            - paragraph [ref=f19e144]: "0"
+          - article [ref=f19e145]:
+            - paragraph [ref=f19e146]: denied events
+            - paragraph [ref=f19e147]: "0"
+        - generic [ref=f19e149]:
+          - generic [ref=f19e150]:
+            - heading "Administrative activity" [level=2] [ref=f19e151]
+            - paragraph [ref=f19e152]: Events by result · 2026-11-03 to 2026-11-16
+          - generic [ref=f19e153]:
+            - generic [ref=f19e154]: Succeeded
+            - generic [ref=f19e156]: Failed
+            - generic [ref=f19e158]: Denied
+        - generic [ref=f19e162]:
+          - generic [ref=f19e163]:
+            - generic [ref=f19e164]:
+              - generic [ref=f19e165]: Search
+              - searchbox "Search" [ref=f19e166]
+            - generic [ref=f19e167]:
+              - text: From
+              - button "From date" [ref=f19e168] [cursor=pointer]:
+                - generic [ref=f19e169]: Select date
+            - generic [ref=f19e172]:
+              - text: To
+              - button "Audit events to" [ref=f19e173] [cursor=pointer]:
+                - generic [ref=f19e174]: Select date
+            - generic [ref=f19e177]:
+              - button "Apply" [ref=f19e178] [cursor=pointer]
+              - button "Clear" [ref=f19e179] [cursor=pointer]
+          - region "Audit events table. Scroll horizontally to view all columns." [ref=f19e180]:
+            - table [ref=f19e181]:
+              - rowgroup [ref=f19e182]:
+                - row [ref=f19e183]:
+                  - columnheader "Event" [ref=f19e184]
+                  - columnheader "Actor" [ref=f19e185]
+                  - columnheader "Subject" [ref=f19e186]
+                  - columnheader "Result" [ref=f19e187]
+                  - columnheader "Time" [ref=f19e188]
+              - rowgroup [ref=f19e189]:
+                - row [ref=f19e190]:
+                  - cell [ref=f19e191]:
+                    - paragraph [ref=f19e192]: users.profile_image_viewed
+                    - paragraph [ref=f19e193]: "Event #429"
+                  - cell "Luvzy Admin" [ref=f19e194]
+                  - cell "App\\Models\\User · 3" [ref=f19e195]
+                  - cell "succeeded" [ref=f19e196]
+                  - cell "16 Nov 2026, 3:14 pm" [ref=f19e199]
+                - row [ref=f19e200]:
+                  - cell [ref=f19e201]:
+                    - paragraph [ref=f19e202]: users.profile_image_viewed
+                    - paragraph [ref=f19e203]: "Event #428"
+                  - cell "Luvzy Admin" [ref=f19e204]
+                  - cell "App\\Models\\User · 4" [ref=f19e205]
+                  - cell "succeeded" [ref=f19e206]
+                  - cell "16 Nov 2026, 3:14 pm" [ref=f19e209]
+                - row [ref=f19e210]:
+                  - cell [ref=f19e211]:
+                    - paragraph [ref=f19e212]: users.profile_image_viewed
+                    - paragraph [ref=f19e213]: "Event #427"
+                  - cell "Luvzy Admin" [ref=f19e214]
+                  - cell "App\\Models\\User · 6" [ref=f19e215]
+                  - cell "succeeded" [ref=f19e216]
+                  - cell "16 Nov 2026, 3:14 pm" [ref=f19e219]
+                - row [ref=f19e220]:
+                  - cell [ref=f19e221]:
+                    - paragraph [ref=f19e222]: users.profile_image_viewed
+                    - paragraph [ref=f19e223]: "Event #426"
+                  - cell "Luvzy Admin" [ref=f19e224]
+                  - cell "App\\Models\\User · 7" [ref=f19e225]
+                  - cell "succeeded" [ref=f19e226]
+                  - cell "16 Nov 2026, 3:14 pm" [ref=f19e229]
+                - row [ref=f19e230]:
+                  - cell [ref=f19e231]:
+                    - paragraph [ref=f19e232]: users.profile_image_viewed
+                    - paragraph [ref=f19e233]: "Event #425"
+                  - cell "Luvzy Admin" [ref=f19e234]
+                  - cell "App\\Models\\User · 8" [ref=f19e235]
+                  - cell "succeeded" [ref=f19e236]
+                  - cell "16 Nov 2026, 3:14 pm" [ref=f19e239]
+                - row [ref=f19e240]:
+                  - cell [ref=f19e241]:
+                    - paragraph [ref=f19e242]: users.profile_image_viewed
+                    - paragraph [ref=f19e243]: "Event #424"
+                  - cell "Luvzy Admin" [ref=f19e244]
+                  - cell "App\\Models\\User · 10" [ref=f19e245]
+                  - cell "succeeded" [ref=f19e246]
+                  - cell "16 Nov 2026, 3:14 pm" [ref=f19e249]
+                - row [ref=f19e250]:
+                  - cell [ref=f19e251]:
+                    - paragraph [ref=f19e252]: users.profile_image_viewed
+                    - paragraph [ref=f19e253]: "Event #423"
+                  - cell "Luvzy Admin" [ref=f19e254]
+                  - cell "App\\Models\\User · 9" [ref=f19e255]
+                  - cell "succeeded" [ref=f19e256]
+                  - cell "16 Nov 2026, 3:14 pm" [ref=f19e259]
+                - row [ref=f19e260]:
+                  - cell [ref=f19e261]:
+                    - paragraph [ref=f19e262]: users.profile_image_viewed
+                    - paragraph [ref=f19e263]: "Event #422"
+                  - cell "Luvzy Admin" [ref=f19e264]
+                  - cell "App\\Models\\User · 5" [ref=f19e265]
+                  - cell "succeeded" [ref=f19e266]
+                  - cell "16 Nov 2026, 3:14 pm" [ref=f19e269]
+                - row [ref=f19e270]:
+                  - cell [ref=f19e271]:
+                    - paragraph [ref=f19e272]: users.profile_image_viewed
+                    - paragraph [ref=f19e273]: "Event #421"
+                  - cell "Luvzy Admin" [ref=f19e274]
+                  - cell "App\\Models\\User · 3" [ref=f19e275]
+                  - cell "succeeded" [ref=f19e276]
+                  - cell "16 Nov 2026, 3:13 pm" [ref=f19e279]
+                - row [ref=f19e280]:
+                  - cell [ref=f19e281]:
+                    - paragraph [ref=f19e282]: users.profile_image_viewed
+                    - paragraph [ref=f19e283]: "Event #420"
+                  - cell "Luvzy Admin" [ref=f19e284]
+                  - cell "App\\Models\\User · 4" [ref=f19e285]
+                  - cell "succeeded" [ref=f19e286]
+                  - cell "16 Nov 2026, 3:13 pm" [ref=f19e289]
+          - generic [ref=f19e290]:
+            - paragraph [ref=f19e291]:
+              - text: Showing
+              - generic [ref=f19e292]: 1–10
+              - text: of 429
+            - generic [ref=f19e293]:
+              - generic [ref=f19e294]:
+                - text: Rows per page
+                - combobox "Rows per page" [ref=f19e295]:
+                  - option "10" [selected]
+                  - option "25"
+                  - option "50"
+                  - option "100"
+              - generic [ref=f19e296]:
+                - generic [ref=f19e297]: Page
+                - generic [ref=f19e298]: "1"
+                - generic [ref=f19e299]: of 43
+              - navigation "Table pages" [ref=f19e300]:
+                - button "First page" [disabled] [ref=f19e301]
+                - button "Previous page" [disabled] [ref=f19e305]
+                - button "Next page" [ref=f19e308] [cursor=pointer]
+                - button "Last page" [ref=f19e311] [cursor=pointer]

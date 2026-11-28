@@ -34,7 +34,7 @@ final class TwilioSmsOtpSender
                 ->post("https://api.twilio.com/2010-04-01/Accounts/{$sid}/Messages.json", [
                     'From' => $from,
                     'To' => $phone,
-                    'Body' => "Your LUVZY sign-in code is {$code}. It expires in 5 minutes. Do not share this code.",
+                    'Body' => __('sms.otp.sign_in', ['code' => $code], 'en'),
                 ]);
 
             if (! $response->successful()) {
@@ -46,4 +46,5 @@ final class TwilioSmsOtpSender
             throw new SmsOtpDeliveryFailed('SMS provider could not complete the delivery request.', previous: $exception);
         }
     }
+
 }

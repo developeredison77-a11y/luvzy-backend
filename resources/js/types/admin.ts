@@ -10,7 +10,9 @@ export type SharedPageProps = {
     navigationCounts: {
         userReports: number | null;
         storyReports: number | null;
+        profileImageReviews: number | null;
         withdrawals: number | null;
+        supportChats: number | null;
     };
     flash: {
         success?: string | null;

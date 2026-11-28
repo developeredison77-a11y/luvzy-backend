@@ -1,0 +1,13 @@
+- main [ref=f2e3]:
+  - generic [ref=f2e4]:
+    - paragraph [ref=f2e9]: Account recovery
+    - heading "Reset your password" [level=1] [ref=f2e10]
+    - paragraph [ref=f2e11]: Enter your administrator email. If it matches an account, we’ll send a secure reset link.
+    - generic [ref=f2e12]:
+      - generic [ref=f2e13]:
+        - generic [ref=f2e14]: Work email
+        - textbox "Work email" [active] [ref=f2e15]:
+          - /placeholder: name@company.com
+      - button "Send reset link" [ref=f2e16] [cursor=pointer]
+    - link "Back to sign in" [ref=f2e17] [cursor=pointer]:
+      - /url: /admin/login

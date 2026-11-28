@@ -1,0 +1,102 @@
+- generic [ref=f43e3]:
+  - link "Skip to main content" [ref=f43e4] [cursor=pointer]:
+    - /url: "#main-content"
+  - generic [ref=f43e5]:
+    - banner [ref=f43e6]:
+      - button "Open navigation" [ref=f43e8] [cursor=pointer]
+      - generic [ref=f43e10]:
+        - link "Notification drafts" [ref=f43e11] [cursor=pointer]:
+          - /url: /admin/notification-templates
+        - button "Account menu for Luvzy Admin" [ref=f43e24] [cursor=pointer]: LA
+    - main [ref=f43e25]:
+      - generic [ref=f43e26]:
+        - generic [ref=f43e27]:
+          - generic [ref=f43e28]:
+            - paragraph [ref=f43e29]: Finance configuration
+            - heading "Coin packages" [level=1] [ref=f43e30]
+            - paragraph [ref=f43e31]: Manage package terms for future purchases. Existing purchase snapshots are immutable.
+          - button "New package" [ref=f43e32] [cursor=pointer]
+        - region "Package availability analytics" [ref=f43e34]:
+          - article [ref=f43e35]:
+            - paragraph [ref=f43e36]: Packages in date range
+            - paragraph [ref=f43e37]: "0"
+          - article [ref=f43e38]:
+            - paragraph [ref=f43e39]: Available now
+            - paragraph [ref=f43e40]: "0"
+          - article [ref=f43e41]:
+            - paragraph [ref=f43e42]: Scheduled
+            - paragraph [ref=f43e43]: "0"
+          - article [ref=f43e44]:
+            - paragraph [ref=f43e45]: Expired schedule
+            - paragraph [ref=f43e46]: "0"
+          - article [ref=f43e47]:
+            - paragraph [ref=f43e48]: Disabled
+            - paragraph [ref=f43e49]: "0"
+        - region "Package creation trend" [ref=f43e50]:
+          - generic [ref=f43e51]:
+            - generic [ref=f43e52]:
+              - heading "Package catalog activity" [level=2] [ref=f43e53]
+              - paragraph [ref=f43e54]: New package records by creation date · UTC
+            - generic [ref=f43e55]: 2026-10-18 – 2026-11-16
+          - paragraph [ref=f43e56]: No package records were created in this date range.
+        - generic [ref=f43e57]:
+          - generic [ref=f43e58]:
+            - generic [ref=f43e59]:
+              - generic [ref=f43e60]:
+                - generic [ref=f43e61]: Search
+                - searchbox "Search" [ref=f43e62]
+              - generic [ref=f43e63]:
+                - text: From
+                - 'button "From date: 18 Oct 2026" [ref=f43e64] [cursor=pointer]':
+                  - generic [ref=f43e65]: 18 Oct 2026
+              - generic [ref=f43e68]:
+                - text: Created to · UTC
+                - 'button "Packages created to · UTC: 16 Nov 2026" [ref=f43e69] [cursor=pointer]':
+                  - generic [ref=f43e70]: 16 Nov 2026
+              - generic [ref=f43e73]:
+                - button "Apply" [ref=f43e74] [cursor=pointer]
+                - button "Clear" [ref=f43e75] [cursor=pointer]
+            - generic [ref=f43e76]: Purchase performance unavailable until verified order records exist.
+          - paragraph [ref=f43e80]: Drag a package handle to reorder, or use the arrow controls. Changes save automatically.
+          - region "Coin packages table. Scroll horizontally to view all columns." [ref=f43e81]:
+            - table [ref=f43e82]:
+              - rowgroup [ref=f43e83]:
+                - row [ref=f43e84]:
+                  - columnheader "Sort by Package" [ref=f43e85]:
+                    - button "Sort by Package" [ref=f43e86] [cursor=pointer]: Package
+                  - columnheader "Sort by Coin offer" [ref=f43e90]:
+                    - button "Sort by Coin offer" [ref=f43e91] [cursor=pointer]: Coin offer
+                  - columnheader "Sort by Price" [ref=f43e95]:
+                    - button "Sort by Price" [ref=f43e96] [cursor=pointer]: Price
+                  - columnheader "Availability" [ref=f43e100]
+                  - columnheader "Sort by Display order, currently ascending" [ref=f43e101]:
+                    - button "Sort by Display order, currently ascending" [ref=f43e102] [cursor=pointer]: Display order
+                  - columnheader "Actions" [ref=f43e105]
+              - rowgroup [ref=f43e106]:
+                - row [ref=f43e107]:
+                  - cell [ref=f43e108]:
+                    - paragraph [ref=f43e115]: No coin packages configured
+                    - paragraph [ref=f43e116]: Demo packages are not seeded as real commercial terms. Add approved package terms when available.
+          - generic [ref=f43e117]:
+            - paragraph [ref=f43e118]:
+              - text: Showing
+              - generic [ref=f43e119]: 0–0
+              - text: of 0
+            - generic [ref=f43e120]:
+              - generic [ref=f43e121]:
+                - text: Rows per page
+                - combobox "Rows per page" [ref=f43e122]:
+                  - option "10" [selected]
+                  - option "25"
+                  - option "50"
+                  - option "100"
+              - generic [ref=f43e123]:
+                - generic [ref=f43e124]: Page
+                - generic [ref=f43e125]: "1"
+                - generic [ref=f43e126]: of 1
+              - navigation "Table pages" [ref=f43e127]:
+                - button "First page" [disabled] [ref=f43e128]
+                - button "Previous page" [disabled] [ref=f43e132]
+                - button "Next page" [disabled] [ref=f43e135]
+                - button "Last page" [disabled] [ref=f43e138]
+        - paragraph [ref=f43e142]: Prices are stored as integer paise. Package edits apply prospectively. Payment-provider integration and historical purchase price snapshots are not present yet.

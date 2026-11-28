@@ -1,0 +1,144 @@
+- generic [ref=f7e3]:
+  - link "Skip to main content" [ref=f7e4] [cursor=pointer]:
+    - /url: "#main-content"
+  - generic [ref=f7e5]:
+    - banner [ref=f7e6]:
+      - generic [ref=f7e7]:
+        - button "Open navigation" [ref=f7e8] [cursor=pointer]
+        - search [ref=f7e10]:
+          - searchbox "Search admin pages" [ref=f7e11]
+          - generic: ⌘ K
+          - button "Open first matching admin page" [ref=f7e12] [cursor=pointer]
+      - generic [ref=f7e13]:
+        - link "Notification drafts" [ref=f7e14] [cursor=pointer]:
+          - /url: /admin/notification-templates
+        - button "Account menu for Luvzy Admin" [ref=f7e27] [cursor=pointer]: LA
+    - main [ref=f7e28]:
+      - main [ref=f7e29]:
+        - generic [ref=f7e30]:
+          - generic [ref=f7e31]:
+            - paragraph [ref=f7e32]: Host management
+            - heading "Interaction plans" [level=1] [ref=f7e33]
+            - paragraph [ref=f7e34]: Manage approved chat packages and audio/video rates. Price changes apply to future host selections.
+          - button "Create plan" [ref=f7e35] [cursor=pointer]
+        - generic [ref=f7e37]:
+          - generic [ref=f7e38]:
+            - paragraph [ref=f7e39]: Active plans
+            - paragraph [ref=f7e40]: "3"
+          - generic [ref=f7e41]:
+            - paragraph [ref=f7e42]: Paid hosts
+            - paragraph [ref=f7e43]: "0"
+        - generic [ref=f7e44]:
+          - generic [ref=f7e45]:
+            - heading "Host plan change interval" [level=2] [ref=f7e46]
+            - paragraph [ref=f7e47]: Minimum days between host selections. Set 0 to allow immediate changes.
+          - generic [ref=f7e48]:
+            - text: Days
+            - spinbutton "Days" [ref=f7e49]: "7"
+          - generic [ref=f7e50]:
+            - text: Change reason
+            - textbox "Change reason" [ref=f7e51]
+          - button "Save interval" [ref=f7e52] [cursor=pointer]
+        - generic [ref=f7e53]:
+          - generic [ref=f7e54]:
+            - textbox "Search host plans" [ref=f7e59]:
+              - /placeholder: Search name or slug
+            - combobox "Filter by status" [ref=f7e60]:
+              - option "All statuses" [selected]
+              - option "Active"
+              - option "Inactive"
+            - button "Search" [ref=f7e61] [cursor=pointer]
+          - table [ref=f7e63]:
+            - rowgroup [ref=f7e64]:
+              - row [ref=f7e65]:
+                - columnheader "Plan" [ref=f7e66]:
+                  - button "Plan" [ref=f7e67] [cursor=pointer]
+                - columnheader "Chat package" [ref=f7e68]:
+                  - button "Chat package" [ref=f7e69] [cursor=pointer]
+                - columnheader "Audio / min" [ref=f7e70]:
+                  - button "Audio / min" [ref=f7e71] [cursor=pointer]
+                - columnheader "Video / min" [ref=f7e72]:
+                  - button "Video / min" [ref=f7e73] [cursor=pointer]
+                - columnheader "Commission" [ref=f7e74]:
+                  - button "Commission" [ref=f7e75] [cursor=pointer]
+                - columnheader "Hosts" [ref=f7e76]
+                - columnheader "Status" [ref=f7e77]:
+                  - button "Status" [ref=f7e78] [cursor=pointer]
+                - columnheader "Actions" [ref=f7e79]
+            - rowgroup [ref=f7e80]:
+              - row [ref=f7e81]:
+                - cell "Friendly DEFAULT friendly" [ref=f7e82]:
+                  - generic [ref=f7e83]:
+                    - text: Friendly
+                    - generic [ref=f7e84]: DEFAULT
+                  - generic [ref=f7e85]: friendly
+                  - group [ref=f7e86]:
+                    - generic "Details" [ref=f7e87] [cursor=pointer]
+                - cell "10 coins 25 messages" [ref=f7e88]:
+                  - strong [ref=f7e89]: 10 coins
+                  - generic [ref=f7e90]: 25 messages
+                - cell "20 coins" [ref=f7e91]
+                - cell "40 coins" [ref=f7e92]
+                - cell "30.00%" [ref=f7e93]
+                - cell "0" [ref=f7e94]
+                - cell "active" [ref=f7e95]
+                - cell [ref=f7e98]:
+                  - button "Edit Friendly" [ref=f7e100] [cursor=pointer]
+              - row [ref=f7e104]:
+                - cell "Standard standard" [ref=f7e105]:
+                  - generic [ref=f7e106]: Standard
+                  - generic [ref=f7e107]: standard
+                  - group [ref=f7e108]:
+                    - generic "Details" [ref=f7e109] [cursor=pointer]
+                - cell "15 coins 20 messages" [ref=f7e110]:
+                  - strong [ref=f7e111]: 15 coins
+                  - generic [ref=f7e112]: 20 messages
+                - cell "30 coins" [ref=f7e113]
+                - cell "60 coins" [ref=f7e114]
+                - cell "30.00%" [ref=f7e115]
+                - cell "0" [ref=f7e116]
+                - cell "active" [ref=f7e117]
+                - cell [ref=f7e120]:
+                  - generic [ref=f7e121]:
+                    - button "Edit Standard" [ref=f7e122] [cursor=pointer]
+                    - button "Delete Standard" [ref=f7e126] [cursor=pointer]
+              - row [ref=f7e130]:
+                - cell "Premium premium" [ref=f7e131]:
+                  - generic [ref=f7e132]: Premium
+                  - generic [ref=f7e133]: premium
+                  - group [ref=f7e134]:
+                    - generic "Details" [ref=f7e135] [cursor=pointer]
+                - cell "20 coins 20 messages" [ref=f7e136]:
+                  - strong [ref=f7e137]: 20 coins
+                  - generic [ref=f7e138]: 20 messages
+                - cell "40 coins" [ref=f7e139]
+                - cell "80 coins" [ref=f7e140]
+                - cell "30.00%" [ref=f7e141]
+                - cell "0" [ref=f7e142]
+                - cell "active" [ref=f7e143]
+                - cell [ref=f7e146]:
+                  - generic [ref=f7e147]:
+                    - button "Edit Premium" [ref=f7e148] [cursor=pointer]
+                    - button "Delete Premium" [ref=f7e152] [cursor=pointer]
+          - generic [ref=f7e156]:
+            - paragraph [ref=f7e157]:
+              - text: Showing
+              - generic [ref=f7e158]: 1–3
+              - text: of 3
+            - generic [ref=f7e159]:
+              - generic [ref=f7e160]:
+                - text: Rows per page
+                - combobox "Rows per page" [ref=f7e161]:
+                  - option "10" [selected]
+                  - option "25"
+                  - option "50"
+                  - option "100"
+              - generic [ref=f7e162]:
+                - generic [ref=f7e163]: Page
+                - generic [ref=f7e164]: "1"
+                - generic [ref=f7e165]: of 1
+              - navigation "Table pages" [ref=f7e166]:
+                - button "First page" [disabled] [ref=f7e167]
+                - button "Previous page" [disabled] [ref=f7e171]
+                - button "Next page" [disabled] [ref=f7e174]
+                - button "Last page" [disabled] [ref=f7e177]

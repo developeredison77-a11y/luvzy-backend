@@ -1,3 +1,26 @@
+# 2026-11-25 — Configured locales work before translation publication
+
+- **Decision:** expose each configured locale in public language/version APIs and accept it in registration, request locale resolution and account preferences. Inactive or unpublished locales receive the English message bundle while keeping their locale code, direction and plural rules. Bundle responses mark English fallback. Drafts remain private; unknown codes remain unavailable.
+- **Rationale:** all 23 configured locales must be selectable without claiming unpublished text is translated. Deactivation must not leak a previously published translation.
+- **Data:** additive migration inserts only missing reference language rows and preserves existing/admin-managed rows. It was applied only to the local development database; production data was not changed.
+- **Recorded by:** Codex, following the user's request to fix locale 404s across all languages.
+
+## Coin Economy & Revenue Management — 2026-11-16
+
+- The repository has no real Razorpay, Agora, Reverb, purchase/refund, call/chat billing, commission ledger, or payout transfer source. Do not fabricate actual revenue or expenses from generic wallet adjustments.
+- Coin value is a versioned planning estimate only. Store setting revisions append-only and do not revalue existing balances/purchases. Use a distinct server calculation service with integer minor units and return money values as decimal integer strings to avoid JavaScript precision loss.
+- Payment gateway fees remain labeled planning assumptions. Agora costs are not seeded; administrators must enter invoice/contract unit prices and exchange data before an estimate can include Agora cost.
+- Require an explicit inclusive/exclusive customer sale-tax basis. If tax, gateway or Agora inputs are missing, withhold eligible net/commission estimates.
+- Plan commission is read from the host plan; the configurable default commission is retained for policy/future plan defaults. Shared operating expenses never reduce host commission.
+- Keep actual revenue, provider reconciliation, usage billing, earnings, settlements and profit marked unavailable until real idempotent source events are integrated.
+
+## 2026-11-17 — Boy registration verification and always-online presence
+
+- Both shared customer registration paths set `is_verified=true` for boys; retain that policy and initialize their `presence_status` to `online`.
+- Treat boy profiles as online in Home listings/counts/payloads even when existing stored presence is stale. Force online on member presence updates and reject admin attempts to set boys offline. Keep girl presence behavior unchanged.
+- **Approved by:** User request.
+- **Recorded by:** Codex.
+
 # 2026-11-13 — Terms page belongs to the public website
 
 - **Area:** `/terms` public page.
@@ -6,7 +29,92 @@
 - **Approved by:** user request.
 - **Recorded by:** Codex.
 
+# 2026-11-20 — Favorites-only profile discovery query
+
+- Apply favorites inside the eligible profile query using correlated `EXISTS` predicates, preserving current gender-specific like/interest behavior without materializing all target IDs in PHP.
+- Skip collecting all matching profiles for Explore City/Interest facet values when `favorites_only=1`; Likes and Matches only use server-side text search and pagination.
+- Approved by: user request for optimized Likes/Favorites and Matches results.
+
+# 2026-11-20 — Remove city eligibility from Explore directories
+
+- Do not require a city for Explore, Favorites, Likes, or counterpart profile reads/photos. Keep city available as optional search text, not as a visibility gate.
+- Reuse the existing adult-consent policy for boy profiles whose DOB is unspecified; known minors and unverified targets remain excluded.
+- Avoid loading the unpaginated eligible-profile set for City/Interest facets because these website filters were removed.
+- Approved by: user correction to remove city checks from Explore.
+
+# 2026-11-20 — Laravel Reverb transport and page invalidations
+
+- Install Laravel Reverb with `php artisan install:broadcasting`; keep REST for initial/private page data and use queued, resource-only events as refresh hints.
+- Use private per-user channels plus the opposite account-type audience for eligible discovery changes. Never broadcast private page records.
+- Keep `REVERB_APP_SECRET` backend-only. The website receives only the public Reverb key and connection coordinates.
+- Current unresolved evidence: browser socket opens, but private channel auth returns 401 despite `/api/v1/auth/me` returning 200. Channel feature tests pass; do not mark live private delivery complete until this difference is resolved.
+
 # Decisions
+
+## 2026-11-17 — Profile photo owner access
+
+- Allow an active authenticated user to retrieve their own approved profile image even when their discovery profile is incomplete.
+- Keep discoverability, verification, and opposite-profile eligibility checks for requests to view another user's image.
+- **Recorded by:** Codex.
+
+## 2026-11-17 — User-directed host pricing migration guard removal
+
+- Remove the `HOST_PLAN_PRICING_DROP_APPROVED` manual environment gate from the legacy pricing drop migration at the user's explicit request.
+- Retain migration data-integrity checks for unassigned paid hosts, plan assignments on ordinary accounts, and paid-host profile eligibility.
+- Keep the separate Cities removal gate intact; it protects a different destructive schema change and was not included in the request.
+- **Approved by:** User request.
+- **Recorded by:** Codex.
+
+## 2026-11-16 — Admin UI interaction-state scope
+
+- Keep the Luvzy admin design system and page-specific button variants. Add only scoped cursor and visible-focus behavior to the admin shell, auth pages, and portaled admin dialogs; do not rewrite page button classes or alter event/API contracts without a confirmed defect.
+- The local app has no authorized admin test session. Browser QA can verify unauthenticated admin login/recovery and responsive layout, but protected page interactions must be reported as unverified rather than tested with real credentials or financial data.
+
+## 2026-11-16 — User-level interaction rates migration (ordinary-profile policy pending)
+
+- Reuse `host_call_plans`, `users.host_call_plan_id`, host selection snapshots, and existing admin/API architecture; do not create a second plan store.
+- Preserve old columns through an audit and assignment phase. Do not infer a 20-message chat package from a legacy per-minute chat amount. Hosts that cannot be explicitly mapped remain unassigned; the final drop migration must guard against unassigned paid hosts and is not run automatically here.
+- Treat existing plan-selection rows as historical selection snapshots. This checkout has no persisted call/chat billing transactions, sessions, package allowances, or payout ledger to migrate.
+- Implementation assumption pending user confirmation: ordinary non-paid-host profiles use standard interactions with no paid rate; do not assign host plans to ordinary accounts.
+
+## 2026-11-16 — Featured female profile selection
+
+- **Superseded by user direction:** Persist selection on the users table as `is_featured`, default `false`; clear the flag for all users before enabling it on the selected girl.
+- Search only active accounts whose profile `account_type` is `girl`; return profile image URLs through the existing admin-protected image route.
+- Require `users.view`, `users.profile.view`, and `users.update` to discover/select/save; record selection changes in the admin audit log.
+- Rationale: make selected state directly available on user records while preserving one global featured profile.
+- The earlier singleton-table implementation was superseded before the migration was applied.
+
+## 2026-11-16 — Active Girls capability response
+
+- Include each profile's existing video/audio/chat enable flags and corresponding per-minute rates in the authenticated Active Girls response.
+- Keep target eligibility and opaque profile keys; require the viewer to be active and authenticated, without requiring a complete discovery profile to browse Active Girls. The website uses the capability/rate values to conditionally render informational options.
+- **Approved by:** User request.
+- **Recorded by:** Codex.
+
+## 2026-11-16 — Per-user communication availability
+
+- **Area:** Admin user editing and video-call candidate eligibility.
+- **Decision:** Add `video_call_enabled`, `audio_call_enabled`, and `chat_enabled` boolean columns with default `true`, preserving existing availability. Admin updates include all three values in the existing audited user update. Random Call listing and private video photo access require `video_call_enabled`.
+- **Rationale:** Independent switches let admins control each communication mode; default-on avoids changing existing users' behavior during rollout.
+- **Approved by:** User request for enable/disable toggles on `/admin/users/{user}/edit`.
+- **Recorded by:** Codex.
+
+## 2026-11-16 — Separate rates by communication mode
+
+- **Area:** User coin rates, admin user editor, Random Call API.
+- **Decision:** Rename the existing database rate to `coins_per_minute_video` to preserve its current values; add unsigned `coins_per_minute_audio` (default 50) and `coins_per_minute_chat` (default 10). Require all three rates in the existing admin update flow and record each in the existing audit change set. Rename Random Call response keys to video-specific names and update its website consumer.
+- **Rationale:** Video continues to use the previously configured amount while audio and chat become independently editable and safely defaulted.
+- **Approved by:** User request to split rates and expose them on the admin user edit page.
+- **Recorded by:** Codex.
+
+## 2026-11-15 — Admin users manual ordering
+
+- **Area:** Admin user list, database ordering, and account creation.
+- **Decision:** Add indexed unsigned `users.order_number`. Migration backfills the existing newest-first order; the users list uses this order by default. Reorder requests move one user relative to another under row locks, rebalance positions, and record an audit event. Drag controls are available only in the unfiltered default-order list, with up/down buttons for keyboard and touch. Newly created users receive their auto-increment ID as `order_number`; after migration and every reorder, existing positions are contiguous from 1 through the user count, so the new ID sorts last.
+- **Rationale:** Preserve the current initial list, persist manual changes across pages, prevent filtered/sorted subsets from changing global order ambiguously, and append new accounts without a racy max-plus-one query.
+- **Approved by:** User request.
+- **Recorded by:** Codex.
 
 ## 2026-11-15 — Home profile detail authorization
 
@@ -366,3 +474,573 @@
 - **Recorded by:** Codex.
 - **Open policy:** Current age gate validates self-entered DOB. Independent age assurance requires user/product decision.
 
+# Account verification status (2026-11-15)
+
+- Add `users.is_verified` separately from `phone_verified_at`; OTP proof means phone ownership, while this flag is admin-managed account verification.
+- New account defaults derive only from validated `account_type`: `boy` true; all other values false. Backfill existing boy profiles as true; existing girls remain false for review.
+- Verification changes use the existing `users.update` admin permission and require a reason recorded with before/after values in the audit log.
+
+
+## User coins-per-minute rate (2026-11-15)
+
+- Store the per-user rate as unsigned integer `users.coins_per_minute`, default 100; admin edits use existing `users.update` + `users.profile.view` authorization and audit-reason flow.
+
+## Random Call candidate eligibility (2026-11-15)
+
+- Return only active, verified, online adult girls whose `coins_per_minute` does not exceed the viewer's summed active coin wallet balance.
+- Keep target IDs encrypted in response keys; recheck eligibility on private profile photo requests.
+
+## Conditional Random Call purchase CTA (2026-11-15)
+
+- Expose nullable minimum coins per minute across the same eligible profile set so the client can distinguish insufficient balance from no eligible profiles.
+
+## Random Call uses the website sample wallet (2026-11-16)
+
+- Keep candidate and private-photo endpoints gated by authenticated viewer and current target profile eligibility.
+- Do not filter candidates or photo access by wallet_accounts: Random Call and /wallet use the website's explicitly local sample balance, so the client filters returned call rates against that displayed balance.
+- This supersedes the previous server-wallet affordability filter for this demo-only flow; real call billing would need a separate server-side balance contract.
+# Host plan management — 2026-11-16
+
+- Additive `host_call_plans`, `host_call_plan_selections`, and singleton `host_call_plan_settings` tables; users receive an admin-managed `is_paid_host` flag and nullable current plan reference.
+- Plan selection history snapshots package size, all three rates, commission, name/slug and selection timestamp. Plan edits affect future selections; history is preserved. Plans with host assignments or history cannot be deleted.
+- Seed defaults with first-insert semantics so reruns do not overwrite admin changes; retain one active default through serialized admin mutations.
+- Only active paid female hosts can access selection APIs. Selection accepts `plan_id` only; all rates and commission load from persisted admin plans. Interval defaults to seven days and is admin-configurable.
+- Preserve the existing `coins_per_minute_chat` response field for legacy consumers; expose paid-host chat package price and message count under explicit fields.
+- Do not introduce buyer debits, call billing, commission recognition or payouts until persisted interaction events, wallet/purchase contracts, cost/tax policy and settlement rules are present. This checkout has none of those integrations.
+
+## Girl registration plan assignment — 2026-11-16
+
+- Assign the active `friendly` plan to a newly registered girl account and snapshot that assignment, but leave `is_paid_host` false. Pricing remains unavailable until an authorized admin separately enables paid-host status; `HostCallPricingService` keeps its existing eligibility gate.
+- Show plan assignment for girl accounts in Admin User Edit, including girls who are not yet paid hosts. An admin may change the assigned active plan without enabling paid pricing. Boys cannot receive plans. Registration remains successful when Host Plan tables or the active Friendly plan are not present during rollout.
+- In the adjacent Host Plan catalog, remove the pre-existing undefined `$locked` check from `store()` and cover creation of a non-default plan. This restores the create flow needed to manage the approved plan catalog and leaves default-plan exclusivity unchanged.
+
+# Host Earnings and Withdrawal REST API — 2026-11-16
+
+- Reuse `wallet_accounts` as the only withdrawable balance source. The host's `earnings`/`INR_PAISE` wallet is debited atomically at request time; a pending/approved withdrawal therefore stays reserved in the existing ledger, and a rejection posts one idempotent credit.
+- Keep pre-existing open withdrawals without a reservation ledger entry encumbered against new requests until reconciled. Do not subtract rows whose reference already has a reservation entry because their wallet was already debited.
+- Do not derive interaction earnings from generic admin adjustments. Return interaction analytics as unavailable/null until finalized host commission postings exist. Never revalue coin balances at the current setting.
+- Add a host-owned, single bank payout account with Laravel encrypted casts and an append-only audit table containing changed field names only. New/changed details remain pending; `users.is_verified` remains a separate host-profile verification gate.
+- Reuse admin withdrawal review. Approval remains review-only; rejection releases reserve. No completed payout API/status mutation without a verified payout provider or approved evidence workflow.
+- Reporting periods use Asia/Kolkata calendar days and UTC query bounds, because app timestamps are stored under the existing UTC application timezone.
+
+
+# Cities module removal — 2026-11-16
+
+- Keep profile `city` as free text because location remains used by registration, profile display, and discovery. Migrate any referenced city name into blank profile text before removing `city_id`; do not remove profiles.
+- Remove the dedicated App city-list route. App phone registration now requires free-text `city`; Flutter needs a separate client update before rollout. Do not modify the separate website or Flutter repository.
+- Retain old City migrations because the configured local migration table records them as applied; an additive cleanup migration is the safe upgrade path.
+- Gate destructive cleanup with `CITIES_MODULE_DROP_APPROVED=yes` outside test environment. Require a verified pre-migration backup and deployment/client preflight; migration down is deliberately blocked because dropped city IDs/catalog rows cannot be restored from schema alone.
+- Remove `cities.manage` from seeder definitions and delete its permission/pivot row during the forward cleanup. Preserve historical admin audit rows.
+- Treat null, ASCII whitespace, control whitespace, and Unicode separator-only profile city values as blank during backfill; classify in PHP so behavior does not depend on database-specific `TRIM` semantics.
+
+## Host plan assignment locking — 2026-11-16
+
+- Serialize host assignment and self-selection with catalog edits using a consistent settings-before-plan lock order. Admin user update and host self-selection lock the user first, then settings, then plan; catalog writes lock settings and plan rows. This prevents stale default/active checks and avoids the inverse settings/plan lock deadlock.
+- Admin assignment resolves the current active default only while holding the settings lock. Assignment checks and snapshots the locked plan row inside the same transaction.
+- Host Call Plan slugs remain globally unique, including soft-deleted plans, because the existing database unique index includes deleted rows. Validation matches that constraint; seeding retains `withTrashed()` lookup behavior.
+## Admin user phone and password editing — 2026-11-17
+
+- Phone-number updates require both existing user-edit/profile-view authorization and `users.contact.view`; the form omits phone data entirely for admins without contact permission.
+- Phone numbers use the existing `+91[6-9]XXXXXXXXX` format and the database uniqueness constraint. Any changed number clears `phone_verified_at`.
+- Password updates are optional and require a 12-character minimum plus confirmation. Laravel's `hashed` cast hashes the new value. Audit metadata contains only `password` as a changed-field name; never record the submitted value.
+- Password changes rotate `remember_token` and delete Sanctum API tokens.
+
+## Admin user phone-only editing — 2026-11-17
+
+- Follow-up correction: keep `/admin/users/{id}/edit` limited to phone updates for contact data; do not expose password fields or accept password changes through this update path. Use the existing separate password-management flow.
+- Phone-number updates still require `users.contact.view`, use the existing `+91[6-9]XXXXXXXXX` format and uniqueness constraint, and clear `phone_verified_at` when changed.
+
+## Authenticated user profile photo payload — 2026-11-17
+
+- Add the user’s own profile-photo URL to both customer auth payloads. It targets the existing authenticated photo endpoint.
+- Allow an active account to retrieve its own image without discovery eligibility; requests for another user’s image still require eligible-counterpart authorization.
+
+## Viewer-specific active profile API — 2026-11-17
+
+- Derive the listed profile type from the authenticated viewer (girl → boy; otherwise girl). Never trust a client-supplied target type.
+- Apply the same counterpart constraint to listing, like, and private photo routes. Keep existing `/active-girls` routes as compatibility aliases; add canonical `/active-profiles` routes.
+
+
+## Gender-specific account defaults at registration — 2026-11-17
+
+- Set all newly registered customer accounts to `status=active`.
+- Set `is_verified=true` for boys and `false` for girls at both registration entry points. Admin verification remains the path for girls.
+- Set girls' initial `presence_status=online`; boys use `unknown` and the website exposes no presence switch for boys.
+
+## Active Boys list eligibility — 2026-11-17
+
+- For girl viewers, include every active profile with `account_type=boy`; report `online=true` and `verified=true` in this list regardless of legacy stored flags.
+- Apply matching boy-specific authorization to Active Profile photos and likes so included results work end to end. Existing girl eligibility remains unchanged.
+
+## Dedicated persisted interests — 2026-11-17
+
+- Store member-to-member interests in `interests` with unique sender/recipient pair, timestamps, cascading user foreign keys, and a received-interest index.
+- Backfill existing `user_interactions.type=interest` rows during migration, then remove those legacy rows. Route all existing Home interest reads/writes through the dedicated model/table.
+- Girl viewers see Interest/Interested toggle and chat on Active Boys; no video/audio call actions.
+
+## Backend-owned action toast payloads — 2026-11-17
+
+- Backend emits `{toast: {type, title, message}}` for API mutations and API exceptions. Frontend displays only this payload; it contains no static success/warning toast copy.
+- Local demo-only actions do not fabricate server success; they produce no action toast because their state remains browser-local.
+
+
+## 2026-11-17 — Active Boys Interest uses favorite state
+
+- Keep `user_interactions.type=like` as the canonical favorite for girls viewing boys. Active Boys Interest is the single UI control and calls the existing reversible favorite endpoint; omit the separate heart there.
+- Read legacy girl-to-boy rows from `interests` as favorite state for compatibility, and delete the legacy row on the next favorite toggle.
+- Serve Home favorites through authenticated `GET /home/favorites`. Return eligible opposite-gender profile display fields and opaque profile keys; keep raw account IDs out of this new feed.
+- **Approved by:** User request.
+- **Recorded by:** Codex.
+
+## 2026-11-17 — Featured Spotlight architecture
+
+- Use a unique `(spotlight_date, gender_category)` slot row as the database allocation lock; boy and girl slots remain independent. Booking dates and ledger entries retain cancelled/refunded history.
+- Calculate package prices server-side: 1/3/7 consecutive days use configured package amounts; all other selected-date sets use configured custom per-day price. Store rate and discount snapshots on purchase.
+- Derive active/expired visibility from confirmed bookings and the configured timezone; no scheduler is required for correctness.
+- Archive legacy featured user IDs/name/category before dropping `users.is_featured`. Refuse migration rollback after bookings exist to avoid deleting financial history.
+- Do not expose the demo-only browser coin purchase as top-up; no production coin-purchase endpoint is present, so insufficient balance stays unpaid and unchanged.
+- **Approved by:** User's Featured Spotlight prompt.
+- **Recorded by:** Codex.
+
+## 2026-11-17 — Active-profile adult eligibility and incomplete registration
+
+- Reject viewers and targets with a known DOB under 18 from Active Profiles, favorite mutations, and protected profile-photo access. Require active accounts and recognized boy/girl profile types for the viewer.
+- Keep DOB-null profiles eligible for Active Profiles when registration accepted adult consent; verified-phone registration intentionally leaves DOB blank and the user explicitly requested these boys remain discoverable before profile completion. Do not require a city or complete discovery profile for this listing.
+- The Home favorites preview renders every favorite returned by the backend and has no link to the mock-backed Matches page.
+- **Approved by:** Existing user requests for adult-consent registration, incomplete-profile Active Profiles browsing, and displaying online verified boys.
+- **Recorded by:** Codex.
+# 2026-11-17 — Dynamic Stories architecture
+
+- Keep the existing `stories`, `story_reactions`, `story_comments`, `story_reports`, report history, private local storage, admin Story Reports, and hourly prune infrastructure.
+- New submissions enter `pending`; approval sets `approved_at`, `published_at`, and the snapshot `expires_at` using current configurable story lifetime. Existing active rows are grandfathered rather than silently hidden.
+- Enforce visibility in feed and private media authorization, independent of scheduled pruning. Automated moderation is not configured; human approval is mandatory.
+- The audit found no separate follows table or API. Reuse `user_interactions` with the explicit `follow` type and return only those IDs for the Following filter; do not merge likes/interests into Following.
+- Preserve the current Stories/home viewer and comments sheet styles. Replace their fixture/local-only data and wire state to server responses.
+
+
+## 2026-11-17 — Dynamic Stories
+
+- Extend the existing story/report domain with additive schema changes; new uploads remain pending until a permitted admin approves them. Public visibility is approval- and expiry-filtered in backend queries.
+- Start each story lifetime at approval/publication; retain existing expiration timestamps when changing defaults. Persist timestamps in UTC.
+- Keep submitted media on private storage and authorize media delivery through the story API. No automated moderation provider was present, so use human approval and do not fake automated checks. Optional ffprobe validation is fail-closed for videos.
+- Reuse existing `user_interactions` with explicit `follow` type for Following; it remains distinct from likes/interests. Persist reaction, view, report, comment, and one-level reply state with database constraints/idempotency.
+- Preserve the existing Stories visual structure and add dynamic loading, pending states, and actions around it.
+
+
+## 2026-11-17 — Dynamic Chat allowance policy
+
+- Use the receiving girl's currently assigned active Host Plan to snapshot the boy's initial included allowance when the boy/girl conversation is first created. Existing conversations never gain a new free allowance from refreshes or plan changes.
+- Consume one allowance only for each successfully persisted boy-to-girl text message. Girl replies, calls, reads, failures, and idempotent retries consume none. Track grants separately per conversation so one boy's usage with one host does not affect another host.
+- When allowance is exhausted, extension purchase uses the receiving girl's current active plan's configured `chat_message_limit` and `chat_coins_per_package`. Earlier grants and wallet ledger entries keep their plan/pricing snapshots.
+- The only current call controls are local previews and there is no real coin top-up API. Chat call dialogs must not enter local preview as if they were real calls; payment top-up cannot be made functional without an actual provider flow.
+
+## 2026-11-17 — Dynamic Chat REST and allowance policy
+
+- One unique conversation per boy/girl pair. An included message allowance is snapshotted once from the receiving girl's assigned active Host Plan when the conversation is first opened; reopening or refreshing does not reset it.
+- Each successfully persisted boy-to-girl text consumes one message. Girl replies, failed sends, idempotent retries, calls, and read receipts do not consume allowance.
+- Extension purchases use the girl’s current active Host Plan package count and coin price; existing grant snapshots and consumption remain unchanged after plan or rate changes.
+- Use existing wallet accounts and immutable wallet ledger. Require server confirmation, transaction locking, idempotency, balance checks, and one transaction for extension grant/debit/ledger.
+- No real member coin top-up or call-signaling endpoint exists. Keep top-up unavailable at insufficient balance; preserve the current call confirmation popup but disable call start with a clear status instead of charging or faking a call.
+- Keep low-message threshold and aggregate, content-free messaging metrics in the existing Host Plans admin module. Do not expose message bodies to admins.
+
+
+## 2026-11-17 — Chat contact-detail blocking
+
+- Enforce contact-detail policy in the backend send path so direct API clients cannot bypass the website check. Reject before writing the message or consuming a Host Plan allowance; return a field-level validation message for the website to display.
+- Detect email addresses, URL/domain text, @handles, phone-like digit sequences (including common spacing and spelled-out English digits), and contact handoffs naming common social platforms. Normalize compatibility characters and remove zero-width/bidi control characters before matching.
+- Do not store or log rejected message bodies. Treat filtering as deterrence, not a complete ban: encoded/coded content and communication outside the text message API remain outside coverage. Review false positives and circumvention before rollout.
+
+
+## 2026-11-17 — Manual member media review
+
+- Use one safe-default-on `story_settings.media_review_required` control for new member Story media and member profile-photo submissions. Enabled means private/pending until admin approval; disabled means future submissions publish immediately. Toggling the setting does not transition existing pending content.
+- Reuse the Stories pending/approve/reject workflow. Keep the prior approved profile photo active while a replacement is pending or rejected. Store member profile-photo submissions on the private local disk; serve pending profile photos only through a `users.profile.moderate`-authorized admin route. Existing Story owner/admin access rules remain in place.
+- Record profile-photo decisions in the admin audit log with a required reason. A trusted admin user-edit upload is treated as already reviewed; replacing a profile image clears any older pending member submission.
+- This implements human review only. Do not describe the toggle as an automated nudity classifier; none is configured. Text posts do not accept media.
+# 2026-11-17 — Default-on automated nudity scan
+
+- Use Amazon Rekognition moderation for image and video uploads; use its confidence-scored moderation labels and keep the scan threshold at 75% for the initial rollout. Do not treat model output as an exhaustive guarantee.
+- Clean scans publish immediately. Nudity-related labels over threshold, provider/configuration errors, and queue failures remain private and enter the existing admin review queue. Disable scan => direct publish for new uploads.
+- Images use synchronous `DetectModerationLabels`. Videos use Rekognition Video's asynchronous `StartContentModeration` / `GetContentModeration` against a temporary private S3 object; queued checks keep video private until a terminal result. This requires AWS credentials, a configured bucket/region, database queue, and a running queue worker.
+- Exclude swimwear/underwear and lip-kissing labels from the nudity hold policy to limit false positives on ordinary non-nude uploads. Admin decisions remain final and audited.
+- Keep flagged media available to the uploader only through authenticated owner flows and apply a visible blur with a review/scanning status. Admin review media stays permission-protected, private, and unblurred.
+- **Superseded by user on 2026-11-17:** Do not add paid automated nudity scanning. Keep the existing safe-default-on `media_review_required` manual approval control and its upload privacy behavior.
+
+
+## 2026-11-20 — Story upload size defaults
+
+- Set fresh-install story limits to 10 MB images and 40 MB videos. An additive migration raises only the untouched prior pair (2 MB / 35 MB), preserving administrator-customized settings.
+- Keep effective limits capped by PHP and the request body size. The website validates against the settings endpoint and surfaces upload/type/size/network errors; server PHP and proxy limits must permit the request before those configured maxima are reachable.
+
+## 2026-11-19 — End-to-end completion: payments, calls, earnings, account safety
+
+- **Coin purchases (Razorpay Test Mode).** Orders are created server-side from an active package; the client never sends an amount. Coins are credited exactly once per purchase, by whichever arrives first of the signature-verified client callback (HMAC-SHA256 of `order_id|payment_id` with the key secret) or the signature-verified webhook (HMAC of the raw body with the webhook secret, deduplicated on `X-Razorpay-Event-Id`). A capture is credited only while the purchase is still uncredited. A second captured payment on the same order is recorded as a duplicate payment for admin refund, not credited again. Credentials come only from the environment; without them, the purchase endpoints return 503 and nothing is simulated.
+- **Refund clawback.** A refund claws back coins proportionally, only against the payment that funded the purchase. The clawback is clamped to the member's current balance (no negative balance), and any shortfall is recorded. Admin refunds use `X-Refund-Idempotency`. An unknown gateway outcome is held for reconciliation, never assumed failed. Disputes are recorded on the purchase.
+- **Call billing.** Billing is prepaid per started minute. Minute 1 is debited on accept, and minute n+1 once the elapsed time reaches n×60 s, with microsecond precision. `funded_until` marks the end of paid time. The call ends at `funded_until` when the caller cannot pay, and the Agora token TTL is capped at `funded_until` + 60 s, so an unpaid client cannot keep media running. Other end conditions: an unanswered ring times out as missed, and a heartbeat older than 60 s ends the call as `connection_lost`. The sweeper (`calls:sweep`) runs every minute with an overlap lock.
+- **Host earnings.** Earnings = coins × `coin.inr_per_coin` × commission %, rounded half-up to paise. The coin value and commission are snapshotted when the call or chat extension starts, so later setting or plan edits never change past earnings. Only paid hosts with an active plan earn. Open product item: no holding period, and no reversal of host earnings when a purchase is refunded or charged back.
+- **Random calls.** Random calls keep the original website flow (type → shuffle → "It's a match!" → start). The call goes to exactly the shown host via `POST /calls {random:true, profile_key}`. A host who is no longer a valid random candidate returns one 409 asking the member to shuffle again. `random:true` without a `profile_key` keeps the server-picked behaviour (used by the app).
+- **Call history removal.** Removing a call from history is per participant (`caller_hidden_at`/`callee_hidden_at`), for terminal calls only. Rows are never deleted, so billing, earnings, admin reports and the other participant's history are unaffected.
+- **Inactive accounts.** The `member.active` middleware is on every authenticated member API route. A non-active account gets 401: the current token is revoked, the web session is invalidated, and the member's ringing and ongoing calls are ended after billing is settled. A member-initiated account closure sets status `suspended`, because no separate `closed` status exists. Legal review of the privacy-policy deletion wording is still open.
+- **Notifications.** Event notifications are always stored in the member's inbox. `notifications_enabled` gates only campaign (marketing) notifications.
+- **Accepted copy changes.** The UI keeps the same layouts, classes and styles. Only copy that described demo or sample behaviour now describes the real behaviour (for example "Sample wallet balance" became "Wallet balance", and the iOS photo-library usage string no longer says "demo"). Premium membership and the Settings toggles "Visible in Explore" and "Quiet mode" have no backend. They stay local or disabled rather than faked.
+
+## 2026-11-20 — Instant story publishing and admin story controls
+
+- **Publishing.** At the user's request, member stories publish instantly. `media_review_required` now governs only profile photos. Legacy pending stories remain reviewable.
+- **Compensating controls.** A story is auto-hidden after reports from N distinct active members (`STORIES_AUTO_HIDE_REPORT_THRESHOLD`, default 3; it never re-hides after an admin shows the story). Admins can hide/show (`stories.remove`) and soft delete with a required reason. All actions are audited and recorded in story history.
+- **Retention.** Soft-deleted story media is kept indefinitely for audit and recovery. There is no restore endpoint yet.
+- **Metadata stripping.** Story images and videos and member/admin profile photos are re-encoded or remuxed to strip EXIF/GPS. A failure rejects the upload (422) rather than storing raw media. Existing profile photos can be cleaned once with `php artisan media:strip-profile-images --dry-run`, then a real run.
+- **Blocks.** Blocks now hide members both ways across /home lists, interactions, profile and photos, favorites and story comments. API 404 bodies are generic (`Not found.`).
+- **Favorites.** Every favorite stays listed. `id`/`can_open` are set only when the profile opens, so the card links to `/home/profile/{id}`.
+
+## 2026-11-20 — Media rate limit
+
+- Image and media GET routes (profile, active-profile, random-call and spotlight photos, story media) use a separate `member-media` limiter (600/min per member) instead of `api` (120/min). The `api` budget stays for data calls.
+
+## Story upload audience invalidation — 2026-11-20
+
+Successful story uploads and nested story writes share the same `stories` invalidation to the opposite account-type audience. The upload endpoint is an exact `/api/v1/home/stories` route, so match it explicitly alongside nested routes. Feed refresh stays silent; Reverb and a queue worker are required for delivery.
+
+## Likes, favorites, and story interaction realtime audiences — 2026-11-20
+
+- Persisted profile likes/favorites and interests notify the target once per unread action; removals do not notify. The notification service broadcasts a private `notifications` invalidation to the recipient. Existing page invalidations update the actor's likes/favorites views.
+- Story uploads/deletes affect the opposite account type. Story reactions and comments affect viewers of the existing story, who share the reacting/commenting member's account type; the story owner receives a direct private invalidation. Skip a duplicate direct actor event when the actor is already in that audience.
+
+# 2026-11-20 — Realtime chat unread count
+
+- Expose a small authenticated `GET /api/v1/chat/unread-count` response backed by the existing `(recipient_id, read_at, conversation_id)` index. Avoid fetching/eager-loading a paginated conversation list merely to render the global badge; count all unread messages for the current member.
+- Refresh the count on the existing `chat` page-update event. Keep a 15-second fallback only while Reverb is disconnected. Render the same accessible unread badge on desktop and mobile Chats navigation and share the count with Home activity.
+- Approved by: user request.
+
+# 2026-11-20 — Realtime Home active-user refresh
+
+- Keep Home active cards/counts current using the existing `presence`, `profiles`, and `home` private-channel resource events. Member presence writes already publish to the opposite account-type audience.
+- Admin presence, account status, verification, profile, and ordering changes must publish resource-only invalidations after commit to each affected opposite-role audience. If account type changes, invalidate both old and new audiences.
+- Refresh through a fresh abortable active-profiles request, preserving loaded cards during the request. Poll every 15 seconds only while Reverb is disconnected.
+- Approved by: user request.
+
+# 2026-11-20T11:28:07Z — Coin package demo checkout
+
+- Replace the membership preview navigation with the existing dynamic coin package/wallet page; keep `/premium` and `/coin-packages` as redirects to `/wallet`.
+- Dummy purchases are authenticated, throttled, server-side, and idempotent. Snapshot the active admin-managed package and credit through the existing locked wallet ledger.
+- Mark demo provider records distinctly, exclude them from real payment revenue aggregates, and make them non-refundable through Razorpay. Enable by default only when `APP_ENV` is `local` or `testing`; `COIN_PURCHASES_DUMMY_ENABLED` can override.
+- Approved by: user request for dummy payment pending later payment integration.
+
+## 2026-11-20 — Story upload PHP limits in local development
+
+- **Decision:** Start Laravel's development API with `upload_max_filesize=40M` and `post_max_size=42M` PHP overrides.
+- **Reason:** The active Herd PHP defaults were 2M/2M and rejected story uploads before Laravel. The override supports the configured 10 MB image and 40 MB video limits plus multipart overhead without changing global PHP settings or database content.
+- **Scope:** Composer development startup only. Production PHP and proxy limits still need matching deployment configuration.
+
+## 2026-11-20 — Stories ask incomplete profiles to finish Edit profile
+
+- **Decision:** Keep the stories rule (viewer/poster needs an 18+ date of birth and a city). `GET /stories/settings` now returns `profile_complete`; the feed and upload 403s carry "Add your date of birth and city in Edit profile to see and share stories." The website shows "Complete your profile to use stories" with a link to `/edit` instead of a failing create dialog, and loads the upload limits even when the feed fails.
+- **Reason:** Every local member (registration leaves DOB and city blank) got a generic "Stories are taking a moment" error and an upload dialog that could never publish.
+- **Open:** Active profiles and favorites now allow a blank DOB/city (decision of 2026-11-20 above); stories still do not. Relaxing stories the same way is a product/safety call for the user.
+- **Dev server:** `-d` flags on `php artisan serve` never reach its `php -S` child, so the composer `dev` server entry now runs `php -d ... -S` from `public/` directly.
+
+## 2026-11-20 — Stories use the profiles age rule (supersedes "Stories ask incomplete profiles to finish Edit profile")
+
+- **Decision (user-approved):** stories no longer need a date of birth or a city. A member who confirmed 18+ at sign-up (`adult_consent` is required by all three registration requests) may view and post stories with a blank date of birth. A saved date of birth under 18 is refused: 403 "Stories are only available to members aged 18 or over.", and that owner's stories are hidden from everyone except the owner. `GET /stories/settings` returns `eligible` (replacing `profile_complete`); the website shows "Stories aren't available" only when `eligible` is false.
+- **Unchanged:** opposite account type, blocks, hidden/soft-deleted stories, the `is_verified` owner rule (new girls need admin verification before others see their stories), and the paid-host call-plan rule.
+- **Also:** `HomeController::profilePhoto` answers 404 instead of 500 when the photo file is missing.
+- **Not changed:** Featured Spotlight still requires an 18+ date of birth (`/spotlight/current` 403 for blank DOB).
+
+## 2026-11-21 — Story circles show the latest story
+
+- **Decision (user request):** in the Home stories row, a member with an active story shows their latest story in the circle (an image, or the first frame of a video via `#t=0.1`); with no story the circle shows the profile photo (or initial). This applies to "Your story" and to other members. If the story media cannot load, the circle falls back to the profile photo, then the initial (`StoryRingCover` / `PhotoOrFallback` in luvzy-website `src/app/App.tsx`). Styles were appended to `overrides.css`.
+- **Verified:** Vitest home 39/40 (the remaining failure is the earlier hero-skeleton test). On the real stack, a boy's photo story showed on Your story and a girl's video story showed its first frame (readyState ≥ 2); a 390px viewport had no overflow. The temp accounts were deleted.
+
+## 2026-11-21 — Story viewer uses an Instagram-style side rail
+- Decision: the story viewer shows a right-side rail over the media: heart (tap = like with ❤️, or take back any reaction; press and hold, right-click or the Up arrow opens the six-emoji tray), comment bubble with count, and ⋯ (Report/Block, or Delete for own story; moved from the header). Counts use compact numbers (10.8K). The bottom bar is "Add comment…". The story pauses while the tray is open; Escape closes the tray before the story.
+- Why: the user asked for "like only, other reactions on long press" and Instagram-like options.
+- Not added: share, repost and save, which have no backend support (they would be dummy buttons).
+
+## 2026-11-21 — Explore search keeps the field while searching
+- Decision: the Explore/Matches page shows the full-page skeleton only on the first load. Later searches keep the heading, search field and filters mounted and show loading cards in the results area only, with a spinner in the field; a background (realtime) refresh of the same search keeps the current results. Searches wait 350 ms after typing stops. The field has a × clear button (Escape also clears) and the empty state names the search and offers "Clear search".
+- Why: each keystroke replaced the whole page with the skeleton, unmounting the input, so focus was lost after one letter.
+
+## 2026-11-21 — Home shows "Liked you" instead of "Your favorites"
+- Decision: new `GET /api/v1/home/likes-received` (HomeController::likesReceived) lists members who liked me (`user_interactions` type like) or showed interest in me (`interests`), newest first, with `liked_you`, `interested_in_you`, `received_at`, `liked_back`. Same visibility rules as Explore/profile(): active, verified, opposite type, adult (girls need a DOB), paid hosts with a plan, no block either way; viewer under 18 gets 403. Paginated (per_page ≤ 100), `q` searches name/city/occupation.
+- Website: Home's favorites section became "Liked you" (newest 3, "View all likes" → /likes); Today's Activity shows "N Liked You" → /likes; /likes became the full "Liked you" page (search keeps focus, infinite scroll); the Profile page "Liked you" row uses the same count. Favorites remain on /matches.
+- Why: the user asked to prioritise who liked/was interested in them over their own favorites.
+- Review: security found nothing exploitable; reviewer findings fixed (hero no longer waits on likes, "–" instead of 0 on error, mutual badge wording, /likes refresh topics, Profile row meaning). No migration (indexes `user_interactions_received_idx`, `interests_received_idx` already exist).
+
+## 2026-11-21 — Admin story actions ask for confirmation and update member pages live
+- Decision: admin story Show/Index pages confirm every action before sending it (new `AdminConfirmDialog`; Hide/Show, Approve/Reject/Remove with the reason echoed, comment removal; Delete keeps `AdminReasonDialog`). Focus starts on Cancel.
+- Realtime: new `App\Services\Stories\StoryPageUpdates::storyChanged()` sends `MemberPageUpdated` (`stories`, `home`) to the story owner and to the opposite profile type after commit; called from StoryModerationService (visibility change, soft delete, every status transition), admin comment removal, and AutoHideReportedStory. Broadcast failures are reported, never fail the action.
+- Website: the open story viewer keeps the same story when the feed refreshes; if it vanished it moves on (or closes when the member has none left) with a "Story no longer available" toast.
+- Blocker: the admin JS bundle (public/build, built 2026-11-20) cannot be rebuilt while the uncommitted `resources/js/app.tsx` imports `@laravel/echo-react`, which is not installed. The confirmation dialogs are in source but not in the served bundle until that is resolved.
+
+## 2026-11-21 — Confirmation before every admin write action; admin bundle rebuilt
+- Decision: every data-changing admin action now opens `AdminConfirmDialog` (or an existing reason dialog) before any request: stories (hide/show, moderation, comment removal, settings), host plans (create/update/delete — replaces window.confirm — and interval settings), coin packages, coin economy (settings, expenses, mark paid), notification templates and campaigns (create/update/send/cancel), administrators (role, permissions), users (edit save, status), wallets (credit/debit), withdrawals (approve/reject), payments (refund), profile photo review, user and story reports, Spotlight (cancel, blocks, settings). Native `<dialog>` forms hand off to the confirm (closed, then reopened on Cancel/error with values kept). Escape in the confirm closes only the confirm.
+- Deliberately not confirmed: sign out, drag/arrow reordering (users, coin packages), filters/search/pagination, read-only previews (coin estimate, payout details), CSV export.
+- With the user's approval: installed `@laravel/echo-react` and `pusher-js` in luvzy-backend (pnpm; package.json + pnpm-lock.yaml changed) so the uncommitted app.tsx `configureEcho` compiles, and rebuilt public/build with `npx vite build` (`pnpm build` stops on pnpm's ignored esbuild build-script check). Old bundle backed up at /tmp/lvz-public-build-backup.
+
+## 2026-11-21 — Story settings reach member pages live
+- Saving /admin/stories/settings now broadcasts `MemberPageUpdated` (`stories`, `home`) to both member audiences (`StoryPageUpdates::settingsChanged`, after commit). The website re-reads `/home/stories/settings` (now `cache: 'no-store'`) on that event, so the story viewer's like/comment buttons and "Add comment…" bar appear or disappear without a reload; an open comments sheet or reaction tray closes when its setting is switched off.
+- Verified: AdminStoryRealtimeUpdatesTest 7/7, storyRealtime vitest 5/5; real stack — toggling reactions/comments in admin updated an open viewer in ~1.2 s; original settings (stories on, comments off, reactions on) restored; temporary members/admin deleted.
+
+## 2026-11-21 — Story viewer owner row with Interest
+- The story viewer shows the owner (photo + name, long names cut with "…") bottom-left, reel style; it links to `/home/profile/{id}` (own story: `/profile`). Next to it an Interest button sends/withdraws the same `interest` interaction as the profile page's "Send interest" (shows "Interested" when already sent; optimistic with rollback). The top bar keeps only "city · time" and close; Follow moved into the ⋯ menu (Follow/Unfollow name).
+- Backend: story payload adds `interest_sent` (subquery on `interests` in the feed, query fallback elsewhere) and `author.can_open` (same rules as GET /home/profiles/{id}: e.g. a girl without a saved birth date can post stories but her profile and interest are unavailable). When `can_open` is false the name is plain text and Interest is hidden, instead of leading to "Profile unavailable"/404.
+- Open question for the product owner: whether girls without a saved birth date should become openable/interest-able (would change Explore/profile age rules).
+
+## 2026-11-21 — Starter coin packages seeder
+- `Database\Seeders\CoinPackageSeeder` (also called from DatabaseSeeder) adds Starter (100 coins, ₹20), Popular (500 + 50 bonus, ₹100, "Most popular") and Best Value (1000 + 150 bonus, ₹200, "Best value"), active, INR, priced at the seeded coin value ₹0.20/coin. Non-overwriting by `code`; display_order appended after existing packages. Run locally with `php artisan db:seed --class=CoinPackageSeeder`; the member API `/api/v1/wallet/packages` returns all three. Tests: CoinPackageSeederTest (3).
+
+## 2026-11-21 — Explore/Matches cards use the Home "Active" card
+- `ExploreProfileCard` now renders Home's `nc-dashboard-person` card: Online/Offline badge, heart (girls, `like` interaction) or Interest pill (boys, `interest`; withdrawing also removes a Home-style `like`), name + ✓, Video Call, audio and a chat link (boys: chat only, as on Home). Tapping anywhere except those buttons opens `/home/profile/{id}`. Optimistic toggles with rollback.
+- API: `GET /home/explore` rows add `liked` and `interest_sent` for the viewer (ExploreInteractionStateTest). e2e selectors moved from `.nc-explore-card` to `.nc-explore-person`.
+
+## 2026-11-21 — One "interested" state (like = interest)
+- Problem: Home/Explore hearts saved a `like`, the profile page and story button an `interest`, so a profile showed "Send interest" after the heart was tapped.
+- Decision: a like or an interest both mean "interested" for both profile types. Backend: active profiles, favorites/Matches, explore `favorites_only` and the story `interest_sent` count either; the Home heart's like endpoint clears any interest. Website: `setMemberInterest()` sends `like` for girls (the heart) and `interest` for boys, and withdrawing removes both; the profile page shows "✓ Interested" (tap to withdraw) when either exists. WebsiteHomeApiTest's favorites rule updated accordingly (boys' interests in girls now appear in Matches).
+
+## 2026-11-21 — No toasts on sign-in and registration
+- `ToastHost` ignores toasts while the route is `/login` or `/register` and clears one left over from the previous page; those pages already show every message inline (form error, field errors, OTP notice). Other pages keep toasts. Test: tests/toast.test.tsx.
+
+## 2026-11-21 — Home hero cards
+- Back card: the signed-in member's profile photo (initial if none or if it fails to load). Front card: fixed sample image by viewer role, served by the backend — boys see `/images/default/wome_038.webp`, girls `/images/default/man_036.webp` (`HOME_HERO_FRONT_IMAGE`, `backendAssetUrl()` in customerApi). It no longer shows the first online member. Tests: "Home hero cards" in tests/home.test.tsx.
+
+## 2026-11-21 — No random sample photo after sign-up
+- Registration used to put a random sample photo (`randomProfilePhoto`) into the browser's local profile only; it was never saved, so after a reload `/auth/me` (no photo) replaced it with the initial. Removed: members see their initial everywhere until they upload a real photo (which, with "Require manual profile photo review" on, appears after admin approval).
+
+## 2026-11-21 — New members start with a sample profile photo (saved on the account)
+- Replaces the earlier browser-only random photo. `App\Services\Auth\DefaultProfilePhotoService` (called after commit by every registration path in CustomerRegistrationService) copies a random file from `public/images/users/men` (boys) or `public/images/users/women` (girls) into `user-profile-images/{id}/default/` and sets `profile_image_path`, so it is served by the normal photo route, visible to others, and replaced/deleted by the member's first real upload. Never blocks registration; never overwrites an existing photo. Existing members are unchanged.
+- tests/TestCase.php now fakes the `local` disk for every test so registration tests never write into real storage (full suite unchanged: 149 failed / 508 passed with or without it — the failures come from seeders deleted outside this session: CoinRevenueSettingsSeeder, AdminDemoDataSeeder, OnlineOfflineDemoUsersSeeder, CitySeeder).
+
+## 2026-11-21 — Registration location is taken automatically
+- Finding: the site already requested location on /register and saved it (encrypted `signup_latitude/longitude/location_accuracy_m`) when the browser granted it; it failed when the browser blocked location or the high-accuracy lookup timed out, and then needed a manual "Retry location".
+- Change (AuthPage): one shared lookup that falls back from high accuracy (12 s) to normal accuracy (15 s, cached ≤10 min); retried automatically on the profile step, when the permission changes to Allow, and on window focus; submit waits up to 5 s for a running lookup. Still optional (registration never blocked). Admin does not display signup location (not added). Tests: tests/registrationLocation.test.tsx.
+
+## 2026-11-21 — Registration location asks in a popup
+- /register now shows a "Share your location" popup (pre-permission explainer) instead of firing the browser prompt on load; its Allow button triggers the browser prompt. If permission is already granted the location is read silently. Failures show friendly fix steps in the same popup (blocked → site controls; device couldn't locate → macOS Location Services / Wi-Fi; Try again / Continue without location). The red warning text and long notice are replaced by one status line ("Location added · ±N m" / "Location not shared yet · Share location"). Automatic pickup on permission change/focus and the fallback accuracy remain. Tests: tests/registrationLocation.test.tsx (4).
+
+## 2026-11-21 — Approximate location fallback at sign-up (user-approved)
+- Root cause verified on the dev Mac: Chrome with permission granted, macOS Location Services on and Wi-Fi on still returns "Position update is unavailable" (code 2) — the Mac is on a JioFi mobile hotspot, which Apple's Wi-Fi positioning cannot use.
+- Decision (user chose ipapi.co): when the device cannot locate itself (code 2/3, or no geolocation API), the browser calls `VITE_IP_LOCATION_URL` (default https://ipapi.co/json/, credentials omitted, 8 s timeout) and uses its coordinates with accuracy 10 000 m, flagged approximate ("Approximate location added (from your internet connection)"). Never used when the member blocked location (code 1). This sends the visitor's IP address to ipapi.co. Verified in real Chrome on the hotspot: coordinates saved at sign-up. Tests: tests/registrationLocation.test.tsx (6).
+
+## 2026-11-21 — Location removed from registration (supersedes the location entries above)
+- User decision: no location access at all (to avoid paid services). Website sign-up no longer requests browser geolocation, shows no location popup/status line, and makes no ipapi.co call (`VITE_IP_LOCATION_URL` removed from .env.example; tests/registrationLocation.test.tsx deleted). The register API no longer accepts `latitude`/`longitude`/`location_accuracy_m` (ignored if sent) and CustomerRegistrationService no longer writes `user_profiles.signup_*`.
+- The `signup_latitude`, `signup_longitude`, `signup_location_accuracy_m` columns and model casts are left in place (dropping them needs a migration; currently no data). The mobile app never requested location.
+- Verified: real Chrome sign-up made 0 geolocation calls and 0 external requests; stored location NULL. Test: WebsiteOtpAuthTest::test_registration_does_not_collect_or_store_a_location.
+
+## 2026-11-21 — Demo members seeder (100 girls, 750 boys)
+- `Database\Seeders\DemoMembersSeeder`: local/testing only (throws elsewhere); not called from DatabaseSeeder, run with `php artisan db:seed --class=DemoMembersSeeder`.
+- Members mirror a phone sign-up (active, profile, empty coin wallet, Friendly plan + selection row for girls) plus birth date 18–34, city, occupation, bio, interests; all verified; 7 in 10 online.
+- Reserved phones: girls +917000000001–+917000000100, boys +918000000001–+918000000750; sign in with the normal OTP flow. Idempotent by phone (existing numbers skipped, nothing overwritten).
+- Photos from public/images/users/{women|men}, spread evenly, stored like DefaultProfilePhotoService (`user-profile-images/{id}/default/…`) but hard-linked (copy fallback) to avoid ~1 GB of duplicates; deleting one member's photo removes only its link.
+- order_number is set explicitly because DatabaseSeeder runs without model events.
+
+## 2026-11-21 — Log out in the website header menu
+- `luvzy-website`: the header menu (`nc-site-menu`) ends with a full-width "Log out" button (rose, LogOut icon), no confirmation. Shared `useSignOut` hook (server logout first, then local sign-out and go to `/`; on failure a toast and the member stays signed in; double taps ignored) now used by the menu and the profile page's Sign out. Styles appended to overrides.css.
+
+## 2026-11-21 — Admin user page shows all member details
+- New `App\Services\Admin\AdminUserDetailsService`, passed as `details` to `Admin/Users/Show` (existing `user`, `can`, `filters` props unchanged).
+- Sections and the permission each needs (same permission as the matching admin page): account, calls/chat/plan settings and activity counts (users.view); contact (users.contact.view); profile incl. DOB, bio, interests, photo review (users.profile.view); wallet (wallets.view); coin purchases (payments.view); withdrawals + payout account bank name/last 4, girls only (withdrawals.review); calls (calls.view); chat counts (conversations.view); stories (stories.view); reports (reports.review); spotlight (spotlight.view). Latest 5 items per list, each linking to its admin page.
+- Never sent: message text, full bank account number/IFSC, OTPs, passwords, tokens, IP addresses, sign-up coordinates.
+
+## 2026-11-21 — Manage status, presence and verification from the admin user page
+- `Admin/Users/Show` Account section: Suspend/Reactivate (users.suspend), Make online/offline for girls (users.update; boys shown "Always online", as the API rejects offline for boys), Verified switch (users.update). Same existing PATCH endpoints as the users list; each asks for a reason (10–1000 chars) then an AdminConfirmDialog. Controller now passes `can.managePresence` / `can.manageVerification`.
+
+## 2026-11-21 — Website avatars always perfect circles
+- `luvzy-website/src/app/overrides.css`: `.avatar-top` gets `overflow:hidden`, `aspect-ratio:1/1`, `flex:none`; its `img` is absolutely positioned to fill with `object-fit:cover` (focus slightly above centre for faces). Portrait photos previously spilled out (38×38 circle with a 36×54 image), looking oval. Chrome check: header 38/36/31 px and profile 64 px avatars measure square at 1280/740/430/360 px widths.
+
+## 2026-11-21 — "Girl is online now" alerts for boys
+- `App\Services\Notifications\GirlOnlineAlerts`: when a girl's presence goes from not-online to online (website `PATCH /home/presence` or admin `UserPresenceService`, after commit), every active adult boy (DOB empty or 18+) gets an inbox row (`type=member_online`, `data.member_id`, `dedupe_key=member-online:{girlId}`). Offline changes, boys going online and girls as recipients never notify. Girl must be listed (active, verified, online, 18+ DOB).
+- Guards: 10-minute per-girl cooldown (cache key `girl-online-alert:{id}`); no new row for a boy whose previous alert from her is still unread; blocks either way skipped.
+- Delivery runs after the HTTP response (no queue worker needed), keyset-paged by user id in batches of 500 (offset paging skipped boys because each saved batch changes the filter). One realtime hint `member.page.updated {resources:[notifications]}` goes straight to the broadcaster on `App.Members.boy` (not queued) so bells update in ~1 s.
+- Website: header inbox refresh shows a toast for newly arrived unread `member_online` items (never for ones present at first load); tapping it in Notifications marks it read and opens `/home/profile/{id}`.
+- These alerts ignore `notifications_enabled` (same rule as other system notifications: that flag only gates admin campaigns).
+
+## 2026-11-21 — Girls' Online/Offline switch with confirmation
+- `luvzy-website`: header status for girls is now a real switch (track + thumb + "Online"/"Offline"; label hidden ≤740 px, switch stays). Tapping opens `PresenceConfirmDialog` ("Go online?" / "Go offline?", plain Cancel / confirm, no reason; Cancel focused, Escape/backdrop cancel); only confirm calls `PATCH /home/presence`. The Settings "Show online status" row uses the same confirmation.
+
+## 2026-11-21 — Girl online alerts: every arrival notifies (supersedes the cooldown/unread guards above)
+- User wants a new notification and a higher unread count each time a girl comes online. Removed the 10-minute per-girl cooldown and the "skip while previous is unread" rule. Saving "online" while already online still sends nothing (not a new arrival). `dedupe_key` stays as a tag only.
+- Delivery now uses Laravel `defer()` instead of `dispatch(...)->afterResponse()` (the latter's terminating callbacks are never cleared, so in a long-lived app/test they re-run earlier deliveries).
+- Website: while the realtime socket is not connected, the header bell re-checks the inbox every 10 s (tab visible only), so counts and "online now" pop-ups still arrive without Reverb; with Reverb running they arrive in about 1 s.
+- Root cause of "not instant" in the report: Reverb (port 8080) was not running; start it with `php artisan reverb:start` or `composer dev`.
+
+## 2026-11-21 — Notification count updates live on every page, no "online now" pop-up
+- Removed the toast for `member_online` notifications (user request); the bell count is the signal.
+- Header bell: realtime refresh as before; while realtime is not connected it re-checks every 3 s (tab visible), and every 30 s even when connected as a safety net; also re-checks when the tab becomes visible. When the count changes it fires `luvzy:inbox-count-changed`, so an open Notifications page reloads its list (no "Loading" flash once items are shown).
+- realtime.ts: any Pusher `state_change` away from "connected" marks realtime as disconnected (previously "connecting" during retries still counted as connected, which paused the fallback).
+
+## 2026-11-21 — Unread chat count live without reload; girl-started chats fixed
+- Website: unread chat count (nav badge, bottom nav, Home "Unread Chats") re-checks every 3 s while realtime is down (was 15 s), every 30 s as a safety net when connected, and when the tab becomes visible. Chats page: the conversation list re-checks every 3 s without realtime whether or not a conversation is open; the open thread every 3 s (was 15 s). Shared constants `LIVE_FALLBACK_POLL_MS` / `LIVE_SAFETY_CHECK_MS`.
+- Backend bug fix: `ChatMessagingService::open` closure used `$participant` without importing it, so a girl starting a chat with a boy got HTTP 500 ("Undefined variable $participant"). Added it to the `use (...)` list.
+
+## 2026-11-21 — Opening Notifications marks everything read
+- `NotificationsPage` calls `PATCH /notifications/read-all` when it loads with unread items (tab visible), and again for new arrivals while open; the bell drops to 0. Items unread on arrival keep the `unread` style and a "New" label for the current visit only. "Mark all read" button and click-to-read removed (clicking an "online now" item still opens her profile).
+- Loop safety: each notification id is sent to read-all at most once (`marked` ref; removed again if the request fails), one page refresh at a time (`running`/`again` refs), and the page only signals the bell after it actually marked something. The bell signals an open page while anything is still unread, so a failed attempt is retried on its next check.
+
+## 2026-11-21 — Notifications page redesign (tabs, grouping, people and actions)
+- Backend: `NotificationCategories` maps types to tabs — matches (`member_online`, `profile.like`, `profile.interest`), chats (`chat.message`), calls (`call.missed`), system (everything else incl. admin campaigns with no type). `GET /notifications` accepts `category` (all|matches|chats|calls|system) and `page`; adds `meta.counts` per tab and per item `category` + `person`.
+- `person` comes from `NotificationPeople` (data keys member_id / actor_id / caller_id): an Explore-shaped card (photo, online, available_actions, call rates, host plan) only when GET /home/profiles/{id} would open for the viewer (active, verified, opposite type, adult, host plan if paid host, not blocked either way); otherwise null. Rules mirror HomeController::profile (duplicated, documented in the class).
+- New chat notifications: `ChatMessagingService::send` notifies the recipient ("New message from X", 120-char preview, type `chat.message`, data conversation_id + actor_id) for newly created messages only; coalesced per conversation while unread; blocks respected via MemberNotificationService. Missed-call data now includes `call_type`.
+- Website: redesigned page per user mock — hero with bell art, pill tabs with counts, Mark all as read + ⋯ menu (Refresh, Notification settings), Today/Yesterday/date groups, avatar with online dot or type icon, "New" pill + dot for items unread on arrival, actions (Message/Reply/Send message → /chats/{id}; Call / Call back via the existing CallButton for boys only, like Explore; View wallet; View earnings), load more, per-tab empty states, side cards (Notification Settings → /settings, Stay in the loop). Responsive at 1180/860/560 px.
+- Automatic mark-read on opening is quiet (`customerApi.readAll(true)` suppresses the server's "Notifications updated" toast); the button still shows it.
+- Not built (no backing data): "You have a new match!" (mutual like) notifications.
+
+## 2026-11-21 — Settings page redesign
+- `luvzy-website` SettingsPage rebuilt to the user's mock: hero with gear tile art, left section menu (General, Notifications, Privacy & Safety, Account, Coins & Payments, Help & Support, About; `?section=` in the URL, active pill scrolled into view on phones), content card with two-column group cards (one column ≤1100 px), rows with icons, switches and chevrons.
+- Only real settings change anything: Show online status (girls, with the Go online/offline confirmation; boys "always online", disabled), In-app notifications (`PATCH /notification-preferences`, admin announcements only — described as such), Sign out (useSignOut). "Visible in Explore" (always on) and "Quiet mode" ("Not available yet") are shown disabled because no backend exists. Links: blocked profiles (live count) and Safety → /safety, privacy policy, terms, community guidelines, help, wallet, earnings (girls), profile, edit, delete account. Coins section shows the live wallet balance; Notifications section lists always-delivered alert types (online alerts for boys only).
+- Notifications page "Notification Settings" card and ⋯ menu now open `/settings?section=notifications`.
+- Fixed invalid `font:<weight> <size>/<lh> inherit` shorthands in overrides.css (browsers drop them), which also affected the Notifications page tabs and buttons.
+- 2026-11-21: Removed the two sparkle icons beside the Settings hero gear (user found them AI-looking); only the gear tile and its glow remain.
+
+## 2026-11-21 — In-app notifications switch now stops every notification (opt-out, on by default)
+- User chose "On by default": `MemberNotificationService::notify` writes nothing for members with `user_profiles.notifications_enabled = false` (messages, likes/interest, missed calls, stories, wallet, withdrawals); `GirlOnlineAlerts` skips boys with it off; admin campaigns already filtered on it.
+- Migration `2026_11_21_000001_turn_on_member_notifications_by_default`: column default → true and every existing profile set to true (members can switch off again; down() restores only the default). Ran on local MySQL: 851/851 on.
+- Registration: missing `notifications_enabled` now means true; the website sign-up box is ticked by default with clearer wording. Settings copy: "Receive messages, matches, calls and updates." / "Off: you will not get any notifications."; Notifications section lists what you get, shown as paused ("Off") when switched off.
+- 2026-11-21: Settings: removed the Show online status and Quiet mode rows from every section (user request). Girls change their status only with the header switch (still asks to confirm). Tests updated: memberSafety presence test now uses the header switch; settings.test checks both rows are gone. Full vitest 213 passed + the 8 old failures.
+
+## 2026-11-21 — Admin controls: in-app notifications and Visible in Explore per member
+- New `users.explore_visible` (bool, default true, indexed; migration 2026_11_21_000002). When false the member is left out of Explore, Home's Active list, random-call matches and the online count, and their online alerts are not sent; saved favourites, existing chats and direct profile links still work. Exposed as `explore_visible` on /auth/me payloads (website, app, legacy).
+- Admin: `PATCH /admin/users/{user}/notifications` {notifications_enabled, reason} and `PATCH /admin/users/{user}/explore-visibility` {explore_visible, reason}; `users.update` permission, reason 10–1000 chars, row lock, audit actions `users.notifications_changed` / `users.explore_visibility_changed`. Realtime: member channel ['account', …] (Settings reloads) and, for visibility, the opposite audience ['home','presence','profiles'] (Explore/Home lists reload). Admin Show page Account section: two switches with the same reason → confirm flow; `details.account.notificationsEnabled/exploreVisible`, `can.manageNotifications/manageExploreVisibility`.
+- Website: Settings "Visible in Explore" shows the real state (read-only for members; hidden → "Hidden by the LUVZY team. Contact support to change this."). Without Reverb, Settings re-checks /auth/me every 3 s and Explore lists every 10 s (visible tab only).
+
+## 2026-11-21 — Wallet (Coin Packages) page redesign
+- `luvzy-website` WalletPage re-laid out to the user's mock; purchase logic (demo checkout confirm, Razorpay order/verify/poll/failure reporting) unchanged. Header (COIN STORE / Coin Packages / checkout badge), balance hero with CSS coin art (`.wallet-balance strong` still holds the number), pack cards (badge with crown for "popular" and bolt for "value", silver heart coin icon, "₹price · Includes N bonus", gradient "Buy coins →", corner ribbon on the popular card), info bar, Wallet Insights (current balance, total added, total transactions), Transaction History (first 5; "View all" expands and loads the next page, then "Load more"; credit/debit pills). Styles scoped under `.nc-wallet-page` (overrides the older `.nc-wallet-head` card), responsive at 980/720 px.
+- Backend: `GET /wallet/transactions` adds `summary` {total_added, total_spent, transactions} for the whole coin wallet (not just the page).
+- 2026-11-21: Matches: removing a like/interest now removes the card from the list as soon as the server confirms (no reload); a failed unlike restores the heart and keeps the card. Test in tests/explore.test.tsx (fails without the fix). Chrome: card gone in 0.2 s, same after reload.
+- 2026-11-21: Notifications page full width: while it is shown, main.wrap drops its 1220 px cap and uses the header's edge spacing (22 px, 16 px ≤640, 10 px ≤360); page max-width removed; side column clamp(300px,22vw,400px). Design and behaviour unchanged. Chrome 2560→320 px: content edges match the header logo/icons, no horizontal overflow.
+- 2026-11-21: Wallet page full width, same approach as Notifications (main.wrap uncapped while .nc-wallet-page is shown; header edge spacing 22/16/10 px; page max-width removed). Chrome 2560→320 px: edges match the header, packs 3 across down to ~1000 px then 2 and 1, insights 4→3→1 columns, no horizontal overflow.
+- 2026-11-21: Settings page full width, same approach as Notifications/Wallet (main.wrap uncapped while .nc-settings-page is shown; header edge spacing 22/16/10 px; page max-width removed; side menu clamp(240px,17vw,300px)). Chrome 2560→320 px: edges match the header, groups 2 columns ≥1100 px then 1, menu becomes the scrolling bar ≤860 px, no horizontal overflow.
+- 2026-11-21: Help & FAQ full width: '.luvzy-help .container' widened (overrides.css) to the header's edge spacing. Also corrected the full-width breakpoints for Help, Notifications, Wallet and Settings to the header's own (22 px; 16 px ≤740; 10 px ≤365) — previously 640/360, which was 6 px off between 641–740 px. Chrome: all four pages' edges equal the header logo at 1920/768/740/700/390/365/320 px, no horizontal overflow (Help's category chip row scrolls sideways by design).
+- 2026-11-21: Likes ('Liked you') full width: page tagged .nc-likes-page (page + loading skeleton); main.wrap uncapped with header edge spacing (22/16/10 px at 740/365); search spans the row (single-column filters grid); card grid auto-fill minmax(260px,1fr) above 740 px (9/6/5/3/2 columns at 2560/1920/1440/1024/768), phones keep 2. Chrome checked 2560→320 px, no overflow.
+- 2026-11-21: Calls full width: main.wrap:has(.nc-calls-page) side padding = header edge spacing (22/16/10 px at 740/365; existing top/bottom padding kept), .nc-calls-page 1380 px cap removed. Phones: sort control column max-content so 'Newest First' is no longer cut off. Chrome 2560→320 px: edges match the header, no overflow.
+- 2026-11-21: Featured Spotlight full width: main.wrap uncapped while .spotlight-page is shown, header edge spacing (22/16/10 px at 740/365). Chrome 2560→320 px: edges match the header, no horizontal overflow.
+- 2026-11-21: Safety center full width: section tagged .nc-safety-page; main.wrap uncapped with header edge spacing (22/16/10 px at 740/365). Chrome 2560→320 px: edges match the header, no overflow.
+
+## 2026-11-21 — True matches (mutual likes), "You have a new match!", Liked you in the header
+- Header (website main nav): Home · Explore · Liked you (/likes, Heart) · Matches (/matches, HeartHandshake) · Chats · Calls (+ Earnings for girls). ☰ menu order updated the same way. Fits 1024–1440 px with 7 items; ≤900 px uses the bottom bar.
+- Matches page: tabs "Matches" (default; people who liked/showed interest in you AND you in them — interest counts as like, as everywhere else) and "You liked" (the old list). "See who liked you →" link; empty states per tab. Unliking still removes the card in both tabs.
+- Backend: `GET /home/explore?mutual_only=1` (both directions via user_interactions like OR interests); `favorites_only` unchanged. `HomeController::notifyProfileInteraction`: if the other member already liked/showed interest, both get `profile.match` "You have a new match!" / "You and X are now a match. Start a conversation." (data.actor_id, dedupe `match:{lo}:{hi}`, coalesced while unread, blocks respected) instead of a plain "New like". `profile.match` is in the Notifications "Matches" tab; its row shows the person and "Send message".
+
+## 2026-11-21 — My profile page redesign
+- `luvzy-website` ProfilePage rebuilt to the user's mock; full width like the other pages (.nc-profile-page). Hero with glowing heart; profile card (avatar ring, online dot — boys always, girls from presence; verified badge from /home profile; "age · city · Boy/Girl profile"; Edit profile); Profile photo panel (current photo with approved tick, dashed "Upload photo" picker showing the chosen file name, Submit photo / Refresh review status, pending/rejected/success messages — upload reads the file from the input; empty submit → "Choose a photo to upload first."); About me (bio, age/city/gender facts, interests, pencil → /edit); My connections (Liked you count → /likes; Matches count = true matches via exploreProfiles mutual → /matches); Account & preferences list with coloured icons, Sign out (useSignOut) and red Delete account; trust strip (data safe, in control, instant updates, Need help → /help).
+- Name and verified badge now come from the server profile (falls back to the stored name).
+
+## 2026-11-21 — Edit profile page redesign
+- `luvzy-website` EditPage rebuilt to the user's mock, full width (shares .nc-profile-page styles): hero, summary card (photo/online dot/verified/age·city·type, "Change photo" → /profile where the uploader is), labelled rows with icon + help text (Full name read-only, Date of birth, City, Profile type disabled, short introduction with live "n / 300" counter, interest chips with ticks), Save profile / Cancel, side cards "Profile completeness" (live % and checklist from the current form values: name, DOB 18+, profile type, introduction, ≥2 interests) and "Tips for a great profile", trust strip.
+- Fields are now controlled; save payload and validation unchanged (DOB 18+, city ≥2, ≥2 interests; server field errors shown under each field). Intro limit 230 → 300 characters (server allows 500).
+
+## 2026-11-21 — Readable member addresses (handles)
+- Website addresses use a handle instead of the database id: profile `/u/{name-slug}-{code}`, chat `/chats/{name-slug}-{code}` (Instagram/X style). `users.public_id` is a permanent random 8-character code (alphabet without 0/1/i/l/o); only the code identifies the member, so links made before a rename still work and ids can't be enumerated.
+- Migration `2026_11_21_000003_add_public_id_to_users_table` (adds and backfills; run locally). New users get a code on create; rows inserted without the model get one lazily in `User::handle()`, which never replaces a stored code.
+- API: `handle` is added to profile, explore, likes, favorites, chat participant, call peer, story author and notification person payloads. `GET /home/profiles/{member}` and `POST /chat/conversations` (`participant`) accept a handle, a bare code or a numeric id; the mobile app's numeric `participant_id` keeps working.
+- Website: old `/home/profile/{id}`, `/profile/{id}` and `/chats/{id}` links still open and replace the address with the handle form. `/edit`, `/profile` (own pages) have no id and are unchanged.
+
+## 2026-11-21 — Chat offered only to members who can chat
+- `User::canChat()` (active, verified, chat on, saved date of birth 18+) is the single rule. ChatMessagingService enforces it; Explore `available_actions`, Home active-profile `chat_enabled` and notification person cards use it, so a boy without a birth date (who girls can still see) gets no Message button.
+- Errors name the right person: "{Name} cannot chat right now." for the other member; "Add your date of birth in Edit profile to use chat." / "Your account cannot use chat right now." for the viewer.
+- Website: a chat opened from the address uses `openChatConversation(ref, quiet=true)`; the page's own "Chat unavailable" panel shows the reason, no toast. Tab title for /chats/* is "Chats", for profile addresses "Profile" (no handle code in the title).
+
+## 2026-11-21 — Age rule: 18+ confirmation at sign-up is enough (user decision)
+- User: no need to require a date of birth; the 18+ confirmation at registration (`adult_consent`, required on website and app) is enough. Registration saves no birth date.
+- One rule everywhere: no saved birth date is allowed; a saved birth date under 18 is still excluded (Edit profile already refuses one). `User::meetsAgeRule()` and `UserProfile::whereAgeAllowed()`; `User::canChat()` uses it.
+- Applied to: Home active profiles, Explore/Matches, Liked you, likes/interest/profile/random-call checks, community posts, chat list and chat open, random call girl pool (CallService), Spotlight (viewer, featured member, booking). Previously girls needed a saved birth date to be listed, liked, chatted or called.
+- Not changed: the Edit profile form still asks for a date of birth when saving; Explore's age-range filter only matches members with a birth date.
+- LikesReceivedApiTest updated: a girl without a birth date is now listed (old rule hid her).
+
+## 2026-11-21 — Full review fixes (reviewer + security + browser)
+- Age rule now applied on every path (profile open/photo/likes via isEligibleCounterpart, notification person cards, story owner can_open, calls CallService::isEligible, online alerts): all use User::meetsAgeRule().
+- Home `people` / `interested_people` now require verified (+ paid host has a plan), like Explore; new phone sign-ups (girls start unverified) no longer appear before review.
+- Random calls (CallService::randomCandidateQuery, also the matched-host path) skip members hidden from Explore. Online alerts skip a paid host without a plan.
+- Chat open: block check first, then one neutral "This member is not available for chat right now." (no name, ids cannot be walked to collect names).
+- Admin notifications switch reads a just-created profile row as on (it was read as off and the change was skipped).
+- Website: ChatsPage open callbacks compare with the current address (ref), a failed open is not retried on list refreshes until the address changes; Explore/Matches loaded key includes the Matches tab so background refreshes keep cards on screen.
+- Not changed (owner decision needed): online alerts have no cooldown, so a girl toggling Offline/Online repeatedly sends a new alert to every boy each time; numeric ids still resolve (mobile app) and payloads still include id.
+
+## 2026-11-21 — Notification retention (30 days)
+- Owner: keep only the last 30 days of notifications, cleaned by a monthly scheduled job. `php artisan notifications:prune --days=30` (app/Console/Commands/PruneOldNotifications.php) deletes `user_notifications` rows older than 30 days, read or unread, system or campaign, in 1000-row id-ordered batches. Scheduled in routes/console.php: 1st of every month at 03:40 (server time), withoutOverlapping.
+- Campaign stats (recipient_count / delivered_count) live on the campaign tables, so they are unaffected. One-time dedupe keys (purchase, withdrawal, missed call, story comment) lose their row after 30 days; these events do not repeat, so no duplicate alerts are expected.
+- Requires the server cron `* * * * * php artisan schedule:run` (Laravel scheduler).
+
+## 2026-11-21 — Default birth date at phone sign-up (owner decision)
+- Phone registration (website and mobile app, CustomerRegistrationService::registerWithVerifiedPhone) saves `date_of_birth` = 1 January of the year 18 years before the sign-up date (UserProfile::defaultSignupBirthDate; sign-up 2026-11-21 → 2008-01-01). Always 18+; the member can change it in Edit profile. The legacy email registration still requires a real date.
+- Existing members without a birth date are not changed (1 locally: user 1); a backfill was offered, not run.
+
+## 2026-11-21 — Boys' age is not displayed (owner decision)
+- `User::displayAge()` returns null for boys; every member-facing payload (explore, home lists, profile, likes, favorites, chat participant, call peer, story author, notification person, spotlight, blocked list) uses it, so website and mobile app (already null-safe) show no age for boys. Admin user page still shows the real age.
+- Website: boys' own My profile / Edit summary hide their age; one helper `nameWithAge` shows just the name when the age is hidden or unknown (Spotlight card, random-match card, call box), replacing "Name, 0" / "Name, 18" / "Name,"; the signed-in profile no longer falls back to a made-up age 26.
+- Not changed: Explore's age-range filter for girls still filters boys by birth date.
+
+## 2026-11-21 — Notification retention changed to 15 days, daily (owner decision)
+- `notifications:prune --days=15` runs every day at 03:40 (server time); the command's default is now 15 days. Replaces the earlier 30-day monthly schedule. Girls' Explore age-range filter stays as it is (owner: keep).
+
+## 2026-11-21 — Online members page (/online)
+- New website page `/online` ("Online now"), not in the header: Home's Active section has a "View all online" link (boys and girls). It reuses the Explore page (cards, search, More Filters, infinite scroll 24 at a time, realtime/poll refresh) with `GET /home/explore?online_only=1`.
+- `online_only`: for boys it lists girls whose presence is Online; boys have no Online/Offline switch and always count as online, so for girls it is all boys (same as Explore).
+- Home's Active carousel now asks `GET /home/active-profiles?limit=20`; `online_count` stays the full total. Without `limit` (mobile app) the endpoint returns everyone as before. Before this, a girl's Home loaded every boy (751 locally) in one request.
+
+## 2026-11-21 — Liked you page updates live
+- Cause: the server already refreshes the liked member (BroadcastMemberPageUpdates sends to the route `target` / profile key owner with 'likes'), but with realtime (Reverb) down the /likes page and Home's Liked you section never re-checked.
+- Fix (website only): while realtime is disconnected and the tab is visible, /likes checks page 1 every 3 s and reloads the list only when the total or first-page members changed (so a member who scrolled down is not reset); Home's Liked you section re-checks every 3 s. With Reverb running, updates arrive instantly as before.
+- A server-side extra broadcast was tried and removed (it duplicated the middleware's). LikesRealtimeTest guards exactly one refresh to the target, including when notifications are off.
+
+## 2026-11-21 — Chat ticks (sent / delivered / read) and instant unread drop
+- New column `chat_messages.delivered_at` (migration 2026_11_21_000004, index recipient_id+delivered_at; backfilled from read_at; run locally). One grey tick = sent; two grey = delivered; two blue = read.
+- Delivered = the recipient's website or app fetched chat data: `ChatMessagingService::markDelivered` runs on unread-count (checked by every signed-in page), conversation list, conversation details and messages; each sender whose messages changed gets a realtime 'chat' refresh. Reading also marks delivered. Message payload adds `delivered_at`; conversation payload adds `delivered_through_id`.
+- Website: `MessageTicks` in the thread and the conversation-list preview; open-chat ticks follow delivered_through_id/read_through_id on every refresh. Opening a chat with unread messages sets its badge to 0, lowers the header count at once (`luvzy:chat-read` event) and saves the read immediately from the newest incoming message, without waiting for the thread to load.
+- Note: delivery shows when the other member has the site/app open (any page); with Reverb down the sender sees it within the 3 s fallback check.
+
+## 2026-11-21 — One revenue split for chat, audio and video (owner: girls 30%, company the rest)
+- New `App\Services\Wallet\RevenueShareCalculator` (+ `RevenueSplit`) is the only revenue arithmetic: price from the girl's plan (`price(plan, chat|audio|video)`), revenue = coins × coin value, host share = plan commission (30.00 on all plans) rounded half-up to the paisa, company = revenue − host share. Integer-only with overflow guards.
+- Used by: chat pack purchase (ChatMessagingService), call pricing and coin-value snapshot (CallService), per-minute call earnings (CallBillingService), HostEarningsCreditService (now only credits), and the admin Coin economy preview/price equivalents (RevenueCalculationService).
+- Coin value: the saved Admin → Coin economy value; when none is saved, the same INR 0.200000 the page shows (`DEFAULT_INR_PER_COIN`, = 100 coins for INR 20). Before this, an unsaved value meant hosts earned INR 0 while boys were still charged. A saved value that cannot be read throws (paid services refused, nothing charged) instead of guessing; the settings form now only accepts plain decimals (no ".5", "+0.5", "00.50").
+- Admin preview now reports host share = actual payout (30% of the full value) and adds `company_share_minor`; gateway/tax/Agora costs come out of the company share (previously the preview took 30% of net after costs, which disagreed with real credits).
+- Restored `database/seeders/CoinRevenueSettingsSeeder.php` (from a T3 checkpoint; it had been deleted and ~145 tests depended on it).
+- Unchanged, owner to decide: non-paid hosts — calls with them are free, chat packs are still charged but the girl earns nothing (only paid hosts can see/withdraw earnings); and what "Conversion active = off" should mean (today the default INR 0.20 then applies).
+
+## 2026-11-21 — Every girl earns; girls get Host plans instead of coin packages (owner decision)
+- Owner chose "every girl earns": a girl gets the admin's default plan (`is_default`, else first active, never a deleted one) at sign-up and `is_paid_host = true`; `host_plan_selected_at` stays null so the default is not her choice (she may pick another plan at once; the 7-day wait applies between her own changes). If no active plan exists she stays a regular member until one does. The admin "Paid host" switch still turns earning off for one member.
+- Migration 2026_11_21_000005 (run locally): default plan for girls without one (with history row), `is_paid_host` on for girls with a plan except those whose latest admin edit switched it off, and the sign-up assignment (single row, selected within 10 min of account creation) no longer counts as a choice. Data-only, no down().
+- Consequence: calls with every girl are now charged at her plan's rates and she earns 30%.
+- HostCallPlanSelectionService: no wait when her current plan was deactivated/deleted.
+- Plans API adds is_default, commission_percentage, earnings_paise per chat pack / audio minute / video minute (RevenueShareCalculator), change_interval_days, next_change_at.
+- Website: girls' /wallet → /host-plans (HostPlansPage: current plan, each plan's prices and her earnings, confirm before switching, next change date, "earning not active" state on 403); boys keep CoinPackagesPage. Menu, My profile and Settings show "Host plans" for girls.
+- Open (owner): girls can no longer reach coin packs but Spotlight is paid in coins; refunds/chargebacks do not reverse host earnings; coin packages priced below the host share per coin would let self-dealing pay out more than paid.
+
+## 2026-11-21 — Strict money security pass (chat coins and earnings)
+- Reviews: security (Claude), second opinion (Codex), tester (25 adversarial chat-money tests in ChatMoneySecurityTest), judge. Confirmed: every price, deduction and earning is server-side; client sends only ids/keys; money fields rejected; no IDOR; idempotent; ledger always paired.
+- Fixed:
+  - Refund/chargeback fraud: EarningsHoldService. Hosts paid with a buyer's coins since a purchase are put on an earnings hold when it is refunded after the coins were spent, or charged back; withdrawals cannot be requested or approved while held; admin hold/release PATCH /admin/users/{id}/earnings-hold (withdrawals.approve, reason, audit). On a chargeback the buyer's coin spending pauses (users.coin_spending_paused_at; chat packs, Spotlight, call start and per-minute billing); purchases/refunds/admin corrections still work; a won dispute resumes it; admin pause/resume PATCH /admin/users/{id}/coin-spending (wallets.adjust). Migrations 000006 and 000007 (run locally).
+  - Separation of duties: an admin who manually credited a host's earnings in the last 90 days cannot approve her withdrawal.
+  - Demo coin checkout only in local/testing environments whatever COIN_PURCHASES_DUMMY_ENABLED says.
+  - Chat pack price confirmation: optional expected_coins; mismatch → 409, server price always charged; website sends the price shown.
+  - Per-route throttle names (chat-open/send/extension, host plan, withdrawals, payout, profile photo, Spotlight) so sending messages cannot block a pack purchase.
+  - HostPayoutAccount verification fields no longer mass-assignable; plan change interval minimum 1 day.
+  - Website: real type check is `npx tsc -b --noEmit` (root tsconfig has no files; `tsc -p .` checks nothing — earlier "tsc clean" notes in this file were not valid). Fixed WalletSummary duplicate (now WalletInsightsSummary) and a story-viewer narrowing error.
+- Open for the owner: automatic reversal of earnings (we hold instead); hold release and approval can be the same admin; withdrawals approved before a hold are not recalled; no admin action yet to verify payout accounts (so no withdrawals possible); Spotlight coins for girls; minimum coin-package price vs host share; 429s under bursty chat without Reverb.
+
+## 2026-11-22 — Help desk chat
+- One help desk conversation per member (`support_conversations.user_id` unique), plain-text messages (`support_messages`, sender `member`|`admin`, `read_at` = read by the other side). Member API has no conversation id (`/api/v1/support/conversation|messages|read`), so a member can only reach their own chat.
+- Team replies show to members as "LUVZY Support"; the admin's name stays in the admin UI only.
+- New admin permission `support.manage` (Super Admin, Customer Support) for `/admin/support` (list, chat, reply, resolve/reopen). Replies and status changes are audited without the message text.
+- Flood limits: 10 member messages in a row without a team reply, plus 10 sends/minute. A member message reopens a resolved chat.
+- A reply writes a `support.reply` notification (deduplicated while unread); reading the chat also marks that notification read, so the next reply notifies again.
+- Early plan change: girls can still tap other plans; the site explains the date and links to `/help?chat=host-plan` (pre-filled message). The server error now gives the date in IST and mentions the help desk. Admins change a girl's plan early from her user edit page.
+- The Help page's preview-only "support request" form (it never sent anything) was replaced by the chat; the bottom "Chat with support" button opens it.
+
+## 2026-11-22 — Contact us replaces the Help page chat
+- /contact-us (signed-in members): form with Subject (3–120, one line) and Message (10–2000), both required; the same rules on the server (FormRequest + SupportChatService after cleaning). Each submission is a contact request (`support_conversations.subject`, several per member, at most 5 open; replying on a resolved one counts against that cap) with its own chat thread.
+- Prefill only from router state set by Host Plans (`{contact:{topic:'host-plan', currentPlan, requestedPlan, nextChangeAt}}`); a direct visit or reload after sending shows empty fields. Links cannot inject text.
+- Admin module "Contact Requests" (`/admin/contact-requests`, permission `support.manage`): list with user name linking to `/admin/users/{id}` (when the admin has `users.view`), subject, status; detail with thread, reply, resolve/reopen, and a Host plan panel.
+- Host plan tools need `users.update`: `PATCH /admin/users/{user}/host-plan` (active plan, girl with paid hosting; counts as a change, so a new wait starts; snapshot + audit + notification) and `PATCH /admin/users/{user}/host-plan-wait` (sets `users.host_plan_wait_reset_at`; the wait is lifted while reset_at >= selected_at; any later change clears the reset). Both require a reason (audit).
+- Instant admin updates: private channel `Admin.ContactRequests` (admin guard, `support.manage`) via new `POST /admin/broadcasting/auth`, which accepts only `private-Admin.*` channels; member channels now require a member (`instanceof User`). Fallback polling 5 s on admin pages and on /contact-us while Reverb is down; no refresh or mark-read while the tab is hidden.
+
+## 2026-11-24 — Centralized localization (plan: docs/ai/localization-plan.md)
+- Backend is the single source of truth. English catalogue files `resources/i18n/catalogue/en/**/*.json` (key → value, clients web/app/server) are synced into the DB; all catalogue files together form one catalogue (group = first key segment; duplicate keys across files fail a test). Translation migrators may add keys in `catalogue/en/_staging/<package>.json`.
+- Workflow draft → in_review → approved → publish; each publish = immutable per-language version (JSON per group); rollback = new version. Publish blocked on missing/invalid/stale-sensitive values. Clients get only published text; a group not published in a language is served in English.
+- Codes (BCP-47): en ml hi ta kn te bn mr gu pa-Guru or as ur kok sa ne sd-Arab mai doi ks-Arab mni-Beng brx sat-Olck (scripts follow the native names given by the owner). RTL: ur, sd-Arab, ks-Arab. Shared plural-rule table (CLDR; sa/mai/mni → other only) used by backend, web and app.
+- Only English active and published at seed; other 22 languages seeded inactive with AI-drafted translations in draft status (origin ai_draft) — never published by seeders; admin activates after native/legal review and publish. Activation requires a published version.
+- Locale resolution: valid active `X-Luvzy-Locale` header (or `?locale=` on public GETs) → user's saved preference → en. Accept-Language ignored. Admin panel stays English.
+- Defaults chosen (flag to owner): English text is legally binding (translated legal pages show a notice + link to English); OTP SMS stays English (DLT templates per language) behind `localization.localized_sms=false`; new permissions granted to Super Admin only; Latin digits + en-IN grouping for all money/coins/OTP; admin-written content (campaigns, plan/package names) not translated; no locale URLs; the same admin may edit and approve (separate permissions, flag separation of duties); app registration `preferred_locale` optional for older builds.
+- Host Terms: legal documents become structure files + catalogue keys; rendered English host-terms section must hash to config('legal.host_terms.sha256'); a publish/sync/rollback that changes it is blocked; acceptance records locale + translation_version.
+
+## 2026-11-24T20:02:59+00:00 — Delegation provider authorization
+User authorized Claude team for remaining implementation and independent reviews after Codex delegation became unavailable. Continue without repeated provider confirmation.

@@ -15,6 +15,7 @@ use App\Services\Api\App\Auth\AppOtpAuthService;
 use App\Services\Auth\CustomerRegistrationService;
 use App\Services\Auth\SmsOtpDeliveryFailed;
 use App\Services\Auth\SmsOtpNotConfigured;
+use App\Services\Legal\HostTermsService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Str;
 
@@ -34,7 +35,7 @@ final class AppAuthController extends Controller
         try {
             $challengeId = $this->auth->requestLoginOtp($request->validated('phone'));
         } catch (SmsOtpNotConfigured) {
-            return response()->json(['message' => 'Sign-in codes are temporarily unavailable. Please try again later.'], 503);
+            return response()->json(['message' => __('errors.auth.otp_unavailable')], 503);
         } catch (SmsOtpDeliveryFailed) {
             $challengeId = (string) Str::uuid();
         }
@@ -52,7 +53,7 @@ final class AppAuthController extends Controller
                 'registration_required' => true,
                 'challenge_id' => $data['challenge_id'],
                 'registration_token' => $verification->registrationToken,
-                'message' => 'Mobile number verified. Complete your profile to create an account.',
+                'message' => __('auth.api.mobile_verified_register'),
             ], 202);
         }
 
@@ -65,7 +66,7 @@ final class AppAuthController extends Controller
         try {
             $challengeId = $this->auth->requestPhoneLinkOtp($data['email'], $data['password'], $data['phone']);
         } catch (SmsOtpNotConfigured) {
-            return response()->json(['message' => 'Sign-in codes are temporarily unavailable. Please try again later.'], 503);
+            return response()->json(['message' => __('errors.auth.otp_unavailable')], 503);
         } catch (SmsOtpDeliveryFailed) {
             $challengeId = (string) Str::uuid();
         }
@@ -86,11 +87,11 @@ final class AppAuthController extends Controller
             'challenge_id' => $challengeId,
             'message' => $linking
                 ? ($this->auth->demoOtpEnabled()
-                    ? 'Demo mode: use 123456 to verify this number after your account credentials are accepted.'
-                    : 'If your account details are eligible, check your messages shortly.')
+                    ? __('auth.api.code_demo_linking')
+                    : __('auth.api.code_sent_linking'))
                 : ($this->auth->demoOtpEnabled()
-                    ? 'Demo mode: use 123456 as your verification code.'
-                    : 'If this number can receive a verification code, it will arrive shortly.'),
+                    ? __('auth.api.code_demo')
+                    : __('auth.api.code_sent')),
         ], 202);
     }
 
@@ -114,6 +115,12 @@ final class AppAuthController extends Controller
             'date_of_birth' => $profile?->date_of_birth?->toDateString(),
             'city' => $profile?->city,
             'notifications_enabled' => (bool) $profile?->notifications_enabled,
+            // False when an administrator has hidden the member from Explore.
+            'explore_visible' => (bool) ($user->explore_visible ?? true),
+            // `pending`: a girl waiting for the LUVZY team's verification (the website shows its waiting page).
+            'verification_status' => $user->verificationStatus(),
+            // Hosts only: `required` until she accepts the current Host Terms; null for boys.
+            'host_terms' => app(HostTermsService::class)->status($user),
         ];
     }
 }

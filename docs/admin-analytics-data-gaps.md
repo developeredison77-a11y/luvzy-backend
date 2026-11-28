@@ -14,11 +14,22 @@ The dashboard reuses the authenticated Inertia route at `/admin/dashboard`. It d
 | Safety reports | `user_reports`, `story_reports`, their statuses/priorities and status histories | Backlog is current; created counts are period-scoped. No SLA threshold is defined for overdue status. |
 | Story operations | `stories.status`, `expires_at`, and `created_at` | Views, reach, and engagement events are not stored. |
 
+## Metrics now supported by purchase, call and ledger records (2026-11-19)
+
+| Metric | Source and meaning | Limitation |
+|---|---|---|
+| Paid purchases, gross collected, coins sold | `coin_purchases` in credited statuses (`paid`, `partially_refunded`, `refunded`), by `paid_at`, grouped by currency in integer minor units | Gross collections, not recognized revenue. No gateway fees, taxes or settlement reconciliation. |
+| Refunds and coin clawback | `refunded_minor`, `coins_clawed_back`, `clawback_shortfall` of purchases paid in the range (cohort basis) | Refunds have no own timestamp, so they are attributed to the purchase's payment date. Applied only after the `refund.processed` webhook. |
+| Calls, billed minutes, coins charged, host earnings | `call_sessions` by `created_at` | Platform-measured minutes, not Agora provider usage or invoices. |
+| Coins consumed by calls and chat extensions, host earnings accrued | Wallet ledger entries with reference types `call_minute`, `chat_message_allowance`, `call_minute_earning`, `chat_extension_earning`, by posting time | Earnings are accrued host share, not payout execution. |
+
+Visibility is permission-scoped: `payments.view` (purchases), `calls.view` (calls), `wallets.view` (ledger usage).
+
 ## Unavailable until a real event source and business rules exist
 
-- Payment attempts, successful collections, package purchases, refunds, chargebacks, gateway fees, webhooks, and reconciliation results.
+- Chargebacks, gateway fees, Razorpay settlement and reconciliation results (purchases, refunds and webhooks are stored; see above).
 - Revenue recognition, platform/creator share, taxes, costs, and profit. No coin-to-INR conversion or commission rate is approved; package catalog prices are not purchase records.
-- Audio/video call and paid-chat sessions, billing events, connected/billable durations, terminations, or call participants.
+- Agora provider usage/invoices and paid-chat session durations (call sessions and per-minute billing are stored; see above).
 - Payout execution and settlement references. Withdrawal approval is only a review decision.
 - Paying users, purchase frequency/conversion, spending cohorts, creator earnings/leaderboards, paid/promo coin split, and coin utilization by product feature.
 - Online presence, active/retained users, sessions as verified activity, and user activity cohorts.
@@ -31,4 +42,4 @@ Do not add financial values to the dashboard until the originating workflow writ
 - Default period: rolling last 30 local calendar dates, including today. Presets and custom dates use the selected reporting timezone; database timestamp predicates are converted to UTC.
 - Hourly, daily, weekly, and monthly aggregation is applied only to time-series sources. Point-in-time balances and current open queues remain current.
 - Previous-period comparisons cover the immediately preceding interval of the same length. A percentage is omitted when the prior value is zero.
-- Payment-status filtering remains disabled until payment attempts and outcomes are persisted.
+- Payment-status filtering remains disabled on the dashboard; use the Coin Purchases page (`/admin/payments`) to filter by purchase status.

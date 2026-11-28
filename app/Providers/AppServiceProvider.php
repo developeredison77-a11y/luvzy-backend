@@ -16,7 +16,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+
     }
 
     /**
@@ -62,6 +62,12 @@ class AppServiceProvider extends ServiceProvider
         ]);
 
         RateLimiter::for('api', static fn ($request) => Limit::perMinute(120)->by((string) ($request->user()?->getAuthIdentifier() ?? $request->ip())));
+        // Photo and story-media requests are image loads (one per card), so they get their own budget instead of using up 'api'.
+        RateLimiter::for('member-media', static fn ($request) => Limit::perMinute(600)->by((string) ($request->user()?->getAuthIdentifier() ?? $request->ip())));
+        foreach (['story-feed' => 60, 'story-upload' => 5, 'story-view' => 60, 'story-reaction' => 30, 'story-comment' => 15, 'story-report' => 5] as $name => $perMinute) {
+            RateLimiter::for($name, static fn ($request) => Limit::perMinute($perMinute)
+                ->by((string) ($request->user()?->getAuthIdentifier() ?? $request->ip())));
+        }
 
         ResetPassword::createUrlUsing(static fn ($user, string $token): string => route('admin.password.reset', [
             'token' => $token,

@@ -1,0 +1,47 @@
+- generic [ref=f12e3]:
+  - banner [ref=f12e4]:
+    - link "LUVZY home" [ref=f12e5] [cursor=pointer]:
+      - /url: /home
+      - img "LUVZY · Meet, Talk, Connect" [ref=f12e6]
+    - navigation "Main navigation" [ref=f12e45]:
+      - link "Home" [ref=f12e46] [cursor=pointer]:
+        - /url: /home
+      - link "Explore" [ref=f12e50] [cursor=pointer]:
+        - /url: /explore
+      - link "Matches" [ref=f12e54] [cursor=pointer]:
+        - /url: /matches
+      - link "Chats" [ref=f12e57] [cursor=pointer]:
+        - /url: /chats
+      - link "Calls" [ref=f12e60] [cursor=pointer]:
+        - /url: /calls
+      - link "Earnings" [ref=f12e64] [cursor=pointer]:
+        - /url: /earnings
+    - generic [ref=f12e12]:
+      - 'button "Low balance: 0 coins. Show wallet options" [ref=f12e68] [cursor=pointer]':
+        - generic [ref=f12e74]: "0"
+        - generic [aria-hidden] [ref=f12e75]: "!"
+      - link "Notifications, 0 unread" [ref=f12e76] [cursor=pointer]:
+        - /url: /notifications
+      - link "My profile" [ref=f12e80] [cursor=pointer]:
+        - /url: /profile
+      - button "Open navigation menu" [ref=f12e81] [cursor=pointer]
+  - main [ref=f12e15]:
+    - generic [ref=f12e83]:
+      - generic [ref=f12e85]:
+        - generic [ref=f12e86]: YOUR CONNECTIONS
+        - heading "Your likes" [level=1] [ref=f12e87]
+        - paragraph [ref=f12e88]: Profiles you have saved.
+      - textbox "Search your likes" [ref=f12e132]:
+        - /placeholder: Search your likes...
+        - text: Tara
+      - button "View Tara Pillai, 32" [ref=f12e134] [cursor=pointer]:
+        - generic [ref=f12e139]:
+          - heading "Tara Pillai, 32" [level=3] [ref=f12e140]
+          - paragraph
+  - contentinfo [ref=f12e17]:
+    - generic [ref=f12e18]:
+      - link "LUVZY home" [ref=f12e124] [cursor=pointer]:
+        - /url: /
+        - img "LUVZY" [ref=f12e125]
+      - paragraph [ref=f12e126]: © 2026 LUVZY. All rights reserved.
+  - status

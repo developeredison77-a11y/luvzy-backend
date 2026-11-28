@@ -1,0 +1,103 @@
+- generic [ref=f11e3]:
+  - banner [ref=f11e4]:
+    - link "LUVZY home" [ref=f11e5] [cursor=pointer]:
+      - /url: /home
+      - img "LUVZY · Meet, Talk, Connect" [ref=f11e6]
+    - navigation "Main navigation" [ref=f11e7]:
+      - link "Home" [ref=f11e8] [cursor=pointer]:
+        - /url: /home
+      - link "Explore" [ref=f11e12] [cursor=pointer]:
+        - /url: /explore
+      - link "Matches" [ref=f11e16] [cursor=pointer]:
+        - /url: /matches
+      - link "Chats" [ref=f11e19] [cursor=pointer]:
+        - /url: /chats
+      - link "Calls" [ref=f11e22] [cursor=pointer]:
+        - /url: /calls
+      - link "Earnings" [ref=f11e26] [cursor=pointer]:
+        - /url: /earnings
+    - generic [ref=f11e29]:
+      - 'button "Low balance: 0 coins. Show wallet options" [ref=f11e136] [cursor=pointer]':
+        - generic [ref=f11e142]: "0"
+        - generic [aria-hidden] [ref=f11e143]: "!"
+      - link "Notifications, 0 unread" [ref=f11e36] [cursor=pointer]:
+        - /url: /notifications
+      - link "My profile" [ref=f11e40] [cursor=pointer]:
+        - /url: /profile
+      - button "Open navigation menu" [ref=f11e41] [cursor=pointer]
+  - main [ref=f11e43]:
+    - generic [ref=f11e144]:
+      - generic [ref=f11e147]:
+        - generic [ref=f11e148]: YOUR CONNECTIONS
+        - heading "Matches" [level=1] [ref=f11e149]
+        - paragraph [ref=f11e150]: Your saved connections, ready for a conversation.
+      - textbox "Search matches by name, city, or interests" [ref=f11e156]:
+        - /placeholder: Search your matches...
+      - generic [ref=f11e157]:
+        - article [ref=f11e158]:
+          - button "View Tara Pillai, 32" [ref=f11e159] [cursor=pointer]:
+            - img "Member profile of Tara Pillai" [ref=f11e160]
+          - generic [ref=f11e165]: Online
+          - generic [ref=f11e167]:
+            - heading [level=2] [ref=f11e168]:
+              - text: Tara Pillai, 32
+              - generic "Verified member" [ref=f11e169]
+            - paragraph [ref=f11e172]
+            - generic "Tara Pillai contact options" [ref=f11e177]:
+              - button "video call with Tara Pillai, 40 coins per minute" [ref=f11e178] [cursor=pointer]:
+                - generic [ref=f11e182]: Video Call
+              - button "audio call with Tara Pillai, 20 coins per minute" [ref=f11e183] [cursor=pointer]
+              - link "Chat with Tara Pillai" [ref=f11e186] [cursor=pointer]:
+                - /url: /chats/10
+        - article [ref=f11e189]:
+          - button "View Sanya Kapoor, 28" [ref=f11e190] [cursor=pointer]:
+            - img "Member profile of Sanya Kapoor" [ref=f11e191]
+          - generic [ref=f11e196]: Online
+          - generic [ref=f11e198]:
+            - heading [level=2] [ref=f11e199]:
+              - text: Sanya Kapoor, 28
+              - generic "Verified member" [ref=f11e200]
+            - paragraph [ref=f11e203]
+            - generic "Sanya Kapoor contact options" [ref=f11e208]:
+              - button "video call with Sanya Kapoor, 40 coins per minute" [ref=f11e209] [cursor=pointer]:
+                - generic [ref=f11e213]: Video Call
+              - button "audio call with Sanya Kapoor, 20 coins per minute" [ref=f11e214] [cursor=pointer]
+              - link "Chat with Sanya Kapoor" [ref=f11e217] [cursor=pointer]:
+                - /url: /chats/9
+        - article [ref=f11e220]:
+          - button "View Riya Das, 30" [ref=f11e221] [cursor=pointer]:
+            - img "Member profile of Riya Das" [ref=f11e222]
+          - generic [ref=f11e227]: Online
+          - generic [ref=f11e229]:
+            - heading [level=2] [ref=f11e230]:
+              - text: Riya Das, 30
+              - generic "Verified member" [ref=f11e231]
+            - paragraph [ref=f11e234]
+            - generic "Riya Das contact options" [ref=f11e239]:
+              - button "video call with Riya Das, 40 coins per minute" [ref=f11e240] [cursor=pointer]:
+                - generic [ref=f11e244]: Video Call
+              - button "audio call with Riya Das, 20 coins per minute" [ref=f11e245] [cursor=pointer]
+              - link "Chat with Riya Das" [ref=f11e248] [cursor=pointer]:
+                - /url: /chats/8
+        - article [ref=f11e251]:
+          - button "View Aadhya Nair, 25" [ref=f11e252] [cursor=pointer]:
+            - img "Member profile of Aadhya Nair" [ref=f11e253]
+          - generic [ref=f11e258]: Online
+          - generic [ref=f11e260]:
+            - heading [level=2] [ref=f11e261]:
+              - text: Aadhya Nair, 25
+              - generic "Verified member" [ref=f11e262]
+            - paragraph [ref=f11e265]
+            - generic "Aadhya Nair contact options" [ref=f11e270]:
+              - button "video call with Aadhya Nair, 40 coins per minute" [ref=f11e271] [cursor=pointer]:
+                - generic [ref=f11e275]: Video Call
+              - button "audio call with Aadhya Nair, 20 coins per minute" [ref=f11e276] [cursor=pointer]
+              - link "Chat with Aadhya Nair" [ref=f11e279] [cursor=pointer]:
+                - /url: /chats/1
+  - contentinfo [ref=f11e130]:
+    - generic [ref=f11e131]:
+      - link "LUVZY home" [ref=f11e132] [cursor=pointer]:
+        - /url: /
+        - img "LUVZY" [ref=f11e133]
+      - paragraph [ref=f11e134]: © 2026 LUVZY. All rights reserved.
+  - status

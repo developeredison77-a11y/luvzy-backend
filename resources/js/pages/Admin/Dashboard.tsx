@@ -3,7 +3,7 @@ import AdminTableStatus from '@/components/admin/AdminTableStatus';
 import AnalyticsFilterBar from '@/components/admin/AnalyticsFilterBar';
 import { Head } from '@inertiajs/react';
 import {
-    Activity, ArrowUpRight, CreditCard, ShieldAlert, Sparkles, Users, Wallet,
+    Activity, ArrowUpRight, Coins, CreditCard, PhoneCall, ReceiptText, ShieldAlert, Sparkles, Users, Wallet,
     type LucideIcon,
 } from 'lucide-react';
 import {
@@ -18,11 +18,18 @@ type LedgerTrend = {
     unitCode: string;
     points: { bucket: string; label: string; credits: number; debits: number; creditedUnits: string; debitedUnits: string }[];
 };
+type PaymentMetrics = {
+    purchases: number; coinsSold: number; coinsClawedBack: number; clawbackShortfall: number; refundedPurchases: number;
+    byCurrency: { currency: string; purchases: number; grossMinor: number; refundedMinor: number; coinsSold: number }[];
+};
+type UsageMetrics = { coinsConsumedByCalls: number; coinsConsumedByChat: number; hostEarningsFromCallsPaise: number; hostEarningsFromChatPaise: number; hostEarningsAccruedPaise: number };
+type EarningsMetrics = { totalPaise: number; hostPaise: number; companyPaise: number };
+type CallMetrics = { total: number; statuses: Record<string, number>; types: Record<string, number>; billedMinutes: number; coinsCharged: number; hostEarningsPaise: number };
 type Props = {
     filters: Filters;
     range: { from: string; to: string; timezone: string };
     generatedAt: string;
-    can: { usersView: boolean; reportsReview: boolean; walletsView: boolean; withdrawalsReview: boolean; storiesModerate: boolean };
+    can: { usersView: boolean; reportsReview: boolean; walletsView: boolean; withdrawalsReview: boolean; storiesModerate: boolean; paymentsView: boolean; callsView: boolean };
     summary: {
         totalUsers: number;
         newUsersInPeriod: number;
@@ -45,7 +52,11 @@ type Props = {
                 debitsInPeriod: number;
             };
             withdrawals?: { pendingCount: number; requestedInPeriod: number; statusCounts: Record<string, number> };
+            payments?: PaymentMetrics;
+            usage?: UsageMetrics;
+            earnings?: EarningsMetrics;
         };
+        calls?: CallMetrics;
     };
     recentUsers: { id: number; status: string; createdAt: string | null }[];
     recentLedgerEntries: {
@@ -57,6 +68,8 @@ type Props = {
 
 const panelClass = 'min-w-0 rounded-2xl border border-[#e9e5f5] bg-white p-5 shadow-[0_12px_36px_-26px_rgba(52,31,94,.28)] sm:p-6';
 const number = (value: number | string) => new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(Number(value));
+const money = (minor: number, currency = 'INR') => new Intl.NumberFormat('en-IN', { style: 'currency', currency }).format(minor / 100);
+const moneyByCurrency = (rows: PaymentMetrics['byCurrency'], pick: (row: PaymentMetrics['byCurrency'][number]) => number) => rows.length ? rows.map((row) => money(pick(row), row.currency)).join(' · ') : money(0);
 const dateTime = (value: string | null, timezone: string) => value
     ? new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short', timeZone: timezone }).format(new Date(value))
     : '—';
@@ -95,6 +108,16 @@ export default function Dashboard({ filters, range, generatedAt, can, summary, r
         { title: 'New registrations', value: number(summary.newUsersInPeriod), detail: `${range.from} – ${range.to}`, icon: ArrowUpRight, href: can.usersView ? '/admin/users' : undefined },
         ...(can.walletsView && metrics.finance?.wallets ? [{ title: 'Wallet ledger entries', value: number(metrics.finance.wallets.ledgerEntriesInPeriod), detail: 'Credits and debits in selected range', icon: Wallet }] : []),
         ...(can.withdrawalsReview && metrics.finance?.withdrawals ? [{ title: 'Pending withdrawals', value: number(metrics.finance.withdrawals.pendingCount), detail: 'Current requests awaiting review', icon: CreditCard, href: '/admin/withdrawals' }] : []),
+        ...(can.paymentsView && metrics.finance?.payments ? [
+            { title: 'Purchase collections', value: moneyByCurrency(metrics.finance.payments.byCurrency, (row) => row.grossMinor), detail: `${number(metrics.finance.payments.purchases)} paid purchases in selected range`, icon: ReceiptText, href: '/admin/payments' },
+            { title: 'Coins sold', value: number(metrics.finance.payments.coinsSold), detail: 'Credited from paid purchases', icon: Coins, href: '/admin/payments' },
+            { title: 'Purchase refunds', value: moneyByCurrency(metrics.finance.payments.byCurrency, (row) => row.refundedMinor), detail: `${number(metrics.finance.payments.refundedPurchases)} purchases refunded · ${number(metrics.finance.payments.coinsClawedBack)} coins clawed back`, icon: CreditCard, href: '/admin/payments' },
+        ] : []),
+        ...(can.walletsView && metrics.finance?.earnings ? [
+            { title: 'Total earnings', value: money(metrics.finance.earnings.totalPaise), detail: 'Value of coins spent on paid chats and calls in selected range', icon: Coins },
+            { title: 'Host earned', value: money(metrics.finance.earnings.hostPaise), detail: 'Host share credited for those chats and calls', icon: Wallet },
+            { title: 'LUVZY earned', value: money(metrics.finance.earnings.companyPaise), detail: 'Total earnings minus host earned', icon: Sparkles },
+        ] : []),
         ...(can.reportsReview && metrics.moderation ? [{ title: 'Open reports', value: number(metrics.moderation.openUserReports + metrics.moderation.openStoryReports), detail: 'User and story reports', icon: ShieldAlert, href: '/admin/reports' }] : []),
     ];
 
@@ -142,7 +165,7 @@ export default function Dashboard({ filters, range, generatedAt, can, summary, r
             </div>
 
             {can.usersView && <section className={`${panelClass} overflow-hidden`}>
-                <SectionHeading title="Recent registrations" description="Most recently created member accounts" action={<a href="/admin/users" className="text-xs font-semibold text-violet-700 hover:text-violet-900">View members</a>} />
+                <SectionHeading title="Recent registrations" description="Most recently created member accounts" action={<a href="/admin/users" className="inline-flex min-h-9 items-center rounded-md text-xs font-semibold text-violet-700 hover:text-violet-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-500">View members</a>} />
                 <div className="mt-4 overflow-x-auto"><table className="w-full min-w-[400px] text-left text-xs"><thead><tr className="border-y border-slate-100 bg-violet-50/50 text-[10px] uppercase tracking-wide text-slate-500"><th className="px-3 py-3 font-semibold">Member ID</th><th className="px-3 py-3 font-semibold">Status</th><th className="px-3 py-3 font-semibold">Registered</th></tr></thead><tbody>{recentUsers.map((user) => <tr key={user.id} className="border-b border-slate-100 last:border-0"><td className="px-3 py-3 font-semibold text-slate-700">#{user.id}</td><td className="px-3 py-3"><AdminTableStatus status={user.status} /></td><td className="px-3 py-3 text-slate-500">{dateTime(user.createdAt, range.timezone)}</td></tr>)}{!recentUsers.length && <tr><td colSpan={3} className="px-3 py-5 text-center text-slate-400">No member records found.</td></tr>}</tbody></table></div>
             </section>}
 
@@ -155,22 +178,26 @@ export default function Dashboard({ filters, range, generatedAt, can, summary, r
                 {can.reportsReview && metrics.moderation && <OperationalCard title="Open user reports" value={metrics.moderation.openUserReports} detail={`${number(metrics.moderation.urgentUserReports)} urgent`} icon={ShieldAlert} />}
                 {can.reportsReview && metrics.moderation && <OperationalCard title="Open story reports" value={metrics.moderation.openStoryReports} detail={`${number(metrics.moderation.urgentStoryReports)} urgent`} icon={ShieldAlert} />}
                 {can.storiesModerate && metrics.stories && <OperationalCard title="Active stories" value={metrics.stories.active} detail={`${number(metrics.stories.createdInPeriod)} created in range`} icon={Sparkles} />}
+                {can.callsView && metrics.calls && <OperationalCard title="Calls" value={metrics.calls.total} detail={`${number(metrics.calls.statuses.ended ?? 0)} ended · ${number(metrics.calls.statuses.missed ?? 0)} missed · ${number(metrics.calls.statuses.rejected ?? 0)} rejected`} icon={PhoneCall} />}
+                {can.callsView && metrics.calls && <OperationalCard title="Billed call minutes" value={metrics.calls.billedMinutes} detail={`${number(metrics.calls.coinsCharged)} coins charged to callers`} icon={PhoneCall} />}
+                {can.walletsView && metrics.finance?.usage && <OperationalCard title="Coins consumed" value={metrics.finance.usage.coinsConsumedByCalls + metrics.finance.usage.coinsConsumedByChat} detail={`${number(metrics.finance.usage.coinsConsumedByCalls)} calls · ${number(metrics.finance.usage.coinsConsumedByChat)} chat extensions`} icon={Coins} />}
+                {can.walletsView && metrics.finance?.usage && <OperationalCard title="Host earnings accrued" value={money(metrics.finance.usage.hostEarningsAccruedPaise)} detail={`${money(metrics.finance.usage.hostEarningsFromCallsPaise)} calls · ${money(metrics.finance.usage.hostEarningsFromChatPaise)} chat`} icon={Wallet} />}
                 {can.withdrawalsReview && metrics.finance?.withdrawals && <OperationalCard title="Withdrawal requests" value={metrics.finance.withdrawals.pendingCount} detail={`${number(metrics.finance.withdrawals.requestedInPeriod)} requested in range`} icon={Wallet} />}
             </section>
 
             {can.withdrawalsReview && <section className={`${panelClass} overflow-hidden`}>
-                <SectionHeading title="Recent withdrawal requests" description={`Requests recorded · ${range.from} to ${range.to}`} action={<a href="/admin/withdrawals" className="text-xs font-semibold text-violet-700 hover:text-violet-900">Review withdrawals</a>} />
+                <SectionHeading title="Recent withdrawal requests" description={`Requests recorded · ${range.from} to ${range.to}`} action={<a href="/admin/withdrawals" className="inline-flex min-h-9 items-center rounded-md text-xs font-semibold text-violet-700 hover:text-violet-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-500">Review withdrawals</a>} />
                 <div className="mt-4 overflow-x-auto"><table className="w-full min-w-[500px] text-left text-xs"><thead><tr className="border-y border-slate-100 bg-violet-50/50 text-[10px] uppercase tracking-wide text-slate-500"><th className="px-3 py-3 font-semibold">Request</th><th className="px-3 py-3 font-semibold">Currency</th><th className="px-3 py-3 font-semibold">Status</th><th className="px-3 py-3 font-semibold">Requested</th></tr></thead><tbody>{recentWithdrawals.map((withdrawal) => <tr key={withdrawal.id} className="border-b border-slate-100 last:border-0"><td className="px-3 py-3 font-semibold text-slate-700">{withdrawal.reference}</td><td className="px-3 py-3 text-slate-600">{withdrawal.currency}</td><td className="px-3 py-3"><AdminTableStatus status={withdrawal.status} /></td><td className="px-3 py-3 text-slate-500">{dateTime(withdrawal.requestedAt, range.timezone)}</td></tr>)}{!recentWithdrawals.length && <tr><td colSpan={4} className="px-3 py-5 text-center text-slate-400">No withdrawal requests in this date range.</td></tr>}</tbody></table></div>
             </section>}
 
             <section className={panelClass}>
                 <div className="flex items-center gap-2"><Activity aria-hidden="true" className="size-4 text-violet-700" /><h2 className="text-sm font-semibold text-[#24134b]">Data availability</h2></div>
-                <p className="mt-1 text-[11px] text-slate-400">These metrics stay unavailable until their source events are stored by the application.</p>
+                <p className="mt-1 text-[11px] text-slate-400">Metrics marked unavailable stay that way until their source events are stored by the application.</p>
                 <div className="mt-4 grid gap-3 md:grid-cols-3">{[
                     ['Payments and collections', availability.payments],
                     ['Call and chat activity', availability.callsAndChat],
                     ['Recognized revenue', availability.recognizedRevenue],
-                ].map(([label, item]) => <div key={label as string} className="rounded-xl border border-slate-100 bg-slate-50/60 p-4"><p className="text-xs font-semibold text-slate-700">{label as string}</p><p className="mt-2 text-[11px] leading-5 text-slate-500">{(item as { reason: string }).reason}</p></div>)}</div>
+                ].map(([label, item]) => <div key={label as string} className="rounded-xl border border-slate-100 bg-slate-50/60 p-4"><p className="text-xs font-semibold text-slate-700">{label as string}</p>{label === 'Payments and collections' && can.paymentsView && metrics.finance?.payments && <p className="mt-2 text-[11px] font-semibold leading-5 text-slate-700">{moneyByCurrency(metrics.finance.payments.byCurrency, (row) => row.grossMinor)} gross · {number(metrics.finance.payments.purchases)} purchases · {number(metrics.finance.payments.coinsSold)} coins sold</p>}{label === 'Call and chat activity' && can.callsView && metrics.calls && <p className="mt-2 text-[11px] font-semibold leading-5 text-slate-700">{number(metrics.calls.total)} calls · {number(metrics.calls.billedMinutes)} billed minutes · {number(metrics.calls.coinsCharged)} coins charged</p>}<p className="mt-2 text-[11px] leading-5 text-slate-500">{(item as { reason: string }).reason}</p></div>)}</div>
             </section>
         </div>
     </AdminLayout>;
@@ -180,6 +207,6 @@ function EmptyState({ message }: { message: string }) {
     return <div className="grid h-full min-h-40 place-items-center rounded-xl bg-slate-50/70 px-4 text-center text-xs text-slate-400">{message}</div>;
 }
 
-function OperationalCard({ title, value, detail, icon: Icon }: { title: string; value: number; detail: string; icon: LucideIcon }) {
-    return <article className="rounded-2xl border border-[#e9e5f5] bg-white p-4 shadow-[0_12px_36px_-26px_rgba(52,31,94,.28)]"><div className="flex items-center gap-2"><span className="grid size-8 place-items-center rounded-lg bg-violet-50 text-violet-700"><Icon aria-hidden="true" className="size-4" /></span><p className="text-xs font-semibold text-slate-600">{title}</p></div><p className="mt-3 text-xl font-semibold tabular-nums text-[#24134b]">{number(value)}</p><p className="mt-1 text-[10px] text-slate-400">{detail}</p></article>;
+function OperationalCard({ title, value, detail, icon: Icon }: { title: string; value: number | string; detail: string; icon: LucideIcon }) {
+    return <article className="rounded-2xl border border-[#e9e5f5] bg-white p-4 shadow-[0_12px_36px_-26px_rgba(52,31,94,.28)]"><div className="flex items-center gap-2"><span className="grid size-8 place-items-center rounded-lg bg-violet-50 text-violet-700"><Icon aria-hidden="true" className="size-4" /></span><p className="text-xs font-semibold text-slate-600">{title}</p></div><p className="mt-3 text-xl font-semibold tabular-nums text-[#24134b]">{typeof value === 'number' ? number(value) : value}</p><p className="mt-1 text-[10px] text-slate-400">{detail}</p></article>;
 }

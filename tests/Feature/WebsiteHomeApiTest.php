@@ -4,9 +4,10 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
-use App\Models\City;
 use App\Models\CommunityPost;
+use App\Models\Interest;
 use App\Models\Story;
+use App\Models\StorySetting;
 use App\Models\User;
 use App\Models\UserInteraction;
 use Illuminate\Contracts\Filesystem\Filesystem;
@@ -34,7 +35,7 @@ final class WebsiteHomeApiTest extends TestCase
         $sameType = $this->member('boy');
         $suspended = $this->member('girl', null, 'suspended');
         UserInteraction::query()->create(['user_id' => $viewer->id, 'target_user_id' => $eligible->id, 'type' => 'like']);
-        UserInteraction::query()->create(['user_id' => $eligible->id, 'target_user_id' => $viewer->id, 'type' => 'interest']);
+        Interest::query()->create(['user_id' => $eligible->id, 'target_user_id' => $viewer->id]);
         CommunityPost::query()->create(['user_id' => $eligible->id, 'body' => 'Persisted community update']);
 
         $this->actingAs($viewer)->getJson('/api/v1/home')->assertOk()
@@ -61,7 +62,7 @@ final class WebsiteHomeApiTest extends TestCase
         $target = $this->member('girl');
         $sameType = $this->member('boy');
         $minor = $this->member('girl', now()->subYears(17)->toDateString());
-        UserInteraction::query()->create(['user_id' => $viewer->id, 'target_user_id' => $target->id, 'type' => 'interest']);
+        Interest::query()->create(['user_id' => $viewer->id, 'target_user_id' => $target->id]);
 
         $this->getJson("/api/v1/home/profiles/{$target->id}")->assertUnauthorized();
         $this->actingAs($viewer)->getJson("/api/v1/home/profiles/{$target->id}")->assertOk()
@@ -75,7 +76,122 @@ final class WebsiteHomeApiTest extends TestCase
 
         $incomplete = $this->member('boy');
         $incomplete->profile->forceFill(['date_of_birth' => null, 'city' => null])->save();
-        $this->actingAs($incomplete)->getJson("/api/v1/home/profiles/{$target->id}")->assertForbidden();
+        $this->actingAs($incomplete)->getJson("/api/v1/home/profiles/{$target->id}")->assertOk()
+            ->assertJsonPath('data.id', $target->id);
+    }
+
+    public function test_explore_returns_verified_adult_counterpart_profiles_for_each_viewer_role(): void
+    {
+        $girlViewer = $this->member('girl');
+        $girlViewer->profile->forceFill(['city' => null])->save();
+        $verifiedBoy = $this->member('boy');
+        $verifiedBoy->profile->forceFill(['date_of_birth' => null, 'city' => null])->save();
+        $unverifiedBoy = $this->member('boy');
+        $unverifiedBoy->profile->forceFill(['date_of_birth' => null, 'city' => null])->save();
+        $unverifiedBoy->forceFill(['is_verified' => false])->save();
+        $unverifiedBoy->forceFill(['profile_image_path' => 'profiles/unverified.jpg'])->save();
+        $sameRoleGirl = $this->member('girl');
+
+        $this->getJson('/api/v1/home/explore')->assertUnauthorized();
+        $this->actingAs($girlViewer)->getJson('/api/v1/home/explore')->assertOk()
+            ->assertJsonPath('meta.total', 1)
+            ->assertJsonPath('data.0.id', $verifiedBoy->id)
+            ->assertJsonPath('data.0.role', 'boy')
+            ->assertJsonPath('data.0.verified', true)
+            ->assertJsonMissing(['id' => $unverifiedBoy->id])
+            ->assertJsonMissing(['id' => $sameRoleGirl->id]);
+        $girlViewer->profile->forceFill(['city' => 'Pune'])->save();
+        $this->actingAs($girlViewer)->getJson("/api/v1/home/profiles/{$unverifiedBoy->id}")->assertNotFound();
+        $this->get("/api/v1/home/profiles/{$unverifiedBoy->id}/photo")->assertNotFound();
+
+        $boyViewer = $this->member('boy');
+        $boyViewer->profile->forceFill(['date_of_birth' => null, 'city' => null])->save();
+        $verifiedGirl = $this->member('girl');
+        $verifiedGirl->profile->forceFill(['city' => null])->save();
+        $unverifiedGirl = $this->member('girl');
+        $unverifiedGirl->profile->forceFill(['city' => null])->save();
+        $unverifiedGirl->forceFill(['is_verified' => false])->save();
+        $this->actingAs($boyViewer)->getJson('/api/v1/home/explore')->assertOk()
+            ->assertJsonPath('meta.total', 3)
+            ->assertJsonFragment(['id' => $girlViewer->id, 'role' => 'girl', 'verified' => true])
+            ->assertJsonFragment(['id' => $sameRoleGirl->id, 'role' => 'girl', 'verified' => true])
+            ->assertJsonFragment(['id' => $verifiedGirl->id, 'role' => 'girl', 'verified' => true])
+            ->assertJsonMissing(['id' => $unverifiedGirl->id]);
+    }
+
+    public function test_explore_filters_and_load_more_use_verified_database_profiles(): void
+    {
+        $viewer = $this->member('boy');
+        $profiles = [];
+        for ($index = 1; $index <= 9; $index++) {
+            $profile = $this->member('girl', now()->subYears(23)->toDateString());
+            $profile->profile->forceFill([
+                'city' => 'Pune',
+                'occupation' => 'Composer '.$index,
+                'interests' => ['Music'],
+            ])->save();
+            $profiles[] = $profile;
+        }
+        $otherCity = $this->member('girl', now()->subYears(23)->toDateString());
+        $otherCity->profile->forceFill(['city' => 'Delhi', 'interests' => ['Music']])->save();
+        $unverified = $this->member('girl', now()->subYears(23)->toDateString());
+        $unverified->forceFill(['is_verified' => false])->save();
+
+        $this->actingAs($viewer)->getJson('/api/v1/home/explore?age_range=18-24&interest=Music&actions[]=chat&city=Pune&q=Composer')
+            ->assertOk()
+            ->assertJsonPath('meta.total', 9)
+            ->assertJsonPath('meta.current_page', 1)
+            ->assertJsonPath('meta.last_page', 2)
+            ->assertJsonCount(8, 'data')
+            ->assertJsonPath('data.0.available_actions.0', 'video')
+            ->assertJsonPath('filters.cities', [])
+            ->assertJsonPath('filters.interests', [])
+            ->assertJsonFragment(['id' => $profiles[0]->id])
+            ->assertJsonMissing(['id' => $unverified->id]);
+
+        $this->getJson('/api/v1/home/explore?page=2&city=Pune')->assertOk()
+            ->assertJsonPath('meta.current_page', 2)
+            ->assertJsonPath('meta.last_page', 2)
+            ->assertJsonCount(1, 'data');
+    }
+
+    public function test_favorites_only_explore_returns_verified_counterpart_likes_and_interests(): void
+    {
+        $girlViewer = $this->member('girl');
+        $likedBoy = $this->member('boy');
+        $interestedBoy = $this->member('boy');
+        $unlikedBoy = $this->member('boy');
+        $unverifiedBoy = $this->member('boy');
+        $unverifiedBoy->forceFill(['is_verified' => false])->save();
+        UserInteraction::query()->create(['user_id' => $girlViewer->id, 'target_user_id' => $likedBoy->id, 'type' => 'like']);
+        Interest::query()->create(['user_id' => $girlViewer->id, 'target_user_id' => $interestedBoy->id]);
+
+        $this->actingAs($girlViewer)->getJson('/api/v1/home/explore?favorites_only=1&per_page=1')
+            ->assertOk()
+            ->assertJsonPath('meta.total', 2)
+            ->assertJsonPath('meta.last_page', 2)
+            ->assertJsonPath('filters.cities', [])
+            ->assertJsonPath('filters.interests', [])
+            ->assertJsonPath('data.0.role', 'boy')
+            ->assertJsonMissing(['id' => $unlikedBoy->id])
+            ->assertJsonMissing(['id' => $unverifiedBoy->id]);
+        $this->getJson('/api/v1/home/explore?favorites_only=1&page=2&per_page=1')
+            ->assertOk()
+            ->assertJsonPath('meta.current_page', 2)
+            ->assertJsonCount(1, 'data');
+
+        $boyViewer = $this->member('boy');
+        $likedGirl = $this->member('girl');
+        $interestedGirl = $this->member('girl');
+        Interest::query()->create(['user_id' => $boyViewer->id, 'target_user_id' => $interestedGirl->id]);
+        UserInteraction::query()->create(['user_id' => $boyViewer->id, 'target_user_id' => $likedGirl->id, 'type' => 'like']);
+
+        // A like (Home's heart) and an interest (profile page) are one "interested" state for both profile types.
+        $ids = collect($this->actingAs($boyViewer)->getJson('/api/v1/home/explore?favorites_only=1')
+            ->assertOk()
+            ->assertJsonPath('meta.total', 2)
+            ->json('data'))->pluck('id')->sort()->values()->all();
+        $this->assertSame(collect([$likedGirl->id, $interestedGirl->id])->sort()->values()->all(), $ids);
     }
 
     public function test_interaction_is_validated_scoped_to_active_counterpart_and_idempotent(): void
@@ -123,11 +239,6 @@ final class WebsiteHomeApiTest extends TestCase
     public function test_profile_completion_requires_an_adult_birth_date_and_persists_submitted_details(): void
     {
         $viewer = $this->member('girl', null);
-        $canonicalCity = City::query()->create([
-            'name' => 'Bengaluru', 'state' => 'Karnataka', 'state_code' => 'KA',
-            'slug' => 'bengaluru', 'is_active' => true, 'sort_order' => 1,
-        ]);
-
         $this->actingAs($viewer)->patchJson('/api/v1/home/profile', [
             'date_of_birth' => now()->subYears(17)->toDateString(),
             'city' => 'Bengaluru',
@@ -150,7 +261,6 @@ final class WebsiteHomeApiTest extends TestCase
         ])->assertOk();
 
         $this->assertSame('Bengaluru', $viewer->fresh()->profile->city);
-        $this->assertSame($canonicalCity->id, $viewer->fresh()->profile->city_id);
         $this->assertSame(['Travel', 'Music'], $viewer->fresh()->profile->interests);
         $this->actingAs($viewer->fresh())->getJson('/api/v1/home')->assertJsonPath('profile.age', 25);
     }
@@ -180,11 +290,15 @@ final class WebsiteHomeApiTest extends TestCase
                 ->assertJsonCount(0, 'people')
                 ->assertJsonCount(0, 'stories')
                 ->assertJsonCount(0, 'posts');
-            $this->get(route('api.website.home.story-media', ['story' => $story->id]))->assertForbidden();
-            $this->get(route('api.website.home.profile-photo', ['user' => $target->id]))->assertForbidden();
+            $this->get(route('api.website.home.story-media', ['story' => $story->id]))->assertNotFound();
+            $this->get(route('api.website.home.profile-photo', ['user' => $target->id]))
+                ->assertStatus($viewer->is($incomplete) ? 200 : 403);
             $this->postJson('/api/v1/home/posts', ['body' => 'Not eligible'])->assertForbidden();
-            $this->post('/api/v1/home/stories', ['media' => UploadedFile::fake()->image('blocked.png')], ['Accept' => 'application/json'])->assertForbidden();
-            $this->putJson("/api/v1/home/interactions/{$target->id}", ['type' => 'like', 'active' => true])->assertForbidden();
+            // Stories accept a blank date of birth and city (18+ confirmed at sign-up); a saved under-18 date is refused.
+            $this->post('/api/v1/home/stories', ['media' => UploadedFile::fake()->image('blocked.png')], ['Accept' => 'application/json'])
+                ->assertStatus($viewer->is($incomplete) ? 201 : 403);
+            $this->putJson("/api/v1/home/interactions/{$target->id}", ['type' => 'like', 'active' => true])
+                ->assertStatus($viewer->is($incomplete) ? 200 : 403);
             $this->patchJson('/api/v1/home/presence', ['online' => true])->assertForbidden();
         }
     }
@@ -211,6 +325,7 @@ final class WebsiteHomeApiTest extends TestCase
     {
         Storage::fake('local');
         $viewer = $this->member('girl');
+        StorySetting::current()->forceFill(['daily_submission_limit' => 1])->save();
         $viewer->stories()->create([
             'media_type' => 'video',
             'media_size_bytes' => 50 * 1024 * 1024,
@@ -236,7 +351,7 @@ final class WebsiteHomeApiTest extends TestCase
         Storage::disk('local')->put($activePath, 'active');
         $expired = $viewer->stories()->create([
             'media_type' => 'image', 'media_size_bytes' => 7, 'media_path' => $expiredPath,
-            'status' => 'active', 'expires_at' => now()->subMinute(),
+            'status' => 'active', 'published_at' => now()->subDay(), 'expires_at' => now()->subMinute(),
         ]);
         DB::table('story_status_histories')->insert([
             'story_id' => $expired->id, 'admin_user_id' => null, 'from_status' => 'active',
@@ -244,25 +359,25 @@ final class WebsiteHomeApiTest extends TestCase
         ]);
         $active = $viewer->stories()->create([
             'media_type' => 'image', 'media_size_bytes' => 6, 'media_path' => $activePath,
-            'status' => 'active', 'expires_at' => now()->addHour(),
+            'status' => 'active', 'published_at' => now(), 'expires_at' => now()->addHour(),
         ]);
-        $noExpiryPath = 'website/stories/no-expiry.jpg';
-        Storage::disk('local')->put($noExpiryPath, 'no expiry');
-        $noExpiry = $viewer->stories()->create([
-            'media_type' => 'image', 'media_size_bytes' => 9, 'media_path' => $noExpiryPath,
-            'status' => 'active', 'expires_at' => null,
+        $pendingPath = 'website/stories/pending.jpg';
+        Storage::disk('local')->put($pendingPath, 'pending');
+        $pending = $viewer->stories()->create([
+            'media_type' => 'image', 'media_size_bytes' => 9, 'media_path' => $pendingPath,
+            'status' => 'pending', 'expires_at' => null,
         ]);
 
-        $this->actingAs($viewer)->getJson('/api/v1/home')->assertJsonMissing(['id' => $noExpiry->id]);
-        $this->get(route('api.website.home.story-media', ['story' => $noExpiry->id]))->assertNotFound();
+        $this->actingAs($viewer)->getJson('/api/v1/home')->assertJsonMissing(['id' => $pending->id]);
+        $this->get(route('api.website.home.story-media', ['story' => $pending->id]))->assertOk();
 
         $this->artisan('website:prune-expired-stories')->assertExitCode(0);
 
         Storage::disk('local')->assertMissing($expiredPath);
-        Storage::disk('local')->assertMissing($noExpiryPath);
+        Storage::disk('local')->assertExists($pendingPath);
         Storage::disk('local')->assertExists($activePath);
         $this->assertDatabaseHas('stories', ['id' => $expired->id, 'media_path' => null]);
-        $this->assertDatabaseHas('stories', ['id' => $noExpiry->id, 'media_path' => null]);
+        $this->assertDatabaseHas('stories', ['id' => $pending->id, 'media_path' => $pendingPath, 'status' => 'pending']);
         $this->assertDatabaseHas('stories', ['id' => $active->id]);
         $this->assertDatabaseHas('story_status_histories', ['story_id' => $expired->id, 'reason' => 'Moderation review retained']);
     }
@@ -309,6 +424,7 @@ final class WebsiteHomeApiTest extends TestCase
             'media_type' => 'image',
             'media_path' => UploadedFile::fake()->image('story.png')->store('website/stories', 'local'),
             'status' => 'active',
+            'published_at' => now(),
             'expires_at' => now()->addHours(2),
         ]);
         $withoutCity = $this->member('girl');
@@ -319,6 +435,7 @@ final class WebsiteHomeApiTest extends TestCase
             'media_type' => 'image',
             'media_path' => UploadedFile::fake()->image('hidden.png')->store('website/stories', 'local'),
             'status' => 'active',
+            'published_at' => now(),
             'expires_at' => now()->addHours(2),
         ]);
         $unicodeBlankCity = $this->member('girl');
@@ -328,6 +445,7 @@ final class WebsiteHomeApiTest extends TestCase
             'media_type' => 'image',
             'media_path' => UploadedFile::fake()->image('unicode-blank.png')->store('website/stories', 'local'),
             'status' => 'active',
+            'published_at' => now(),
             'expires_at' => now()->addHours(2),
         ]);
         $otherCity = $this->member('girl');
@@ -339,15 +457,12 @@ final class WebsiteHomeApiTest extends TestCase
             'media_type' => 'image',
             'media_path' => UploadedFile::fake()->image('other-city.png')->store('website/stories', 'local'),
             'status' => 'active',
+            'published_at' => now(),
             'expires_at' => now()->addHours(2),
         ]);
-        $canonicalCity = City::query()->create([
-            'name' => 'Canonical City', 'state' => 'Karnataka', 'state_code' => 'KA',
-            'slug' => 'canonical-city', 'is_active' => true, 'sort_order' => 1,
-        ]);
-        $cityIdOnly = $this->member('girl');
-        $cityIdOnly->profile->forceFill(['city' => null, 'city_id' => $canonicalCity->id])->save();
-        $cityIdOnly->forceFill(['profile_image_path' => 'website/profiles/canonical-city.jpg'])->save();
+        $freeTextCity = $this->member('girl');
+        $freeTextCity->profile->forceFill(['city' => 'Canonical City'])->save();
+        $freeTextCity->forceFill(['profile_image_path' => 'website/profiles/canonical-city.jpg'])->save();
         Storage::disk('local')->put('website/profiles/canonical-city.jpg', 'profile photo');
 
         $this->actingAs($viewer)->putJson("/api/v1/home/stories/{$story->id}/reaction", ['reaction' => '❤️', 'active' => true])->assertOk();
@@ -358,24 +473,25 @@ final class WebsiteHomeApiTest extends TestCase
             ->assertJsonFragment(['id' => $story->id, 'reaction' => '❤️', 'reaction_count' => 1])
             ->assertJsonFragment(['body' => 'A database-backed reply']);
 
-        $this->actingAs($sameRoleViewer)->putJson("/api/v1/home/stories/{$story->id}/reaction", ['reaction' => '👍', 'active' => true])->assertNotFound();
+        $this->actingAs($sameRoleViewer)->putJson("/api/v1/home/stories/{$story->id}/reaction", ['reaction' => '😢', 'active' => true])->assertNotFound();
         $this->actingAs($viewer);
-        $this->get(route('api.website.home.story-media', ['story' => $hiddenStory->id]))->assertNotFound();
+        $this->get(route('api.website.home.story-media', ['story' => $hiddenStory->id]))->assertOk();
         $this->getJson('/api/v1/home')->assertJsonMissing(['id' => $unicodeBlankCity->id]);
-        $this->get(route('api.website.home.story-media', ['story' => $unicodeBlankStory->id]))->assertNotFound();
+        // Stories do not need a city (2026-11-20 decision), so a blank-city member's story is still shown.
+        $this->get(route('api.website.home.story-media', ['story' => $unicodeBlankStory->id]))->assertOk();
         $this->get(route('api.website.home.profile-photo', ['user' => $withoutCity->id]))->assertNotFound();
         $this->getJson('/api/v1/home')->assertJsonFragment(['id' => $otherCity->id]);
         $this->get(route('api.website.home.story-media', ['story' => $otherCityStory->id]))->assertOk();
         $this->get(route('api.website.home.profile-photo', ['user' => $otherCity->id]))->assertOk();
-        $this->getJson('/api/v1/home')->assertJsonFragment(['id' => $cityIdOnly->id, 'city' => 'Canonical City']);
-        $this->get(route('api.website.home.profile-photo', ['user' => $cityIdOnly->id]))->assertOk();
+        $this->getJson('/api/v1/home')->assertJsonFragment(['id' => $freeTextCity->id, 'city' => 'Canonical City']);
+        $this->get(route('api.website.home.profile-photo', ['user' => $freeTextCity->id]))->assertOk();
         $this->actingAs($viewer)->putJson("/api/v1/home/stories/{$story->id}/reaction", ['reaction' => '❤️', 'active' => false])->assertOk();
         $this->assertDatabaseMissing('story_reactions', ['story_id' => $story->id, 'user_id' => $viewer->id]);
     }
 
     private function member(string $type, ?string $dateOfBirth = null, string $status = 'active'): User
     {
-        $user = User::factory()->create(['status' => $status]);
+        $user = User::factory()->acceptedHostTermsIf($type === 'girl')->create(['status' => $status, 'is_verified' => true]);
         $user->profile()->create([
             'account_type' => $type,
             'date_of_birth' => $dateOfBirth ?? now()->subYears(25)->toDateString(),

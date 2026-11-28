@@ -1,0 +1,60 @@
+- generic [ref=f10e3]:
+  - banner [ref=f10e4]:
+    - link "LUVZY home" [ref=f10e5] [cursor=pointer]:
+      - /url: /home
+      - img "LUVZY · Meet, Talk, Connect" [ref=f10e6]
+    - navigation "Main navigation" [ref=f10e7]:
+      - link "Home" [ref=f10e8] [cursor=pointer]:
+        - /url: /home
+      - link "Explore" [ref=f10e12] [cursor=pointer]:
+        - /url: /explore
+      - link "Matches" [ref=f10e16] [cursor=pointer]:
+        - /url: /matches
+      - link "Chats" [ref=f10e19] [cursor=pointer]:
+        - /url: /chats
+      - link "Calls" [ref=f10e22] [cursor=pointer]:
+        - /url: /calls
+      - link "Earnings" [ref=f10e26] [cursor=pointer]:
+        - /url: /earnings
+    - generic [ref=f10e29]:
+      - 'button "Low balance: 0 coins. Show wallet options" [ref=f10e136] [cursor=pointer]':
+        - generic [ref=f10e142]: "0"
+        - generic [aria-hidden] [ref=f10e143]: "!"
+      - link "Notifications, 0 unread" [ref=f10e36] [cursor=pointer]:
+        - /url: /notifications
+      - link "My profile" [ref=f10e40] [cursor=pointer]:
+        - /url: /profile
+      - button "Open navigation menu" [ref=f10e41] [cursor=pointer]
+  - main [ref=f10e43]:
+    - generic [ref=f10e471]:
+      - generic [ref=f10e474]:
+        - generic [ref=f10e475]: FIND YOUR PEOPLE
+        - heading "Explore" [level=1] [ref=f10e476]
+        - paragraph [ref=f10e477]: Find amazing people in your city and beyond. Chat, call, and make real connections.
+      - generic [ref=f10e478]:
+        - textbox "Search people" [ref=f10e483]:
+          - /placeholder: Search people...
+          - text: Tara
+        - button "More Filters" [ref=f10e484] [cursor=pointer]
+      - article [ref=f10e488]:
+        - button "View Tara Pillai, 32" [ref=f10e489] [cursor=pointer]:
+          - img "Member profile of Tara Pillai" [ref=f10e490]
+        - generic [ref=f10e495]: Online
+        - generic [ref=f10e497]:
+          - heading [level=2] [ref=f10e498]:
+            - text: Tara Pillai, 32
+            - generic "Verified member" [ref=f10e499]
+          - paragraph [ref=f10e502]
+          - generic "Tara Pillai contact options" [ref=f10e507]:
+            - button "video call with Tara Pillai, 40 coins per minute" [ref=f10e508] [cursor=pointer]:
+              - generic [ref=f10e512]: Video Call
+            - button "audio call with Tara Pillai, 20 coins per minute" [ref=f10e513] [cursor=pointer]
+            - link "Chat with Tara Pillai" [ref=f10e516] [cursor=pointer]:
+              - /url: /chats/10
+  - contentinfo [ref=f10e130]:
+    - generic [ref=f10e131]:
+      - link "LUVZY home" [ref=f10e132] [cursor=pointer]:
+        - /url: /
+        - img "LUVZY" [ref=f10e133]
+      - paragraph [ref=f10e134]: © 2026 LUVZY. All rights reserved.
+  - status

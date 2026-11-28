@@ -16,6 +16,11 @@ use Illuminate\Support\Carbon;
 
 final class AdminDashboardMetricsService
 {
+    public function __construct(
+        private readonly FinanceUsageMetricsService $usage,
+        private readonly PlatformEarningsService $earnings,
+    ) {}
+
     public function for(AdminUser $admin, Carbon $from, Carbon $to): array
     {
         $metrics = [];
@@ -38,10 +43,12 @@ final class AdminDashboardMetricsService
 
         if ($admin->hasPermission('stories.moderate')) {
             $metrics['stories'] = [
-                'active' => Story::query()->where('status', 'active')->where(fn (Builder $query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()))->count(),
-                'expired' => Story::query()->where('status', 'active')->whereNotNull('expires_at')->where('expires_at', '<=', now())->count(),
+                // Same semantics as the admin Stories index: published (approved/active) and not yet expired; hidden
+                // stories are not "active" because members cannot see them.
+                'active' => Story::query()->whereIn('status', ['approved', 'active'])->whereNull('hidden_at')->where('expires_at', '>', now())->count(),
+                'expired' => Story::query()->whereIn('status', ['approved', 'active'])->whereNotNull('expires_at')->where('expires_at', '<=', now())->count(),
                 'removed' => Story::query()->where('status', 'removed')->count(),
-                'createdInPeriod' => Story::query()->whereBetween('created_at', [$from, $to])->count(),
+                'createdInPeriod' => Story::withTrashed()->whereBetween('created_at', [$from, $to])->count(),
             ];
         }
 
@@ -100,6 +107,19 @@ final class AdminDashboardMetricsService
                 'pendingByCurrency' => $pendingByCurrency,
                 'requestedInPeriod' => WithdrawalRequest::query()->whereBetween('requested_at', [$from, $to])->count(),
             ];
+        }
+
+        if ($admin->hasPermission('payments.view')) {
+            $metrics['finance']['payments'] = $this->usage->payments($from, $to);
+        }
+
+        if ($admin->hasPermission('wallets.view')) {
+            $metrics['finance']['usage'] = $this->usage->ledgerUsage($from, $to);
+            $metrics['finance']['earnings'] = $this->earnings->summary($from, $to);
+        }
+
+        if ($admin->hasPermission('calls.view')) {
+            $metrics['calls'] = $this->usage->calls($from, $to);
         }
 
         return $metrics;

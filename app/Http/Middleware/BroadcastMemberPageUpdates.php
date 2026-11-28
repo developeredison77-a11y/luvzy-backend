@@ -1,0 +1,183 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Middleware;
+
+use App\Events\MemberPageUpdated;
+use App\Models\CallSession;
+use App\Models\ChatConversation;
+use App\Models\Story;
+use App\Models\User;
+use Closure;
+use Illuminate\Contracts\Encryption\DecryptException;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Crypt;
+use Symfony\Component\HttpFoundation\Response;
+use Throwable;
+
+/** Broadcasts small private invalidation hints after successful member API writes. */
+final class BroadcastMemberPageUpdates
+{
+    public function handle(Request $request, Closure $next): Response
+    {
+        $response = $next($request);
+        $method = strtoupper($request->method());
+
+        if (! in_array($method, ['POST', 'PUT', 'PATCH', 'DELETE'], true)
+            || ! $response->isSuccessful()
+            || ! $request->user()
+            || $request->routeIs('api.calls.heartbeat', 'api.calls.token', 'api.website.spotlight.quote', 'api.website.home.stories.view', 'api.website.home.stories.reports.store')) {
+            return $response;
+        }
+
+        $resources = $this->resourcesFor('/'.ltrim($request->path(), '/'));
+        if ($resources === []) {
+            return $response;
+        }
+
+        $audienceRole = $this->sharedAudienceRole($request);
+        $recipientIds = $this->recipientIds($request);
+        if ($audienceRole !== null && $audienceRole === $request->user()->profile?->account_type) {
+            // The actor already receives the same invalidation through the shared audience channel.
+            $actorId = (int) $request->user()->getKey();
+            $recipientIds = array_values(array_filter($recipientIds, fn (int $userId): bool => $userId !== $actorId));
+        }
+
+        foreach ($recipientIds as $userId) {
+            try {
+                event(new MemberPageUpdated($userId, $resources));
+            } catch (Throwable $exception) {
+                // A realtime transport failure must never turn a committed API write into a failed response.
+                report($exception);
+            }
+        }
+
+        if ($audienceRole !== null) {
+            try {
+                event(new MemberPageUpdated(0, $resources, $audienceRole));
+            } catch (Throwable $exception) {
+                report($exception);
+            }
+        }
+
+        return $response;
+    }
+
+    /** @return list<string> */
+    private function resourcesFor(string $path): array
+    {
+        return match (true) {
+            str_starts_with($path, '/api/v1/chat/') => ['chat', 'home', 'notifications'],
+            str_starts_with($path, '/api/v1/calls/') => ['calls', 'wallet', 'earnings', 'home', 'notifications'],
+            str_starts_with($path, '/api/v1/wallet/'), str_starts_with($path, '/api/v1/payments/') => ['wallet', 'home'],
+            str_starts_with($path, '/api/v1/host/earnings/'), str_starts_with($path, '/api/v1/host/withdrawals'), str_starts_with($path, '/api/v1/host/payout-account') => ['earnings', 'wallet', 'home', 'notifications'],
+            str_starts_with($path, '/api/v1/notifications') => ['notifications', 'home'],
+            $path === '/api/v1/home/stories', str_starts_with($path, '/api/v1/home/stories/') => ['stories', 'home', 'notifications'],
+            str_starts_with($path, '/api/v1/home/interactions/'), str_contains($path, '/active-profiles/'), str_contains($path, '/active-girls/') => ['profiles', 'explore', 'favorites', 'likes', 'home'],
+            str_starts_with($path, '/api/v1/home/presence') => ['presence', 'explore', 'calls', 'home'],
+            str_starts_with($path, '/api/v1/home/profile'), str_starts_with($path, '/api/v1/profile-images/') => ['profile', 'explore', 'favorites', 'likes', 'home'],
+            str_starts_with($path, '/api/v1/spotlight/') => ['spotlight', 'wallet', 'home'],
+            str_starts_with($path, '/api/v1/host/plans/') => ['profile', 'explore', 'favorites', 'likes', 'chat', 'calls', 'earnings', 'home'],
+            str_starts_with($path, '/api/v1/safety/') => ['safety', 'explore', 'favorites', 'likes', 'home'],
+            str_starts_with($path, '/api/v1/account/') => ['account', 'profile'],
+            str_starts_with($path, '/api/v1/support/') => ['support', 'notifications'],
+            default => [],
+        };
+    }
+
+    private function sharedAudienceRole(Request $request): ?string
+    {
+        $path = '/'.ltrim($request->path(), '/');
+        $isStoryWrite = $path === '/api/v1/home/stories' || str_starts_with($path, '/api/v1/home/stories/');
+        $isStoryInteraction = $request->routeIs(
+            'api.website.home.stories.reaction',
+            'api.website.home.stories.comments.store',
+            'api.website.home.stories.replies.store',
+            'api.website.home.stories.comments.destroy',
+        );
+        $request->user()->loadMissing('profile');
+        $actorRole = $request->user()->profile?->account_type;
+
+        if ($isStoryInteraction) {
+            return in_array($actorRole, ['boy', 'girl'], true) ? $actorRole : null;
+        }
+
+        $sharesContent = $path === '/api/v1/home/presence'
+            || $path === '/api/v1/home/profile'
+            || str_starts_with($path, '/api/v1/profile-images/')
+            || $isStoryWrite;
+        if (! $sharesContent) {
+            return null;
+        }
+
+        return match ($actorRole) {
+            'boy' => 'girl',
+            'girl' => 'boy',
+            default => null,
+        };
+    }
+
+    /** @return list<int> */
+    private function recipientIds(Request $request): array
+    {
+        $ids = [(int) $request->user()->getKey()];
+
+        $conversation = $request->route('conversation');
+        if ($conversation instanceof ChatConversation) {
+            $ids[] = (int) $conversation->boy_user_id;
+            $ids[] = (int) $conversation->girl_user_id;
+        }
+
+        $story = $request->route('story');
+        if ($story instanceof Story) {
+            $ids[] = (int) $story->user_id;
+        }
+
+        $call = $request->route('call');
+        // The other participant is told only when the action changed the call. Hiding a call from one's own history
+        // and replays (ending an already ended call, accepting twice) concern the actor alone, so they cannot be
+        // repeated to flood the other side with refresh hints (blocks do not stop actions on an old shared call).
+        if ($call instanceof CallSession && ! $request->routeIs('api.calls.hide')
+            && CallSession::query()->whereKey($call->getKey())->value('status') !== $call->status) {
+            $ids[] = (int) $call->caller_id;
+            $ids[] = (int) $call->callee_id;
+        }
+
+        $target = $request->route('target');
+        if ($target instanceof User) {
+            $ids[] = (int) $target->getKey();
+        }
+
+        $profileKey = $request->route('profileKey');
+        if (! is_string($profileKey)) {
+            $profileKey = $request->input('profile_key');
+        }
+        if (is_string($profileKey)) {
+            try {
+                $encoded = strtr($profileKey, '-_', '+/');
+                $userId = Crypt::decryptString($encoded.str_repeat('=', (4 - strlen($encoded) % 4) % 4));
+                if (ctype_digit($userId)) {
+                    $ids[] = (int) $userId;
+                }
+            } catch (DecryptException) {
+                // The action already validated the profile key; do not let an invalid key block its API response.
+            }
+        }
+
+        $participantId = filter_var($request->input('participant_id'), FILTER_VALIDATE_INT);
+        if (is_int($participantId) && $participantId > 0) {
+            $actorId = (int) $request->user()->getKey();
+            $conversationExists = ChatConversation::query()
+                ->where(fn ($query) => $query
+                    ->where(fn ($pair) => $pair->where('boy_user_id', $actorId)->where('girl_user_id', $participantId))
+                    ->orWhere(fn ($pair) => $pair->where('girl_user_id', $actorId)->where('boy_user_id', $participantId)))
+                ->exists();
+            if ($conversationExists) {
+                $ids[] = $participantId;
+            }
+        }
+
+        return array_values(array_unique(array_filter($ids, fn (int $id): bool => $id > 0)));
+    }
+}

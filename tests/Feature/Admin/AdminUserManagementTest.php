@@ -2,14 +2,19 @@
 
 namespace Tests\Feature\Admin;
 
+use App\Events\MemberPageUpdated;
 use App\Models\AdminAuditLog;
 use App\Models\AdminRole;
 use App\Models\AdminUser;
+use App\Models\HostCallPlan;
 use App\Models\User;
 use App\Models\UserProfile;
 use Database\Seeders\AdminAccessSeeder;
+use Database\Seeders\HostCallPlanSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
@@ -70,6 +75,174 @@ class AdminUserManagementTest extends TestCase
             ->assertInertia(fn ($page) => $page->where('user.profile', null));
     }
 
+    public function test_admin_assigns_approved_host_plan_and_legacy_prices_are_ignored(): void
+    {
+        $this->loginAs('operations-admin');
+        $this->seed(HostCallPlanSeeder::class);
+        $user = User::factory()->create();
+        UserProfile::query()->create(['user_id' => $user->id, 'account_type' => 'girl']);
+        $friendly = HostCallPlan::query()->where('slug', 'friendly')->firstOrFail();
+
+        $this->get('/admin/users/'.$user->id.'/edit')->assertOk()->assertInertia(fn ($page) => $page
+            ->component('Admin/Users/Edit')
+            ->where('user.defaultHostCallPlanId', $friendly->id)
+            ->where('user.isPaidHost', false)
+            ->where('user.hostCallPlans.0.name', 'Friendly')
+            ->missing('user.coinsPerMinuteVideo'));
+
+        $this->patch('/admin/users/'.$user->id, [
+            'name' => $user->name,
+            'host_call_plan_id' => $friendly->id,
+            'video_call_enabled' => true,
+            'audio_call_enabled' => true,
+            'chat_enabled' => true,
+            'is_paid_host' => true,
+            'account_type' => 'girl',
+            'coins_per_minute_video' => 1,
+            'coins_per_minute_audio' => 1,
+            'coins_per_minute_chat' => 1,
+            'reason' => 'Approved the Friendly host plan assignment.',
+        ])->assertRedirect(route('admin.users.show', $user));
+
+        $this->assertSame($friendly->id, $user->fresh()->host_call_plan_id);
+        $this->assertTrue($user->fresh()->is_paid_host);
+        $this->assertDatabaseHas('host_call_plan_selections', [
+            'host_user_id' => $user->id,
+            'host_call_plan_id' => $friendly->id,
+            'video_coins_per_minute' => 40,
+        ]);
+        $this->assertArrayNotHasKey('coins_per_minute_video', $user->fresh()->getAttributes());
+    }
+
+    public function test_admin_can_preassign_plan_to_a_girl_without_enabling_paid_host_pricing(): void
+    {
+        $this->loginAs('operations-admin');
+        $this->seed(HostCallPlanSeeder::class);
+        $user = User::factory()->create();
+        UserProfile::query()->create(['user_id' => $user->id, 'account_type' => 'girl']);
+        $friendly = HostCallPlan::query()->where('slug', 'friendly')->firstOrFail();
+
+        $this->patch('/admin/users/'.$user->id, [
+            'name' => $user->name,
+            'host_call_plan_id' => $friendly->id,
+            'video_call_enabled' => true,
+            'audio_call_enabled' => true,
+            'chat_enabled' => true,
+            'is_paid_host' => false,
+            'account_type' => 'girl',
+            'reason' => 'Preassigned Friendly without enabling paid host pricing.',
+        ])->assertRedirect(route('admin.users.show', $user));
+
+        $this->assertSame($friendly->id, $user->fresh()->host_call_plan_id);
+        $this->assertFalse($user->fresh()->is_paid_host);
+        $this->assertDatabaseHas('host_call_plan_selections', [
+            'host_user_id' => $user->id,
+            'host_call_plan_id' => $friendly->id,
+        ]);
+    }
+
+    public function test_enabling_paid_host_without_explicit_plan_uses_the_current_active_default(): void
+    {
+        $this->loginAs('operations-admin');
+        $this->seed(HostCallPlanSeeder::class);
+        HostCallPlan::query()->where('slug', 'friendly')->update(['is_default' => false]);
+        $standard = HostCallPlan::query()->where('slug', 'standard')->firstOrFail();
+        $standard->update(['is_default' => true]);
+        $user = User::factory()->create();
+        UserProfile::query()->create(['user_id' => $user->id, 'account_type' => 'girl']);
+
+        $this->patch('/admin/users/'.$user->id, [
+            'name' => $user->name,
+            'video_call_enabled' => true,
+            'audio_call_enabled' => true,
+            'chat_enabled' => true,
+            'is_paid_host' => true,
+            'account_type' => 'girl',
+            'reason' => 'Enabled approved paid host with current default plan.',
+        ])->assertRedirect(route('admin.users.show', $user));
+
+        $this->assertSame($standard->id, $user->fresh()->host_call_plan_id);
+        $this->assertTrue($user->fresh()->is_paid_host);
+        $this->assertDatabaseHas('host_call_plan_selections', [
+            'host_user_id' => $user->id,
+            'host_call_plan_id' => $standard->id,
+            'video_coins_per_minute' => 60,
+        ]);
+    }
+
+    public function test_admin_can_switch_an_assigned_girls_plan_and_preserves_paid_host_status(): void
+    {
+        $this->loginAs('operations-admin');
+        $this->seed(HostCallPlanSeeder::class);
+        $user = User::factory()->create(['is_paid_host' => true]);
+        UserProfile::query()->create(['user_id' => $user->id, 'account_type' => 'girl']);
+        $friendly = HostCallPlan::query()->where('slug', 'friendly')->firstOrFail();
+        $standard = HostCallPlan::query()->where('slug', 'standard')->firstOrFail();
+
+        $user->forceFill([
+            'host_call_plan_id' => $friendly->id,
+            'host_plan_selected_at' => now()->subDays(8),
+        ])->save();
+        $user->hostCallPlanSelections()->create([
+            'host_call_plan_id' => $friendly->id,
+            'plan_name' => $friendly->name,
+            'plan_slug' => $friendly->slug,
+            'chat_message_limit' => $friendly->chat_message_limit,
+            'chat_coins_per_package' => $friendly->chat_coins_per_package,
+            'audio_coins_per_minute' => $friendly->audio_coins_per_minute,
+            'video_coins_per_minute' => $friendly->video_coins_per_minute,
+            'commission_percentage' => $friendly->commission_percentage,
+            'selected_at' => now()->subDays(8),
+        ]);
+
+        $this->patch('/admin/users/'.$user->id, [
+            'name' => $user->name,
+            'host_call_plan_id' => $standard->id,
+            'video_call_enabled' => true,
+            'audio_call_enabled' => true,
+            'chat_enabled' => true,
+            'is_paid_host' => true,
+            'account_type' => 'girl',
+            'reason' => 'Moved the host to the approved Standard plan.',
+        ])->assertRedirect(route('admin.users.show', $user));
+
+        $this->assertSame($standard->id, $user->fresh()->host_call_plan_id);
+        $this->assertTrue($user->fresh()->is_paid_host);
+        $this->assertTrue($user->fresh()->host_plan_selected_at->isAfter(now()->subMinute()));
+        $this->assertDatabaseCount('host_call_plan_selections', 2);
+        $this->assertDatabaseHas('host_call_plan_selections', [
+            'host_user_id' => $user->id,
+            'host_call_plan_id' => $standard->id,
+            'plan_name' => 'Standard',
+            'chat_coins_per_package' => 15,
+            'audio_coins_per_minute' => 30,
+            'video_coins_per_minute' => 60,
+        ]);
+    }
+
+    public function test_admin_cannot_assign_host_plan_to_a_boy_account(): void
+    {
+        $this->loginAs('operations-admin');
+        $this->seed(HostCallPlanSeeder::class);
+        $user = User::factory()->create();
+        UserProfile::query()->create(['user_id' => $user->id, 'account_type' => 'boy']);
+        $friendly = HostCallPlan::query()->where('slug', 'friendly')->firstOrFail();
+
+        $this->patch('/admin/users/'.$user->id, [
+            'name' => $user->name,
+            'host_call_plan_id' => $friendly->id,
+            'video_call_enabled' => true,
+            'audio_call_enabled' => true,
+            'chat_enabled' => true,
+            'is_paid_host' => false,
+            'account_type' => 'boy',
+            'reason' => 'Attempted to assign a host plan to a boy account.',
+        ])->assertSessionHasErrors('host_call_plan_id');
+
+        $this->assertNull($user->fresh()->host_call_plan_id);
+        $this->assertFalse($user->fresh()->is_paid_host);
+    }
+
     public function test_admin_can_upload_replace_and_view_a_user_profile_image_with_audited_field_names_only(): void
     {
         $admin = $this->loginAs('operations-admin');
@@ -80,6 +253,12 @@ class AdminUserManagementTest extends TestCase
         $this->post('/admin/users/'.$user->id, [
             '_method' => 'PATCH',
             'name' => $user->name,
+            'coins_per_minute_video' => 100,
+            'coins_per_minute_audio' => 50,
+            'coins_per_minute_chat' => 10,
+            'video_call_enabled' => true,
+            'audio_call_enabled' => true,
+            'chat_enabled' => true,
             'reason' => 'Support approved a profile image update.',
             'profile_image' => UploadedFile::fake()->image('first.png', 100, 100),
         ])->assertRedirect(route('admin.users.show', $user));
@@ -117,6 +296,12 @@ class AdminUserManagementTest extends TestCase
         $this->post('/admin/users/'.$user->id, [
             '_method' => 'PATCH',
             'name' => $user->name,
+            'coins_per_minute_video' => 100,
+            'coins_per_minute_audio' => 50,
+            'coins_per_minute_chat' => 10,
+            'video_call_enabled' => true,
+            'audio_call_enabled' => true,
+            'chat_enabled' => true,
             'reason' => 'Support rejected an invalid profile image replacement.',
             'profile_image' => UploadedFile::fake()->create('not-image.txt', 2, 'text/plain'),
         ])->assertSessionHasErrors('profile_image');
@@ -126,6 +311,12 @@ class AdminUserManagementTest extends TestCase
         $this->post('/admin/users/'.$user->id, [
             '_method' => 'PATCH',
             'name' => $user->name,
+            'coins_per_minute_video' => 100,
+            'coins_per_minute_audio' => 50,
+            'coins_per_minute_chat' => 10,
+            'video_call_enabled' => true,
+            'audio_call_enabled' => true,
+            'chat_enabled' => true,
             'reason' => 'Support approved a replacement profile image.',
             'profile_image' => UploadedFile::fake()->image('replacement.jpg', 128, 128),
         ])->assertRedirect(route('admin.users.show', $user));
@@ -167,7 +358,7 @@ class AdminUserManagementTest extends TestCase
 
         $this->assertNull($user->fresh()->profile_image_path);
         $this->assertSame([], Storage::disk('local')->allFiles());
-        $this->assertFileExists(public_path('images/defaults/default-image.png'));
+        $this->assertFileExists(public_path('images/default/default-image.png'));
 
         $this->post('/admin/logout');
         $this->loginAs('customer-support');
@@ -177,6 +368,86 @@ class AdminUserManagementTest extends TestCase
             ->where('can.viewProfileImages', false)
             ->where('users.data.0.profileImageUrl', null)
             ->missing('users.data.0.profile_image_path'));
+    }
+
+    public function test_the_list_shows_the_newest_users_first_and_the_display_order_on_request(): void
+    {
+        $this->loginAs('operations-admin');
+        $first = User::factory()->create(['name' => 'First Joined']);
+        $second = User::factory()->create(['name' => 'Second Joined']);
+        $third = User::factory()->create(['name' => 'Third Joined']);
+        // Website display order (moved by admins): second, third, first.
+        DB::table('users')->where('id', $second->id)->update(['order_number' => 1]);
+        DB::table('users')->where('id', $third->id)->update(['order_number' => 2]);
+        DB::table('users')->where('id', $first->id)->update(['order_number' => 3]);
+
+        $this->get('/admin/users')->assertOk()->assertInertia(fn ($page) => $page
+            ->where('users.data.0.id', $third->id)
+            ->where('users.data.1.id', $second->id)
+            ->where('users.data.2.id', $first->id));
+
+        $this->get('/admin/users?sort=order_number&direction=asc')->assertOk()->assertInertia(fn ($page) => $page
+            ->where('users.data.0.id', $second->id)
+            ->where('users.data.1.id', $third->id)
+            ->where('users.data.2.id', $first->id));
+
+        $this->get('/admin/users?sort=nope')->assertSessionHasErrors('sort');
+    }
+
+    public function test_the_edit_page_sets_a_unique_website_listing_position(): void
+    {
+        $this->loginAs('operations-admin');
+        [$a, $b, $c] = collect(['Ava', 'Bea', 'Cara'])->map(fn (string $name): User => User::factory()->create(['name' => $name]))->all();
+        DB::table('users')->where('id', $a->id)->update(['order_number' => 10]);
+        DB::table('users')->where('id', $b->id)->update(['order_number' => 20]);
+        DB::table('users')->where('id', $c->id)->update(['order_number' => 30]);
+        $form = fn (User $user, array $extra = []): array => [
+            'name' => $user->name, 'video_call_enabled' => true, 'audio_call_enabled' => true, 'chat_enabled' => true,
+            'reason' => 'Featured placement requested by the team.', ...$extra,
+        ];
+        $positions = fn (): array => User::query()->whereKey([$a->id, $b->id, $c->id])->orderBy('id')->pluck('order_number')->map(fn ($n): int => (int) $n)->all();
+
+        $this->get('/admin/users/'.$c->id.'/edit')->assertOk()->assertInertia(fn ($page) => $page
+            ->where('user.displayPosition', 30)
+            ->where('user.nextFreePosition', 31));
+
+        // A free position: only this member changes (a position-only save is allowed).
+        $this->patch('/admin/users/'.$c->id, $form($c, ['display_position' => 5]))->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame([10, 20, 5], $positions());
+        $audit = AdminAuditLog::query()->where('action', 'users.reordered')->latest('id')->firstOrFail();
+        $this->assertSame((string) $c->id, (string) $audit->subject_id);
+        $this->get('/admin/users/'.$c->id)->assertInertia(fn ($page) => $page->where('details.account.orderNumber', 5));
+
+        // A position another member has: refused with a message naming that member; nothing is saved.
+        $this->patch('/admin/users/'.$c->id, $form($c, ['display_position' => 20, 'city' => 'Kochi']))
+            ->assertSessionHasErrors(['display_position' => 'Listing position 20 is already used by Bea (#'.$b->id.'). Choose a different position.']);
+        $this->assertSame([10, 20, 5], $positions());
+        $this->assertNotSame('Kochi', $c->fresh()->profile?->city);
+
+        // Keeping one's own position, or leaving the field out, changes nothing.
+        $this->patch('/admin/users/'.$a->id, $form($a, ['display_position' => 10, 'name' => 'Ava Renamed']))->assertSessionHasNoErrors();
+        $this->patch('/admin/users/'.$b->id, $form($b, ['name' => 'Bea Renamed']))->assertSessionHasNoErrors();
+        $this->assertSame([10, 20, 5], $positions());
+        $this->assertSame(1, AdminAuditLog::query()->where('action', 'users.reordered')->count());
+
+        // Not a whole number of 1 or more: a clear message.
+        $this->patch('/admin/users/'.$c->id, $form($c, ['display_position' => 0]))
+            ->assertSessionHasErrors(['display_position' => 'Enter a listing position from 1 to 99,999,999.']);
+        $this->patch('/admin/users/'.$c->id, $form($c, ['display_position' => 'first']))
+            ->assertSessionHasErrors(['display_position' => 'The listing position must be a whole number, like 5.']);
+        $this->patch('/admin/users/'.$c->id, $form($c, ['display_position' => 1.5]))
+            ->assertSessionHasErrors(['display_position' => 'The listing position must be a whole number, like 5.']);
+        $this->assertSame([10, 20, 5], $positions());
+    }
+
+    public function test_a_new_member_gets_a_listing_position_nobody_uses(): void
+    {
+        $first = User::factory()->create();
+        DB::table('users')->where('id', $first->id)->update(['order_number' => $first->id + 50]);
+
+        $next = User::factory()->create();
+
+        $this->assertSame($first->id + 51, (int) $next->fresh()->order_number);
     }
 
     public function test_user_status_change_requires_reason_permission_and_writes_history_and_audit(): void
@@ -249,6 +520,8 @@ class AdminUserManagementTest extends TestCase
     {
         $admin = $this->loginAs('operations-admin');
         $user = User::factory()->create();
+        UserProfile::query()->create(['user_id' => $user->id, 'account_type' => 'girl']);
+        Event::fake([MemberPageUpdated::class]);
 
         $this->patch('/admin/users/'.$user->id.'/presence', [
             'presence' => 'offline',
@@ -256,12 +529,17 @@ class AdminUserManagementTest extends TestCase
         ])->assertRedirect();
 
         $this->assertSame('offline', $user->fresh()->presence_status);
+        Event::assertDispatched(MemberPageUpdated::class, fn (MemberPageUpdated $event): bool => $event->userId === 0 && $event->audienceRole === 'boy' && in_array('presence', $event->resources, true)
+        );
         $this->patch('/admin/users/'.$user->id.'/presence', [
             'presence' => 'online',
             'reason' => 'Support requested a manual availability update.',
         ])->assertRedirect();
 
         $this->assertSame('online', $user->fresh()->presence_status);
+        // Each change tells the boys' audience and her own open apps (so her status switch updates at once).
+        Event::assertDispatchedTimes(MemberPageUpdated::class, 4);
+        Event::assertDispatched(MemberPageUpdated::class, fn (MemberPageUpdated $event): bool => $event->userId === $user->id && $event->audienceRole === null && in_array('presence', $event->resources, true));
         $audit = AdminAuditLog::query()->where('action', 'users.presence_changed')->latest('id')->firstOrFail();
         $this->assertSame($admin->id, $audit->admin_user_id);
         $this->assertSame((string) $user->id, $audit->subject_id);

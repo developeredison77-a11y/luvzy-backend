@@ -1,0 +1,91 @@
+- generic [ref=f14e3]:
+  - link "Skip to main content" [ref=f14e4] [cursor=pointer]:
+    - /url: "#main-content"
+  - generic [ref=f14e5]:
+    - banner [ref=f14e6]:
+      - generic [ref=f14e7]:
+        - button "Open navigation" [ref=f14e8] [cursor=pointer]
+        - search [ref=f14e10]:
+          - searchbox "Search admin pages" [ref=f14e11]
+          - generic: ⌘ K
+          - button "Open first matching admin page" [ref=f14e12] [cursor=pointer]
+      - generic [ref=f14e13]:
+        - link "Notification drafts" [ref=f14e14] [cursor=pointer]:
+          - /url: /admin/notification-templates
+        - button "Account menu for Luvzy Admin" [ref=f14e27] [cursor=pointer]: LA
+    - main [ref=f14e28]:
+      - generic [ref=f14e29]:
+        - generic [ref=f14e30]:
+          - paragraph [ref=f14e31]: Finance operations
+          - heading "Withdrawal review" [level=1] [ref=f14e32]
+          - paragraph [ref=f14e33]: Review requests and record decisions. Approval does not initiate a payout.
+        - region "Withdrawal request summary" [ref=f14e34]:
+          - article [ref=f14e35]:
+            - paragraph [ref=f14e36]: pending requests
+            - paragraph [ref=f14e37]: "0"
+            - paragraph [ref=f14e38]: ₹0.00 requested
+          - article [ref=f14e39]:
+            - paragraph [ref=f14e40]: approved requests
+            - paragraph [ref=f14e41]: "0"
+            - paragraph [ref=f14e42]: ₹0.00 requested
+          - article [ref=f14e43]:
+            - paragraph [ref=f14e44]: rejected requests
+            - paragraph [ref=f14e45]: "0"
+            - paragraph [ref=f14e46]: ₹0.00 requested
+        - generic [ref=f14e47]:
+          - generic [ref=f14e49]:
+            - heading "Request activity" [level=2] [ref=f14e50]
+            - paragraph [ref=f14e51]: Daily requests by current status · 2026-11-03 to 2026-11-16
+          - generic [ref=f14e52]: No withdrawal requests recorded in this period
+        - generic [ref=f14e54]:
+          - generic [ref=f14e55]:
+            - generic [ref=f14e56]:
+              - generic [ref=f14e57]: Search
+              - searchbox "Search" [ref=f14e58]
+            - generic [ref=f14e59]:
+              - text: From
+              - button "From date" [ref=f14e60] [cursor=pointer]:
+                - generic [ref=f14e61]: Select date
+            - generic [ref=f14e64]:
+              - text: To
+              - button "Requested to" [ref=f14e65] [cursor=pointer]:
+                - generic [ref=f14e66]: Select date
+            - generic [ref=f14e69]:
+              - button "Apply" [ref=f14e70] [cursor=pointer]
+              - button "Clear" [ref=f14e71] [cursor=pointer]
+          - region "Withdrawal requests table. Scroll horizontally to view all columns." [ref=f14e72]:
+            - table [ref=f14e73]:
+              - rowgroup [ref=f14e74]:
+                - row [ref=f14e75]:
+                  - columnheader "Request" [ref=f14e76]
+                  - columnheader "User" [ref=f14e77]
+                  - columnheader "Amount" [ref=f14e78]
+                  - columnheader "Status" [ref=f14e79]
+                  - columnheader "Actions" [ref=f14e80]
+              - rowgroup [ref=f14e81]:
+                - row [ref=f14e82]:
+                  - cell [ref=f14e83]:
+                    - paragraph [ref=f14e89]: No withdrawal requests found
+                    - paragraph [ref=f14e90]: Requests appear when a verified application workflow creates them.
+          - generic [ref=f14e91]:
+            - paragraph [ref=f14e92]:
+              - text: Showing
+              - generic [ref=f14e93]: 0–0
+              - text: of 0
+            - generic [ref=f14e94]:
+              - generic [ref=f14e95]:
+                - text: Rows per page
+                - combobox "Rows per page" [ref=f14e96]:
+                  - option "10" [selected]
+                  - option "25"
+                  - option "50"
+                  - option "100"
+              - generic [ref=f14e97]:
+                - generic [ref=f14e98]: Page
+                - generic [ref=f14e99]: "1"
+                - generic [ref=f14e100]: of 1
+              - navigation "Table pages" [ref=f14e101]:
+                - button "First page" [disabled] [ref=f14e102]
+                - button "Previous page" [disabled] [ref=f14e106]
+                - button "Next page" [disabled] [ref=f14e109]
+                - button "Last page" [disabled] [ref=f14e112]

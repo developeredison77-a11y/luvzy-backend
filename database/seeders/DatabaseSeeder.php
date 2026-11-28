@@ -14,7 +14,8 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        $this->call(OnlineOfflineDemoUsersSeeder::class);
         $this->call(AdminSeeder::class);
+        $this->call(HostCallPlanSeeder::class);
+        $this->call(CoinPackageSeeder::class);
     }
 }

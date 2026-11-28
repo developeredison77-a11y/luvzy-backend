@@ -1,0 +1,91 @@
+- generic [ref=f13e3]:
+  - link "Skip to main content" [ref=f13e4] [cursor=pointer]:
+    - /url: "#main-content"
+  - generic [ref=f13e5]:
+    - banner [ref=f13e6]:
+      - generic [ref=f13e7]:
+        - button "Open navigation" [ref=f13e8] [cursor=pointer]
+        - search [ref=f13e10]:
+          - searchbox "Search admin pages" [ref=f13e11]
+          - generic: ⌘ K
+          - button "Open first matching admin page" [ref=f13e12] [cursor=pointer]
+      - generic [ref=f13e13]:
+        - link "Notification drafts" [ref=f13e14] [cursor=pointer]:
+          - /url: /admin/notification-templates
+        - button "Account menu for Luvzy Admin" [ref=f13e27] [cursor=pointer]: LA
+    - main [ref=f13e28]:
+      - generic [ref=f13e29]:
+        - generic [ref=f13e30]:
+          - paragraph [ref=f13e31]: Finance operations
+          - heading "Wallet ledger" [level=1] [ref=f13e32]
+          - paragraph [ref=f13e33]: Balances are projections maintained transactionally from immutable ledger entries.
+        - region "Wallet balances by asset" [ref=f13e34]:
+          - article [ref=f13e35]: No wallet accounts recorded.
+          - article [ref=f13e36]:
+            - paragraph [ref=f13e37]: In accounts
+            - paragraph [ref=f13e38]: "0"
+            - paragraph [ref=f13e39]: Excluded from adjustments
+        - generic [ref=f13e40]:
+          - generic [ref=f13e41]:
+            - generic [ref=f13e42]:
+              - heading "Ledger activity" [level=2] [ref=f13e43]
+              - paragraph [ref=f13e44]: Entry counts · 2026-11-03 to 2026-11-16
+            - generic [ref=f13e45]:
+              - generic [ref=f13e46]: Coin credits
+              - generic [ref=f13e48]: Coin debits
+              - generic [ref=f13e50]: Earnings credits
+              - generic [ref=f13e52]: Earnings debits
+          - generic [ref=f13e54]: No ledger activity stored in this period
+        - generic [ref=f13e56]:
+          - generic [ref=f13e57]:
+            - generic [ref=f13e58]:
+              - generic [ref=f13e59]: Search
+              - searchbox "Search" [ref=f13e60]
+            - generic [ref=f13e61]:
+              - text: From
+              - button "From date" [ref=f13e62] [cursor=pointer]:
+                - generic [ref=f13e63]: Select date
+            - generic [ref=f13e66]:
+              - text: To
+              - button "Wallet activity to" [ref=f13e67] [cursor=pointer]:
+                - generic [ref=f13e68]: Select date
+            - generic [ref=f13e71]:
+              - button "Apply" [ref=f13e72] [cursor=pointer]
+              - button "Clear" [ref=f13e73] [cursor=pointer]
+          - region "Wallet accounts table. Scroll horizontally to view all columns." [ref=f13e74]:
+            - table [ref=f13e75]:
+              - rowgroup [ref=f13e76]:
+                - row [ref=f13e77]:
+                  - columnheader "Account" [ref=f13e78]
+                  - columnheader "Asset" [ref=f13e79]
+                  - columnheader "Balance" [ref=f13e80]
+                  - columnheader "Status" [ref=f13e81]
+                  - columnheader "Actions" [ref=f13e82]
+              - rowgroup [ref=f13e83]:
+                - row [ref=f13e84]:
+                  - cell [ref=f13e85]:
+                    - paragraph [ref=f13e90]: No wallet accounts found
+                    - paragraph [ref=f13e91]: Wallets appear only after real account workflows create them; no sample balances are seeded.
+          - generic [ref=f13e92]:
+            - paragraph [ref=f13e93]:
+              - text: Showing
+              - generic [ref=f13e94]: 0–0
+              - text: of 0
+            - generic [ref=f13e95]:
+              - generic [ref=f13e96]:
+                - text: Rows per page
+                - combobox "Rows per page" [ref=f13e97]:
+                  - option "10" [selected]
+                  - option "25"
+                  - option "50"
+                  - option "100"
+              - generic [ref=f13e98]:
+                - generic [ref=f13e99]: Page
+                - generic [ref=f13e100]: "1"
+                - generic [ref=f13e101]: of 1
+              - navigation "Table pages" [ref=f13e102]:
+                - button "First page" [disabled] [ref=f13e103]
+                - button "Previous page" [disabled] [ref=f13e107]
+                - button "Next page" [disabled] [ref=f13e110]
+                - button "Last page" [disabled] [ref=f13e113]
+        - paragraph [ref=f13e117]: The displayed balance is an indexed projection. Ledger entries are immutable; finance adjustments require an idempotency key and mandatory reason. Purchase and payout integrations are not configured.

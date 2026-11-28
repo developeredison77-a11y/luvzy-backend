@@ -16,7 +16,7 @@ final class UpdateStoryReactionRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'reaction' => ['required', 'in:👍,❤️,😂,😮'],
+            'reaction' => ['nullable', 'required_if:active,true', 'in:❤️,😂,😮,😍,😢,🔥'],
             'active' => ['required', 'boolean'],
         ];
     }

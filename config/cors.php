@@ -9,7 +9,7 @@ return [
     )),
     'allowed_origins_patterns' => [],
     'allowed_headers' => ['*'],
-    'exposed_headers' => [],
+    'exposed_headers' => ['ETag', 'Content-Language'],
     'max_age' => 600,
     'supports_credentials' => true,
 ];

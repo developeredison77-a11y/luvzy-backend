@@ -1,0 +1,231 @@
+- generic [active] [ref=f2e1]:
+  - generic [ref=f2e3]:
+    - link "Skip to main content" [ref=f2e4] [cursor=pointer]:
+      - /url: "#main-content"
+    - generic [ref=f2e5]:
+      - banner [ref=f2e6]:
+        - generic [ref=f2e7]:
+          - button "Open navigation" [ref=f2e8] [cursor=pointer]
+          - search [ref=f2e10]:
+            - searchbox "Search admin pages" [ref=f2e11]
+            - generic: ⌘ K
+            - button "Open first matching admin page" [ref=f2e12] [cursor=pointer]
+        - generic [ref=f2e13]:
+          - link "Notification drafts" [ref=f2e14] [cursor=pointer]:
+            - /url: /admin/notification-templates
+          - button "Account menu for Luvzy Admin" [ref=f2e27] [cursor=pointer]: LA
+      - main [ref=f2e28]:
+        - generic [ref=f2e29]:
+          - generic [ref=f2e30]:
+            - generic [ref=f2e31]:
+              - paragraph [ref=f2e32]: Workspace overview
+              - heading "Dashboard" [level=1] [ref=f2e33]
+              - paragraph [ref=f2e34]: Live metrics from records currently stored in LUVZY.
+            - generic [ref=f2e35]: Updated 16 Nov 2026, 9:42 am
+          - form "Dashboard date range" [ref=f2e37]:
+            - generic [ref=f2e38]:
+              - generic [ref=f2e39]:
+                - generic [ref=f2e40]:
+                  - text: Start date
+                  - 'button "Dashboard start date: 18 Oct 2026" [ref=f2e41] [cursor=pointer]':
+                    - generic [ref=f2e42]: 18 Oct 2026
+                - generic [ref=f2e45]:
+                  - text: End date
+                  - 'button "Dashboard end date: 16 Nov 2026" [ref=f2e46] [cursor=pointer]':
+                    - generic [ref=f2e47]: 16 Nov 2026
+              - generic [ref=f2e50]:
+                - paragraph [ref=f2e51]: All charts use this date range.
+                - generic [ref=f2e52]:
+                  - button "Refresh dashboard" [ref=f2e53] [cursor=pointer]
+                  - button "Apply dates" [ref=f2e57] [cursor=pointer]
+          - region "Key performance indicators" [ref=f2e58]:
+            - link [ref=f2e59] [cursor=pointer]:
+              - /url: /admin/users
+              - generic [ref=f2e61]:
+                - paragraph [ref=f2e62]: Total members
+                - paragraph [ref=f2e63]: "12"
+              - paragraph [ref=f2e70]: Registered member accounts
+            - link [ref=f2e71] [cursor=pointer]:
+              - /url: /admin/users
+              - generic [ref=f2e73]:
+                - paragraph [ref=f2e74]: New registrations
+                - paragraph [ref=f2e75]: "12"
+              - paragraph [ref=f2e80]: 2026-10-18 – 2026-11-16
+            - article [ref=f2e81]:
+              - generic [ref=f2e83]:
+                - paragraph [ref=f2e84]: Wallet ledger entries
+                - paragraph [ref=f2e85]: "0"
+              - paragraph [ref=f2e90]: Credits and debits in selected range
+            - link [ref=f2e91] [cursor=pointer]:
+              - /url: /admin/withdrawals
+              - generic [ref=f2e93]:
+                - paragraph [ref=f2e94]: Pending withdrawals
+                - paragraph [ref=f2e95]: "0"
+              - paragraph [ref=f2e99]: Current requests awaiting review
+            - link [ref=f2e100] [cursor=pointer]:
+              - /url: /admin/reports
+              - generic [ref=f2e102]:
+                - paragraph [ref=f2e103]: Open reports
+                - paragraph [ref=f2e104]: "0"
+              - paragraph [ref=f2e108]: User and story reports
+          - generic [ref=f2e109]:
+            - region [ref=f2e110]:
+              - generic [ref=f2e112]:
+                - heading "Member registrations" [level=2] [ref=f2e113]
+                - paragraph [ref=f2e114]: Accounts created per day · 2026-10-18 to 2026-11-16
+              - application [ref=f2e118]:
+                - generic [ref=f2e130]:
+                  - generic [ref=f2e131]:
+                    - generic [ref=f2e132]: 19 Oct
+                    - generic [ref=f2e134]: 22 Oct
+                    - generic [ref=f2e136]: 25 Oct
+                    - generic [ref=f2e138]: 28 Oct
+                    - generic [ref=f2e140]: 31 Oct
+                    - generic [ref=f2e142]: 03 Nov
+                    - generic [ref=f2e144]: 06 Nov
+                    - generic [ref=f2e146]: 09 Nov
+                    - generic [ref=f2e148]: 12 Nov
+                    - generic [ref=f2e150]: 16 Nov
+                  - generic [ref=f2e152]:
+                    - generic [ref=f2e153]: "0"
+                    - generic [ref=f2e155]: "3"
+                    - generic [ref=f2e157]: "6"
+                    - generic [ref=f2e159]: "9"
+                    - generic [ref=f2e161]: "12"
+            - region [ref=f2e163]:
+              - generic [ref=f2e165]:
+                - heading "Wallet ledger activity" [level=2] [ref=f2e166]
+                - paragraph [ref=f2e167]: Stored credit and debit entries · 2026-10-18 to 2026-11-16
+              - generic [ref=f2e168]: No wallet ledger entries in this date range.
+          - generic [ref=f2e170]:
+            - generic [ref=f2e171]:
+              - generic [ref=f2e173]:
+                - heading "Account status" [level=2] [ref=f2e174]
+                - paragraph [ref=f2e175]: Current member accounts grouped by stored status
+              - generic [ref=f2e177]:
+                - generic [ref=f2e178]: active
+                - strong [ref=f2e180]: "12"
+              - paragraph [ref=f2e181]: "Administrator accounts: 1"
+            - generic [ref=f2e182]:
+              - generic [ref=f2e184]:
+                - heading "Wallet balances" [level=2] [ref=f2e185]
+                - paragraph [ref=f2e186]: Current balances from wallet accounts, grouped by asset
+              - table [ref=f2e188]:
+                - rowgroup [ref=f2e189]:
+                  - row [ref=f2e190]:
+                    - columnheader "Asset" [ref=f2e191]
+                    - columnheader "Unit" [ref=f2e192]
+                    - columnheader "Balance units" [ref=f2e193]
+                - rowgroup [ref=f2e194]:
+                  - row [ref=f2e195]:
+                    - cell "No wallet accounts recorded." [ref=f2e196]
+          - generic [ref=f2e197]:
+            - generic [ref=f2e198]:
+              - generic [ref=f2e199]:
+                - heading "Recent registrations" [level=2] [ref=f2e200]
+                - paragraph [ref=f2e201]: Most recently created member accounts
+              - link "View members" [ref=f2e202] [cursor=pointer]:
+                - /url: /admin/users
+            - table [ref=f2e204]:
+              - rowgroup [ref=f2e205]:
+                - row [ref=f2e206]:
+                  - columnheader "Member ID" [ref=f2e207]
+                  - columnheader "Status" [ref=f2e208]
+                  - columnheader "Registered" [ref=f2e209]
+              - rowgroup [ref=f2e210]:
+                - row [ref=f2e211]:
+                  - cell "#12" [ref=f2e212]
+                  - cell "active" [ref=f2e213]
+                  - cell "15 Nov 2026, 5:17 am" [ref=f2e216]
+                - row [ref=f2e217]:
+                  - cell "#11" [ref=f2e218]
+                  - cell "active" [ref=f2e219]
+                  - cell "14 Nov 2026, 1:33 pm" [ref=f2e222]
+                - row [ref=f2e223]:
+                  - cell "#10" [ref=f2e224]
+                  - cell "active" [ref=f2e225]
+                  - cell "14 Nov 2026, 12:52 pm" [ref=f2e228]
+                - row [ref=f2e229]:
+                  - cell "#6" [ref=f2e230]
+                  - cell "active" [ref=f2e231]
+                  - cell "14 Nov 2026, 12:52 pm" [ref=f2e234]
+                - row [ref=f2e235]:
+                  - cell "#7" [ref=f2e236]
+                  - cell "active" [ref=f2e237]
+                  - cell "14 Nov 2026, 12:52 pm" [ref=f2e240]
+                - row [ref=f2e241]:
+                  - cell "#8" [ref=f2e242]
+                  - cell "active" [ref=f2e243]
+                  - cell "14 Nov 2026, 12:52 pm" [ref=f2e246]
+                - row [ref=f2e247]:
+                  - cell "#9" [ref=f2e248]
+                  - cell "active" [ref=f2e249]
+                  - cell "14 Nov 2026, 12:52 pm" [ref=f2e252]
+                - row [ref=f2e253]:
+                  - cell "#3" [ref=f2e254]
+                  - cell "active" [ref=f2e255]
+                  - cell "14 Nov 2026, 12:52 pm" [ref=f2e258]
+          - generic [ref=f2e259]:
+            - generic [ref=f2e261]:
+              - heading "Recent wallet ledger entries" [level=2] [ref=f2e262]
+              - paragraph [ref=f2e263]: Actual balance ledger entries · 2026-10-18 to 2026-11-16
+            - table [ref=f2e265]:
+              - rowgroup [ref=f2e266]:
+                - row [ref=f2e267]:
+                  - columnheader "Entry" [ref=f2e268]
+                  - columnheader "Asset" [ref=f2e269]
+                  - columnheader "Direction" [ref=f2e270]
+                  - columnheader "Units" [ref=f2e271]
+                  - columnheader "Reference type" [ref=f2e272]
+                  - columnheader "Created" [ref=f2e273]
+              - rowgroup [ref=f2e274]:
+                - row [ref=f2e275]:
+                  - cell "No ledger entries in this date range." [ref=f2e276]
+          - region "Operational metrics" [ref=f2e277]:
+            - article [ref=f2e278]:
+              - paragraph [ref=f2e283]: Open user reports
+              - paragraph [ref=f2e284]: "0"
+              - paragraph [ref=f2e285]: 0 urgent
+            - article [ref=f2e286]:
+              - paragraph [ref=f2e291]: Open story reports
+              - paragraph [ref=f2e292]: "0"
+              - paragraph [ref=f2e293]: 0 urgent
+            - article [ref=f2e294]:
+              - paragraph [ref=f2e300]: Active stories
+              - paragraph [ref=f2e301]: "0"
+              - paragraph [ref=f2e302]: 0 created in range
+            - article [ref=f2e303]:
+              - paragraph [ref=f2e309]: Withdrawal requests
+              - paragraph [ref=f2e310]: "0"
+              - paragraph [ref=f2e311]: 0 requested in range
+          - generic [ref=f2e312]:
+            - generic [ref=f2e313]:
+              - generic [ref=f2e314]:
+                - heading "Recent withdrawal requests" [level=2] [ref=f2e315]
+                - paragraph [ref=f2e316]: Requests recorded · 2026-10-18 to 2026-11-16
+              - link "Review withdrawals" [ref=f2e317] [cursor=pointer]:
+                - /url: /admin/withdrawals
+            - table [ref=f2e319]:
+              - rowgroup [ref=f2e320]:
+                - row [ref=f2e321]:
+                  - columnheader "Request" [ref=f2e322]
+                  - columnheader "Currency" [ref=f2e323]
+                  - columnheader "Status" [ref=f2e324]
+                  - columnheader "Requested" [ref=f2e325]
+              - rowgroup [ref=f2e326]:
+                - row [ref=f2e327]:
+                  - cell "No withdrawal requests in this date range." [ref=f2e328]
+          - generic [ref=f2e329]:
+            - heading "Data availability" [level=2] [ref=f2e333]
+            - paragraph [ref=f2e334]: These metrics stay unavailable until their source events are stored by the application.
+            - generic [ref=f2e335]:
+              - generic [ref=f2e336]:
+                - paragraph [ref=f2e337]: Payments and collections
+                - paragraph [ref=f2e338]: Payment attempts, collections, refunds, and chargebacks are not integrated.
+              - generic [ref=f2e339]:
+                - paragraph [ref=f2e340]: Call and chat activity
+                - paragraph [ref=f2e341]: Call/chat sessions and billing events are not stored.
+              - generic [ref=f2e342]:
+                - paragraph [ref=f2e343]: Recognized revenue
+                - paragraph [ref=f2e344]: No revenue recognition events or approved accounting split are stored.
+  - generic [aria-hidden] [ref=f2e345]: "0"

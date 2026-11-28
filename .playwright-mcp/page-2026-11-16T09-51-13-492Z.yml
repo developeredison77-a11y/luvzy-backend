@@ -1,0 +1,154 @@
+- generic [ref=f46e3]:
+  - link "Skip to main content" [ref=f46e4] [cursor=pointer]:
+    - /url: "#main-content"
+  - complementary [ref=f46e5]:
+    - img "Luvzy" [ref=f46e8]
+    - navigation "Administration" [ref=f46e10]:
+      - generic [ref=f46e11]:
+        - paragraph [ref=f46e12]: Overview
+        - link "Dashboard" [ref=f46e14] [cursor=pointer]:
+          - /url: /admin/dashboard
+      - generic [ref=f46e21]:
+        - paragraph [ref=f46e22]: User Management
+        - generic [ref=f46e23]:
+          - link "Users" [ref=f46e24] [cursor=pointer]:
+            - /url: /admin/users
+          - link "Stories" [ref=f46e31] [cursor=pointer]:
+            - /url: /admin/stories
+      - generic [ref=f46e36]:
+        - paragraph [ref=f46e37]: Host Management
+        - link "Host Plans" [ref=f46e39] [cursor=pointer]:
+          - /url: /admin/host-plans
+      - generic [ref=f46e44]:
+        - paragraph [ref=f46e45]: Trust & Safety
+        - generic [ref=f46e46]:
+          - link "User Reports" [ref=f46e47] [cursor=pointer]:
+            - /url: /admin/reports
+          - link "Story Reports" [ref=f46e51] [cursor=pointer]:
+            - /url: /admin/story-reports
+      - generic [ref=f46e55]:
+        - paragraph [ref=f46e56]: Finance
+        - generic [ref=f46e57]:
+          - link "Withdrawals" [ref=f46e58] [cursor=pointer]:
+            - /url: /admin/withdrawals
+          - link "Wallet Ledger" [ref=f46e64] [cursor=pointer]:
+            - /url: /admin/wallets
+          - link "Coin Packages" [ref=f46e69] [cursor=pointer]:
+            - /url: /admin/coin-packages
+      - generic [ref=f46e76]:
+        - paragraph [ref=f46e77]: Administration
+        - generic [ref=f46e78]:
+          - link "Notification Drafts" [ref=f46e79] [cursor=pointer]:
+            - /url: /admin/notification-templates
+          - link "Administrators" [ref=f46e86] [cursor=pointer]:
+            - /url: /admin/administrators
+          - link "Audit Logs" [ref=f46e90] [cursor=pointer]:
+            - /url: /admin/audit-logs
+    - generic [ref=f46e96]:
+      - generic [ref=f46e97]: LA
+      - generic [ref=f46e98]:
+        - paragraph [ref=f46e99]: Luvzy Admin
+        - paragraph [ref=f46e100]: admin@luvzy.com
+      - button "Sign out" [ref=f46e101] [cursor=pointer]
+  - generic [ref=f46e105]:
+    - banner [ref=f46e106]:
+      - generic [ref=f46e107]:
+        - button "Collapse sidebar" [ref=f46e108] [cursor=pointer]
+        - search [ref=f46e114]:
+          - searchbox "Search admin pages" [ref=f46e115]
+          - generic: ⌘ K
+          - button "Open first matching admin page" [ref=f46e116] [cursor=pointer]
+      - generic [ref=f46e117]:
+        - link "Notification drafts" [ref=f46e118] [cursor=pointer]:
+          - /url: /admin/notification-templates
+        - button "Account menu for Luvzy Admin" [ref=f46e131] [cursor=pointer]: LA
+    - main [ref=f46e132]:
+      - generic [ref=f46e133]:
+        - generic [ref=f46e134]:
+          - generic [ref=f46e135]:
+            - paragraph [ref=f46e136]: Trust & safety
+            - heading "Stories" [level=1] [ref=f46e137]
+            - paragraph [ref=f46e138]: Review story metadata and record removal decisions. Media is not served in this console.
+          - generic [ref=f46e139]: Metadata only · no story content or media access
+        - region "Story analytics" [ref=f46e140]:
+          - article [ref=f46e141]:
+            - generic [ref=f46e142]: Active
+            - paragraph [ref=f46e148]: "0"
+          - article [ref=f46e149]:
+            - generic [ref=f46e150]: Expired
+            - paragraph [ref=f46e156]: "0"
+          - article [ref=f46e157]:
+            - generic [ref=f46e158]: Removed
+            - paragraph [ref=f46e164]: "0"
+        - generic [ref=f46e165]:
+          - generic [ref=f46e166]:
+            - heading "Story creation trend" [level=2] [ref=f46e167]
+            - paragraph [ref=f46e168]: Creation date · UTC · 2026-11-03 to 2026-11-16
+          - generic [ref=f46e169]: No stories recorded in this period
+        - region "Story status and media analytics" [ref=f46e171]:
+          - article [ref=f46e172]:
+            - generic [ref=f46e173]:
+              - heading "Current status distribution" [level=2] [ref=f46e174]
+              - paragraph [ref=f46e175]: All stored stories · expiry is derived from expires_at
+            - generic [ref=f46e176]: No story status records
+          - article [ref=f46e178]:
+            - generic [ref=f46e179]:
+              - heading "Media types in selected period" [level=2] [ref=f46e180]
+              - paragraph [ref=f46e181]: Story creation date · UTC · 2026-11-03 to 2026-11-16
+            - generic [ref=f46e182]: No media metadata in this period
+        - generic [ref=f46e184]:
+          - generic [ref=f46e185]:
+            - generic [ref=f46e186]:
+              - generic [ref=f46e187]: Search
+              - searchbox "Search" [ref=f46e188]
+            - generic [ref=f46e189]:
+              - text: From
+              - button "From date" [ref=f46e190] [cursor=pointer]:
+                - generic [ref=f46e191]: Select date
+            - generic [ref=f46e194]:
+              - text: Created to · UTC
+              - button "Stories created to · UTC" [ref=f46e195] [cursor=pointer]:
+                - generic [ref=f46e196]: Select date
+            - generic [ref=f46e199]:
+              - button "Apply" [ref=f46e200] [cursor=pointer]
+              - button "Clear" [ref=f46e201] [cursor=pointer]
+          - region "Stories table. Scroll horizontally to view all columns." [ref=f46e202]:
+            - table [ref=f46e203]:
+              - rowgroup [ref=f46e204]:
+                - row [ref=f46e205]:
+                  - columnheader "Story" [ref=f46e206]
+                  - columnheader "Sort by Media type" [ref=f46e207]:
+                    - button "Sort by Media type" [ref=f46e208] [cursor=pointer]: Media type
+                  - columnheader "Sort by Status" [ref=f46e212]:
+                    - button "Sort by Status" [ref=f46e213] [cursor=pointer]: Status
+                  - columnheader "Sort by Created · UTC" [ref=f46e217]:
+                    - button "Sort by Created · UTC" [ref=f46e218] [cursor=pointer]: Created · UTC
+                  - columnheader "Expires · UTC" [ref=f46e222]
+                  - columnheader "Actions" [ref=f46e223]
+              - rowgroup [ref=f46e224]:
+                - row [ref=f46e225]:
+                  - cell [ref=f46e226]:
+                    - paragraph [ref=f46e231]: No stories stored
+                    - paragraph [ref=f46e232]: The existing client prototype keeps stories locally; this list fills when a backend writer is integrated.
+          - generic [ref=f46e233]:
+            - paragraph [ref=f46e234]:
+              - text: Showing
+              - generic [ref=f46e235]: 0–0
+              - text: of 0
+            - generic [ref=f46e236]:
+              - generic [ref=f46e237]:
+                - text: Rows per page
+                - combobox "Rows per page" [ref=f46e238]:
+                  - option "10" [selected]
+                  - option "25"
+                  - option "50"
+                  - option "100"
+              - generic [ref=f46e239]:
+                - generic [ref=f46e240]: Page
+                - generic [ref=f46e241]: "1"
+                - generic [ref=f46e242]: of 1
+              - navigation "Table pages" [ref=f46e243]:
+                - button "First page" [disabled] [ref=f46e244]
+                - button "Previous page" [disabled] [ref=f46e248]
+                - button "Next page" [disabled] [ref=f46e251]
+                - button "Last page" [disabled] [ref=f46e254]

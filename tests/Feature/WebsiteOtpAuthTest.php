@@ -98,6 +98,21 @@ final class WebsiteOtpAuthTest extends TestCase
         $this->assertGuest('web');
     }
 
+    public function test_in_app_notifications_are_on_when_registration_does_not_say(): void
+    {
+        $challengeId = $this->requestOtp(self::PHONE);
+        $handoff = $this->postJson('/api/v1/website/auth/otp/verify', ['phone' => self::PHONE, 'challenge_id' => $challengeId, 'otp' => '123456'])->assertAccepted()->json();
+
+        $this->postJson('/api/v1/website/auth/register', [
+            'phone' => self::PHONE,
+            'challenge_id' => $challengeId,
+            'registration_token' => $handoff['registration_token'],
+            'name' => 'Default Member',
+            'account_type' => 'girl',
+            'adult_consent' => true,
+        ])->assertCreated()->assertJsonPath('user.notifications_enabled', true);
+    }
+
     public function test_verified_new_phone_registers_one_database_user_and_logs_it_in(): void
     {
         $challengeId = $this->requestOtp(self::PHONE);
@@ -124,6 +139,9 @@ final class WebsiteOtpAuthTest extends TestCase
         $this->assertAuthenticatedAs($user, 'web');
         $this->assertSame('boy', $user->profile->account_type);
         $this->assertFalse($user->profile->notifications_enabled);
+        // No birth date is asked: 1 January of the year 18 years back is saved, so the member is 18+ everywhere.
+        $this->assertSame(now()->subYears(18)->year.'-01-01', $user->profile->date_of_birth->toDateString());
+        $this->assertGreaterThanOrEqual(18, $user->profile->date_of_birth->age);
         $this->assertNotNull(WebsiteLoginOtpChallenge::query()->findOrFail($challengeId)->consumed_at);
 
         $this->postJson('/api/v1/website/auth/register', [
@@ -135,6 +153,30 @@ final class WebsiteOtpAuthTest extends TestCase
             'adult_consent' => true,
         ])->assertUnprocessable()->assertJsonValidationErrors(['challenge_id']);
         $this->assertDatabaseCount('users', 1);
+    }
+
+    public function test_registration_does_not_collect_or_store_a_location(): void
+    {
+        $challengeId = $this->requestOtp(self::PHONE);
+        $handoff = $this->postJson('/api/v1/website/auth/otp/verify', ['phone' => self::PHONE, 'challenge_id' => $challengeId, 'otp' => '123456'])->assertAccepted()->json();
+
+        // An older client may still send coordinates; they are ignored.
+        $this->postJson('/api/v1/website/auth/register', [
+            'phone' => self::PHONE,
+            'challenge_id' => $challengeId,
+            'registration_token' => $handoff['registration_token'],
+            'name' => 'No Location Member',
+            'account_type' => 'girl',
+            'adult_consent' => true,
+            'latitude' => 9.9312,
+            'longitude' => 76.2673,
+            'location_accuracy_m' => 40,
+        ])->assertCreated();
+
+        $profile = User::query()->where('phone_number', self::PHONE)->firstOrFail()->profile;
+        $this->assertNull($profile->signup_latitude);
+        $this->assertNull($profile->signup_longitude);
+        $this->assertNull($profile->signup_location_accuracy_m);
     }
 
     public function test_registration_rejects_a_phone_claimed_after_registration_proof_was_issued(): void

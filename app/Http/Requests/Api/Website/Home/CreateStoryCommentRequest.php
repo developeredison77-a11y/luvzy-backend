@@ -15,6 +15,9 @@ final class CreateStoryCommentRequest extends FormRequest
 
     public function rules(): array
     {
-        return ['body' => ['required', 'string', 'min:1', 'max:240']];
+        return [
+            'body' => ['required', 'string', 'min:1', 'max:240'],
+            'idempotency_key' => ['nullable', 'string', 'max:64', 'regex:/^[A-Za-z0-9_-]+$/'],
+        ];
     }
 }

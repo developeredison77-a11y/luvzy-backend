@@ -9,11 +9,11 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 final class UserNotification extends Model
 {
-    protected $fillable = ['campaign_run_id', 'user_id', 'title', 'message', 'read_at'];
+    protected $fillable = ['campaign_run_id', 'user_id', 'title', 'message', 'type', 'data', 'dedupe_key', 'read_at'];
 
     protected function casts(): array
     {
-        return ['read_at' => 'immutable_datetime'];
+        return ['read_at' => 'immutable_datetime', 'data' => 'array'];
     }
 
     public function run(): BelongsTo

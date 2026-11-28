@@ -1,0 +1,416 @@
+- generic [active] [ref=f16e1]:
+  - generic [ref=f16e3]:
+    - link "Skip to main content" [ref=f16e4] [cursor=pointer]:
+      - /url: "#main-content"
+    - generic [ref=f16e5]:
+      - banner [ref=f16e6]:
+        - generic [ref=f16e7]:
+          - button "Open navigation" [ref=f16e8] [cursor=pointer]
+          - search [ref=f16e10]:
+            - searchbox "Search admin pages" [ref=f16e11]
+            - generic: ⌘ K
+            - button "Open first matching admin page" [ref=f16e12] [cursor=pointer]
+        - generic [ref=f16e13]:
+          - link "Notification drafts" [ref=f16e14] [cursor=pointer]:
+            - /url: /admin/notification-templates
+          - button "Account menu for Luvzy Admin" [ref=f16e27] [cursor=pointer]: LA
+      - main [ref=f16e28]:
+        - generic [ref=f16e29]:
+          - generic [ref=f16e30]:
+            - generic [ref=f16e31]:
+              - paragraph [ref=f16e32]: Community
+              - heading "Users" [level=1] [ref=f16e33]
+              - paragraph [ref=f16e34]: Review account status and basic profile metadata.
+            - generic [ref=f16e35]:
+              - button "Export CSV" [ref=f16e36] [cursor=pointer]
+              - generic [ref=f16e40]: Records are drawn from the connected database.
+          - region "Featured profile" [ref=f16e41]:
+            - generic [ref=f16e42]:
+              - paragraph [ref=f16e43]: Profile spotlight
+              - heading "Featured profile" [level=2] [ref=f16e44]
+              - paragraph [ref=f16e45]: Select one active girl profile to feature.
+              - generic [ref=f16e48]:
+                - paragraph [ref=f16e49]: Kavya Iyer
+                - paragraph [ref=f16e50]: Currently featured
+            - button "Change profile" [ref=f16e52] [cursor=pointer]
+          - region "User analytics" [ref=f16e58]:
+            - article [ref=f16e59]:
+              - generic [ref=f16e60]: Matching users
+              - paragraph [ref=f16e68]: "12"
+            - article [ref=f16e69]:
+              - generic [ref=f16e70]: New in range
+              - paragraph [ref=f16e76]: "12"
+            - article [ref=f16e77]:
+              - generic [ref=f16e78]: Suspended
+              - paragraph [ref=f16e84]: "0"
+            - article [ref=f16e85]:
+              - generic [ref=f16e86]: No profile record
+              - paragraph [ref=f16e92]: "0"
+          - generic [ref=f16e93]:
+            - generic [ref=f16e94]:
+              - generic [ref=f16e95]:
+                - heading "Registration trend" [level=2] [ref=f16e96]
+                - paragraph [ref=f16e97]: 2026-11-03 – 2026-11-16
+              - generic [ref=f16e98]: New registrations
+            - application [ref=f16e103]:
+              - generic [ref=f16e115]:
+                - generic [ref=f16e116]:
+                  - generic [ref=f16e117]: 4 Nov
+                  - generic [ref=f16e119]: 6 Nov
+                  - generic [ref=f16e121]: 8 Nov
+                  - generic [ref=f16e123]: 10 Nov
+                  - generic [ref=f16e125]: 12 Nov
+                  - generic [ref=f16e127]: 14 Nov
+                  - generic [ref=f16e129]: 16 Nov
+                - generic [ref=f16e131]:
+                  - generic [ref=f16e132]: "0"
+                  - generic [ref=f16e134]: "3"
+                  - generic [ref=f16e136]: "6"
+                  - generic [ref=f16e138]: "9"
+                  - generic [ref=f16e140]: "12"
+            - generic [ref=f16e142]:
+              - generic [ref=f16e143]: Account types
+              - generic [ref=f16e144]:
+                - text: boy
+                - strong [ref=f16e145]: "2"
+              - generic [ref=f16e146]:
+                - text: girl
+                - strong [ref=f16e147]: "10"
+          - generic [ref=f16e148]:
+            - generic [ref=f16e149]:
+              - generic [ref=f16e150]:
+                - generic [ref=f16e151]: Search
+                - searchbox "Search" [ref=f16e152]
+              - generic [ref=f16e153]:
+                - text: From
+                - button "From date" [ref=f16e154] [cursor=pointer]:
+                  - generic [ref=f16e155]: Select date
+              - generic [ref=f16e158]:
+                - text: Joined to
+                - button "Joined to" [ref=f16e159] [cursor=pointer]:
+                  - generic [ref=f16e160]: Select date
+              - generic [ref=f16e163]:
+                - button "Apply" [ref=f16e164] [cursor=pointer]
+                - button "Clear" [ref=f16e165] [cursor=pointer]
+            - region "Users table. Scroll horizontally to view all columns." [ref=f16e166]:
+              - table [ref=f16e167]:
+                - rowgroup [ref=f16e168]:
+                  - row [ref=f16e169]:
+                    - columnheader "Move" [ref=f16e170]
+                    - columnheader "User" [ref=f16e171]
+                    - columnheader "Type" [ref=f16e172]
+                    - columnheader "Account status" [ref=f16e173]:
+                      - link "Account status" [ref=f16e174] [cursor=pointer]:
+                        - /url: /admin/users?sort=status&direction=asc
+                    - columnheader "Presence (manual)" [ref=f16e175]
+                    - columnheader "Is verified" [ref=f16e176]
+                    - columnheader "Featured" [ref=f16e177]
+                    - columnheader "Actions" [ref=f16e178]
+                - rowgroup [ref=f16e179]:
+                  - row [ref=f16e180]:
+                    - cell [ref=f16e181]:
+                      - generic [ref=f16e182]:
+                        - button "Drag QA Registration Member to reorder" [ref=f16e183] [cursor=pointer]
+                        - generic [ref=f16e191]:
+                          - button "Move QA Registration Member up" [disabled] [ref=f16e192]
+                          - button "Move QA Registration Member down" [ref=f16e195] [cursor=pointer]
+                    - cell [ref=f16e198]:
+                      - 'link "QA Registration Member User #11" [ref=f16e199] [cursor=pointer]':
+                        - /url: /admin/users/11
+                        - generic [ref=f16e201]:
+                          - generic [ref=f16e202]: QA Registration Member
+                          - generic [ref=f16e203]: "User #11"
+                    - cell "boy" [ref=f16e204]
+                    - cell [ref=f16e205]:
+                      - switch "Deactivate QA Registration Member" [checked] [ref=f16e206] [cursor=pointer]
+                    - cell [ref=f16e209]
+                    - cell [ref=f16e210]:
+                      - switch "Unverify QA Registration Member" [checked] [ref=f16e211] [cursor=pointer]: Verified
+                    - cell "—" [ref=f16e214]
+                    - cell [ref=f16e215]:
+                      - generic [ref=f16e216]:
+                        - link "View QA Registration Member" [ref=f16e217] [cursor=pointer]:
+                          - /url: /admin/users/11
+                        - link "Edit QA Registration Member" [ref=f16e221] [cursor=pointer]:
+                          - /url: /admin/users/11/edit
+                  - row [ref=f16e225]:
+                    - cell [ref=f16e226]:
+                      - generic [ref=f16e227]:
+                        - button "Drag George to reorder" [ref=f16e228] [cursor=pointer]
+                        - generic [ref=f16e236]:
+                          - button "Move George up" [ref=f16e237] [cursor=pointer]
+                          - button "Move George down" [ref=f16e240] [cursor=pointer]
+                    - cell [ref=f16e243]:
+                      - 'link "George User #12" [ref=f16e244] [cursor=pointer]':
+                        - /url: /admin/users/12
+                        - generic [ref=f16e246]:
+                          - generic [ref=f16e247]: George
+                          - generic [ref=f16e248]: "User #12"
+                    - cell "boy" [ref=f16e249]
+                    - cell [ref=f16e250]:
+                      - switch "Deactivate George" [checked] [ref=f16e251] [cursor=pointer]
+                    - cell [ref=f16e254]
+                    - cell [ref=f16e255]:
+                      - switch "Unverify George" [checked] [ref=f16e256] [cursor=pointer]: Verified
+                    - cell "—" [ref=f16e259]
+                    - cell [ref=f16e260]:
+                      - generic [ref=f16e261]:
+                        - link "View George" [ref=f16e262] [cursor=pointer]:
+                          - /url: /admin/users/12
+                        - link "Edit George" [ref=f16e266] [cursor=pointer]:
+                          - /url: /admin/users/12/edit
+                  - row [ref=f16e270]:
+                    - cell [ref=f16e271]:
+                      - generic [ref=f16e272]:
+                        - button "Drag Sanya Kapoor to reorder" [ref=f16e273] [cursor=pointer]
+                        - generic [ref=f16e281]:
+                          - button "Move Sanya Kapoor up" [ref=f16e282] [cursor=pointer]
+                          - button "Move Sanya Kapoor down" [ref=f16e285] [cursor=pointer]
+                    - cell [ref=f16e288]:
+                      - 'link "Sanya Kapoor User #9" [ref=f16e289] [cursor=pointer]':
+                        - /url: /admin/users/9
+                        - generic [ref=f16e291]:
+                          - generic [ref=f16e292]: Sanya Kapoor
+                          - generic [ref=f16e293]: "User #9"
+                    - cell "girl" [ref=f16e294]
+                    - cell [ref=f16e295]:
+                      - switch "Deactivate Sanya Kapoor" [checked] [ref=f16e296] [cursor=pointer]
+                    - cell "Activity not tracked Set Sanya Kapoor offline" [ref=f16e299]:
+                      - generic "Presence is manually managed by an admin; live app activity is not tracked by this backend." [ref=f16e300]:
+                        - generic [ref=f16e301]: Activity not tracked
+                        - button "Set Sanya Kapoor offline" [ref=f16e302] [cursor=pointer]: Make Offline
+                    - cell [ref=f16e303]:
+                      - switch "Unverify Sanya Kapoor" [checked] [ref=f16e304] [cursor=pointer]: Verified
+                    - cell "—" [ref=f16e307]
+                    - cell [ref=f16e308]:
+                      - generic [ref=f16e309]:
+                        - link "View Sanya Kapoor" [ref=f16e310] [cursor=pointer]:
+                          - /url: /admin/users/9
+                        - link "Edit Sanya Kapoor" [ref=f16e314] [cursor=pointer]:
+                          - /url: /admin/users/9/edit
+                  - row [ref=f16e318]:
+                    - cell [ref=f16e319]:
+                      - generic [ref=f16e320]:
+                        - button "Drag Tara Pillai to reorder" [ref=f16e321] [cursor=pointer]
+                        - generic [ref=f16e329]:
+                          - button "Move Tara Pillai up" [ref=f16e330] [cursor=pointer]
+                          - button "Move Tara Pillai down" [ref=f16e333] [cursor=pointer]
+                    - cell [ref=f16e336]:
+                      - 'link "Tara Pillai User #10" [ref=f16e337] [cursor=pointer]':
+                        - /url: /admin/users/10
+                        - generic [ref=f16e339]:
+                          - generic [ref=f16e340]: Tara Pillai
+                          - generic [ref=f16e341]: "User #10"
+                    - cell "girl" [ref=f16e342]
+                    - cell [ref=f16e343]:
+                      - switch "Deactivate Tara Pillai" [checked] [ref=f16e344] [cursor=pointer]
+                    - cell "Activity not tracked Set Tara Pillai offline" [ref=f16e347]:
+                      - generic "Presence is manually managed by an admin; live app activity is not tracked by this backend." [ref=f16e348]:
+                        - generic [ref=f16e349]: Activity not tracked
+                        - button "Set Tara Pillai offline" [ref=f16e350] [cursor=pointer]: Make Offline
+                    - cell [ref=f16e351]:
+                      - switch "Unverify Tara Pillai" [checked] [ref=f16e352] [cursor=pointer]: Verified
+                    - cell "—" [ref=f16e355]
+                    - cell [ref=f16e356]:
+                      - generic [ref=f16e357]:
+                        - link "View Tara Pillai" [ref=f16e358] [cursor=pointer]:
+                          - /url: /admin/users/10
+                        - link "Edit Tara Pillai" [ref=f16e362] [cursor=pointer]:
+                          - /url: /admin/users/10/edit
+                  - row [ref=f16e366]:
+                    - cell [ref=f16e367]:
+                      - generic [ref=f16e368]:
+                        - button "Drag Riya Das to reorder" [ref=f16e369] [cursor=pointer]
+                        - generic [ref=f16e377]:
+                          - button "Move Riya Das up" [ref=f16e378] [cursor=pointer]
+                          - button "Move Riya Das down" [ref=f16e381] [cursor=pointer]
+                    - cell [ref=f16e384]:
+                      - 'link "Riya Das User #8" [ref=f16e385] [cursor=pointer]':
+                        - /url: /admin/users/8
+                        - generic [ref=f16e387]:
+                          - generic [ref=f16e388]: Riya Das
+                          - generic [ref=f16e389]: "User #8"
+                    - cell "girl" [ref=f16e390]
+                    - cell [ref=f16e391]:
+                      - switch "Deactivate Riya Das" [checked] [ref=f16e392] [cursor=pointer]
+                    - cell "Activity not tracked Set Riya Das offline" [ref=f16e395]:
+                      - generic "Presence is manually managed by an admin; live app activity is not tracked by this backend." [ref=f16e396]:
+                        - generic [ref=f16e397]: Activity not tracked
+                        - button "Set Riya Das offline" [ref=f16e398] [cursor=pointer]: Make Offline
+                    - cell [ref=f16e399]:
+                      - switch "Unverify Riya Das" [checked] [ref=f16e400] [cursor=pointer]: Verified
+                    - cell "—" [ref=f16e403]
+                    - cell [ref=f16e404]:
+                      - generic [ref=f16e405]:
+                        - link "View Riya Das" [ref=f16e406] [cursor=pointer]:
+                          - /url: /admin/users/8
+                        - link "Edit Riya Das" [ref=f16e410] [cursor=pointer]:
+                          - /url: /admin/users/8/edit
+                  - row [ref=f16e414]:
+                    - cell [ref=f16e415]:
+                      - generic [ref=f16e416]:
+                        - button "Drag Nila Joseph to reorder" [ref=f16e417] [cursor=pointer]
+                        - generic [ref=f16e425]:
+                          - button "Move Nila Joseph up" [ref=f16e426] [cursor=pointer]
+                          - button "Move Nila Joseph down" [ref=f16e429] [cursor=pointer]
+                    - cell [ref=f16e432]:
+                      - 'link "Nila Joseph User #7" [ref=f16e433] [cursor=pointer]':
+                        - /url: /admin/users/7
+                        - generic [ref=f16e435]:
+                          - generic [ref=f16e436]: Nila Joseph
+                          - generic [ref=f16e437]: "User #7"
+                    - cell "girl" [ref=f16e438]
+                    - cell [ref=f16e439]:
+                      - switch "Deactivate Nila Joseph" [checked] [ref=f16e440] [cursor=pointer]
+                    - cell "Activity not tracked Set Nila Joseph offline" [ref=f16e443]:
+                      - generic "Presence is manually managed by an admin; live app activity is not tracked by this backend." [ref=f16e444]:
+                        - generic [ref=f16e445]: Activity not tracked
+                        - button "Set Nila Joseph offline" [ref=f16e446] [cursor=pointer]: Make Offline
+                    - cell [ref=f16e447]:
+                      - switch "Unverify Nila Joseph" [checked] [ref=f16e448] [cursor=pointer]: Verified
+                    - cell "—" [ref=f16e451]
+                    - cell [ref=f16e452]:
+                      - generic [ref=f16e453]:
+                        - link "View Nila Joseph" [ref=f16e454] [cursor=pointer]:
+                          - /url: /admin/users/7
+                        - link "Edit Nila Joseph" [ref=f16e458] [cursor=pointer]:
+                          - /url: /admin/users/7/edit
+                  - row [ref=f16e462]:
+                    - cell [ref=f16e463]:
+                      - generic [ref=f16e464]:
+                        - button "Drag Meera Shah to reorder" [ref=f16e465] [cursor=pointer]
+                        - generic [ref=f16e473]:
+                          - button "Move Meera Shah up" [ref=f16e474] [cursor=pointer]
+                          - button "Move Meera Shah down" [ref=f16e477] [cursor=pointer]
+                    - cell [ref=f16e480]:
+                      - 'link "Meera Shah User #6" [ref=f16e481] [cursor=pointer]':
+                        - /url: /admin/users/6
+                        - generic [ref=f16e483]:
+                          - generic [ref=f16e484]: Meera Shah
+                          - generic [ref=f16e485]: "User #6"
+                    - cell "girl" [ref=f16e486]
+                    - cell [ref=f16e487]:
+                      - switch "Deactivate Meera Shah" [checked] [ref=f16e488] [cursor=pointer]
+                    - cell "Activity not tracked Set Meera Shah offline" [ref=f16e491]:
+                      - generic "Presence is manually managed by an admin; live app activity is not tracked by this backend." [ref=f16e492]:
+                        - generic [ref=f16e493]: Activity not tracked
+                        - button "Set Meera Shah offline" [ref=f16e494] [cursor=pointer]: Make Offline
+                    - cell [ref=f16e495]:
+                      - switch "Unverify Meera Shah" [checked] [ref=f16e496] [cursor=pointer]: Verified
+                    - cell "—" [ref=f16e499]
+                    - cell [ref=f16e500]:
+                      - generic [ref=f16e501]:
+                        - link "View Meera Shah" [ref=f16e502] [cursor=pointer]:
+                          - /url: /admin/users/6
+                        - link "Edit Meera Shah" [ref=f16e506] [cursor=pointer]:
+                          - /url: /admin/users/6/edit
+                  - row [ref=f16e510]:
+                    - cell [ref=f16e511]:
+                      - generic [ref=f16e512]:
+                        - button "Drag Kavya Iyer to reorder" [ref=f16e513] [cursor=pointer]
+                        - generic [ref=f16e521]:
+                          - button "Move Kavya Iyer up" [ref=f16e522] [cursor=pointer]
+                          - button "Move Kavya Iyer down" [ref=f16e525] [cursor=pointer]
+                    - cell [ref=f16e528]:
+                      - 'link "Kavya Iyer User #5" [ref=f16e529] [cursor=pointer]':
+                        - /url: /admin/users/5
+                        - generic [ref=f16e531]:
+                          - generic [ref=f16e532]: Kavya Iyer
+                          - generic [ref=f16e533]: "User #5"
+                    - cell "girl" [ref=f16e534]
+                    - cell [ref=f16e535]:
+                      - switch "Deactivate Kavya Iyer" [checked] [ref=f16e536] [cursor=pointer]
+                    - cell "Activity not tracked Set Kavya Iyer online" [ref=f16e539]:
+                      - generic "Presence is manually managed by an admin; live app activity is not tracked by this backend." [ref=f16e540]:
+                        - generic [ref=f16e541]: Activity not tracked
+                        - button "Set Kavya Iyer online" [ref=f16e542] [cursor=pointer]: Make Online
+                    - cell [ref=f16e543]:
+                      - switch "Unverify Kavya Iyer" [checked] [ref=f16e544] [cursor=pointer]: Verified
+                    - cell "Featured" [ref=f16e547]
+                    - cell [ref=f16e549]:
+                      - generic [ref=f16e550]:
+                        - link "View Kavya Iyer" [ref=f16e551] [cursor=pointer]:
+                          - /url: /admin/users/5
+                        - link "Edit Kavya Iyer" [ref=f16e555] [cursor=pointer]:
+                          - /url: /admin/users/5/edit
+                  - row [ref=f16e559]:
+                    - cell [ref=f16e560]:
+                      - generic [ref=f16e561]:
+                        - button "Drag Ishita Rao to reorder" [ref=f16e562] [cursor=pointer]
+                        - generic [ref=f16e570]:
+                          - button "Move Ishita Rao up" [ref=f16e571] [cursor=pointer]
+                          - button "Move Ishita Rao down" [ref=f16e574] [cursor=pointer]
+                    - cell [ref=f16e577]:
+                      - 'link "Ishita Rao User #4" [ref=f16e578] [cursor=pointer]':
+                        - /url: /admin/users/4
+                        - generic [ref=f16e580]:
+                          - generic [ref=f16e581]: Ishita Rao
+                          - generic [ref=f16e582]: "User #4"
+                    - cell "girl" [ref=f16e583]
+                    - cell [ref=f16e584]:
+                      - switch "Deactivate Ishita Rao" [checked] [ref=f16e585] [cursor=pointer]
+                    - cell "Activity not tracked Set Ishita Rao online" [ref=f16e588]:
+                      - generic "Presence is manually managed by an admin; live app activity is not tracked by this backend." [ref=f16e589]:
+                        - generic [ref=f16e590]: Activity not tracked
+                        - button "Set Ishita Rao online" [ref=f16e591] [cursor=pointer]: Make Online
+                    - cell [ref=f16e592]:
+                      - switch "Unverify Ishita Rao" [checked] [ref=f16e593] [cursor=pointer]: Verified
+                    - cell "—" [ref=f16e596]
+                    - cell [ref=f16e597]:
+                      - generic [ref=f16e598]:
+                        - link "View Ishita Rao" [ref=f16e599] [cursor=pointer]:
+                          - /url: /admin/users/4
+                        - link "Edit Ishita Rao" [ref=f16e603] [cursor=pointer]:
+                          - /url: /admin/users/4/edit
+                  - row [ref=f16e607]:
+                    - cell [ref=f16e608]:
+                      - generic [ref=f16e609]:
+                        - button "Drag Diya Thomas to reorder" [ref=f16e610] [cursor=pointer]
+                        - generic [ref=f16e618]:
+                          - button "Move Diya Thomas up" [ref=f16e619] [cursor=pointer]
+                          - button "Move Diya Thomas down" [ref=f16e622] [cursor=pointer]
+                    - cell [ref=f16e625]:
+                      - 'link "Diya Thomas User #3" [ref=f16e626] [cursor=pointer]':
+                        - /url: /admin/users/3
+                        - generic [ref=f16e628]:
+                          - generic [ref=f16e629]: Diya Thomas
+                          - generic [ref=f16e630]: "User #3"
+                    - cell "girl" [ref=f16e631]
+                    - cell [ref=f16e632]:
+                      - switch "Deactivate Diya Thomas" [checked] [ref=f16e633] [cursor=pointer]
+                    - cell "Activity not tracked Set Diya Thomas online" [ref=f16e636]:
+                      - generic "Presence is manually managed by an admin; live app activity is not tracked by this backend." [ref=f16e637]:
+                        - generic [ref=f16e638]: Activity not tracked
+                        - button "Set Diya Thomas online" [ref=f16e639] [cursor=pointer]: Make Online
+                    - cell [ref=f16e640]:
+                      - switch "Unverify Diya Thomas" [checked] [ref=f16e641] [cursor=pointer]: Verified
+                    - cell "—" [ref=f16e644]
+                    - cell [ref=f16e645]:
+                      - generic [ref=f16e646]:
+                        - link "View Diya Thomas" [ref=f16e647] [cursor=pointer]:
+                          - /url: /admin/users/3
+                        - link "Edit Diya Thomas" [ref=f16e651] [cursor=pointer]:
+                          - /url: /admin/users/3/edit
+            - generic [ref=f16e655]:
+              - paragraph [ref=f16e656]:
+                - text: Showing
+                - generic [ref=f16e657]: 1–10
+                - text: of 12
+              - generic [ref=f16e658]:
+                - generic [ref=f16e659]:
+                  - text: Rows per page
+                  - combobox "Rows per page" [ref=f16e660]:
+                    - option "10" [selected]
+                    - option "25"
+                    - option "50"
+                    - option "100"
+                - generic [ref=f16e661]:
+                  - generic [ref=f16e662]: Page
+                  - generic [ref=f16e663]: "1"
+                  - generic [ref=f16e664]: of 2
+                - navigation "Table pages" [ref=f16e665]:
+                  - button "First page" [disabled] [ref=f16e666]
+                  - button "Previous page" [disabled] [ref=f16e670]
+                  - button "Next page" [ref=f16e673] [cursor=pointer]
+                  - button "Last page" [ref=f16e676] [cursor=pointer]
+  - generic [aria-hidden] [ref=f16e680]: "0"

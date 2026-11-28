@@ -9,7 +9,6 @@ use App\Models\User;
 use App\Models\WithdrawalPayoutDetails;
 use App\Models\WithdrawalRequest;
 use Database\Seeders\AdminAccessSeeder;
-use Database\Seeders\AdminDemoDataSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -126,14 +125,12 @@ class AdminWithdrawalReviewTest extends TestCase
         $this->assertSame('approved', $withdrawal->fresh()->status);
     }
 
-    public function test_demo_withdrawals_have_encrypted_synthetic_payout_details_and_seeding_is_idempotent(): void
+    public function test_synthetic_payout_details_are_encrypted_and_immutable(): void
     {
-        $this->seed(AdminDemoDataSeeder::class);
-
-        $details = WithdrawalPayoutDetails::query()->firstOrFail();
+        $details = $this->makePayoutDetails($this->makeWithdrawal());
         $storedDetails = DB::table('withdrawal_payout_details')->where('id', $details->id)->first();
 
-        $this->assertSame(51, WithdrawalPayoutDetails::query()->count());
+        $this->assertSame(1, WithdrawalPayoutDetails::query()->count());
         $this->assertTrue($details->is_demo);
         $this->assertMatchesRegularExpression('/^\d{12}$/', $details->account_number);
         $this->assertNotSame($details->account_holder_name, $storedDetails->account_holder_name);
@@ -142,8 +139,6 @@ class AdminWithdrawalReviewTest extends TestCase
         $this->assertNotSame($details->ifsc_code, $storedDetails->ifsc_code);
         $this->assertFalse($details->update(['account_number' => '999999999999']));
 
-        $this->seed(AdminDemoDataSeeder::class);
-        $this->assertSame(51, WithdrawalPayoutDetails::query()->count());
     }
 
     public function test_withdrawal_list_uses_allowlisted_filters_and_truthful_summary(): void

@@ -161,7 +161,7 @@ final class OtpChallengeService
         });
 
         if (! $verification) {
-            throw ValidationException::withMessages(['otp' => 'The verification code is invalid or expired.']);
+            throw ValidationException::withMessages(['otp' => __('errors.auth.otp_invalid')]);
         }
 
         return $verification;
@@ -214,7 +214,7 @@ final class OtpChallengeService
         });
 
         if (! $user) {
-            throw ValidationException::withMessages(['otp' => 'The verification code is invalid or expired.']);
+            throw ValidationException::withMessages(['otp' => __('errors.auth.otp_invalid')]);
         }
 
         return $user;

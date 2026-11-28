@@ -1,9 +1,10 @@
+import AdminConfirmDialog from '@/components/admin/AdminConfirmDialog';
 import AdminLayout from '@/components/admin/AdminLayout';
 import AdminTableStatus from '@/components/admin/AdminTableStatus';
 import AdminTablePagination from '@/components/admin/AdminTablePagination';
 import { Head, useForm } from '@inertiajs/react';
 import { Shield } from 'lucide-react';
-import type { FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 
 type Role = { id: number; name: string; slug: string };
 type Admin = { id: number; name: string; email: string; isActive: boolean; roles: Role[] };
@@ -14,28 +15,35 @@ type Props = { admins: { data: Admin[]; links: { url: string | null; label: stri
 
 function RolePermissionEditor({ role, groups }: { role: EditableRole; groups: PermissionGroup[] }) {
     const form = useForm({ permission_ids: role.permissionIds, reason: '' });
-    const submit = (event: FormEvent<HTMLFormElement>) => {
-        event.preventDefault();
-        form.patch(`/admin/administrators/roles/${role.id}/permissions`, { preserveScroll: true, onSuccess: () => form.setData('reason', '') });
+    const [confirming, setConfirming] = useState(false);
+    const submit = (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); setConfirming(true); };
+    const confirmSave = () => {
+        form.patch(`/admin/administrators/roles/${role.id}/permissions`, { preserveScroll: true, onSuccess: () => { setConfirming(false); form.setData('reason', ''); }, onError: () => setConfirming(false) });
     };
+    const reason = form.data.reason.trim();
 
-    return <form noValidate onSubmit={submit} className="rounded-2xl border border-[#e9e5f5] bg-white p-5 shadow-sm"><header className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="text-base font-semibold text-[#24134b]">{role.name}</h3><p className="mt-1 text-[11px] text-slate-400">{role.slug} · {form.data.permission_ids.length} permissions</p></div><button disabled={form.processing} className="h-9 rounded-lg bg-[#6c4dff] px-3 text-xs font-semibold text-white disabled:opacity-50">{form.processing ? 'Saving…' : 'Save permissions'}</button></header>
+    return <><form noValidate onSubmit={submit} className="rounded-2xl border border-[#e9e5f5] bg-white p-5 shadow-sm"><header className="flex flex-wrap items-start justify-between gap-3"><div><h3 className="text-base font-semibold text-[#24134b]">{role.name}</h3><p className="mt-1 text-[11px] text-slate-400">{role.slug} · {form.data.permission_ids.length} permissions</p></div><button disabled={form.processing} className="h-9 rounded-lg bg-[#6c4dff] px-3 text-xs font-semibold text-white disabled:opacity-50">{form.processing ? 'Saving…' : 'Save permissions'}</button></header>
         <div className="mt-4 grid gap-4 sm:grid-cols-2">{groups.map((group) => <fieldset key={group.module} className="min-w-0"><legend className="text-[10px] font-bold uppercase tracking-wider text-slate-400">{group.module}</legend><div className="mt-2 space-y-2">{group.permissions.map((permission) => <label key={permission.id} className="flex items-start gap-2 text-xs leading-5 text-slate-600"><input type="checkbox" checked={form.data.permission_ids.includes(permission.id)} aria-invalid={Boolean(form.errors.permission_ids)} onChange={(event) => form.setData('permission_ids', event.target.checked ? [...form.data.permission_ids, permission.id] : form.data.permission_ids.filter((id) => id !== permission.id))} className="mt-1 rounded border-slate-300 text-violet-600 focus:ring-violet-500" /><span>{permission.name}<span className="ml-1 text-[10px] text-slate-400">{permission.slug}</span></span></label>)}</div></fieldset>)}</div>{form.errors.permission_ids && <small className="text-rose-700">{form.errors.permission_ids}</small>}
         <label className="mt-4 grid gap-1.5 text-xs font-semibold text-slate-600">Change reason <span className="font-normal text-rose-600">Required · 10–1000 characters</span><input minLength={10} maxLength={1000} aria-invalid={Boolean(form.errors.reason)} value={form.data.reason} onChange={(event) => form.setData('reason', event.target.value)} placeholder="Document the approved access change." className="h-10 rounded-lg border border-slate-200 px-3 text-sm font-normal" />{form.errors.reason && <small className="text-rose-700">{form.errors.reason}</small>}</label>
-    </form>;
+    </form>
+    {confirming && <AdminConfirmDialog title={`Save permissions for “${role.name}”?`} description={`This role will have ${form.data.permission_ids.length} ${form.data.permission_ids.length === 1 ? 'permission' : 'permissions'}. Everyone with this role gets the change on their next request.${reason ? ` Reason: “${reason}”` : ''}`} confirmLabel="Save permissions" tone="warning" processing={form.processing} onConfirm={confirmSave} onCancel={() => setConfirming(false)} />}
+    </>;
 }
 
 function AdminRoleRow({ admin, roles, actorId }: { admin: Admin; roles: Role[]; actorId: number }) {
     const assignedRoleId = admin.roles[0]?.id;
     const currentRole = roles.some((role) => role.id === assignedRoleId) ? assignedRoleId ?? '' : '';
     const form = useForm({ role_id: currentRole, reason: '' });
-    const submit = (event: FormEvent<HTMLFormElement>) => {
-        event.preventDefault();
-        form.patch(`/admin/administrators/${admin.id}/role`, { preserveScroll: true, onSuccess: () => form.setData('reason', '') });
+    const [confirming, setConfirming] = useState(false);
+    const submit = (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); setConfirming(true); };
+    const confirmAssign = () => {
+        form.patch(`/admin/administrators/${admin.id}/role`, { preserveScroll: true, onSuccess: () => { setConfirming(false); form.setData('reason', ''); }, onError: () => setConfirming(false) });
     };
+    const newRoleName = roles.find((role) => role.id === form.data.role_id)?.name;
+    const reason = form.data.reason.trim();
     const self = admin.id === actorId;
 
-    return <tr className="align-top hover:bg-violet-50/25"><td className="px-5 py-4"><p className="text-sm font-semibold text-slate-800">{admin.name}{self && <span className="ml-2 text-[10px] font-medium text-violet-700">You</span>}</p><p className="mt-1 text-xs text-slate-500">{admin.email}</p></td><td className="px-4 py-4"><AdminTableStatus status={admin.isActive ? 'Active' : 'Inactive'} /></td><td className="px-4 py-4 text-xs text-slate-600">{admin.roles.map((role) => role.name).join(', ') || 'No role'}</td><td className="px-4 py-4">{self ? <p className="text-xs text-slate-400">Self role changes are blocked.</p> : <form noValidate onSubmit={submit} className="grid min-w-56 gap-2"><select aria-label={`New role for ${admin.name}`} aria-invalid={Boolean(form.errors.role_id)} value={form.data.role_id} onChange={(event) => form.setData('role_id', Number(event.target.value))} className="h-9 rounded-lg border border-slate-200 bg-white px-2 text-xs"><option value="" disabled>Select role</option>{roles.map((role) => <option key={role.id} value={role.id}>{role.name}</option>)}</select>{form.errors.role_id && <small className="text-rose-700">{form.errors.role_id}</small>}<input aria-label={`Reason for ${admin.name}`} minLength={10} maxLength={1000} aria-invalid={Boolean(form.errors.reason)} value={form.data.reason} onChange={(event) => form.setData('reason', event.target.value)} placeholder="Change reason (required)" className="h-9 rounded-lg border border-slate-200 px-2 text-xs" />{form.errors.reason && <small className="text-rose-700">{form.errors.reason}</small>}<button disabled={form.processing || !roles.length} className="h-9 rounded-lg bg-[#6c4dff] px-3 text-xs font-semibold text-white disabled:opacity-50">{form.processing ? 'Saving…' : 'Assign role'}</button></form>}</td></tr>;
+    return <tr className="align-top hover:bg-violet-50/25"><td className="px-5 py-4"><p className="text-sm font-semibold text-slate-800">{admin.name}{self && <span className="ml-2 text-[10px] font-medium text-violet-700">You</span>}</p><p className="mt-1 text-xs text-slate-500">{admin.email}</p></td><td className="px-4 py-4"><AdminTableStatus status={admin.isActive ? 'Active' : 'Inactive'} /></td><td className="px-4 py-4 text-xs text-slate-600">{admin.roles.map((role) => role.name).join(', ') || 'No role'}</td><td className="px-4 py-4">{self ? <p className="text-xs text-slate-400">Self role changes are blocked.</p> : <><form noValidate onSubmit={submit} className="grid min-w-56 gap-2"><select aria-label={`New role for ${admin.name}`} aria-invalid={Boolean(form.errors.role_id)} value={form.data.role_id} onChange={(event) => form.setData('role_id', Number(event.target.value))} className="h-9 rounded-lg border border-slate-200 bg-white px-2 text-xs"><option value="" disabled>Select role</option>{roles.map((role) => <option key={role.id} value={role.id}>{role.name}</option>)}</select>{form.errors.role_id && <small className="text-rose-700">{form.errors.role_id}</small>}<input aria-label={`Reason for ${admin.name}`} minLength={10} maxLength={1000} aria-invalid={Boolean(form.errors.reason)} value={form.data.reason} onChange={(event) => form.setData('reason', event.target.value)} placeholder="Change reason (required)" className="h-9 rounded-lg border border-slate-200 px-2 text-xs" />{form.errors.reason && <small className="text-rose-700">{form.errors.reason}</small>}<button disabled={form.processing || !roles.length} className="h-9 rounded-lg bg-[#6c4dff] px-3 text-xs font-semibold text-white disabled:opacity-50">{form.processing ? 'Saving…' : 'Assign role'}</button></form>{confirming && <AdminConfirmDialog title={`Change role for ${admin.name}?`} description={`${admin.name} will move from ${admin.roles.map((role) => role.name).join(', ') || 'no role'} to ${newRoleName ?? 'the selected role'}, and their access changes on their next request.${reason ? ` Reason: “${reason}”` : ''}`} confirmLabel="Assign role" tone="warning" processing={form.processing} onConfirm={confirmAssign} onCancel={() => setConfirming(false)} />}</>}</td></tr>;
 }
 
 export default function AdministratorIndex({ admins, roles, actorId, canEditRoles, permissionGroups, editableRoles }: Props) {

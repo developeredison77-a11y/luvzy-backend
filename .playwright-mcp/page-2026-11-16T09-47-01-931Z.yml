@@ -1,0 +1,160 @@
+- generic [ref=f32e3]:
+  - link "Skip to main content" [ref=f32e4] [cursor=pointer]:
+    - /url: "#main-content"
+  - complementary [ref=f32e5]:
+    - img "Luvzy" [ref=f32e8]
+    - navigation "Administration" [ref=f32e10]:
+      - generic [ref=f32e11]:
+        - paragraph [ref=f32e12]: Overview
+        - link "Dashboard" [ref=f32e14] [cursor=pointer]:
+          - /url: /admin/dashboard
+      - generic [ref=f32e21]:
+        - paragraph [ref=f32e22]: User Management
+        - generic [ref=f32e23]:
+          - link "Users" [ref=f32e24] [cursor=pointer]:
+            - /url: /admin/users
+          - link "Stories" [ref=f32e31] [cursor=pointer]:
+            - /url: /admin/stories
+      - generic [ref=f32e36]:
+        - paragraph [ref=f32e37]: Host Management
+        - link "Host Plans" [ref=f32e39] [cursor=pointer]:
+          - /url: /admin/host-plans
+      - generic [ref=f32e44]:
+        - paragraph [ref=f32e45]: Trust & Safety
+        - generic [ref=f32e46]:
+          - link "User Reports" [ref=f32e47] [cursor=pointer]:
+            - /url: /admin/reports
+          - link "Story Reports" [ref=f32e51] [cursor=pointer]:
+            - /url: /admin/story-reports
+      - generic [ref=f32e55]:
+        - paragraph [ref=f32e56]: Finance
+        - generic [ref=f32e57]:
+          - link "Withdrawals" [ref=f32e58] [cursor=pointer]:
+            - /url: /admin/withdrawals
+          - link "Wallet Ledger" [ref=f32e64] [cursor=pointer]:
+            - /url: /admin/wallets
+          - link "Coin Packages" [ref=f32e69] [cursor=pointer]:
+            - /url: /admin/coin-packages
+      - generic [ref=f32e76]:
+        - paragraph [ref=f32e77]: Administration
+        - generic [ref=f32e78]:
+          - link "Notification Drafts" [ref=f32e79] [cursor=pointer]:
+            - /url: /admin/notification-templates
+          - link "Administrators" [ref=f32e86] [cursor=pointer]:
+            - /url: /admin/administrators
+          - link "Audit Logs" [ref=f32e90] [cursor=pointer]:
+            - /url: /admin/audit-logs
+    - generic [ref=f32e96]:
+      - generic [ref=f32e97]: LA
+      - generic [ref=f32e98]:
+        - paragraph [ref=f32e99]: Luvzy Admin
+        - paragraph [ref=f32e100]: admin@luvzy.com
+      - button "Sign out" [ref=f32e101] [cursor=pointer]
+  - generic [ref=f32e105]:
+    - banner [ref=f32e106]:
+      - generic [ref=f32e107]:
+        - button "Collapse sidebar" [ref=f32e108] [cursor=pointer]
+        - search [ref=f32e114]:
+          - searchbox "Search admin pages" [ref=f32e115]
+          - generic: ⌘ K
+          - button "Open first matching admin page" [ref=f32e116] [cursor=pointer]
+      - generic [ref=f32e117]:
+        - link "Notification drafts" [ref=f32e118] [cursor=pointer]:
+          - /url: /admin/notification-templates
+        - button "Account menu for Luvzy Admin" [ref=f32e131] [cursor=pointer]: LA
+    - main [ref=f32e132]:
+      - generic [ref=f32e133]:
+        - generic [ref=f32e134]:
+          - generic [ref=f32e135]:
+            - paragraph [ref=f32e136]: Customer communications
+            - heading "Notification campaigns" [level=1] [ref=f32e137]
+            - paragraph [ref=f32e138]: Create in-app campaigns for opted-in active users. Configure audience and delivery time.
+          - generic [ref=f32e139]:
+            - button "New campaign" [ref=f32e140] [cursor=pointer]
+            - button "New draft" [ref=f32e144] [cursor=pointer]
+        - region "Notification metrics" [ref=f32e146]:
+          - article [ref=f32e147]:
+            - paragraph [ref=f32e148]: Available drafts
+            - paragraph [ref=f32e149]: "0"
+          - article [ref=f32e150]:
+            - paragraph [ref=f32e151]: Eligible opted-in users
+            - paragraph [ref=f32e152]: "0"
+          - article [ref=f32e153]:
+            - paragraph [ref=f32e154]: Created in range
+            - paragraph [ref=f32e155]: "0"
+          - article [ref=f32e156]:
+            - paragraph [ref=f32e157]: Updated in range
+            - paragraph [ref=f32e158]: "0"
+        - generic [ref=f32e159]:
+          - generic [ref=f32e160]:
+            - heading "Recent campaigns" [level=2] [ref=f32e161]
+            - paragraph [ref=f32e162]: Delivery is limited to active users who enabled in-app notifications.
+          - table [ref=f32e164]:
+            - rowgroup [ref=f32e165]:
+              - row [ref=f32e166]:
+                - columnheader "Campaign" [ref=f32e167]
+                - columnheader "Audience" [ref=f32e168]
+                - columnheader "Schedule" [ref=f32e169]
+                - columnheader "Status" [ref=f32e170]
+                - columnheader "Delivered" [ref=f32e171]
+                - columnheader "Action" [ref=f32e172]
+            - rowgroup [ref=f32e173]:
+              - row [ref=f32e174]:
+                - cell "No campaigns yet." [ref=f32e175]
+        - generic [ref=f32e176]:
+          - generic [ref=f32e177]:
+            - generic [ref=f32e178]:
+              - generic [ref=f32e179]: Search
+              - searchbox "Search" [ref=f32e180]
+            - generic [ref=f32e181]:
+              - text: From
+              - button "From date" [ref=f32e182] [cursor=pointer]:
+                - generic [ref=f32e183]: Select date
+            - generic [ref=f32e186]:
+              - text: Created to
+              - button "Created to" [ref=f32e187] [cursor=pointer]:
+                - generic [ref=f32e188]: Select date
+            - generic [ref=f32e191]:
+              - button "Apply" [ref=f32e192] [cursor=pointer]
+              - button "Clear" [ref=f32e193] [cursor=pointer]
+          - region "Notification drafts table. Scroll horizontally to view all columns." [ref=f32e194]:
+            - table [ref=f32e195]:
+              - rowgroup [ref=f32e196]:
+                - row [ref=f32e197]:
+                  - columnheader "Template" [ref=f32e198]:
+                    - link "Template" [ref=f32e199] [cursor=pointer]:
+                      - /url: /admin/notification-templates?sort=title&direction=asc
+                  - columnheader "Message preview" [ref=f32e200]
+                  - columnheader "Channel" [ref=f32e201]
+                  - columnheader "Updated" [ref=f32e202]:
+                    - link "Updated" [ref=f32e203] [cursor=pointer]:
+                      - /url: /admin/notification-templates?sort=updated_at&direction=asc
+                  - columnheader "Actions" [ref=f32e204]
+              - rowgroup [ref=f32e205]:
+                - row [ref=f32e206]:
+                  - cell [ref=f32e207]:
+                    - paragraph [ref=f32e214]: No notification drafts found
+                    - paragraph [ref=f32e215]: No demo notifications are stored as real templates. Add approved copy to start a draft library.
+          - generic [ref=f32e216]:
+            - paragraph [ref=f32e217]:
+              - text: Showing
+              - generic [ref=f32e218]: 0–0
+              - text: of 0
+            - generic [ref=f32e219]:
+              - generic [ref=f32e220]:
+                - text: Rows per page
+                - combobox "Rows per page" [ref=f32e221]:
+                  - option "10" [selected]
+                  - option "25"
+                  - option "50"
+                  - option "100"
+              - generic [ref=f32e222]:
+                - generic [ref=f32e223]: Page
+                - generic [ref=f32e224]: "1"
+                - generic [ref=f32e225]: of 1
+              - navigation "Table pages" [ref=f32e226]:
+                - button "First page" [disabled] [ref=f32e227]
+                - button "Previous page" [disabled] [ref=f32e231]
+                - button "Next page" [disabled] [ref=f32e234]
+                - button "Last page" [disabled] [ref=f32e237]
+        - paragraph [ref=f32e244]: Campaigns create in-app inbox messages only. Push notifications require a separately configured provider. Run the Laravel scheduler and queue worker for scheduled delivery.

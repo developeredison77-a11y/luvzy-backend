@@ -1,0 +1,23 @@
+- main [ref=f85e295]:
+  - generic [ref=f85e297]:
+    - img "Luvzy" [ref=f85e299]
+    - paragraph [ref=f85e300]: Secure sign in
+    - heading "Welcome back" [level=2] [ref=f85e301]
+    - paragraph [ref=f85e302]: Use your administrator account to continue.
+    - generic [ref=f85e303]:
+      - generic [ref=f85e304]:
+        - generic [ref=f85e305]: Work email
+        - textbox "Work email" [active] [ref=f85e306]:
+          - /placeholder: name@company.com
+      - generic [ref=f85e307]:
+        - generic [ref=f85e308]: Password
+        - textbox "Password" [ref=f85e309]:
+          - /placeholder: Enter your password
+      - generic [ref=f85e310]:
+        - generic [ref=f85e311]:
+          - checkbox "Keep me signed in" [ref=f85e312]
+          - text: Keep me signed in
+        - link "Forgot password?" [ref=f85e313] [cursor=pointer]:
+          - /url: /admin/password/forgot
+      - button "Sign in" [ref=f85e314] [cursor=pointer]
+    - paragraph [ref=f85e317]: Access is limited to accounts provisioned by your organization. Contact your administrator if you need help.

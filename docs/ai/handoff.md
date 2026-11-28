@@ -1,68 +1,20 @@
-# Handoff — Website OTP authentication (2026-11-14)
+# Handoff — 2026-11-27 translation generation
 
-> Latest task checkpoint (2026-11-15): Website Home includes authorized API-backed profile details at `/api/v1/home/profiles/{user}`. Independent tester PASS; security review has no confirmed findings; final independent judge PASS. Home suite: 14 tests / 138 assertions; website suite: 26 tests; TypeScript, lint, build, and Pint pass. Migration is not applied; live CORS integration remains unverified; DOB is self-attested.
+- Current task: complete 13-language backend-managed localization; user explicitly asked AI generation as pending human review. This supersedes the stale seven-language handoff below.
+- Added/imported 833 missing AI drafts. Current counts: ml 405; hi/ta/kn/te/bn 406 each; mr/gu/pa/ur/or/as 54 each; English 3,519. Missing 39,469. Registration 20/20, checkout 2/2, withdrawals 8/8, SMS 1/1 for all non-English languages. No publication or activation.
+- Validation: `i18n:validate` 180 files, 0 errors/warnings; `i18n:sync --dry-run` 0 DB updates; local DB draft counts match files. Registration backups `/tmp/luvzy-l10n-registration-backup-20261127/`; checkpoint backup `/tmp/luvzy-localization-progress-before-20261127.md`.
+- Next: resume at `localization-progress.md`; generate missing module batches without replacing existing drafts, keep human review gates, do not claim complete localization.
 
-- Outgoing provider: Codex
-- Written at: 2026-11-14T13:53:27Z
-- Working tree: `/Users/edisonkpaul/Documents/Own/luvzy/luvzy-backend` and sibling `/Users/edisonkpaul/Documents/Own/luvzy/luvzy-website`
-- Branch / HEAD: unavailable; neither directory has Git metadata.
-- Status: complete. Focused backend auth tests, independent tester and independent judge pass.
+# Handoff — 2026-11-26, seven-language localization
 
-## Safe checkpoint
+User switched to global agent configuration task. Localization is unfinished; preserve all dirty work.
+- Only en/ml/hi/ta/kn/te/bn configured. Added is_archived migration, applied locally, preserves historical references and hides retired languages with model scope. Member preference joins now exclude archived languages. Admin creation restricted to configured codes.
+- Created common.json 183 strings in all six non-English locales; existing ml/home.json 138 plus new hi/ta/kn/te/bn/home.json 138 each. All drafts, no publication. Latest five Home files not yet validated/imported.
+- Validation before latest Home files: 0 errors/warnings; import 1,236 drafts succeeded. Earlier canonical sync published English v1 with 3,519 keys.
+- Backend localization + admin run: 357 passed / 1 failed. Corrected stale preview test to explicitly activate published language (inactive correctly uses English). Focused rerun: 16 passed / 311 assertions. Completeness/validator: 20 passed / 71 assertions.
+- Pint session 6661 outstanding output. Next: validate/import remaining Home files, complete other 3,198 keys per language, review and publication, browser verification. Do not report fully localized.
+- Extensive unrelated dirty work preserved; no commit/push. Snapshot /tmp/luvzy-seven-language-snapshot.txt.
 
-- Existing Website OTP endpoints create and verify login challenges, return a one-time registration proof for unknown verified numbers, and create/login a persisted user only after proof validation.
-- Added test covers a verified registration proof for a phone claimed by another user before submission; registration returns a phone validation error without creating a duplicate, authenticating, or consuming the proof.
-- Session cookie defaults secure when `APP_ENV=production`; `SESSION_SECURE_COOKIE` remains an explicit override.
-- `php artisan test --compact --filter=WebsiteOtpAuthTest` — PASS; 8 tests / 114 assertions. `vendor/bin/pint --test config/session.php tests/Feature/WebsiteOtpAuthTest.php` — PASS.
-- Full backend suite previously reported 85 passed and one unrelated existing `AdminDashboardFiltersTest` failure (`summary` expected absent).
-- No configured database was changed by focused tests; PHPUnit uses in-memory SQLite.
+## 2026-11-27 five-language handoff (current)
 
-## Remaining work
-
-- None for this request.
-
-## Known environment notes
-
-- Git scope/diff cannot be inspected because this checkout and its sibling lack `.git` metadata.
-- Website implementation and full verification are documented in sibling `luvzy-website/docs/ai/` records.
-
-# Handoff — Admin blank screen fixed
-
-- Outgoing provider: Codex
-- Written at: 2026-11-14T13:09:30Z
-- Working tree: `/Users/edisonkpaul/Documents/Own/luvzy/luvzy-backend`
-- Branch / HEAD: unavailable; this checkout has no Git metadata.
-- Status: shared React bootstrap fixed; production build and browser login verification pass.
-
-## Safe checkpoint
-
-- Screenshot showed the browser at `/admin/login` with a blank page. Console reproduced `@vitejs/plugin-react can't detect preamble` in shared `FlashToast.tsx`.
-- Added `@viteReactRefresh` before `@vite` in `resources/views/app.blade.php`, restoring React refresh bootstrap in local development.
-- Playwright confirms the login page renders and has zero browser errors. Dashboard URL redirects to login when unauthenticated.
-- `npm run build` and dashboard route registration pass.
-
-## Remaining verification
-
-- Authenticated dashboard data rendering remains unverified because Playwright has no admin session. Sign in and revisit `/admin/dashboard`.
-# Handoff — Secured dynamic Website Home (2026-11-15)
-
-- Outgoing provider: Codex
-- Written at: 2026-11-14T19:31:00Z
-- Working tree: `/Users/edisonkpaul/Documents/Own/luvzy/luvzy-backend` and sibling `/Users/edisonkpaul/Documents/Own/luvzy/luvzy-website`
-- Branch / HEAD: unavailable; neither checkout has Git metadata.
-- Status: implementation and local checks complete; independent tester PASS and security review has no confirmed findings; judge pending.
-
-## Safe checkpoint
-
-- Home listings and actions use Laravel APIs; protected routes require session authentication and validated adult/profile/city eligibility. Private media, upload quotas, expiry cleanup, retryable deletions, and retained moderation rows are implemented.
-- Backend Home suite: 13 tests / 128 assertions PASS with in-memory SQLite; targeted Pint PASS. Website: 24 tests, TypeScript, lint, and build PASS. Build advisory: 541.19 kB main JS chunk.
-- Real browser-to-API integration remains unverified because the local CORS request failed. Do not repeat the same CORS flow without a changed setup.
-- Migration `2026_11_14_000002_create_website_home_content_tables.php` has not been applied to the configured database.
-- DOB is validated from user-provided input; independent age assurance awaits product/user policy.
-
-## Remaining work
-
-- Complete independent security, tester, and judge review; record results.
-- Resolve intended local CORS configuration and verify against an isolated migrated database before using live Home API.
-- Apply the additive migration only to the intended database/environment.
-
+User scope is now exactly en/ml/ta/te/kn. See latest `docs/ai/localization-progress.md` section; earlier 13-language reports are historical. Local DB migration and public API show five in order. Four non-English locales active, `common`/`home` published (321 each), but 12,453 values remain missing and landing hero is still English. Do not call localization complete. Local backend DB backup: `storage/app/private/localization/retired-languages-20261126-212129-ede5b9a5.jsonl`; persistent source backup: `storage/app/private/localization/source-before-five-languages-20261127.tar.gz`. Continue English-key audit and missing locale/module batches; keep sensitive text human-review pending. Backend localization/admin/unit suite 427/427 and website targeted suite 178/178 passed. Flutter unavailable on macOS 13. Do not overwrite unrelated dirty work or deploy without the normal project process.

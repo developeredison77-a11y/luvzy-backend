@@ -73,6 +73,7 @@ final class StoryReportController extends Controller
         return Inertia::render('Admin/StoryReports/Index', [
             'reports' => $reports,
             'filters' => $filters,
+            'can' => ['viewStories' => $request->user('admin')?->hasPermission('stories.view') ?? false],
             'analytics' => ['summary' => $summary, 'trend' => $trend, 'statuses' => $statuses, 'range' => ['from' => $from->toDateString(), 'to' => $to->toDateString()]],
         ]);
     }
@@ -127,7 +128,7 @@ final class StoryReportController extends Controller
             'filters' => $filters,
             'can' => [
                 'viewUsers' => $admin?->hasPermission('users.view') ?? false,
-                'viewStories' => $admin?->hasPermission('stories.moderate') ?? false,
+                'viewStories' => $admin?->hasPermission('stories.view') ?? false,
             ],
         ]);
     }

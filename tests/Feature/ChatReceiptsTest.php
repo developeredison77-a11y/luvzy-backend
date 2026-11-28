@@ -1,0 +1,105 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Feature;
+
+use App\Events\MemberPageUpdated;
+use App\Models\HostCallPlan;
+use App\Models\User;
+use Database\Seeders\HostCallPlanSeeder;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
+use Laravel\Sanctum\Sanctum;
+use Tests\TestCase;
+
+/** Chat ticks: one tick sent, two grey ticks delivered (the other member's app received it), two blue ticks read. */
+final class ChatReceiptsTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_a_message_goes_from_sent_to_delivered_to_read_and_the_sender_is_refreshed_each_time(): void
+    {
+        [$girl, $boy, $conversation] = $this->pair();
+        Sanctum::actingAs($girl);
+        $sent = $this->postJson("/api/v1/chat/conversations/{$conversation}/messages", ['body' => 'Hi Arjun', 'idempotency_key' => 'receipt-test-0001'])->assertCreated();
+        $sent->assertJsonPath('data.delivered_at', null)->assertJsonPath('data.read_at', null);
+        $messageId = (int) $sent->json('data.id');
+        $this->getJson("/api/v1/chat/conversations/{$conversation}")->assertOk()->assertJsonPath('data.delivered_through_id', null);
+
+        // Arjun's site checks his unread count (any page does): the message has reached him.
+        Event::fake([MemberPageUpdated::class]);
+        Sanctum::actingAs($boy);
+        $this->getJson('/api/v1/chat/unread-count')->assertOk()->assertJsonPath('unread_count', 1);
+        $this->assertNotNull(DB::table('chat_messages')->where('id', $messageId)->value('delivered_at'));
+        $this->assertNull(DB::table('chat_messages')->where('id', $messageId)->value('read_at'));
+        Event::assertDispatched(MemberPageUpdated::class, fn (MemberPageUpdated $event): bool => $event->userId === $girl->id && $event->resources === ['chat']);
+        // Checking again sends nothing new.
+        $this->getJson('/api/v1/chat/unread-count')->assertOk();
+        $this->assertCount(1, Event::dispatched(MemberPageUpdated::class, fn (MemberPageUpdated $event): bool => $event->userId === $girl->id));
+
+        Sanctum::actingAs($girl);
+        $this->getJson("/api/v1/chat/conversations/{$conversation}")->assertOk()
+            ->assertJsonPath('data.delivered_through_id', $messageId)->assertJsonPath('data.read_through_id', null);
+        $this->getJson("/api/v1/chat/conversations/{$conversation}/messages")->assertOk()->assertJsonPath('data.0.read_at', null)
+            ->assertJsonPath('data.0.delivered_at', fn ($value): bool => is_string($value));
+
+        // He opens the chat: read, and his unread count drops to 0.
+        Sanctum::actingAs($boy);
+        $this->patchJson("/api/v1/chat/conversations/{$conversation}/read", ['through_id' => $messageId])->assertOk()->assertJsonPath('read_count', 1);
+        $this->getJson('/api/v1/chat/unread-count')->assertOk()->assertJsonPath('unread_count', 0);
+        Sanctum::actingAs($girl);
+        $this->getJson("/api/v1/chat/conversations/{$conversation}")->assertOk()->assertJsonPath('data.read_through_id', $messageId);
+    }
+
+    public function test_reading_a_message_that_was_never_marked_delivered_counts_it_delivered_too(): void
+    {
+        [$girl, $boy, $conversation] = $this->pair();
+        Sanctum::actingAs($girl);
+        $messageId = (int) $this->postJson("/api/v1/chat/conversations/{$conversation}/messages", ['body' => 'Hello', 'idempotency_key' => 'receipt-test-0002'])->assertCreated()->json('data.id');
+        DB::table('chat_messages')->where('id', $messageId)->update(['delivered_at' => null]);
+
+        Sanctum::actingAs($boy);
+        $this->patchJson("/api/v1/chat/conversations/{$conversation}/read", ['through_id' => $messageId])->assertOk();
+
+        $row = DB::table('chat_messages')->where('id', $messageId)->first();
+        $this->assertNotNull($row->read_at);
+        $this->assertNotNull($row->delivered_at);
+    }
+
+    public function test_the_sender_fetching_their_own_chat_does_not_mark_their_message_delivered(): void
+    {
+        [$girl, , $conversation] = $this->pair();
+        Sanctum::actingAs($girl);
+        $messageId = (int) $this->postJson("/api/v1/chat/conversations/{$conversation}/messages", ['body' => 'Hello', 'idempotency_key' => 'receipt-test-0003'])->assertCreated()->json('data.id');
+
+        $this->getJson('/api/v1/chat/unread-count')->assertOk();
+        $this->getJson('/api/v1/chat/conversations')->assertOk();
+        $this->getJson("/api/v1/chat/conversations/{$conversation}/messages")->assertOk();
+
+        $this->assertNull(DB::table('chat_messages')->where('id', $messageId)->value('delivered_at'));
+    }
+
+    /** @return array{0: User, 1: User, 2: int} */
+    private function pair(): array
+    {
+        $this->seed(HostCallPlanSeeder::class);
+        $boy = $this->member('boy', 'Arjun');
+        $girl = $this->member('girl', 'Meera', ['host_call_plan_id' => HostCallPlan::query()->where('slug', 'friendly')->value('id')]);
+        Sanctum::actingAs($girl);
+        $conversation = (int) $this->postJson('/api/v1/chat/conversations', ['participant_id' => $boy->id])->assertOk()->json('data.id');
+
+        return [$girl, $boy, $conversation];
+    }
+
+    /** @param array<string, mixed> $extra */
+    private function member(string $type, string $name, array $extra = []): User
+    {
+        $user = User::factory()->acceptedHostTermsIf($type === 'girl')->create(['name' => $name]);
+        $user->forceFill(['status' => 'active', 'is_verified' => true, 'presence_status' => 'online', 'chat_enabled' => true, ...$extra])->save();
+        $user->profile()->create(['account_type' => $type, 'date_of_birth' => now()->subYears(25)->toDateString(), 'city' => 'Kochi']);
+
+        return $user->refresh();
+    }
+}

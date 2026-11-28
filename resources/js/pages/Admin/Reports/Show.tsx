@@ -1,8 +1,9 @@
+import AdminConfirmDialog from '@/components/admin/AdminConfirmDialog';
 import AdminLayout from '@/components/admin/AdminLayout';
 import { AdminDetailPage } from '@/components/admin/AdminDetailPage';
 import { Head, Link, useForm } from '@inertiajs/react';
 import { FileWarning } from 'lucide-react';
-import type { FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 
 type Props = { report: { id: number; reportedUserId: number | null; reportedUserName: string | null; category: string; description: string | null; status: string; priority: string; createdAt: string | null; history: { from: string; to: string; reason: string; actor: string; createdAt: string | null }[] }; filters: Record<string, string>; can: { viewUsers: boolean } };
 const date = (value: string | null) => value ? new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) : '—';
@@ -10,8 +11,10 @@ const transitions: Record<string, string[]> = { open: ['under_review', 'resolved
 
 export default function ReportShow({ report, filters, can }: Props) {
     const form = useForm({ status: transitions[report.status]?.[0] ?? 'under_review', reason: '' });
+    const [confirming, setConfirming] = useState(false);
     const returnQuery = new URLSearchParams(filters).toString();
-    const submit = (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); form.patch(`/admin/reports/${report.id}/status`, { preserveScroll: true, onSuccess: () => form.reset('reason') }); };
+    const submit = (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); setConfirming(true); };
+    const sendDecision = () => form.patch(`/admin/reports/${report.id}/status`, { preserveScroll: true, onSuccess: () => { setConfirming(false); form.reset('reason'); }, onError: () => setConfirming(false) });
 
     return <AdminLayout><Head title={`Report #${report.id}`} /><AdminDetailPage backHref={`/admin/reports${returnQuery ? `?${returnQuery}` : ''}`} backLabel="Back to reports" eyebrow={`User report · #${report.id}`} title={report.category.replace('_', ' ')} description={`Submitted ${date(report.createdAt)}`} actions={<span className={`rounded-full px-3 py-1.5 text-xs font-semibold capitalize ${report.priority === 'urgent' || report.priority === 'high' ? 'bg-amber-50 text-amber-800' : 'bg-slate-100 text-slate-600'}`}>{report.priority} priority</span>}>
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1.3fr)_minmax(300px,.7fr)]">
@@ -22,5 +25,9 @@ export default function ReportShow({ report, filters, can }: Props) {
             <section className="admin-detail-section"><div className="admin-detail-section__header"><div><h2 className="admin-detail-section__title">Review decision</h2><p className="admin-detail-section__description">Every status transition needs a reason and is added to the audit trail.</p></div></div><div className="admin-detail-section__body"><form noValidate onSubmit={submit} className="space-y-4"><div><label htmlFor="status" className="mb-2 block text-xs font-semibold text-slate-600">Move report to</label><select id="status" aria-invalid={Boolean(form.errors.status)} value={form.data.status} onChange={(event) => form.setData('status', event.target.value)} className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm capitalize">{(transitions[report.status] ?? []).map((value) => <option key={value} value={value}>{value.replace('_', ' ')}</option>)}</select>{form.errors.status && <p role="alert" className="mt-2 text-xs text-rose-700">{form.errors.status}</p>}</div><div><label htmlFor="reason" className="mb-2 block text-xs font-semibold text-slate-600">Decision reason <span className="text-rose-600">*</span></label><textarea id="reason" minLength={10} maxLength={1000} rows={5} aria-invalid={Boolean(form.errors.reason)} value={form.data.reason} onChange={(event) => form.setData('reason', event.target.value)} placeholder="Record the decision and relevant policy context." className="w-full resize-y rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-100" />{form.errors.reason && <p role="alert" className="mt-2 text-xs text-rose-700">{form.errors.reason}</p>}</div><button disabled={form.processing || !transitions[report.status]?.length} className="h-11 w-full rounded-xl bg-[#6c4dff] text-sm font-semibold text-white hover:bg-[#5438e5] disabled:opacity-50">{form.processing ? 'Saving…' : 'Record decision'}</button></form></div></section>
         </div>
         <section className="admin-detail-section"><div className="admin-detail-section__header"><div><h2 className="admin-detail-section__title">Review history</h2></div></div><div className="admin-detail-section__body">{report.history.length ? <ol className="divide-y divide-slate-100">{report.history.map((entry, index) => <li key={`${entry.createdAt}-${index}`} className="grid gap-2 py-4 first:pt-0 last:pb-0 sm:grid-cols-[1fr_auto] sm:items-start"><div><p className="text-sm font-semibold capitalize text-slate-700">{entry.from.replace('_', ' ')} <span className="mx-1 text-slate-300">→</span> {entry.to.replace('_', ' ')}</p><p className="mt-1 text-sm leading-6 text-slate-600">{entry.reason}</p><p className="mt-1 text-xs text-slate-400">By {entry.actor}</p></div><time className="text-xs text-slate-400">{date(entry.createdAt)}</time></li>)}</ol> : <p className="rounded-xl bg-slate-50 px-4 py-8 text-center text-sm text-slate-400">No review actions have been recorded.</p>}</div></section>
+        {confirming && <AdminConfirmDialog
+            title={`Move report #${report.id} to ${form.data.status.replace('_', ' ')}?`}
+            description={<><p>The report changes from {report.status.replace('_', ' ')} to {form.data.status.replace('_', ' ')}. The decision and your reason are added to the audit trail.</p>{form.data.reason.trim() && <p className="mt-2 rounded-lg bg-slate-50 p-2 text-xs text-slate-600"><strong>Reason:</strong> {form.data.reason.trim()}</p>}</>}
+            confirmLabel="Record decision" tone="warning" processing={form.processing} onConfirm={sendDecision} onCancel={() => setConfirming(false)} />}
     </AdminDetailPage></AdminLayout>;
 }

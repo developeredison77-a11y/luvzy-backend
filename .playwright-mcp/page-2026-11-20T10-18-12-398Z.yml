@@ -1,0 +1,49 @@
+- generic [ref=f6e3]:
+  - banner [ref=f6e4]:
+    - link "LUVZY home" [ref=f6e5] [cursor=pointer]:
+      - /url: /home
+      - img "LUVZY · Meet, Talk, Connect" [ref=f6e6]
+    - navigation "Main navigation" [ref=f6e45]:
+      - link "Home" [ref=f6e46] [cursor=pointer]:
+        - /url: /home
+      - link "Explore" [ref=f6e50] [cursor=pointer]:
+        - /url: /explore
+      - link "Matches" [ref=f6e54] [cursor=pointer]:
+        - /url: /matches
+      - link "Chats" [ref=f6e57] [cursor=pointer]:
+        - /url: /chats
+      - link "Calls" [ref=f6e60] [cursor=pointer]:
+        - /url: /calls
+      - link "Earnings" [ref=f6e64] [cursor=pointer]:
+        - /url: /earnings
+    - generic [ref=f6e12]:
+      - switch "Online" [checked] [ref=f6e67] [cursor=pointer]
+      - link "Notifications, 0 unread" [ref=f6e69] [cursor=pointer]:
+        - /url: /notifications
+      - link "My profile" [ref=f6e73] [cursor=pointer]:
+        - /url: /profile
+      - button "Open navigation menu" [ref=f6e74] [cursor=pointer]
+  - main [ref=f6e15]:
+    - generic [ref=f6e76]:
+      - generic [ref=f6e78]:
+        - generic [ref=f6e79]: YOUR CONNECTIONS
+        - heading "Your likes" [level=1] [ref=f6e80]
+        - paragraph [ref=f6e81]: Profiles you have saved.
+      - textbox "Search your likes" [ref=f6e87]:
+        - /placeholder: Search your likes...
+      - generic [ref=f6e88]:
+        - button "View QA Registration Member" [ref=f6e89] [cursor=pointer]:
+          - generic [ref=f6e94]:
+            - heading "QA Registration Member" [level=3] [ref=f6e95]
+            - paragraph
+        - button "View George" [ref=f6e96] [cursor=pointer]:
+          - generic [ref=f6e101]:
+            - heading "George" [level=3] [ref=f6e102]
+            - paragraph
+  - contentinfo [ref=f6e17]:
+    - generic [ref=f6e18]:
+      - link "LUVZY home" [ref=f6e103] [cursor=pointer]:
+        - /url: /
+        - img "LUVZY" [ref=f6e104]
+      - paragraph [ref=f6e105]: © 2026 LUVZY. All rights reserved.
+  - status

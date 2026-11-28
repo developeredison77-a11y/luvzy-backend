@@ -1,0 +1,131 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\Calls\CallHistoryRequest;
+use App\Http\Requests\Api\Calls\CreateCallRequest;
+use App\Http\Requests\Api\Calls\EndCallRequest;
+use App\Models\CallSession;
+use App\Services\Calls\CallPayloadBuilder;
+use App\Services\Calls\CallService;
+use App\Services\Wallet\MemberWalletService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+
+final class CallController extends Controller
+{
+    public function __construct(
+        private readonly CallService $calls,
+        private readonly CallPayloadBuilder $payloads,
+        private readonly MemberWalletService $wallets,
+    ) {}
+
+    public function config(): JsonResponse
+    {
+        return $this->json(['data' => $this->calls->config()]);
+    }
+
+    public function index(CallHistoryRequest $request): JsonResponse
+    {
+        $user = $request->user();
+        $page = $this->calls->history($user, (int) $request->validated('per_page', 20));
+        $balance = $this->wallets->balance($user);
+
+        return $this->json([
+            'data' => $page->getCollection()->map(fn (CallSession $call): array => $this->payloads->make($call, $user, $balance))->all(),
+            'meta' => [
+                'current_page' => $page->currentPage(),
+                'last_page' => $page->lastPage(),
+                'per_page' => $page->perPage(),
+                'total' => $page->total(),
+            ],
+        ]);
+    }
+
+    public function store(CreateCallRequest $request): JsonResponse
+    {
+        $user = $request->user();
+        $result = $this->calls->create($user, $request->validated());
+
+        return $this->json(['data' => [
+            'call' => $this->payloads->make($result['call'], $user),
+            'rtc' => $this->calls->rtcFor($user, $result['call']),
+        ]], $result['created'] ? 201 : 200);
+    }
+
+    public function incoming(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $call = $this->calls->incoming($user);
+
+        return $this->json(['data' => $call ? $this->payloads->make($call, $user) : null]);
+    }
+
+    public function show(Request $request, CallSession $call): JsonResponse
+    {
+        $user = $request->user();
+
+        return $this->json(['data' => ['call' => $this->payloads->make($this->calls->show($user, $call), $user)]]);
+    }
+
+    /** Remove a finished call from the viewer's own history. The row is kept for the other participant, billing and admin. */
+    public function hide(Request $request, CallSession $call): JsonResponse
+    {
+        $hidden = $this->calls->hide($request->user(), $call);
+
+        return $this->json(['data' => ['id' => $hidden->getKey(), 'hidden' => true]]);
+    }
+
+    public function accept(Request $request, CallSession $call): JsonResponse
+    {
+        $user = $request->user();
+        $accepted = $this->calls->accept($user, $call);
+
+        return $this->json(['data' => ['call' => $this->payloads->make($accepted, $user), 'rtc' => $this->calls->rtcFor($user, $accepted)]]);
+    }
+
+    public function reject(Request $request, CallSession $call): JsonResponse
+    {
+        $user = $request->user();
+
+        return $this->json(['data' => ['call' => $this->payloads->make($this->calls->reject($user, $call), $user)]]);
+    }
+
+    public function cancel(Request $request, CallSession $call): JsonResponse
+    {
+        $user = $request->user();
+
+        return $this->json(['data' => ['call' => $this->payloads->make($this->calls->cancel($user, $call), $user)]]);
+    }
+
+    public function heartbeat(Request $request, CallSession $call): JsonResponse
+    {
+        $user = $request->user();
+
+        return $this->json(['data' => ['call' => $this->payloads->make($this->calls->heartbeat($user, $call), $user)]]);
+    }
+
+    public function end(EndCallRequest $request, CallSession $call): JsonResponse
+    {
+        $user = $request->user();
+        $ended = $this->calls->end($user, $call, (string) ($request->validated('reason') ?? 'hangup'));
+
+        return $this->json(['data' => ['call' => $this->payloads->make($ended, $user)]]);
+    }
+
+    public function token(Request $request, CallSession $call): JsonResponse
+    {
+        $result = $this->calls->renewToken($request->user(), $call);
+
+        return $this->json(['data' => ['rtc' => $result['rtc']]]);
+    }
+
+    /** Call payloads can carry RTC tokens and billing state, so they are never cacheable. */
+    private function json(array $body, int $status = 200): JsonResponse
+    {
+        return response()->json($body, $status)->header('Cache-Control', 'private, no-store, max-age=0')->header('Pragma', 'no-cache');
+    }
+}

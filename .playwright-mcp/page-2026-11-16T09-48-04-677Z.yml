@@ -1,0 +1,106 @@
+- generic [ref=f41e3]:
+  - link "Skip to main content" [ref=f41e4] [cursor=pointer]:
+    - /url: "#main-content"
+  - generic [ref=f41e5]:
+    - banner [ref=f41e6]:
+      - button "Open navigation" [ref=f41e8] [cursor=pointer]
+      - generic [ref=f41e10]:
+        - link "Notification drafts" [ref=f41e11] [cursor=pointer]:
+          - /url: /admin/notification-templates
+        - button "Account menu for Luvzy Admin" [ref=f41e24] [cursor=pointer]: LA
+    - main [ref=f41e25]:
+      - generic [ref=f41e26]:
+        - generic [ref=f41e27]:
+          - generic [ref=f41e28]:
+            - paragraph [ref=f41e29]: Customer communications
+            - heading "Notification campaigns" [level=1] [ref=f41e30]
+            - paragraph [ref=f41e31]: Create in-app campaigns for opted-in active users. Configure audience and delivery time.
+          - generic [ref=f41e32]:
+            - button "New campaign" [ref=f41e33] [cursor=pointer]
+            - button "New draft" [ref=f41e37] [cursor=pointer]
+        - region "Notification metrics" [ref=f41e39]:
+          - article [ref=f41e40]:
+            - paragraph [ref=f41e41]: Available drafts
+            - paragraph [ref=f41e42]: "0"
+          - article [ref=f41e43]:
+            - paragraph [ref=f41e44]: Eligible opted-in users
+            - paragraph [ref=f41e45]: "0"
+          - article [ref=f41e46]:
+            - paragraph [ref=f41e47]: Created in range
+            - paragraph [ref=f41e48]: "0"
+          - article [ref=f41e49]:
+            - paragraph [ref=f41e50]: Updated in range
+            - paragraph [ref=f41e51]: "0"
+        - generic [ref=f41e52]:
+          - generic [ref=f41e53]:
+            - heading "Recent campaigns" [level=2] [ref=f41e54]
+            - paragraph [ref=f41e55]: Delivery is limited to active users who enabled in-app notifications.
+          - table [ref=f41e57]:
+            - rowgroup [ref=f41e58]:
+              - row [ref=f41e59]:
+                - columnheader "Campaign" [ref=f41e60]
+                - columnheader "Audience" [ref=f41e61]
+                - columnheader "Schedule" [ref=f41e62]
+                - columnheader "Status" [ref=f41e63]
+                - columnheader "Delivered" [ref=f41e64]
+                - columnheader "Action" [ref=f41e65]
+            - rowgroup [ref=f41e66]:
+              - row [ref=f41e67]:
+                - cell "No campaigns yet." [ref=f41e68]
+        - generic [ref=f41e69]:
+          - generic [ref=f41e70]:
+            - generic [ref=f41e71]:
+              - generic [ref=f41e72]: Search
+              - searchbox "Search" [ref=f41e73]
+            - generic [ref=f41e74]:
+              - text: From
+              - button "From date" [ref=f41e75] [cursor=pointer]:
+                - generic [ref=f41e76]: Select date
+            - generic [ref=f41e79]:
+              - text: Created to
+              - button "Created to" [ref=f41e80] [cursor=pointer]:
+                - generic [ref=f41e81]: Select date
+            - generic [ref=f41e84]:
+              - button "Apply" [ref=f41e85] [cursor=pointer]
+              - button "Clear" [ref=f41e86] [cursor=pointer]
+          - region "Notification drafts table. Scroll horizontally to view all columns." [ref=f41e87]:
+            - table [ref=f41e88]:
+              - rowgroup [ref=f41e89]:
+                - row [ref=f41e90]:
+                  - columnheader "Template" [ref=f41e91]:
+                    - link "Template" [ref=f41e92] [cursor=pointer]:
+                      - /url: /admin/notification-templates?sort=title&direction=asc
+                  - columnheader "Message preview" [ref=f41e93]
+                  - columnheader "Channel" [ref=f41e94]
+                  - columnheader "Updated" [ref=f41e95]:
+                    - link "Updated" [ref=f41e96] [cursor=pointer]:
+                      - /url: /admin/notification-templates?sort=updated_at&direction=asc
+                  - columnheader "Actions" [ref=f41e97]
+              - rowgroup [ref=f41e98]:
+                - row [ref=f41e99]:
+                  - cell [ref=f41e100]:
+                    - paragraph [ref=f41e107]: No notification drafts found
+                    - paragraph [ref=f41e108]: No demo notifications are stored as real templates. Add approved copy to start a draft library.
+          - generic [ref=f41e109]:
+            - paragraph [ref=f41e110]:
+              - text: Showing
+              - generic [ref=f41e111]: 0–0
+              - text: of 0
+            - generic [ref=f41e112]:
+              - generic [ref=f41e113]:
+                - text: Rows per page
+                - combobox "Rows per page" [ref=f41e114]:
+                  - option "10" [selected]
+                  - option "25"
+                  - option "50"
+                  - option "100"
+              - generic [ref=f41e115]:
+                - generic [ref=f41e116]: Page
+                - generic [ref=f41e117]: "1"
+                - generic [ref=f41e118]: of 1
+              - navigation "Table pages" [ref=f41e119]:
+                - button "First page" [disabled] [ref=f41e120]
+                - button "Previous page" [disabled] [ref=f41e124]
+                - button "Next page" [disabled] [ref=f41e127]
+                - button "Last page" [disabled] [ref=f41e130]
+        - paragraph [ref=f41e137]: Campaigns create in-app inbox messages only. Push notifications require a separately configured provider. Run the Laravel scheduler and queue worker for scheduled delivery.

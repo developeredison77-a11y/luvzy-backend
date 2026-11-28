@@ -41,6 +41,19 @@ return [
         'from' => env('TWILIO_FROM'),
     ],
 
+    'razorpay' => [
+        'key_id' => env('RAZORPAY_KEY_ID'),
+        'key_secret' => env('RAZORPAY_KEY_SECRET'),
+        'webhook_secret' => env('RAZORPAY_WEBHOOK_SECRET'),
+        'business_name' => env('RAZORPAY_BUSINESS_NAME', 'Luvzy'),
+        'base_url' => env('RAZORPAY_BASE_URL', 'https://api.razorpay.com/v1'),
+        'timeout' => (int) env('RAZORPAY_TIMEOUT', 15),
+    ],
+
+    'coin_purchases' => [
+        'dummy_enabled' => (bool) env('COIN_PURCHASES_DUMMY_ENABLED', in_array(env('APP_ENV', 'production'), ['local', 'testing'], true)),
+    ],
+
     'admin' => [
         'email' => env('ADMIN_MAIL'),
         'password' => env('ADMIN_PASSWORD'),

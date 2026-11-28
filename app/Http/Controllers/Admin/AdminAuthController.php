@@ -47,6 +47,7 @@ final class AdminAuthController extends Controller
             return back()->withErrors(['email' => 'This account does not have administration access.']);
         }
 
+        $request->session()->put('admin_password_fingerprint', Auth::guard('admin')->hashPasswordForCookie($admin->getAuthPassword()));
         $audit->record($request, 'admin.login', 'succeeded', $admin);
 
         return redirect()->intended(route('admin.dashboard', absolute: false));

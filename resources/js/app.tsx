@@ -1,6 +1,13 @@
 import '../css/app.css';
 import { createInertiaApp } from '@inertiajs/react';
 import { createRoot } from 'react-dom/client';
+import { configureEcho } from '@laravel/echo-react';
+
+configureEcho({
+    broadcaster: 'reverb',
+    // Admin private channels are authorised with the admin session.
+    authEndpoint: '/admin/broadcasting/auth',
+});
 
 const pages = import.meta.glob('./pages/**/*.tsx');
 

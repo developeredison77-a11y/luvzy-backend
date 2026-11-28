@@ -1,27 +1,36 @@
 import { Link, router, usePage } from '@inertiajs/react';
-import { BanknoteArrowDown, Bell, BellRing, Camera, ClipboardList, Coins, FileWarning, LayoutDashboard, LayoutGrid, LogOut, MapPin, Menu, Moon, Search, Settings, Shield, Users, WalletCards, type LucideIcon, X } from 'lucide-react';
+import { BanknoteArrowDown, Bell, BellRing, Camera, ClipboardList, Coins, FileWarning, LayoutDashboard, LayoutGrid, LogOut, Menu, Moon, Search, Settings, Shield, Users, WalletCards, type LucideIcon, X, BadgeDollarSign, Sparkles, PhoneCall, ReceiptText, Mail } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import FlashToast from '@/components/admin/FlashToast';
 import type { SharedPageProps } from '@/types/admin';
 
-type NavigationItem = { label: string; href: string; Icon: LucideIcon; permission?: string; badge?: keyof SharedPageProps['navigationCounts'] };
+type NavigationItem = { label: string; href: string; Icon: LucideIcon; permission?: string; badge?: keyof SharedPageProps['navigationCounts']; /** Other URL prefixes that belong to this item, so it stays highlighted on its sub-pages. */ alsoActiveOn?: string[] };
 type NavigationGroup = { label: string; items: NavigationItem[] };
 
 const navigationGroups: NavigationGroup[] = [
     { label: 'Overview', items: [{ label: 'Dashboard', href: '/admin/dashboard', Icon: LayoutDashboard, permission: 'dashboard.view' }] },
     { label: 'User Management', items: [
         { label: 'Users', href: '/admin/users', Icon: Users, permission: 'users.view' },
-        { label: 'Cities', href: '/admin/cities', Icon: MapPin, permission: 'cities.manage' },
-        { label: 'Stories', href: '/admin/stories', Icon: Camera, permission: 'stories.moderate' },
+        { label: 'Stories & Moderation', href: '/admin/stories', Icon: Camera, permission: 'stories.view' },
+        { label: 'Profile Photo Review', href: '/admin/profile-image-reviews', Icon: Camera, permission: 'users.profile.moderate', badge: 'profileImageReviews' },
+        { label: 'Story Settings', href: '/admin/stories/settings', Icon: Settings, permission: 'stories.settings.manage' },
+    ] },
+    { label: 'Host Management', items: [
+        { label: 'Host Plans', href: '/admin/host-plans', Icon: BadgeDollarSign, permission: 'host_plans.manage' },
+        { label: 'Calls', href: '/admin/calls', Icon: PhoneCall, permission: 'calls.view' },
     ] },
     { label: 'Trust & Safety', items: [
         { label: 'User Reports', href: '/admin/reports', Icon: FileWarning, permission: 'reports.review', badge: 'userReports' },
         { label: 'Story Reports', href: '/admin/story-reports', Icon: FileWarning, permission: 'reports.review', badge: 'storyReports' },
+        { label: 'Contact Requests', href: '/admin/contact-requests', Icon: Mail, permission: 'support.manage', badge: 'supportChats' },
     ] },
     { label: 'Finance', items: [
+        { label: 'Featured Spotlight', href: '/admin/spotlight?tab=bookings', Icon: Sparkles, permission: 'spotlight.view' },
+        { label: 'Coin Purchases', href: '/admin/payments', Icon: ReceiptText, permission: 'payments.view' },
         { label: 'Withdrawals', href: '/admin/withdrawals', Icon: BanknoteArrowDown, permission: 'withdrawals.review', badge: 'withdrawals' },
         { label: 'Wallet Ledger', href: '/admin/wallets', Icon: WalletCards, permission: 'wallets.view' },
         { label: 'Coin Packages', href: '/admin/coin-packages', Icon: Coins, permission: 'coin_packages.manage' },
+        { label: 'Coin Economy & Revenue', href: '/admin/coin-economy', Icon: BadgeDollarSign, permission: 'coin_revenue.manage' },
     ] },
     { label: 'Administration', items: [
         { label: 'Notification Drafts', href: '/admin/notification-templates', Icon: BellRing, permission: 'notifications.templates.manage' },
@@ -33,7 +42,7 @@ const navigationGroups: NavigationGroup[] = [
 function AdminBrand({ compact = false }: { compact?: boolean }) {
     return <div className={`flex min-w-0 items-center ${compact ? 'justify-center' : ''}`}>
         <img
-            src={compact ? '/images/defaults/transparent-logo.png' : '/images/defaults/transparent-full-logo.png'}
+            src={compact ? '/images/default/transparent-logo.png' : '/images/default/transparent-full-logo.png'}
             alt="Luvzy"
             className={compact ? 'size-9 shrink-0 rounded-lg object-cover' : 'h-12 w-full object-contain'}
         />
@@ -200,8 +209,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         <nav aria-label="Administration" className="space-y-5 px-3">
             {visibleNavigationGroups.map((group) => <section key={group.label}>
                 {!compact && <p className="px-3 pb-2 text-[10px] font-bold uppercase tracking-[.18em] text-white/40">{group.label}</p>}
-                <div className="space-y-1">{group.items.map(({ label, href, Icon, badge }) => {
-                    const active = url.startsWith(href);
+                <div className="space-y-1">{group.items.map(({ label, href, Icon, badge, alsoActiveOn }) => {
+                    const active = [href, ...(alsoActiveOn ?? [])].some((prefix) => url.startsWith(prefix));
                     const count = badge ? navigationCounts?.[badge] ?? 0 : 0;
                     const showBadge = count > 0;
                     const tooltip = showBadge ? `${label} · ${count} pending` : label;
@@ -225,7 +234,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     );
 
     return (
-        <div className="h-dvh overflow-hidden bg-[#392c4e] lg:flex lg:p-3">
+        <div className="admin-shell h-dvh overflow-hidden bg-[#392c4e] lg:flex lg:p-3">
             <a href="#main-content" className="sr-only z-50 rounded-lg bg-white px-4 py-2 text-sm font-semibold text-violet-900 focus:not-sr-only focus:fixed focus:left-4 focus:top-4">Skip to main content</a>
             <aside className={`fixed inset-y-0 left-0 z-40 hidden flex-col bg-gradient-to-b from-[#17131f] via-[#261d39] to-[#312344] text-white ring-1 ring-white/10 transition-[width] duration-200 lg:inset-y-3 lg:left-3 lg:flex lg:rounded-2xl ${collapsed ? 'w-[76px]' : 'w-[252px]'}`}>
                 <div className={`flex h-[76px] shrink-0 items-center border-b border-white/10 px-5 ${collapsed ? 'justify-center' : ''}`}><AdminBrand compact={collapsed} /></div>

@@ -1,0 +1,135 @@
+- generic [ref=e3]:
+  - banner [ref=e4]:
+    - link "LUVZY home" [ref=e5] [cursor=pointer]:
+      - /url: /home
+      - img "LUVZY · Meet, Talk, Connect" [ref=e6]
+    - navigation "Main navigation" [ref=e81]:
+      - link "Home" [ref=e82] [cursor=pointer]:
+        - /url: /home
+      - link "Explore" [ref=e86] [cursor=pointer]:
+        - /url: /explore
+      - link "Matches" [ref=e90] [cursor=pointer]:
+        - /url: /matches
+      - link "Chats" [ref=e93] [cursor=pointer]:
+        - /url: /chats
+      - link "Calls" [ref=e96] [cursor=pointer]:
+        - /url: /calls
+      - link "Earnings" [ref=e100] [cursor=pointer]:
+        - /url: /earnings
+    - generic [ref=e12]:
+      - switch "Online" [checked] [ref=e103] [cursor=pointer]
+      - link "Notifications, 0 unread" [ref=e105] [cursor=pointer]:
+        - /url: /notifications
+      - link "My profile" [ref=e109] [cursor=pointer]:
+        - /url: /profile
+      - button "Open navigation menu" [ref=e110] [cursor=pointer]
+  - main [ref=e15]:
+    - generic [ref=e112]:
+      - region "Good to see you, Tara!" [ref=e113]:
+        - generic [ref=e114]:
+          - text: YOUR VIDEO DATING COMMUNITY
+          - heading [level=1] [ref=e115]:
+            - text: Good to see you,
+            - emphasis [ref=e116]: Tara!
+          - paragraph [ref=e117]: Meet new people, start a video call, chat, and make real connections.
+          - generic [ref=e118]:
+            - button "Start Random Call" [ref=e119] [cursor=pointer]
+            - link "Explore People" [ref=e124] [cursor=pointer]:
+              - /url: /explore
+        - generic "Community profile preview" [ref=e128]:
+          - img "Profile photo of Tara Pillai" [ref=e133]
+          - img "QA Registration Member" [ref=e135]
+        - complementary "Community activity" [ref=e142]:
+          - heading "Today’s Activity" [level=2] [ref=e143]
+          - status [ref=e146]: Loading today’s activity
+          - link [ref=e147] [cursor=pointer]:
+            - /url: /explore
+            - strong [ref=e150]: 2 Boys Online
+          - link "Favorites" [ref=e153] [cursor=pointer]:
+            - /url: /home#home-interested
+          - link "Unread Chats" [ref=e161] [cursor=pointer]:
+            - /url: /chats
+          - generic [ref=e169]: Activity from your community
+      - region "Active Boys" [ref=e170]:
+        - generic [ref=e171]:
+          - generic [ref=e172]:
+            - generic [ref=e173]:
+              - text: NOW ONLINE ·
+              - generic [ref=e175]: LIVE
+            - heading "Active Boys" [level=2] [ref=e176]
+            - paragraph [ref=e177]: Explore adult members who are online now.
+          - generic [ref=e178]:
+            - generic [ref=e179]: 2 active now
+            - generic "Scroll active profiles" [ref=e180]:
+              - button "Show previous profiles" [ref=e181] [cursor=pointer]
+              - button "Show more profiles" [ref=e184] [cursor=pointer]
+        - region "Online boys profiles" [ref=e188]:
+          - article [ref=e189]:
+            - generic "QA Registration Member" [ref=e190]:
+              - img "Profile photo of QA Registration Member" [ref=e191]
+              - generic [ref=e192]: Online
+            - strong [ref=e194]: QA Registration Member ✓
+            - group "QA Registration Member available contact options" [ref=e195]:
+              - button "Withdraw interest in QA Registration Member" [pressed] [ref=e196] [cursor=pointer]:
+                - generic [ref=e199]: Interested
+              - img "Chat available as a standard interaction with no paid rate" [ref=e200]
+          - article [ref=e203]:
+            - generic "George" [ref=e204]:
+              - img "Sample profile photo for George" [ref=e205]
+              - generic [ref=e206]: Online
+            - strong [ref=e208]: George ✓
+            - group "George available contact options" [ref=e209]:
+              - button "Withdraw interest in George" [pressed] [ref=e210] [cursor=pointer]:
+                - generic [ref=e213]: Interested
+              - img "Chat available as a standard interaction with no paid rate" [ref=e214]
+      - region "Stories" [ref=e217]:
+        - generic [ref=e218]:
+          - generic [ref=e224]:
+            - generic [ref=e225]: YOUR DAILY MOMENT
+            - heading "Stories" [level=2] [ref=e226]:
+              - text: Stories
+              - generic [aria-hidden] [ref=e227]: ▶
+            - paragraph [ref=e228]: Real moments, daily updates, and stories from people on Luvzy.
+          - group "Filter stories" [ref=e229]:
+            - button "All Stories" [pressed] [ref=e230] [cursor=pointer]
+            - button "Following" [ref=e231] [cursor=pointer]
+        - generic "Stories from Luvzy members" [ref=e232]:
+          - status [ref=e233]: Loading stories
+          - generic [aria-hidden]:
+            - strong
+          - generic [aria-hidden]:
+            - strong
+          - generic [aria-hidden]:
+            - strong
+          - generic [aria-hidden]:
+            - strong
+          - generic [aria-hidden]:
+            - strong
+          - generic [aria-hidden]:
+            - strong
+      - generic [ref=e234]:
+        - generic [ref=e238]:
+          - text: FEATURED SPOTLIGHT
+          - heading "Your Moment in the Spotlight" [level=2] [ref=e239]
+          - paragraph [ref=e240]: Feature your profile and get noticed by more people.
+        - link "Get Featured" [ref=e241] [cursor=pointer]:
+          - /url: /featured-spotlight
+      - region "Your favorites" [ref=e244]:
+        - generic [ref=e251]:
+          - heading "Your favorites" [level=2] [ref=e252]
+          - paragraph [ref=e253]: Profiles you’ve marked with interest.
+        - generic [aria-hidden] [ref=e256]:
+          - article
+          - article
+          - article
+  - contentinfo [ref=e51]:
+    - generic [ref=e52]:
+      - link "LUVZY home" [ref=e53] [cursor=pointer]:
+        - /url: /
+        - img "LUVZY" [ref=e54]
+      - paragraph [ref=e55]: © 2026 LUVZY. All rights reserved.
+  - status [ref=e70]:
+    - generic [ref=e260]:
+      - strong [ref=e261]: Verification complete
+      - generic [ref=e262]: Your verification was completed.
+    - button "Dismiss notification" [ref=e263] [cursor=pointer]

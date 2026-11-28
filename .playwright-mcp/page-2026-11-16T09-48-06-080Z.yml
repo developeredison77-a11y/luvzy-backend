@@ -1,0 +1,97 @@
+- generic [ref=f42e3]:
+  - link "Skip to main content" [ref=f42e4] [cursor=pointer]:
+    - /url: "#main-content"
+  - generic [ref=f42e5]:
+    - banner [ref=f42e6]:
+      - button "Open navigation" [ref=f42e8] [cursor=pointer]
+      - generic [ref=f42e10]:
+        - link "Notification drafts" [ref=f42e11] [cursor=pointer]:
+          - /url: /admin/notification-templates
+        - button "Account menu for Luvzy Admin" [ref=f42e24] [cursor=pointer]: LA
+    - main [ref=f42e25]:
+      - generic [ref=f42e26]:
+        - generic [ref=f42e27]:
+          - generic [ref=f42e28]:
+            - paragraph [ref=f42e29]: Trust & safety
+            - heading "User reports" [level=1] [ref=f42e30]
+            - paragraph [ref=f42e31]: Review reporter descriptions and record every resolution step.
+          - paragraph [ref=f42e32]: Participant identities remain separately restricted.
+        - region "Report analytics" [ref=f42e33]:
+          - article [ref=f42e34]:
+            - generic [ref=f42e35]: Matching reports
+            - paragraph [ref=f42e40]: "0"
+          - article [ref=f42e41]:
+            - generic [ref=f42e42]: Open
+            - paragraph [ref=f42e48]: "0"
+          - article [ref=f42e49]:
+            - generic [ref=f42e50]: High priority open
+            - paragraph [ref=f42e55]: "0"
+          - article [ref=f42e56]:
+            - generic [ref=f42e57]: Resolved in range
+            - paragraph [ref=f42e63]: "0"
+        - generic [ref=f42e64]:
+          - generic [ref=f42e66]:
+            - heading "Report volume" [level=2] [ref=f42e67]
+            - paragraph [ref=f42e68]: Submitted date · 2026-11-03 to 2026-11-16
+          - generic [ref=f42e69]: No reports recorded in this period
+        - generic [ref=f42e71]:
+          - generic [ref=f42e72]:
+            - generic [ref=f42e73]:
+              - generic [ref=f42e74]: Search
+              - searchbox "Search" [ref=f42e75]
+            - generic [ref=f42e76]:
+              - text: From
+              - button "From date" [ref=f42e77] [cursor=pointer]:
+                - generic [ref=f42e78]: Select date
+            - generic [ref=f42e81]:
+              - text: To
+              - button "Report to date" [ref=f42e82] [cursor=pointer]:
+                - generic [ref=f42e83]: Select date
+            - generic [ref=f42e86]:
+              - button "Apply" [ref=f42e87] [cursor=pointer]
+              - button "Clear" [ref=f42e88] [cursor=pointer]
+          - region "User reports table. Scroll horizontally to view all columns." [ref=f42e89]:
+            - table [ref=f42e90]:
+              - rowgroup [ref=f42e91]:
+                - row [ref=f42e92]:
+                  - columnheader "Report" [ref=f42e93]
+                  - columnheader "Category" [ref=f42e94]:
+                    - link "Category" [ref=f42e95] [cursor=pointer]:
+                      - /url: /admin/reports?sort=category&direction=asc
+                  - columnheader "Priority" [ref=f42e96]:
+                    - link "Priority" [ref=f42e97] [cursor=pointer]:
+                      - /url: /admin/reports?sort=priority&direction=asc
+                  - columnheader "Status" [ref=f42e98]:
+                    - link "Status" [ref=f42e99] [cursor=pointer]:
+                      - /url: /admin/reports?sort=status&direction=asc
+                  - columnheader "Submitted" [ref=f42e100]:
+                    - link "Submitted" [ref=f42e101] [cursor=pointer]:
+                      - /url: /admin/reports?sort=created_at&direction=asc
+                  - columnheader "Actions" [ref=f42e102]
+              - rowgroup [ref=f42e103]:
+                - row [ref=f42e104]:
+                  - cell [ref=f42e105]:
+                    - paragraph [ref=f42e109]: No reports found
+                    - paragraph [ref=f42e110]: Reports will appear when the connected user reporting workflow stores them.
+          - generic [ref=f42e111]:
+            - paragraph [ref=f42e112]:
+              - text: Showing
+              - generic [ref=f42e113]: 0–0
+              - text: of 0
+            - generic [ref=f42e114]:
+              - generic [ref=f42e115]:
+                - text: Rows per page
+                - combobox "Rows per page" [ref=f42e116]:
+                  - option "10" [selected]
+                  - option "25"
+                  - option "50"
+                  - option "100"
+              - generic [ref=f42e117]:
+                - generic [ref=f42e118]: Page
+                - generic [ref=f42e119]: "1"
+                - generic [ref=f42e120]: of 1
+              - navigation "Table pages" [ref=f42e121]:
+                - button "First page" [disabled] [ref=f42e122]
+                - button "Previous page" [disabled] [ref=f42e126]
+                - button "Next page" [disabled] [ref=f42e129]
+                - button "Last page" [disabled] [ref=f42e132]

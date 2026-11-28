@@ -12,17 +12,19 @@ final class AdminStoryIndexRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user('admin')?->hasPermission('stories.moderate') ?? false;
+        return $this->user('admin')?->hasPermission('stories.view') ?? false;
     }
 
     public function rules(): array
     {
         return [
-            'search' => ['sometimes', 'nullable', 'regex:/^\d{1,20}$/'],
-            'status' => ['sometimes', 'nullable', 'in:active,removed,expired'],
+            'search' => ['sometimes', 'nullable', 'string', 'max:120'],
+            'status' => ['sometimes', 'nullable', 'in:pending,approved,active,rejected,removed,expired'],
+            'visibility' => ['sometimes', 'nullable', 'in:all,visible,hidden'],
+            'deleted' => ['sometimes', 'nullable', 'in:without,only'],
             'from' => ['sometimes', 'nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
             'to' => ['sometimes', 'nullable', 'date_format:Y-m-d', 'before_or_equal:today', 'after_or_equal:from'],
-            'sort' => ['sometimes', 'nullable', 'in:created_at,status,media_type'],
+            'sort' => ['sometimes', 'nullable', 'in:created_at,status,media_type,user'],
             'direction' => ['sometimes', 'nullable', 'in:asc,desc'],
             'per_page' => ['sometimes', 'nullable', 'in:10,25,50,100'],
         ];

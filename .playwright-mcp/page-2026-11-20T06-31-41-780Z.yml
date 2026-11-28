@@ -1,0 +1,46 @@
+- generic [ref=f9e3]:
+  - banner [ref=f9e4]:
+    - link "LUVZY home" [ref=f9e5] [cursor=pointer]:
+      - /url: /home
+      - img "LUVZY · Meet, Talk, Connect" [ref=f9e6]
+    - navigation "Main navigation" [ref=f9e45]:
+      - link "Home" [ref=f9e46] [cursor=pointer]:
+        - /url: /home
+      - link "Explore" [ref=f9e50] [cursor=pointer]:
+        - /url: /explore
+      - link "Matches" [ref=f9e54] [cursor=pointer]:
+        - /url: /matches
+      - link "Chats" [ref=f9e57] [cursor=pointer]:
+        - /url: /chats
+      - link "Calls" [ref=f9e60] [cursor=pointer]:
+        - /url: /calls
+      - link "Earnings" [ref=f9e64] [cursor=pointer]:
+        - /url: /earnings
+    - generic [ref=f9e12]:
+      - 'button "Low balance: 0 coins. Show wallet options" [ref=f9e68] [cursor=pointer]':
+        - generic [ref=f9e74]: "0"
+        - generic [aria-hidden] [ref=f9e75]: "!"
+      - link "Notifications, 0 unread" [ref=f9e76] [cursor=pointer]:
+        - /url: /notifications
+      - link "My profile" [ref=f9e80] [cursor=pointer]:
+        - /url: /profile
+      - button "Open navigation menu" [ref=f9e81] [cursor=pointer]
+  - main [ref=f9e15]:
+    - generic [ref=f9e83]:
+      - generic [ref=f9e86]:
+        - generic [ref=f9e87]: YOUR CONNECTIONS
+        - heading "Matches" [level=1] [ref=f9e88]
+        - paragraph [ref=f9e89]: Your saved connections, ready for a conversation.
+      - textbox "Search matches by name, city, or interests" [ref=f9e95]:
+        - /placeholder: Search your matches...
+      - generic [ref=f9e96]:
+        - heading "Profiles could not be loaded" [level=3] [ref=f9e99]
+        - paragraph [ref=f9e100]: Unable to load profiles. Check your profile details and try again.
+        - button "Try again" [ref=f9e101] [cursor=pointer]
+  - contentinfo [ref=f9e17]:
+    - generic [ref=f9e18]:
+      - link "LUVZY home" [ref=f9e102] [cursor=pointer]:
+        - /url: /
+        - img "LUVZY" [ref=f9e103]
+      - paragraph [ref=f9e104]: © 2026 LUVZY. All rights reserved.
+  - status

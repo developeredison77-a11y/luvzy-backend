@@ -30,7 +30,7 @@ class AdminDashboardFiltersTest extends TestCase
         ])->assertRedirect('/admin/dashboard');
     }
 
-    public function test_dashboard_defaults_to_a_rolling_thirty_day_date_range_only(): void
+    public function test_dashboard_defaults_to_a_rolling_thirty_day_range_with_stored_record_analytics(): void
     {
         $today = Carbon::now(config('app.timezone'))->toDateString();
         $start = Carbon::parse($today, config('app.timezone'))->subDays(29)->toDateString();
@@ -44,9 +44,11 @@ class AdminDashboardFiltersTest extends TestCase
                 ->where('filters.maxDate', $today)
                 ->where('range.from', $start)
                 ->where('range.to', $today)
+                // Stored-record analytics (decision 2026-11-14) replaced the static demo payload, so these props exist.
+                ->has('summary.totalUsers')
+                ->has('registrations')
+                ->has('metrics')
                 ->missing('persisted')
-                ->missing('summary')
-                ->missing('registrations')
                 ->missing('moduleMetrics'));
     }
 

@@ -35,6 +35,8 @@ final class DashboardController extends Controller
             'walletsView' => $admin->hasPermission('wallets.view'),
             'withdrawalsReview' => $admin->hasPermission('withdrawals.review'),
             'storiesModerate' => $admin->hasPermission('stories.moderate'),
+            'paymentsView' => $admin->hasPermission('payments.view'),
+            'callsView' => $admin->hasPermission('calls.view'),
         ];
         $fromUtc = $from->copy()->utc();
         $toUtc = $to->copy()->utc();

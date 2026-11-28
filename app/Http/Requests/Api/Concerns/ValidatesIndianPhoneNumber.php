@@ -21,8 +21,8 @@ trait ValidatesIndianPhoneNumber
             : $digits;
 
         $message = preg_match('/^[0-5]\d{9}$/', $nationalNumber)
-            ? 'Enter a number starting with 6, 7, 8, or 9.'
-            : 'Enter a valid mobile number.';
+            ? __('validation.phone.starts_with')
+            : __('validation.phone.invalid');
 
         return ['phone.regex' => $message];
     }

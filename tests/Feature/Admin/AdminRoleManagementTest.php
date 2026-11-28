@@ -72,9 +72,12 @@ class AdminRoleManagementTest extends TestCase
     {
         $actor = $this->createAdmin('delegator@example.test');
         $delegator = AdminRole::query()->create(['name' => 'Access Delegator', 'slug' => 'access-delegator']);
-        $delegator->permissions()->sync(AdminPermission::query()->whereIn('slug', [
-            'admins.manage', 'dashboard.view', 'users.view', 'users.profile.view', 'users.update', 'users.suspend', 'reports.review', 'conversations.view', 'calls.view',
-        ])->pluck('id'));
+        // The delegator must hold every permission of the role being assigned, otherwise the (correct) delegation
+        // check returns 403 before the last-super-admin rule is reached. Derive them so new role grants cannot rot this fixture.
+        $operationsPermissionIds = AdminRole::query()->where('slug', 'operations-admin')->firstOrFail()->permissions()->pluck('admin_permissions.id');
+        $delegator->permissions()->sync($operationsPermissionIds->merge(
+            AdminPermission::query()->where('slug', 'admins.manage')->pluck('id'),
+        )->unique()->all());
         $actor->roles()->attach($delegator->id);
         $target = $this->adminWithRole('super-admin', 'only-root@example.test');
         $this->login($actor);

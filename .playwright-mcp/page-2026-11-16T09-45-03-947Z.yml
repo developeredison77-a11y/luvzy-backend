@@ -1,0 +1,193 @@
+- generic [ref=f20e3]:
+  - link "Skip to main content" [ref=f20e4] [cursor=pointer]:
+    - /url: "#main-content"
+  - complementary [ref=f20e5]:
+    - img "Luvzy" [ref=f20e8]
+    - navigation "Administration" [ref=f20e10]:
+      - generic [ref=f20e11]:
+        - paragraph [ref=f20e12]: Overview
+        - link "Dashboard" [ref=f20e14] [cursor=pointer]:
+          - /url: /admin/dashboard
+      - generic [ref=f20e21]:
+        - paragraph [ref=f20e22]: User Management
+        - generic [ref=f20e23]:
+          - link "Users" [ref=f20e24] [cursor=pointer]:
+            - /url: /admin/users
+          - link "Stories" [ref=f20e31] [cursor=pointer]:
+            - /url: /admin/stories
+      - generic [ref=f20e36]:
+        - paragraph [ref=f20e37]: Host Management
+        - link "Host Plans" [ref=f20e39] [cursor=pointer]:
+          - /url: /admin/host-plans
+      - generic [ref=f20e44]:
+        - paragraph [ref=f20e45]: Trust & Safety
+        - generic [ref=f20e46]:
+          - link "User Reports" [ref=f20e47] [cursor=pointer]:
+            - /url: /admin/reports
+          - link "Story Reports" [ref=f20e51] [cursor=pointer]:
+            - /url: /admin/story-reports
+      - generic [ref=f20e55]:
+        - paragraph [ref=f20e56]: Finance
+        - generic [ref=f20e57]:
+          - link "Withdrawals" [ref=f20e58] [cursor=pointer]:
+            - /url: /admin/withdrawals
+          - link "Wallet Ledger" [ref=f20e64] [cursor=pointer]:
+            - /url: /admin/wallets
+          - link "Coin Packages" [ref=f20e69] [cursor=pointer]:
+            - /url: /admin/coin-packages
+      - generic [ref=f20e76]:
+        - paragraph [ref=f20e77]: Administration
+        - generic [ref=f20e78]:
+          - link "Notification Drafts" [ref=f20e79] [cursor=pointer]:
+            - /url: /admin/notification-templates
+          - link "Administrators" [ref=f20e86] [cursor=pointer]:
+            - /url: /admin/administrators
+          - link "Audit Logs" [ref=f20e90] [cursor=pointer]:
+            - /url: /admin/audit-logs
+    - generic [ref=f20e96]:
+      - generic [ref=f20e97]: LA
+      - generic [ref=f20e98]:
+        - paragraph [ref=f20e99]: Luvzy Admin
+        - paragraph [ref=f20e100]: admin@luvzy.com
+      - button "Sign out" [ref=f20e101] [cursor=pointer]
+  - generic [ref=f20e105]:
+    - banner [ref=f20e106]:
+      - generic [ref=f20e107]:
+        - button "Collapse sidebar" [ref=f20e108] [cursor=pointer]
+        - search [ref=f20e114]:
+          - searchbox "Search admin pages" [ref=f20e115]
+          - generic: ⌘ K
+          - button "Open first matching admin page" [ref=f20e116] [cursor=pointer]
+      - generic [ref=f20e117]:
+        - link "Notification drafts" [ref=f20e118] [cursor=pointer]:
+          - /url: /admin/notification-templates
+        - button "Account menu for Luvzy Admin" [ref=f20e131] [cursor=pointer]: LA
+    - main [ref=f20e132]:
+      - main [ref=f20e133]:
+        - generic [ref=f20e134]:
+          - generic [ref=f20e135]:
+            - paragraph [ref=f20e136]: Host management
+            - heading "Interaction plans" [level=1] [ref=f20e137]
+            - paragraph [ref=f20e138]: Manage approved chat packages and audio/video rates. Price changes apply to future host selections.
+          - button "Create plan" [ref=f20e139] [cursor=pointer]
+        - generic [ref=f20e141]:
+          - generic [ref=f20e142]:
+            - paragraph [ref=f20e143]: Active plans
+            - paragraph [ref=f20e144]: "3"
+          - generic [ref=f20e145]:
+            - paragraph [ref=f20e146]: Paid hosts
+            - paragraph [ref=f20e147]: "0"
+        - generic [ref=f20e148]:
+          - generic [ref=f20e149]:
+            - heading "Host plan change interval" [level=2] [ref=f20e150]
+            - paragraph [ref=f20e151]: Minimum days between host selections. Set 0 to allow immediate changes.
+          - generic [ref=f20e152]:
+            - text: Days
+            - spinbutton "Days" [ref=f20e153]: "7"
+          - generic [ref=f20e154]:
+            - text: Change reason
+            - textbox "Change reason" [ref=f20e155]
+          - button "Save interval" [ref=f20e156] [cursor=pointer]
+        - generic [ref=f20e157]:
+          - generic [ref=f20e158]:
+            - textbox "Search host plans" [ref=f20e163]:
+              - /placeholder: Search name or slug
+            - combobox "Filter by status" [ref=f20e164]:
+              - option "All statuses" [selected]
+              - option "Active"
+              - option "Inactive"
+            - button "Search" [ref=f20e165] [cursor=pointer]
+          - table [ref=f20e167]:
+            - rowgroup [ref=f20e168]:
+              - row [ref=f20e169]:
+                - columnheader "Plan" [ref=f20e170]:
+                  - button "Plan" [ref=f20e171] [cursor=pointer]
+                - columnheader "Chat package" [ref=f20e172]:
+                  - button "Chat package" [ref=f20e173] [cursor=pointer]
+                - columnheader "Audio / min" [ref=f20e174]:
+                  - button "Audio / min" [ref=f20e175] [cursor=pointer]
+                - columnheader "Video / min" [ref=f20e176]:
+                  - button "Video / min" [ref=f20e177] [cursor=pointer]
+                - columnheader "Commission" [ref=f20e178]:
+                  - button "Commission" [ref=f20e179] [cursor=pointer]
+                - columnheader "Hosts" [ref=f20e180]
+                - columnheader "Status" [ref=f20e181]:
+                  - button "Status" [ref=f20e182] [cursor=pointer]
+                - columnheader "Actions" [ref=f20e183]
+            - rowgroup [ref=f20e184]:
+              - row [ref=f20e185]:
+                - cell "Friendly DEFAULT friendly" [ref=f20e186]:
+                  - generic [ref=f20e187]:
+                    - text: Friendly
+                    - generic [ref=f20e188]: DEFAULT
+                  - generic [ref=f20e189]: friendly
+                  - group [ref=f20e190]:
+                    - generic "Details" [ref=f20e191] [cursor=pointer]
+                - cell "10 coins 25 messages" [ref=f20e192]:
+                  - strong [ref=f20e193]: 10 coins
+                  - generic [ref=f20e194]: 25 messages
+                - cell "20 coins" [ref=f20e195]
+                - cell "40 coins" [ref=f20e196]
+                - cell "30.00%" [ref=f20e197]
+                - cell "0" [ref=f20e198]
+                - cell "active" [ref=f20e199]
+                - cell [ref=f20e202]:
+                  - button "Edit Friendly" [ref=f20e204] [cursor=pointer]
+              - row [ref=f20e208]:
+                - cell "Standard standard" [ref=f20e209]:
+                  - generic [ref=f20e210]: Standard
+                  - generic [ref=f20e211]: standard
+                  - group [ref=f20e212]:
+                    - generic "Details" [ref=f20e213] [cursor=pointer]
+                - cell "15 coins 20 messages" [ref=f20e214]:
+                  - strong [ref=f20e215]: 15 coins
+                  - generic [ref=f20e216]: 20 messages
+                - cell "30 coins" [ref=f20e217]
+                - cell "60 coins" [ref=f20e218]
+                - cell "30.00%" [ref=f20e219]
+                - cell "0" [ref=f20e220]
+                - cell "active" [ref=f20e221]
+                - cell [ref=f20e224]:
+                  - generic [ref=f20e225]:
+                    - button "Edit Standard" [ref=f20e226] [cursor=pointer]
+                    - button "Delete Standard" [ref=f20e230] [cursor=pointer]
+              - row [ref=f20e234]:
+                - cell "Premium premium" [ref=f20e235]:
+                  - generic [ref=f20e236]: Premium
+                  - generic [ref=f20e237]: premium
+                  - group [ref=f20e238]:
+                    - generic "Details" [ref=f20e239] [cursor=pointer]
+                - cell "20 coins 20 messages" [ref=f20e240]:
+                  - strong [ref=f20e241]: 20 coins
+                  - generic [ref=f20e242]: 20 messages
+                - cell "40 coins" [ref=f20e243]
+                - cell "80 coins" [ref=f20e244]
+                - cell "30.00%" [ref=f20e245]
+                - cell "0" [ref=f20e246]
+                - cell "active" [ref=f20e247]
+                - cell [ref=f20e250]:
+                  - generic [ref=f20e251]:
+                    - button "Edit Premium" [ref=f20e252] [cursor=pointer]
+                    - button "Delete Premium" [ref=f20e256] [cursor=pointer]
+          - generic [ref=f20e260]:
+            - paragraph [ref=f20e261]:
+              - text: Showing
+              - generic [ref=f20e262]: 1–3
+              - text: of 3
+            - generic [ref=f20e263]:
+              - generic [ref=f20e264]:
+                - text: Rows per page
+                - combobox "Rows per page" [ref=f20e265]:
+                  - option "10" [selected]
+                  - option "25"
+                  - option "50"
+                  - option "100"
+              - generic [ref=f20e266]:
+                - generic [ref=f20e267]: Page
+                - generic [ref=f20e268]: "1"
+                - generic [ref=f20e269]: of 1
+              - navigation "Table pages" [ref=f20e270]:
+                - button "First page" [disabled] [ref=f20e271]
+                - button "Previous page" [disabled] [ref=f20e275]
+                - button "Next page" [disabled] [ref=f20e278]
+                - button "Last page" [disabled] [ref=f20e281]

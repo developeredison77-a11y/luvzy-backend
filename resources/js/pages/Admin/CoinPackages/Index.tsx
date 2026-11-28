@@ -1,3 +1,4 @@
+import AdminConfirmDialog from '@/components/admin/AdminConfirmDialog';
 import AdminLayout from '@/components/admin/AdminLayout';
 import AdminTableStatus from '@/components/admin/AdminTableStatus';
 import AdminDatePicker from '@/components/admin/AdminDatePicker';
@@ -5,7 +6,7 @@ import AdminTablePagination from '@/components/admin/AdminTablePagination';
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { ArrowDown, ArrowUp, ArrowUpDown, Coins, Eye, GripVertical, Pencil, Plus, ShoppingBag, X } from 'lucide-react';
-import { useRef, useState, type DragEvent, type FormEvent } from 'react';
+import { useRef, useState, type DragEvent, type FormEvent, type SyntheticEvent } from 'react';
 
 type Package = { id: number; code: string; name: string; coinAmount: number; bonusCoins: number; priceMinor: number; currencyCode: string; isActive: boolean; availabilityStatus: 'available' | 'scheduled' | 'expired' | 'disabled'; availableFrom: string | null; availableUntil: string | null; displayOrder: number; promotionalLabel: string | null };
 type Props = { packages: { data: Package[]; links: { url: string | null; label: string; active: boolean }[]; from: number | null; to: number | null; total: number }; filters: Record<string, string>; nextDisplayOrder: number; analytics: { summary: { total: number; available: number; scheduled: number; expired: number; disabled: number }; availability: { status: string; count: number }[]; trend: { date: string; packages: number }[]; range: { from: string; to: string }; defaultRange: { from: string; to: string }; timezone: string; purchaseMetricsAvailable: boolean } };
@@ -29,6 +30,12 @@ export default function CoinPackages({ packages, filters, nextDisplayOrder, anal
     const [reordering, setReordering] = useState(false);
     const [orderError, setOrderError] = useState('');
     const form = useForm({ ...blank });
+    const [confirming, setConfirming] = useState(false);
+    // Escape inside the confirmation must not also close the package dialog underneath it.
+    const confirmGuard = useRef(false);
+    const openConfirm = () => { confirmGuard.current = true; setConfirming(true); };
+    const closeConfirm = () => { setConfirming(false); window.setTimeout(() => { confirmGuard.current = false; }, 0); };
+    const keepOpenWhileConfirming = (event: SyntheticEvent) => { if (confirmGuard.current) event.preventDefault(); };
     const activeSort = filters.sort ?? 'display_order';
     const activeDirection = filters.direction ?? 'asc';
     const submitFilters = (event?: FormEvent) => { event?.preventDefault(); router.get('/admin/coin-packages', { search: search.trim(), status, from, to, sort: filters.sort, direction: filters.direction, per_page: filters.per_page ?? '10' }, { preserveState: true, preserveScroll: true, replace: true }); };
@@ -70,7 +77,7 @@ export default function CoinPackages({ packages, filters, nextDisplayOrder, anal
         const selected = activeSort === sort;
         const Icon = !selected ? ArrowUpDown : activeDirection === 'asc' ? ArrowUp : ArrowDown;
 
-        return <button type="button" onClick={() => sortBy(sort)} aria-label={`Sort by ${label}${selected ? `, currently ${activeDirection === 'asc' ? 'ascending' : 'descending'}` : ''}`} className="inline-flex min-h-8 items-center gap-1.5 rounded-md text-left transition hover:text-violet-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500">
+        return <button type="button" onClick={() => sortBy(sort)} aria-label={`Sort by ${label}${selected ? `, currently ${activeDirection === 'asc' ? 'ascending' : 'descending'}` : ''}`} className="inline-flex min-h-9 items-center gap-1.5 rounded-md text-left transition hover:text-violet-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500">
             {label}<Icon aria-hidden="true" className={`size-3.5 ${selected ? 'text-violet-600' : 'text-slate-300'}`} />
         </button>;
     };
@@ -81,7 +88,13 @@ export default function CoinPackages({ packages, filters, nextDisplayOrder, anal
         form.clearErrors();
         dialog.current?.showModal();
     };
-    const save = (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); const done = { preserveScroll: true, onSuccess: () => { dialog.current?.close(); form.reset(); } }; editing ? form.patch(`/admin/coin-packages/${editing}`, done) : form.post('/admin/coin-packages', done); };
+    const save = (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); openConfirm(); };
+    const confirmSave = () => { const done = { preserveScroll: true, onSuccess: () => { closeConfirm(); dialog.current?.close(); form.reset(); }, onError: () => closeConfirm() }; editing ? form.patch(`/admin/coin-packages/${editing}`, done) : form.post('/admin/coin-packages', done); };
+    const editingPackage = editing === null ? undefined : packages.data.find((item) => item.id === editing);
+    const packageLabel = editingPackage?.name ?? form.data.code.trim();
+    const packageCurrency = editingPackage?.currencyCode ?? 'INR';
+    const packageWindow = form.data.available_from || form.data.available_until ? `${form.data.available_from ? `from ${form.data.available_from}` : 'from now'}${form.data.available_until ? ` until ${form.data.available_until}` : ' with no end date'}` : 'with no schedule';
+    const packageReason = form.data.reason.trim();
     const hasTrend = analytics.trend.some((item) => item.packages > 0);
 
     return <AdminLayout><Head title="Coin packages" /><div className="space-y-6">
@@ -99,10 +112,12 @@ export default function CoinPackages({ packages, filters, nextDisplayOrder, anal
         <p className="rounded-xl border border-violet-100 bg-violet-50/60 px-4 py-3 text-xs leading-5 text-violet-900/70">Prices are stored as integer paise. Package edits apply prospectively. Payment-provider integration and historical purchase price snapshots are not present yet.</p>
     </div>
 
-    <dialog ref={dialog} aria-labelledby="package-dialog-title" onClose={() => form.clearErrors()} className="admin-dialog admin-dialog--wide"><form noValidate onSubmit={save} className="admin-dialog__content"><div className="flex items-start justify-between"><div><p className="text-xs font-bold uppercase tracking-wider text-violet-700">Package configuration</p><h2 id="package-dialog-title" className="mt-1 text-xl font-semibold text-[#24134b]">{editing ? 'Edit package' : 'Create package'}</h2></div><button type="button" aria-label="Close" onClick={() => dialog.current?.close()} className="rounded-lg p-2 text-slate-400 hover:bg-slate-100"><X className="size-4" /></button></div>
+    <dialog ref={dialog} aria-labelledby="package-dialog-title" onCancel={keepOpenWhileConfirming} onClose={() => form.clearErrors()} className="admin-dialog admin-dialog--wide"><form noValidate onSubmit={save} className="admin-dialog__content"><div className="flex items-start justify-between"><div><p className="text-xs font-bold uppercase tracking-wider text-violet-700">Package configuration</p><h2 id="package-dialog-title" className="mt-1 text-xl font-semibold text-[#24134b]">{editing ? 'Edit package' : 'Create package'}</h2></div><button type="button" aria-label="Close" onClick={() => dialog.current?.close()} className="rounded-lg p-2 text-slate-400 hover:bg-slate-100"><X className="size-4" /></button></div>
         <div className="mt-5 grid gap-4 sm:grid-cols-2"><label className="grid gap-1.5 text-xs font-semibold text-slate-600">Package code<input maxLength={64} aria-invalid={Boolean(form.errors.code)} value={form.data.code} onChange={(event) => form.setData('code', event.target.value)} className="h-10 rounded-lg border border-slate-200 px-3 text-sm font-normal" />{form.errors.code && <small className="text-rose-700">{form.errors.code}</small>}</label><label className="grid gap-1.5 text-xs font-semibold text-slate-600">Available from<AdminDatePicker ariaLabel="Available from" invalid={Boolean(form.errors.available_from)} value={form.data.available_from} onChange={(value) => form.setData('available_from', value)} />{form.errors.available_from && <small className="text-rose-700">{form.errors.available_from}</small>}</label><label className="grid gap-1.5 text-xs font-semibold text-slate-600">Available until<AdminDatePicker ariaLabel="Available until" invalid={Boolean(form.errors.available_until)} value={form.data.available_until} onChange={(value) => form.setData('available_until', value)} />{form.errors.available_until && <small className="text-rose-700">{form.errors.available_until}</small>}</label><label className="grid gap-1.5 text-xs font-semibold text-slate-600">Display order<input type="number" min={0} max={65535} aria-invalid={Boolean(form.errors.display_order)} aria-describedby={form.errors.display_order ? 'coin-package-display-order-error' : undefined} value={form.data.display_order} onChange={(event) => form.setData('display_order', Number(event.target.value))} className="h-10 rounded-lg border border-slate-200 px-3 text-sm font-normal" />{form.errors.display_order && <small id="coin-package-display-order-error" role="alert" className="text-rose-700">{form.errors.display_order}</small>}</label><label className="flex items-center gap-2 self-end pb-2 text-sm text-slate-700"><input type="checkbox" checked={form.data.is_active} onChange={(event) => form.setData('is_active', event.target.checked)} className="size-4 accent-violet-600" />Available for future purchase</label></div>
         <label className="mt-4 grid gap-1.5 text-xs font-semibold text-slate-600">Change reason <span className="font-normal text-rose-600">Required · 10–1000 characters</span><textarea minLength={10} maxLength={1000} rows={3} aria-invalid={Boolean(form.errors.reason)} value={form.data.reason} onChange={(event) => form.setData('reason', event.target.value)} className="resize-y rounded-lg border border-slate-200 px-3 py-2 text-sm font-normal" placeholder="Explain why this package is being created or changed." />{form.errors.reason && <small className="text-rose-700">{form.errors.reason}</small>}</label>
         <div className="admin-dialog__actions mt-5 border-t border-slate-100 pt-4"><button type="button" onClick={() => dialog.current?.close()} className="h-10 rounded-lg border border-slate-200 px-4 text-sm font-semibold text-slate-600">Cancel</button><button disabled={form.processing} className="h-10 rounded-lg bg-[#6c4dff] px-4 text-sm font-semibold text-white disabled:opacity-60">{form.processing ? 'Saving…' : 'Save package'}</button></div>
-    </form></dialog>
+    </form>
+    {confirming && <AdminConfirmDialog title={editing === null ? `Create package “${packageLabel}”?` : `Update package “${packageLabel}”?`} description={`${count(form.data.coin_amount)} coins${form.data.bonus_coins ? ` + ${count(form.data.bonus_coins)} bonus` : ''} for ${price(form.data.price_minor, packageCurrency)}, display order ${form.data.display_order}. ${form.data.is_active ? 'Available for future purchase' : 'Not available for purchase'}, ${packageWindow}.${packageReason ? ` Reason: “${packageReason}”` : ''}`} confirmLabel={editing === null ? 'Create package' : 'Update package'} tone="primary" processing={form.processing} onConfirm={confirmSave} onCancel={closeConfirm} />}
+    </dialog>
     </AdminLayout>;
 }

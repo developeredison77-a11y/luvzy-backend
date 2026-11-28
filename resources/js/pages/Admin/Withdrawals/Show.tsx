@@ -1,4 +1,5 @@
 import AdminLayout from '@/components/admin/AdminLayout';
+import AdminConfirmDialog from '@/components/admin/AdminConfirmDialog';
 import { AdminDetailPage } from '@/components/admin/AdminDetailPage';
 import { Head, useForm } from '@inertiajs/react';
 import { Check, X } from 'lucide-react';
@@ -19,7 +20,23 @@ export default function WithdrawalShow({ withdrawal, filters, can }: Props) {
     const [payoutDetailsLoading, setPayoutDetailsLoading] = useState(false);
     const [payoutDetailsError, setPayoutDetailsError] = useState<string | null>(null);
     const back = new URLSearchParams(filters).toString();
-    const submit = (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); form.patch(`/admin/withdrawals/${withdrawal.id}/status`, { preserveScroll: true, onSuccess: () => dialog.current?.close() }); };
+    // The review dialog hands over to a confirmation; nothing is sent until the administrator confirms there.
+    const [confirming, setConfirming] = useState(false);
+    const handoff = useRef(false);
+    const reopenReview = () => { if (!dialog.current?.open) dialog.current?.showModal(); };
+    const submit = (event: FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        form.clearErrors();
+        handoff.current = true;
+        setConfirming(true);
+        dialog.current?.close();
+    };
+    const cancelConfirm = () => { reopenReview(); setConfirming(false); };
+    const sendReview = () => form.patch(`/admin/withdrawals/${withdrawal.id}/status`, {
+        preserveScroll: true,
+        onSuccess: () => { setConfirming(false); resetReview(); },
+        onError: () => { reopenReview(); setConfirming(false); },
+    });
     const loadPayoutDetails = async () => {
         payoutRequest.current?.abort();
         const controller = new AbortController();
@@ -65,12 +82,18 @@ export default function WithdrawalShow({ withdrawal, filters, can }: Props) {
         payoutRequest.current?.abort();
         dialog.current?.close();
     };
-    const handleDialogClose = () => {
+    const resetReview = () => {
         payoutRequest.current?.abort();
         setPayoutDetails(null);
         setPayoutDetailsError(null);
         form.clearErrors();
     };
+    const handleDialogClose = () => {
+        // Closing to show the confirmation keeps the bank details and decision so the dialog can be reopened.
+        if (handoff.current) { handoff.current = false; return; }
+        resetReview();
+    };
+    const approving = form.data.status === 'approved';
 
     return <AdminLayout><Head title={`Withdrawal ${withdrawal.id}`} /><AdminDetailPage backHref={`/admin/withdrawals${back ? `?${back}` : ''}`} backLabel="Back to requests" eyebrow={`Withdrawal request · #${withdrawal.id}`} title={withdrawal.reference} description={`User ${withdrawal.userId ? `#${withdrawal.userId}` : 'account removed'} · Requested ${date(withdrawal.requestedAt)}`} actions={<>
             <span className={`rounded-full px-3 py-1.5 text-xs font-semibold capitalize ${withdrawal.status === 'pending' ? 'bg-amber-50 text-amber-800' : 'bg-slate-100 text-slate-600'}`}>{withdrawal.status}</span>
@@ -81,5 +104,13 @@ export default function WithdrawalShow({ withdrawal, filters, can }: Props) {
         <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-900">Approval records an internal review decision only. It does not initiate a transfer or mark a payout settled.</p>
     </AdminDetailPage>
     <dialog ref={dialog} aria-labelledby="withdrawal-review-title" onClose={handleDialogClose} className="admin-dialog"><form noValidate onSubmit={submit} className="admin-dialog__content"><div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="text-xs font-bold uppercase tracking-wider text-violet-700">Review request #{withdrawal.id}</p><h2 id="withdrawal-review-title" className="mt-1 text-xl font-semibold capitalize text-[#24134b]">{form.data.status}</h2>{form.errors.status && <p role="alert" className="text-xs text-rose-700">{form.errors.status}</p>}</div><button type="button" aria-label="Close" onClick={closeReview} className="shrink-0 rounded-lg p-2 text-slate-400 hover:bg-slate-100"><X className="size-4" /></button></div><p className="mt-2 text-xs leading-5 text-slate-500">This decision is recorded in the audit history. Approval does not initiate a transfer.</p><div className="mt-4 flex flex-wrap items-end justify-between gap-2 rounded-xl border border-violet-100 bg-violet-50/60 px-3 py-3 sm:px-4"><div><p className="text-[10px] font-bold uppercase tracking-wider text-violet-700">Expected amount</p><p className="mt-1 text-lg font-semibold tabular-nums text-[#24134b]">{amount(withdrawal.amountMinor, withdrawal.currency)}</p></div><p className="text-[11px] text-slate-500">Requested amount · no fees or deductions recorded</p></div>{form.data.status === 'approved' && <section aria-label="Selected payout bank details" className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:p-4">{payoutDetailsLoading ? <p role="status" className="text-sm text-slate-500">Loading selected bank details… Approval can continue without them.</p> : payoutDetailsError ? <div><p role="status" className="text-sm leading-5 text-slate-600">{payoutDetailsError}</p>{payoutDetailsError.startsWith('Bank details could not be loaded') && <button type="button" onClick={() => void loadPayoutDetails()} className="mt-2 text-sm font-semibold text-violet-700 underline">Retry</button>}</div> : payoutDetails ? <><div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-sm font-semibold text-slate-800">Selected bank account</h3>{payoutDetails.isDemo && <span className="rounded-full bg-amber-100 px-2 py-1 text-[10px] font-bold uppercase tracking-wide text-amber-800">Demo details</span>}</div><dl className="mt-3 grid min-w-0 gap-3 sm:grid-cols-2"><div className="min-w-0"><dt className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Account holder</dt><dd className="mt-1 break-words text-sm text-slate-700">{payoutDetails.accountHolderName}</dd></div><div className="min-w-0"><dt className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Bank</dt><dd className="mt-1 break-words text-sm text-slate-700">{payoutDetails.bankName}</dd></div><div className="min-w-0"><dt className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Account number</dt><dd className="mt-1 break-all font-mono text-sm text-slate-700">{payoutDetails.accountNumber}</dd></div><div className="min-w-0"><dt className="text-[10px] font-bold uppercase tracking-wider text-slate-400">IFSC</dt><dd className="mt-1 break-all font-mono text-sm text-slate-700">{payoutDetails.ifscCode}</dd></div></dl></> : <p role="status" className="text-sm text-slate-600">Bank details are optional for this review decision.</p>}</section>}<label className="mt-5 grid gap-1.5 text-xs font-semibold text-slate-600">Decision reason <span className="font-normal text-rose-600">Required · 10–1000 characters</span><textarea minLength={10} maxLength={1000} rows={4} aria-invalid={Boolean(form.errors.reason)} value={form.data.reason} onChange={(event) => form.setData('reason', event.target.value)} className="w-full min-w-0 resize-y rounded-lg border border-slate-200 px-3 py-2 text-sm font-normal" placeholder="Record the review basis." />{form.errors.reason && <small className="text-rose-700">{form.errors.reason}</small>}</label><div className="admin-dialog__actions mt-5 border-t border-slate-100 pt-4"><button type="button" onClick={closeReview} className="h-10 min-w-0 whitespace-nowrap rounded-lg border border-slate-200 px-2 text-xs font-semibold text-slate-600 sm:px-4 sm:text-sm">Cancel</button><button disabled={form.processing} className="inline-flex h-10 min-w-0 items-center justify-center gap-1 whitespace-nowrap rounded-lg bg-[#6c4dff] px-2 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60 sm:gap-2 sm:px-4 sm:text-sm"><Check className="size-4" />{form.processing ? 'Saving…' : <><span className="sm:hidden">Confirm</span><span className="hidden sm:inline">Confirm decision</span></>}</button></div></form></dialog>
+    {confirming && <AdminConfirmDialog
+        title={approving ? `Approve withdrawal #${withdrawal.id}?` : `Reject withdrawal #${withdrawal.id}?`}
+        description={<><p>{approving
+            ? `The request for ${amount(withdrawal.amountMinor, withdrawal.currency)} is marked approved and the decision is added to the audit history. No transfer is initiated and no payout is marked settled.${withdrawal.userId ? ' The host is notified.' : ''}`
+            : `The request for ${amount(withdrawal.amountMinor, withdrawal.currency)} is marked rejected and any amount held for it becomes available in the host’s balance again.${withdrawal.userId ? ' The host is notified.' : ''}`}</p><p className="mt-2 rounded-lg bg-slate-50 p-2 text-xs text-slate-600"><strong>Reason:</strong> {form.data.reason.trim()}</p></>}
+        confirmLabel={approving ? 'Approve withdrawal' : 'Reject withdrawal'}
+        tone={approving ? 'primary' : 'danger'}
+        processing={form.processing} onConfirm={sendReview} onCancel={cancelConfirm} />}
     </AdminLayout>;
 }

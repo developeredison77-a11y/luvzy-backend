@@ -16,7 +16,7 @@ final class UpdateInteractionRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'type' => ['required', 'in:like,interest'],
+            'type' => ['required', 'in:like,interest,follow,block'],
             'active' => ['required', 'boolean'],
         ];
     }

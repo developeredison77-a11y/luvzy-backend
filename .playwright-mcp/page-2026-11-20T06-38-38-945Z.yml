@@ -1,0 +1,71 @@
+- generic [ref=f15e3]:
+  - banner [ref=f15e4]:
+    - link "LUVZY home" [ref=f15e5] [cursor=pointer]:
+      - /url: /home
+      - img "LUVZY · Meet, Talk, Connect" [ref=f15e6]
+    - navigation "Main navigation" [ref=f15e45]:
+      - link "Home" [ref=f15e46] [cursor=pointer]:
+        - /url: /home
+      - link "Explore" [ref=f15e50] [cursor=pointer]:
+        - /url: /explore
+      - link "Matches" [ref=f15e54] [cursor=pointer]:
+        - /url: /matches
+      - link "Chats" [ref=f15e57] [cursor=pointer]:
+        - /url: /chats
+      - link "Calls" [ref=f15e60] [cursor=pointer]:
+        - /url: /calls
+      - link "Earnings" [ref=f15e64] [cursor=pointer]:
+        - /url: /earnings
+    - generic [ref=f15e12]:
+      - switch "Online" [checked] [ref=f15e165] [cursor=pointer]
+      - link "Notifications, 0 unread" [ref=f15e69] [cursor=pointer]:
+        - /url: /notifications
+      - link "My profile" [ref=f15e73] [cursor=pointer]:
+        - /url: /profile
+      - button "Open navigation menu" [ref=f15e74] [cursor=pointer]
+  - main [ref=f15e15]:
+    - generic [ref=f15e166]:
+      - generic [ref=f15e169]:
+        - generic [ref=f15e170]: YOUR CONNECTIONS
+        - heading "Matches" [level=1] [ref=f15e171]
+        - paragraph [ref=f15e172]: Your saved connections, ready for a conversation.
+      - textbox "Search matches by name, city, or interests" [ref=f15e178]:
+        - /placeholder: Search your matches...
+      - generic [ref=f15e179]:
+        - article [ref=f15e180]:
+          - button "View QA Registration Member, 18" [ref=f15e181] [cursor=pointer]:
+            - img "Member profile of QA Registration Member" [ref=f15e182]
+          - generic [ref=f15e187]: Online
+          - generic [ref=f15e189]:
+            - heading [level=2] [ref=f15e190]:
+              - text: QA Registration Member, 18
+              - generic "Verified member" [ref=f15e191]
+            - paragraph [ref=f15e194]
+            - generic "QA Registration Member contact options" [ref=f15e199]:
+              - button "video call with QA Registration Member, Standard interaction · no paid rate" [ref=f15e200] [cursor=pointer]:
+                - generic [ref=f15e204]: Video Call
+              - button "audio call with QA Registration Member, Standard interaction · no paid rate" [ref=f15e205] [cursor=pointer]
+              - link "Chat with QA Registration Member" [ref=f15e208] [cursor=pointer]:
+                - /url: /chats/11
+        - article [ref=f15e211]:
+          - button "View George, 18" [ref=f15e212] [cursor=pointer]:
+            - img "Member profile of George" [ref=f15e213]
+          - generic [ref=f15e218]: Online
+          - generic [ref=f15e220]:
+            - heading [level=2] [ref=f15e221]:
+              - text: George, 18
+              - generic "Verified member" [ref=f15e222]
+            - paragraph [ref=f15e225]
+            - generic "George contact options" [ref=f15e230]:
+              - button "video call with George, Standard interaction · no paid rate" [ref=f15e231] [cursor=pointer]:
+                - generic [ref=f15e235]: Video Call
+              - button "audio call with George, Standard interaction · no paid rate" [ref=f15e236] [cursor=pointer]
+              - link "Chat with George" [ref=f15e239] [cursor=pointer]:
+                - /url: /chats/12
+  - contentinfo [ref=f15e17]:
+    - generic [ref=f15e18]:
+      - link "LUVZY home" [ref=f15e162] [cursor=pointer]:
+        - /url: /
+        - img "LUVZY" [ref=f15e163]
+      - paragraph [ref=f15e164]: © 2026 LUVZY. All rights reserved.
+  - status

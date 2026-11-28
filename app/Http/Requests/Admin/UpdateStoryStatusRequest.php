@@ -10,13 +10,20 @@ final class UpdateStoryStatusRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user('admin')?->hasPermission('stories.moderate') ?? false;
+        $permission = match ($this->input('status')) {
+            'approved' => 'stories.approve',
+            'rejected' => 'stories.reject',
+            'removed' => 'stories.remove',
+            default => null,
+        };
+
+        return $permission !== null && ($this->user('admin')?->hasPermission($permission) ?? false);
     }
 
     public function rules(): array
     {
         return [
-            'status' => ['required', 'in:removed'],
+            'status' => ['required', 'in:approved,rejected,removed'],
             'reason' => ['required', 'string', 'min:10', 'max:1000'],
         ];
     }

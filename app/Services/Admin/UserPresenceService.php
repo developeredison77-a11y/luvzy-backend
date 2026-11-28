@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Services\Admin;
 
+use App\Events\MemberPageUpdated;
 use App\Models\AdminUser;
 use App\Models\User;
+use App\Services\Notifications\GirlOnlineAlerts;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -16,6 +18,10 @@ final class UserPresenceService
     {
         return DB::transaction(function () use ($request, $actor, $user, $presence, $reason): User {
             $locked = User::query()->lockForUpdate()->findOrFail($user->getKey());
+            $locked->loadMissing('profile');
+            if ($locked->profile?->account_type === 'boy' && $presence !== 'online') {
+                throw ValidationException::withMessages(['presence' => 'Boy accounts are always online.']);
+            }
             $before = $locked->presence_status;
 
             if ($before === $presence) {
@@ -35,6 +41,14 @@ final class UserPresenceService
                 ['presence_status' => $before],
                 ['presence_status' => $presence],
             );
+
+            app(AdminMemberPageUpdates::class)->broadcastForAccountTypes(
+                $locked->profile?->account_type,
+                $locked->profile?->account_type,
+            );
+            // Her own open apps show the new status at once.
+            event(new MemberPageUpdated((int) $locked->getKey(), ['presence', 'account']));
+            DB::afterCommit(fn () => app(GirlOnlineAlerts::class)->presenceChanged($locked, $before, $presence));
 
             return $locked;
         });

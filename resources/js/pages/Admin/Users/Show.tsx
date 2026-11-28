@@ -1,9 +1,42 @@
 import AdminLayout from '@/components/admin/AdminLayout';
+import AdminConfirmDialog from '@/components/admin/AdminConfirmDialog';
 import { AdminDetailField, AdminDetailPage, AdminDetailSection } from '@/components/admin/AdminDetailPage';
 import UserProfileAvatar from '@/components/admin/UserProfileAvatar';
 import { Head, Link, useForm } from '@inertiajs/react';
-import { Ban, Check, Clock3, Pencil, ShieldCheck } from 'lucide-react';
-import { useRef } from 'react';
+import { Activity, Ban, BookImage, Check, Clock3, CreditCard, Flag, Landmark, MessageCircle, Pencil, Phone, ShieldCheck, Sparkles, UserRound, Video, Wallet } from 'lucide-react';
+import { useRef, useState, type ReactNode } from 'react';
+
+type Recent<T> = T[];
+type Details = {
+    account: { orderNumber: number; presenceStatus: string; isVerified: boolean; hostTerms?: { status: 'accepted' | 'required'; currentVersion: string; acceptedVersion: string | null; acceptedAt: string | null } | null; exploreVisible: boolean; earningsHeldAt?: string | null; earningsHoldReason?: string | null; coinSpendingPausedAt?: string | null; coinSpendingPauseReason?: string | null; notificationsEnabled: boolean; updatedAt: string | null; lastActiveAt: string | null; signInMethod: string };
+    contactDetails: { phoneNumber: string | null; phoneVerifiedAt: string | null; email: string | null; emailVerifiedAt: string | null } | null;
+    profileDetails: {
+        dateOfBirth: string | null; age: number | null; bio: string | null; interests: string[]; notificationsEnabled: boolean;
+        photo: { status: string | null; hasPendingPhoto: boolean; submittedAt: string | null; reviewedAt: string | null; reason: string | null };
+    } | null;
+    communication: {
+        videoCallEnabled: boolean; audioCallEnabled: boolean; chatEnabled: boolean; isPaidHost: boolean;
+        hostPlan: { name: string; selectedAt: string | null; videoCoinsPerMinute: number; audioCoinsPerMinute: number; chatMessageLimit: number; chatCoinsPerPackage: number; commissionPercentage: string } | null;
+        planHistory: { name: string; selectedAt: string | null }[];
+    };
+    activity: Record<'likesSent' | 'likesReceived' | 'interestsSent' | 'interestsReceived' | 'blockedByThem' | 'blockedThem' | 'storyViews' | 'storyComments' | 'storyReactions' | 'notifications' | 'unreadNotifications', number>;
+    wallet: {
+        coins: { id: number; balance: number; isActive: boolean } | null;
+        earnings: { id: number; balance: number; isActive: boolean } | null;
+        recent: Recent<{ id: number; asset: string; direction: string; units: number; balanceAfter: number; description: string; createdAt: string | null }>;
+    } | null;
+    payments: { count: number; paidCount: number; paidMinor: number; refundedMinor: number; coinsBought: number; recent: Recent<{ id: number; package: string; coins: number; amountMinor: number; currency: string; status: string; createdAt: string | null }> } | null;
+    withdrawals: {
+        count: number; pendingCount: number; paidMinor: number;
+        payoutAccount: { bankName: string | null; last4: string | null; verificationStatus: string | null } | null;
+        recent: Recent<{ id: number; reference: string; amountMinor: number; currency: string; status: string; requestedAt: string | null }>;
+    } | null;
+    calls: { count: number; answeredCount: number; billedMinutes: number; coinsSpent: number; earningsPaise: number; recent: Recent<{ id: number; type: string; status: string; direction: string; otherUser: { id: number; name: string } | null; billedMinutes: number; active: boolean; createdAt: string | null }> } | null;
+    chats: { conversations: number; messagesSent: number; messagesReceived: number } | null;
+    stories: { count: number; byStatus: Record<string, number>; recent: Recent<{ id: number; mediaType: string; status: string; caption: string | null; createdAt: string | null }> } | null;
+    reports: { against: number; openAgainst: number; made: number; storyReportsMade: number; recent: Recent<{ id: number; role: string; category: string; status: string; priority: string; createdAt: string | null }> } | null;
+    spotlight: { count: number; coinsSpent: number; recent: Recent<{ id: number; reference: string; days: number; coins: number; status: string; createdAt: string | null }> } | null;
+};
 
 type Props = {
     user: {
@@ -12,42 +45,370 @@ type Props = {
         profile: { accountType: string | null; city: string | null; occupation: string | null } | null;
         statusHistory: { from: string; to: string; reason: string; actor: string; createdAt: string | null }[];
     };
+    details: Details;
     filters: Record<string, string>;
-    can: { suspend: boolean; edit: boolean };
+    can: { suspend: boolean; managePresence: boolean; manageVerification: boolean; manageNotifications: boolean; manageExploreVisibility: boolean; manageEarningsHold?: boolean; manageCoinSpending?: boolean; edit: boolean };
 };
 
 const formatDate = (value: string | null) => value ? new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) : '—';
+const formatDay = (value: string | null) => value ? new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium' }).format(new Date(`${value}T00:00:00`)) : '—';
+const number = (value: number) => new Intl.NumberFormat('en-IN').format(value);
+const money = (minor: number, currency = 'INR') => new Intl.NumberFormat('en-IN', { style: 'currency', currency }).format(minor / 100);
+const label = (value: string | null | undefined) => value ? value.replace(/[_-]+/g, ' ') : '—';
+const linkClass = 'font-semibold text-violet-700 hover:text-violet-900 hover:underline';
 
-export default function UserShow({ user, filters, can }: Props) {
+function hostTermsLabel(terms: { status: 'accepted' | 'required'; currentVersion: string; acceptedVersion: string | null; acceptedAt: string | null }) {
+    if (terms.status === 'accepted') return `Accepted · v${terms.currentVersion} · ${formatDate(terms.acceptedAt)}`;
+    if (terms.acceptedVersion) return `Accepted older v${terms.acceptedVersion} — current v${terms.currentVersion} required`;
+    return `Not accepted (current v${terms.currentVersion})`;
+}
+
+function YesNo({ value, yes = 'On', no = 'Off' }: { value: boolean; yes?: string; no?: string }) {
+    return <span className={`inline-flex items-center gap-1.5 ${value ? 'text-emerald-700' : 'text-slate-500'}`}><span aria-hidden="true" className={`size-2 rounded-full ${value ? 'bg-emerald-500' : 'bg-slate-300'}`} />{value ? yes : no}</span>;
+}
+
+function SwitchButton({ checked, label, onClick }: { checked: boolean; label: string; onClick: () => void }) {
+    return <button type="button" role="switch" aria-checked={checked} aria-label={label} onClick={onClick} className="inline-flex min-h-8 items-center rounded-lg px-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-500"><span aria-hidden="true" className={`relative block h-5 w-9 rounded-full transition-colors ${checked ? 'bg-emerald-500' : 'bg-slate-300'}`}><span className={`absolute left-0.5 top-0.5 size-4 rounded-full bg-white shadow-sm transition-transform ${checked ? 'translate-x-4' : ''}`} /></span></button>;
+}
+
+function Badge({ children }: { children: ReactNode }) {
+    return <span className="inline-flex rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold capitalize text-slate-600">{children}</span>;
+}
+
+function Fields({ children }: { children: ReactNode }) {
+    return <dl className="admin-detail-fields">{children}</dl>;
+}
+
+/** A short "latest items" list under a section; each row links to its own admin page when there is one. */
+function RecentList<T>({ title, items, empty, row }: { title: string; items: T[]; empty: string; row: (item: T) => ReactNode }) {
+    return <div className="mt-4"><p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-500">{title}</p>
+        {items.length ? <ul className="divide-y divide-slate-100 rounded-xl border border-slate-100">{items.map((item, index) => <li key={index} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3 py-2.5 text-sm text-slate-700">{row(item)}</li>)}</ul>
+            : <p className="rounded-xl bg-slate-50 px-4 py-4 text-center text-sm text-slate-400">{empty}</p>}
+    </div>;
+}
+
+function Restricted({ permission }: { permission: string }) {
+    return <p className="flex items-center gap-2 rounded-xl border border-slate-100 bg-slate-50 px-3 py-2.5 text-xs text-slate-500"><ShieldCheck className="size-4 shrink-0 text-slate-400" />Requires the `{permission}` permission.</p>;
+}
+
+type ChangeKind = 'account' | 'presence' | 'verification' | 'notifications' | 'explore' | 'earningsHold' | 'coinSpending';
+type Change = { kind: ChangeKind; next: string };
+
+/** Wording for the reason dialog, the confirmation and its button, per kind of change. */
+function describeChange(change: Change, user: Props['user'], currentPresence: string) {
+    if (change.kind === 'account') {
+        const suspending = change.next === 'suspended';
+        return {
+            heading: suspending ? 'Suspend this user?' : 'Reactivate this user?',
+            help: 'A reason is required and will be retained in the account status history.',
+            title: suspending ? `Suspend ${user.name}’s account?` : `Reactivate ${user.name}’s account?`,
+            body: <>The account status changes from <span className="capitalize">{user.status}</span> to {change.next}. The change is added to the account status history.</>,
+            confirm: suspending ? 'Suspend account' : 'Reactivate account',
+            tone: suspending ? 'danger' as const : 'warning' as const,
+        };
+    }
+    if (change.kind === 'presence') {
+        return {
+            heading: change.next === 'online' ? 'Set user online?' : 'Set user offline?',
+            help: 'This is a manual admin-set status. It does not detect whether the user is currently connected to the app.',
+            title: change.next === 'online' ? `Show ${user.name} as online?` : `Show ${user.name} as offline?`,
+            body: <>Presence changes from {currentPresence} to {change.next}. {change.next === 'offline' ? 'Offline members are hidden from the active list on the website.' : 'Online members can appear in the active list on the website.'} The change is recorded in the audit log.</>,
+            confirm: change.next === 'online' ? 'Set online' : 'Set offline',
+            tone: 'warning' as const,
+        };
+    }
+    if (change.kind === 'notifications') {
+        const on = change.next === 'true';
+        return {
+            heading: on ? 'Turn on in-app notifications?' : 'Turn off in-app notifications?',
+            help: 'The change is recorded in the admin audit log and shows on the member’s Settings page straight away.',
+            title: on ? `Turn on notifications for ${user.name}?` : `Turn off notifications for ${user.name}?`,
+            body: on ? <>The member gets notifications about messages, calls, likes and updates again.</> : <>The member stops getting any in-app notifications (messages, calls, likes, online alerts, wallet and announcements) until they or an administrator turn them back on.</>,
+            confirm: on ? 'Turn on' : 'Turn off',
+            tone: on ? 'primary' as const : 'warning' as const,
+        };
+    }
+    if (change.kind === 'coinSpending') {
+        const pausing = change.next === 'true';
+        return {
+            heading: pausing ? 'Pause this member’s coin spending?' : 'Resume this member’s coin spending?',
+            help: 'Spending pauses automatically while a chargeback on one of the member’s purchases is open. The change is recorded in the admin audit log.',
+            title: pausing ? `Pause ${user.name}’s coin spending?` : `Resume ${user.name}’s coin spending?`,
+            body: pausing ? <>The member cannot buy chat packs, book Spotlight or start paid calls. Buying coins and refunds still work.</> : <>The member can spend coins again on chat packs, Spotlight and calls. Resume only after the chargeback is resolved.</>,
+            confirm: pausing ? 'Pause spending' : 'Resume spending',
+            tone: pausing ? 'danger' as const : 'primary' as const,
+        };
+    }
+    if (change.kind === 'earningsHold') {
+        const holding = change.next === 'true';
+        return {
+            heading: holding ? 'Put this host’s earnings on hold?' : 'Release this host’s earnings hold?',
+            help: 'Holds are placed automatically when a payment that paid this host is refunded after being spent or charged back. The change is recorded in the admin audit log.',
+            title: holding ? `Hold ${user.name}’s earnings?` : `Release ${user.name}’s earnings?`,
+            body: holding ? <>She cannot request a withdrawal and pending withdrawals cannot be approved until the hold is released. Earnings keep adding up.</> : <>She can request withdrawals again and pending ones can be approved. Release only after reviewing the refunded or disputed payment.</>,
+            confirm: holding ? 'Hold earnings' : 'Release hold',
+            tone: holding ? 'danger' as const : 'primary' as const,
+        };
+    }
+    if (change.kind === 'explore') {
+        const visible = change.next === 'true';
+        return {
+            heading: visible ? 'Show this member in Explore?' : 'Hide this member from Explore?',
+            help: 'The change is recorded in the admin audit log and updates open Explore and Home pages straight away.',
+            title: visible ? `Show ${user.name} in Explore?` : `Hide ${user.name} from Explore?`,
+            body: visible ? <>The member appears again in Explore, Home’s active list and random calls.</> : <>The member disappears from Explore, Home’s active list and random calls, and their online alerts stop. Existing chats and saved favourites still work.</>,
+            confirm: visible ? 'Show in Explore' : 'Hide from Explore',
+            tone: visible ? 'primary' as const : 'danger' as const,
+        };
+    }
+    const verifying = change.next === 'true';
+    return {
+        heading: verifying ? 'Verify this user?' : 'Remove user verification?',
+        help: 'The verification change will be recorded in the admin audit log.',
+        title: verifying ? `Verify ${user.name}?` : `Remove ${user.name}’s verification?`,
+        body: user.profile?.accountType === 'girl'
+            ? (verifying
+                ? <>She can use LUVZY straight away: her waiting page opens Home, she gets a “Your profile is verified” notification and she can be listed on the website.</>
+                : <>She is signed back to the verification waiting page and cannot use Home, Explore, chats, calls, wallet or earnings until she is verified again. Any ringing or ongoing call of hers is ended.</>)
+            : (verifying ? <>The member is marked as verified and can be listed on the website.</> : <>The verified mark is removed. Unverified members are hidden from Home and Explore on the website.</>),
+        confirm: verifying ? 'Verify user' : 'Remove verification',
+        tone: verifying ? 'primary' as const : 'danger' as const,
+    };
+}
+
+const changeUrl: Record<ChangeKind, string> = { account: 'status', presence: 'presence', verification: 'verification', notifications: 'notifications', explore: 'explore-visibility', earningsHold: 'earnings-hold', coinSpending: 'coin-spending' };
+const changeField: Record<ChangeKind, string> = { account: 'status', presence: 'presence', verification: 'is_verified', notifications: 'notifications_enabled', explore: 'explore_visible', earningsHold: 'earnings_held', coinSpending: 'coin_spending_paused' };
+
+export default function UserShow({ user, details, filters, can }: Props) {
     const dialog = useRef<HTMLDialogElement>(null);
     const nextStatus = user.status === 'active' ? 'suspended' : 'active';
-    const form = useForm({ status: nextStatus, reason: '' });
+    const form = useForm({ reason: '' });
     const back = new URLSearchParams(filters).toString();
+    const { account, contactDetails: contact, profileDetails: profile, communication, activity, wallet, payments, withdrawals, calls, chats, stories, reports, spotlight } = details;
+    const isGirl = user.profile?.accountType === 'girl';
+    const isBoy = user.profile?.accountType === 'boy';
+    const nextPresence = account.presenceStatus === 'online' ? 'offline' : 'online';
+
+    // Each change asks for a reason first, then hands over to a confirmation; nothing is sent until it is confirmed.
+    const [change, setChange] = useState<Change | null>(null);
+    const [confirming, setConfirming] = useState(false);
+    const wording = change ? describeChange(change, user, account.presenceStatus) : null;
+    const openChange = (next: Change) => {
+        setChange(next);
+        form.setData('reason', '');
+        form.clearErrors();
+        dialog.current?.showModal();
+    };
+    const reopenReasonDialog = () => { if (!dialog.current?.open) dialog.current?.showModal(); };
     const submit = (event: React.FormEvent<HTMLFormElement>) => {
         event.preventDefault();
-        form.patch(`/admin/users/${user.id}/status`, { preserveScroll: true, onSuccess: () => { dialog.current?.close(); form.reset('reason'); } });
+        setConfirming(true);
+        dialog.current?.close();
     };
+    const cancelConfirm = () => { reopenReasonDialog(); setConfirming(false); };
+    const sendChange = () => {
+        if (!change) return;
+        const payload = { [changeField[change.kind]]: change.kind === 'account' || change.kind === 'presence' ? change.next : change.next === 'true' };
+        form.transform((data) => ({ ...payload, reason: data.reason }));
+        form.patch(`/admin/users/${user.id}/${changeUrl[change.kind]}`, {
+            preserveScroll: true,
+            onSuccess: () => { setConfirming(false); dialog.current?.close(); setChange(null); form.reset('reason'); },
+            onError: () => { reopenReasonDialog(); setConfirming(false); },
+        });
+    };
+    const decisionError = change ? (form.errors as Record<string, string | undefined>)[changeField[change.kind]] : undefined;
+    const manageButton = 'inline-flex h-8 items-center justify-center rounded-lg border px-3 text-xs font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500';
 
     return <AdminLayout><Head title={`User ${user.id}`} />
     <AdminDetailPage backHref={`/admin/users${back ? `?${back}` : ''}`} backLabel="Back to users" eyebrow={`User account · #${user.id}`} title={user.name} description={`Registered ${formatDate(user.createdAt)}`} leading={<UserProfileAvatar src={user.profileImageUrl} name={user.name} className="size-14 rounded-2xl" />} actions={<>
         <span className={`rounded-full px-3 py-1.5 text-xs font-semibold capitalize ${user.status === 'active' ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}`}>{user.status}</span>
         {can.edit && <Link href={`/admin/users/${user.id}/edit${back ? `?${back}` : ''}`} className="inline-flex h-10 items-center gap-2 rounded-xl border border-violet-200 px-4 text-sm font-semibold text-violet-800 hover:bg-violet-50"><Pencil className="size-4" />Edit details</Link>}
-        {can.suspend && <button type="button" onClick={() => { form.setData({ status: nextStatus, reason: '' }); dialog.current?.showModal(); }} className={`inline-flex h-10 items-center gap-2 rounded-xl px-4 text-sm font-semibold ${nextStatus === 'suspended' ? 'bg-rose-600 text-white hover:bg-rose-700' : 'bg-emerald-600 text-white hover:bg-emerald-700'}`}>{nextStatus === 'suspended' ? <Ban className="size-4" /> : <Check className="size-4" />}{nextStatus === 'suspended' ? 'Suspend user' : 'Reactivate user'}</button>}
+        {can.suspend && <button type="button" onClick={() => openChange({ kind: 'account', next: nextStatus })} className={`inline-flex h-10 items-center gap-2 rounded-xl px-4 text-sm font-semibold ${nextStatus === 'suspended' ? 'bg-rose-600 text-white hover:bg-rose-700' : 'bg-emerald-600 text-white hover:bg-emerald-700'}`}>{nextStatus === 'suspended' ? <Ban className="size-4" /> : <Check className="size-4" />}{nextStatus === 'suspended' ? 'Suspend user' : 'Reactivate user'}</button>}
     </>}>
-        <AdminDetailSection title="Profile overview" description="Account details available to your current admin permissions." icon={<ShieldCheck aria-hidden="true" className="size-4" />}>
-            <dl className="admin-detail-fields"><AdminDetailField label="Email">{user.contact?.email ?? 'Restricted'}</AdminDetailField><AdminDetailField label="Account type"><span className="capitalize">{user.profile?.accountType ?? 'Not set or restricted'}</span></AdminDetailField><AdminDetailField label="Location and work">{user.profile ? [user.profile.city, user.profile.occupation].filter(Boolean).join(' · ') || 'Not provided' : 'Restricted'}</AdminDetailField></dl>
-            {!user.profile && <p className="mt-4 flex items-center gap-2 rounded-xl border border-slate-100 bg-slate-50 px-3 py-2.5 text-xs text-slate-500"><ShieldCheck className="size-4 shrink-0 text-slate-400" />Profile fields require the `users.profile.view` permission.</p>}
+        <AdminDetailSection title="Account" description="Sign-in, status and activity of this account." icon={<ShieldCheck aria-hidden="true" className="size-4" />}>
+            <Fields>
+                <AdminDetailField label="User ID">#{user.id}</AdminDetailField>
+                <AdminDetailField label="Account status"><span className="flex flex-wrap items-center justify-between gap-2"><YesNo value={user.status === 'active'} yes="Active" no={user.status === 'suspended' ? 'Suspended' : label(user.status)} />
+                    {can.suspend && <button type="button" onClick={() => openChange({ kind: 'account', next: nextStatus })} aria-label={nextStatus === 'suspended' ? `Suspend ${user.name}` : `Reactivate ${user.name}`} className={`${manageButton} ${nextStatus === 'suspended' ? 'border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100' : 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100'}`}>{nextStatus === 'suspended' ? 'Suspend' : 'Reactivate'}</button>}</span></AdminDetailField>
+                <AdminDetailField label="Presence"><span className="flex flex-wrap items-center justify-between gap-2">{isBoy ? <YesNo value yes="Always online" /> : <YesNo value={account.presenceStatus === 'online'} yes="Online" no={account.presenceStatus === 'offline' ? 'Offline' : 'Unknown'} />}
+                    {can.managePresence && !isBoy && <button type="button" onClick={() => openChange({ kind: 'presence', next: nextPresence })} aria-label={`Set ${user.name} ${nextPresence}`} className={`${manageButton} ${nextPresence === 'online' ? 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100' : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'}`}>{nextPresence === 'online' ? 'Make online' : 'Make offline'}</button>}</span>
+                    {isBoy && <span className="mt-1 block text-xs font-normal text-slate-400">Boy accounts are always shown as online.</span>}</AdminDetailField>
+                <AdminDetailField label="Verified"><span className="flex flex-wrap items-center justify-between gap-2"><YesNo value={account.isVerified} yes="Verified" no="Not verified" />
+                    {can.manageVerification && <button type="button" role="switch" aria-checked={account.isVerified} aria-label={`${account.isVerified ? 'Unverify' : 'Verify'} ${user.name}`} onClick={() => openChange({ kind: 'verification', next: String(!account.isVerified) })} className="inline-flex min-h-8 items-center rounded-lg px-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-500"><span aria-hidden="true" className={`relative block h-5 w-9 rounded-full transition-colors ${account.isVerified ? 'bg-emerald-500' : 'bg-slate-300'}`}><span className={`absolute left-0.5 top-0.5 size-4 rounded-full bg-white shadow-sm transition-transform ${account.isVerified ? 'translate-x-4' : ''}`} /></span></button>}</span></AdminDetailField>
+                {account.hostTerms && <AdminDetailField label="Host Terms"><YesNo value={account.hostTerms.status === 'accepted'} yes={hostTermsLabel(account.hostTerms)} no={hostTermsLabel(account.hostTerms)} /></AdminDetailField>}
+                <AdminDetailField label="In-app notifications"><span className="flex flex-wrap items-center justify-between gap-2"><YesNo value={account.notificationsEnabled} yes="On" no="Off" />
+                    {can.manageNotifications && <SwitchButton checked={account.notificationsEnabled} label={`${account.notificationsEnabled ? 'Turn off' : 'Turn on'} in-app notifications for ${user.name}`} onClick={() => openChange({ kind: 'notifications', next: String(!account.notificationsEnabled) })} />}</span></AdminDetailField>
+                <AdminDetailField label="Visible in Explore"><span className="flex flex-wrap items-center justify-between gap-2"><YesNo value={account.exploreVisible} yes="Visible" no="Hidden" />
+                    {can.manageExploreVisibility && <SwitchButton checked={account.exploreVisible} label={`${account.exploreVisible ? 'Hide' : 'Show'} ${user.name} ${account.exploreVisible ? 'from' : 'in'} Explore`} onClick={() => openChange({ kind: 'explore', next: String(!account.exploreVisible) })} />}</span></AdminDetailField>
+                {isBoy && <AdminDetailField label="Coin spending"><span className="flex flex-wrap items-center justify-between gap-2"><YesNo value={!account.coinSpendingPausedAt} yes="Allowed" no="Paused" />
+                    {can.manageCoinSpending && <SwitchButton checked={!account.coinSpendingPausedAt} label={`${account.coinSpendingPausedAt ? 'Resume' : 'Pause'} ${user.name}’s coin spending`} onClick={() => openChange({ kind: 'coinSpending', next: String(!account.coinSpendingPausedAt) })} />}</span>
+                    {account.coinSpendingPausedAt && <span className="mt-1 block text-xs font-normal text-rose-600">Paused {formatDate(account.coinSpendingPausedAt)}{account.coinSpendingPauseReason ? ` · ${account.coinSpendingPauseReason}` : ''}</span>}</AdminDetailField>}
+                {isGirl && <AdminDetailField label="Earnings"><span className="flex flex-wrap items-center justify-between gap-2"><YesNo value={!account.earningsHeldAt} yes="Withdrawals allowed" no="On hold" />
+                    {can.manageEarningsHold && <SwitchButton checked={!account.earningsHeldAt} label={`${account.earningsHeldAt ? 'Release' : 'Hold'} ${user.name}’s earnings`} onClick={() => openChange({ kind: 'earningsHold', next: String(!account.earningsHeldAt) })} />}</span>
+                    {account.earningsHeldAt && <span className="mt-1 block text-xs font-normal text-rose-600">Held {formatDate(account.earningsHeldAt)}{account.earningsHoldReason ? ` · ${account.earningsHoldReason}` : ''}</span>}</AdminDetailField>}
+                <AdminDetailField label="Sign-in method">{account.signInMethod}</AdminDetailField>
+                <AdminDetailField label="Website listing position">{account.orderNumber || '—'}</AdminDetailField>
+                <AdminDetailField label="Registered">{formatDate(user.createdAt)}</AdminDetailField>
+                <AdminDetailField label="Last active">{account.lastActiveAt ? formatDate(account.lastActiveAt) : 'No recorded activity'}</AdminDetailField>
+                <AdminDetailField label="Last updated">{formatDate(account.updatedAt)}</AdminDetailField>
+            </Fields>
         </AdminDetailSection>
+
+        <AdminDetailSection title="Contact" description="How this member signs in and can be reached." icon={<Phone aria-hidden="true" className="size-4" />}>
+            {contact ? <Fields>
+                <AdminDetailField label="Mobile number">{contact.phoneNumber ?? 'Not added'}</AdminDetailField>
+                <AdminDetailField label="Mobile verified">{contact.phoneVerifiedAt ? formatDate(contact.phoneVerifiedAt) : 'Not verified'}</AdminDetailField>
+                <AdminDetailField label="Email">{contact.email ?? 'Not added'}</AdminDetailField>
+                {contact.email && <AdminDetailField label="Email verified">{contact.emailVerifiedAt ? formatDate(contact.emailVerifiedAt) : 'Not verified'}</AdminDetailField>}
+            </Fields> : <Restricted permission="users.contact.view" />}
+        </AdminDetailSection>
+
+        <AdminDetailSection title="Profile" description="What the member shows on their profile." icon={<UserRound aria-hidden="true" className="size-4" />}>
+            {user.profile && profile ? <>
+                <Fields>
+                    <AdminDetailField label="Account type"><span className="capitalize">{user.profile.accountType ?? 'Not set'}</span></AdminDetailField>
+                    <AdminDetailField label="Date of birth">{profile.dateOfBirth ? `${formatDay(profile.dateOfBirth)} · ${profile.age} years` : 'Not provided'}</AdminDetailField>
+                    <AdminDetailField label="City">{user.profile.city || 'Not provided'}</AdminDetailField>
+                    <AdminDetailField label="Occupation">{user.profile.occupation || 'Not provided'}</AdminDetailField>
+                    <AdminDetailField label="Notifications"><YesNo value={profile.notificationsEnabled} /></AdminDetailField>
+                    <AdminDetailField label="Profile photo">
+                        <span className="capitalize">{user.profileImageUrl ? label(profile.photo.status) : 'No photo'}</span>
+                        {profile.photo.hasPendingPhoto && <span className="mt-1 block text-xs text-amber-700">New photo waiting for review{profile.photo.submittedAt ? ` since ${formatDate(profile.photo.submittedAt)}` : ''}</span>}
+                        {profile.photo.reason && <span className="mt-1 block text-xs text-rose-700">Reason: {profile.photo.reason}</span>}
+                        {profile.photo.reviewedAt && <span className="mt-1 block text-xs text-slate-400">Reviewed {formatDate(profile.photo.reviewedAt)}</span>}
+                    </AdminDetailField>
+                    <AdminDetailField label="Bio" className="col-span-full">{profile.bio || 'Not provided'}</AdminDetailField>
+                    <AdminDetailField label="Interests" className="col-span-full">{profile.interests.length ? <span className="flex flex-wrap gap-1.5">{profile.interests.map((interest) => <span key={interest} className="rounded-full bg-violet-50 px-2.5 py-0.5 text-xs font-semibold text-violet-700">{interest}</span>)}</span> : 'None added'}</AdminDetailField>
+                </Fields>
+            </> : user.profile === null && profile === null ? <Restricted permission="users.profile.view" /> : <p className="rounded-xl bg-slate-50 px-4 py-6 text-center text-sm text-slate-400">This member has not set up a profile yet.</p>}
+        </AdminDetailSection>
+
+        <AdminDetailSection title="Calls, chat and plan" description={isGirl ? 'What others can do with this member and the plan that prices it.' : 'What this member can use.'} icon={<Video aria-hidden="true" className="size-4" />}>
+            <Fields>
+                <AdminDetailField label="Video calls"><YesNo value={communication.videoCallEnabled} /></AdminDetailField>
+                <AdminDetailField label="Audio calls"><YesNo value={communication.audioCallEnabled} /></AdminDetailField>
+                <AdminDetailField label="Chat"><YesNo value={communication.chatEnabled} /></AdminDetailField>
+                {isGirl && <>
+                    <AdminDetailField label="Paid host"><YesNo value={communication.isPaidHost} yes="Yes" no="No" /></AdminDetailField>
+                    <AdminDetailField label="Call plan">{communication.hostPlan ? <>{communication.hostPlan.name}{communication.hostPlan.selectedAt && <span className="block text-xs text-slate-400">Since {formatDate(communication.hostPlan.selectedAt)}</span>}</> : 'No plan'}</AdminDetailField>
+                    {communication.hostPlan && <>
+                        <AdminDetailField label="Video rate">{number(communication.hostPlan.videoCoinsPerMinute)} coins / min</AdminDetailField>
+                        <AdminDetailField label="Audio rate">{number(communication.hostPlan.audioCoinsPerMinute)} coins / min</AdminDetailField>
+                        <AdminDetailField label="Chat package">{number(communication.hostPlan.chatMessageLimit)} messages for {number(communication.hostPlan.chatCoinsPerPackage)} coins</AdminDetailField>
+                        <AdminDetailField label="Commission">{communication.hostPlan.commissionPercentage}%</AdminDetailField>
+                    </>}
+                </>}
+            </Fields>
+            {isGirl && communication.planHistory.length > 1 && <RecentList title="Plan history" items={communication.planHistory} empty="" row={(entry) => <><span className="font-semibold">{entry.name}</span><time className="text-xs text-slate-400">{formatDate(entry.selectedAt)}</time></>} />}
+        </AdminDetailSection>
+
+        <AdminDetailSection title="Activity" description="Likes, interests, blocks and story activity." icon={<Activity aria-hidden="true" className="size-4" />}>
+            <Fields>
+                <AdminDetailField label="Likes">{number(activity.likesSent)} sent · {number(activity.likesReceived)} received</AdminDetailField>
+                <AdminDetailField label="Interests">{number(activity.interestsSent)} sent · {number(activity.interestsReceived)} received</AdminDetailField>
+                <AdminDetailField label="Blocks">Blocked {number(activity.blockedByThem)} · blocked by {number(activity.blockedThem)}</AdminDetailField>
+                <AdminDetailField label="Stories watched">{number(activity.storyViews)}</AdminDetailField>
+                <AdminDetailField label="Story comments and reactions">{number(activity.storyComments)} comments · {number(activity.storyReactions)} reactions</AdminDetailField>
+                <AdminDetailField label="Notifications">{number(activity.notifications)} received · {number(activity.unreadNotifications)} unread</AdminDetailField>
+                {chats && <>
+                    <AdminDetailField label="Chats">{number(chats.conversations)} conversations</AdminDetailField>
+                    <AdminDetailField label="Messages">{number(chats.messagesSent)} sent · {number(chats.messagesReceived)} received</AdminDetailField>
+                </>}
+            </Fields>
+        </AdminDetailSection>
+
+        <AdminDetailSection title="Wallet" description="Coin balance, earnings and the latest wallet entries." icon={<Wallet aria-hidden="true" className="size-4" />}>
+            {wallet ? <>
+                <Fields>
+                    <AdminDetailField label="Coin balance">{wallet.coins ? <Link href={`/admin/wallets/${wallet.coins.id}`} className={linkClass}>{number(wallet.coins.balance)} coins</Link> : 'No wallet yet'}{wallet.coins && !wallet.coins.isActive && <span className="ml-2"><Badge>Inactive</Badge></span>}</AdminDetailField>
+                    {isGirl && <AdminDetailField label="Earnings balance">{wallet.earnings ? <Link href={`/admin/wallets/${wallet.earnings.id}`} className={linkClass}>{money(wallet.earnings.balance)}</Link> : money(0)}</AdminDetailField>}
+                </Fields>
+                <RecentList title="Latest wallet entries" items={wallet.recent} empty="No wallet entries yet." row={(entry) => <><span className="min-w-0"><span className={`font-semibold ${entry.direction === 'credit' ? 'text-emerald-700' : 'text-rose-700'}`}>{entry.direction === 'credit' ? '+' : '−'}{entry.asset === 'earnings' ? money(entry.units) : `${number(entry.units)} coins`}</span> <span className="text-slate-500">{entry.description}</span></span><span className="text-xs text-slate-400">Balance {entry.asset === 'earnings' ? money(entry.balanceAfter) : number(entry.balanceAfter)} · {formatDate(entry.createdAt)}</span></>} />
+            </> : <Restricted permission="wallets.view" />}
+        </AdminDetailSection>
+
+        <AdminDetailSection title="Coin purchases" description="Payments made to buy coins." icon={<CreditCard aria-hidden="true" className="size-4" />}>
+            {payments ? <>
+                <Fields>
+                    <AdminDetailField label="Purchases">{number(payments.paidCount)} paid of {number(payments.count)}</AdminDetailField>
+                    <AdminDetailField label="Total paid">{money(payments.paidMinor)}</AdminDetailField>
+                    <AdminDetailField label="Coins bought">{number(payments.coinsBought)}</AdminDetailField>
+                    {payments.refundedMinor > 0 && <AdminDetailField label="Refunded">{money(payments.refundedMinor)}</AdminDetailField>}
+                </Fields>
+                <RecentList title="Latest purchases" items={payments.recent} empty="No coin purchases yet." row={(purchase) => <><Link href={`/admin/payments/${purchase.id}`} className={linkClass}>{purchase.package} · {number(purchase.coins)} coins</Link><span className="flex items-center gap-2 text-xs text-slate-500">{money(purchase.amountMinor, purchase.currency)} <Badge>{label(purchase.status)}</Badge> {formatDate(purchase.createdAt)}</span></>} />
+            </> : <Restricted permission="payments.view" />}
+        </AdminDetailSection>
+
+        {isGirl && <AdminDetailSection title="Withdrawals" description="Earnings paid out to this host." icon={<Landmark aria-hidden="true" className="size-4" />}>
+            {withdrawals ? <>
+                <Fields>
+                    <AdminDetailField label="Requests">{number(withdrawals.count)} total · {number(withdrawals.pendingCount)} in progress</AdminDetailField>
+                    <AdminDetailField label="Paid out">{money(withdrawals.paidMinor)}</AdminDetailField>
+                    <AdminDetailField label="Payout account">{withdrawals.payoutAccount ? <>{withdrawals.payoutAccount.bankName ?? 'Bank'} ····{withdrawals.payoutAccount.last4 ?? '—'} <span className="ml-1"><Badge>{label(withdrawals.payoutAccount.verificationStatus)}</Badge></span></> : 'Not added'}</AdminDetailField>
+                </Fields>
+                <RecentList title="Latest requests" items={withdrawals.recent} empty="No withdrawal requests yet." row={(request) => <><Link href={`/admin/withdrawals/${request.id}`} className={linkClass}>{request.reference}</Link><span className="flex items-center gap-2 text-xs text-slate-500">{money(request.amountMinor, request.currency)} <Badge>{label(request.status)}</Badge> {formatDate(request.requestedAt)}</span></>} />
+            </> : <Restricted permission="withdrawals.review" />}
+        </AdminDetailSection>}
+
+        <AdminDetailSection title="Calls" description="Audio and video calls made or received." icon={<Phone aria-hidden="true" className="size-4" />}>
+            {calls ? <>
+                <Fields>
+                    <AdminDetailField label="Calls">{number(calls.count)} total · {number(calls.answeredCount)} answered</AdminDetailField>
+                    <AdminDetailField label="Billed minutes">{number(calls.billedMinutes)}</AdminDetailField>
+                    {isGirl ? <AdminDetailField label="Earned from calls">{money(calls.earningsPaise)}</AdminDetailField> : <AdminDetailField label="Coins spent on calls">{number(calls.coinsSpent)}</AdminDetailField>}
+                </Fields>
+                <RecentList title="Latest calls" items={calls.recent} empty="No calls yet." row={(call) => <><span className="min-w-0"><Link href={`/admin/calls/${call.id}`} className={`${linkClass} capitalize`}>{call.direction} {call.type} call</Link>{call.otherUser && <> with <Link href={`/admin/users/${call.otherUser.id}`} className={linkClass}>{call.otherUser.name}</Link></>}</span><span className="flex items-center gap-2 text-xs text-slate-500">{number(call.billedMinutes)} min <Badge>{label(call.status)}</Badge> {formatDate(call.createdAt)}</span></>} />
+            </> : <Restricted permission="calls.view" />}
+        </AdminDetailSection>
+
+        <AdminDetailSection title="Stories" description="Stories this member posted." icon={<BookImage aria-hidden="true" className="size-4" />}>
+            {stories ? <>
+                <Fields>
+                    <AdminDetailField label="Stories">{number(stories.count)}</AdminDetailField>
+                    {Object.entries(stories.byStatus).map(([status, total]) => <AdminDetailField key={status} label={label(status)}>{number(total)}</AdminDetailField>)}
+                </Fields>
+                <RecentList title="Latest stories" items={stories.recent} empty="No stories yet." row={(story) => <><Link href={`/admin/stories/${story.id}`} className={`${linkClass} min-w-0 truncate`}>{story.caption || `${label(story.mediaType)} story #${story.id}`}</Link><span className="flex items-center gap-2 text-xs text-slate-500"><Badge>{label(story.status)}</Badge> {formatDate(story.createdAt)}</span></>} />
+            </> : <Restricted permission="stories.view" />}
+        </AdminDetailSection>
+
+        <AdminDetailSection title="Reports" description="Reports about this member and reports they sent." icon={<Flag aria-hidden="true" className="size-4" />}>
+            {reports ? <>
+                <Fields>
+                    <AdminDetailField label="Reported by others">{number(reports.against)} total · <span className={reports.openAgainst ? 'text-rose-700' : ''}>{number(reports.openAgainst)} open</span></AdminDetailField>
+                    <AdminDetailField label="Reports sent">{number(reports.made)} members · {number(reports.storyReportsMade)} stories</AdminDetailField>
+                </Fields>
+                <RecentList title="Latest member reports" items={reports.recent} empty="No reports." row={(report) => <><Link href={`/admin/reports/${report.id}`} className={`${linkClass} capitalize`}>{label(report.category)}</Link><span className="flex items-center gap-2 text-xs text-slate-500">{report.role === 'reported' ? 'About this member' : 'Sent by this member'} <Badge>{label(report.status)}</Badge> <Badge>{label(report.priority)}</Badge> {formatDate(report.createdAt)}</span></>} />
+            </> : <Restricted permission="reports.review" />}
+        </AdminDetailSection>
+
+        <AdminDetailSection title="Featured Spotlight" description="Spotlight bookings paid with coins." icon={<Sparkles aria-hidden="true" className="size-4" />}>
+            {spotlight ? <>
+                <Fields>
+                    <AdminDetailField label="Bookings">{number(spotlight.count)}</AdminDetailField>
+                    <AdminDetailField label="Coins spent">{number(spotlight.coinsSpent)}</AdminDetailField>
+                </Fields>
+                <RecentList title="Latest bookings" items={spotlight.recent} empty="No spotlight bookings yet." row={(booking) => <><Link href={`/admin/spotlight/bookings/${booking.id}`} className={linkClass}>{booking.reference}</Link><span className="flex items-center gap-2 text-xs text-slate-500">{number(booking.days)} {booking.days === 1 ? 'day' : 'days'} · {number(booking.coins)} coins <Badge>{label(booking.status)}</Badge> {formatDate(booking.createdAt)}</span></>} />
+            </> : <Restricted permission="spotlight.view" />}
+        </AdminDetailSection>
+
+        {!chats && <AdminDetailSection title="Chats" description="Conversation and message counts." icon={<MessageCircle aria-hidden="true" className="size-4" />}><Restricted permission="conversations.view" /></AdminDetailSection>}
+
         <AdminDetailSection title="Account status history" description="Administrative status changes and their recorded reasons." icon={<Clock3 aria-hidden="true" className="size-4" />}>
             {user.statusHistory.length ? <ol className="divide-y divide-slate-100">{user.statusHistory.map((entry, index) => <li key={`${entry.createdAt}-${index}`} className="grid gap-2 py-4 first:pt-0 last:pb-0 sm:grid-cols-[1fr_auto] sm:items-start"><div><p className="text-sm font-semibold text-slate-700"><span className="capitalize">{entry.from}</span><span className="mx-2 text-slate-300">→</span><span className="capitalize">{entry.to}</span></p><p className="mt-1 text-sm leading-6 text-slate-600">{entry.reason}</p><p className="mt-1 text-xs text-slate-400">By {entry.actor}</p></div><time className="text-xs text-slate-400">{formatDate(entry.createdAt)}</time></li>)}</ol> : <div className="rounded-xl bg-slate-50 px-4 py-8 text-center text-sm text-slate-400">No status changes recorded.</div>}
         </AdminDetailSection>
     </AdminDetailPage>
 
     <dialog ref={dialog} aria-labelledby="user-status-dialog-title" onClose={() => form.clearErrors()} className="admin-dialog">
-        <form noValidate onSubmit={submit} className="admin-dialog__content"><p className="text-xs font-bold uppercase tracking-wider text-violet-700">Confirm account change</p><h2 id="user-status-dialog-title" aria-describedby={form.errors.status ? 'user-status-error' : undefined} className="mt-2 text-xl font-semibold text-[#24134b]">{nextStatus === 'suspended' ? 'Suspend this user?' : 'Reactivate this user?'}</h2>{form.errors.status && <p id="user-status-error" role="alert" className="text-xs text-rose-700">{form.errors.status}</p>}<p className="mt-2 text-sm leading-6 text-slate-500">A reason is required and will be retained in the administrative history.</p>
-            <input type="hidden" name="status" value={form.data.status} /><label htmlFor="reason" className="mb-2 mt-5 block text-sm font-semibold text-slate-700">Reason <span className="text-rose-600">*</span></label><textarea id="reason" minLength={10} maxLength={1000} rows={4} aria-invalid={Boolean(form.errors.reason)} value={form.data.reason} onChange={(event) => form.setData('reason', event.target.value)} className="w-full resize-y rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-100" placeholder="Describe the operational reason (10–1000 characters)." />{form.errors.reason && <p role="alert" className="text-xs text-rose-700">{form.errors.reason}</p>}
+        <form noValidate onSubmit={submit} className="admin-dialog__content"><p className="text-xs font-bold uppercase tracking-wider text-violet-700">Confirm account change</p><h2 id="user-status-dialog-title" aria-describedby={decisionError ? 'user-status-error' : undefined} className="mt-2 text-xl font-semibold text-[#24134b]">{wording?.heading}</h2>{decisionError && <p id="user-status-error" role="alert" className="text-xs text-rose-700">{decisionError}</p>}<p className="mt-2 text-sm leading-6 text-slate-500">{wording?.help}</p>
+            <label htmlFor="reason" className="mb-2 mt-5 block text-sm font-semibold text-slate-700">Reason <span className="text-rose-600">*</span></label><textarea id="reason" minLength={10} maxLength={1000} rows={4} aria-invalid={Boolean(form.errors.reason)} value={form.data.reason} onChange={(event) => form.setData('reason', event.target.value)} className="w-full resize-y rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-100" placeholder="Describe the operational reason (10–1000 characters)." />{form.errors.reason && <p role="alert" className="text-xs text-rose-700">{form.errors.reason}</p>}
             <div className="admin-dialog__actions mt-5"><button type="button" onClick={() => dialog.current?.close()} className="h-10 rounded-xl border border-slate-200 px-4 text-sm font-semibold text-slate-600">Cancel</button><button type="submit" disabled={form.processing} className="h-10 rounded-xl bg-[#6c4dff] px-4 text-sm font-semibold text-white disabled:opacity-60">{form.processing ? 'Saving…' : 'Confirm'}</button></div>
         </form>
     </dialog>
+    {confirming && wording && <AdminConfirmDialog
+        title={wording.title}
+        description={<><p>{wording.body}</p><p className="mt-2 rounded-lg bg-slate-50 p-2 text-xs text-slate-600"><strong>Reason:</strong> {form.data.reason.trim()}</p></>}
+        confirmLabel={wording.confirm}
+        tone={wording.tone}
+        processing={form.processing} onConfirm={sendChange} onCancel={cancelConfirm} />}
     </AdminLayout>;
 }

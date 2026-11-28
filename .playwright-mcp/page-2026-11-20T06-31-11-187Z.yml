@@ -1,0 +1,203 @@
+- generic [ref=f7e3]:
+  - banner [ref=f7e4]:
+    - link "LUVZY home" [ref=f7e5] [cursor=pointer]:
+      - /url: /home
+      - img "LUVZY · Meet, Talk, Connect" [ref=f7e6]
+    - navigation "Main navigation" [ref=f7e224]:
+      - link "Home" [ref=f7e225] [cursor=pointer]:
+        - /url: /home
+      - link "Explore" [ref=f7e229] [cursor=pointer]:
+        - /url: /explore
+      - link "Matches" [ref=f7e233] [cursor=pointer]:
+        - /url: /matches
+      - link "Chats" [ref=f7e236] [cursor=pointer]:
+        - /url: /chats
+      - link "Calls" [ref=f7e239] [cursor=pointer]:
+        - /url: /calls
+      - link "Earnings" [ref=f7e243] [cursor=pointer]:
+        - /url: /earnings
+    - generic [ref=f7e29]:
+      - 'button "Low balance: 0 coins. Show wallet options" [ref=f7e247] [cursor=pointer]':
+        - generic [ref=f7e253]: "0"
+        - generic [aria-hidden] [ref=f7e254]: "!"
+      - link "Notifications, 0 unread" [ref=f7e255] [cursor=pointer]:
+        - /url: /notifications
+      - link "My profile" [ref=f7e259] [cursor=pointer]:
+        - /url: /profile
+      - button "Open navigation menu" [ref=f7e260] [cursor=pointer]
+  - main [ref=f7e39]:
+    - generic [ref=f7e262]:
+      - region "Good to see you, QA!" [ref=f7e263]:
+        - generic [ref=f7e264]:
+          - text: YOUR VIDEO DATING COMMUNITY
+          - heading [level=1] [ref=f7e265]:
+            - text: Good to see you,
+            - emphasis [ref=f7e266]: QA!
+          - paragraph [ref=f7e267]: Meet new people, start a video call, chat, and make real connections.
+          - generic [ref=f7e268]:
+            - button "Start Random Call" [ref=f7e269] [cursor=pointer]
+            - link "Explore People" [ref=f7e274] [cursor=pointer]:
+              - /url: /explore
+        - generic "Community profile preview" [ref=f7e278]:
+          - img "Profile photo of QA Registration Member" [ref=f7e283]
+          - img "Tara Pillai" [ref=f7e285]
+        - complementary "Community activity" [ref=f7e292]:
+          - heading "Today’s Activity" [level=2] [ref=f7e293]
+          - status [ref=f7e296]: Loading today’s activity
+          - link [ref=f7e297] [cursor=pointer]:
+            - /url: /explore
+            - strong [ref=f7e300]: 7 Girls Online
+          - link "Favorites" [ref=f7e303] [cursor=pointer]:
+            - /url: /home#home-interested
+          - link "Unread Chats" [ref=f7e311] [cursor=pointer]:
+            - /url: /chats
+          - generic [ref=f7e319]: Activity from your community
+      - region "Active Girls" [ref=f7e320]:
+        - generic [ref=f7e321]:
+          - generic [ref=f7e322]:
+            - generic [ref=f7e323]:
+              - text: NOW ONLINE ·
+              - generic [ref=f7e325]: LIVE
+            - heading "Active Girls" [level=2] [ref=f7e326]
+            - paragraph [ref=f7e327]: Explore adult members who are online now.
+          - generic [ref=f7e328]:
+            - generic [ref=f7e329]: 7 active now
+            - generic "Scroll active profiles" [ref=f7e330]:
+              - button "Show previous profiles" [ref=f7e331] [cursor=pointer]
+              - button "Show more profiles" [ref=f7e334] [cursor=pointer]
+        - region "Online girls profiles" [ref=f7e338]:
+          - article [ref=f7e339]:
+            - generic "Tara Pillai, 32" [ref=f7e340]:
+              - img "Profile photo of Tara Pillai" [ref=f7e341]
+              - generic [ref=f7e342]: Online
+            - button "Unlike Tara Pillai" [pressed] [ref=f7e343] [cursor=pointer]
+            - strong [ref=f7e347]: Tara Pillai, 32 ✓
+            - group "Tara Pillai available contact options" [ref=f7e348]:
+              - button "video call with Tara Pillai, 40 coins per minute" [ref=f7e349] [cursor=pointer]:
+                - generic [ref=f7e353]: Video Call
+              - button "audio call with Tara Pillai, 20 coins per minute" [ref=f7e354] [cursor=pointer]
+              - img "Chat package available for 10 coins per package of 25 messages" [ref=f7e357]
+          - article [ref=f7e360]:
+            - generic "Sanya Kapoor, 28" [ref=f7e361]:
+              - img "Profile photo of Sanya Kapoor" [ref=f7e362]
+              - generic [ref=f7e363]: Online
+            - button "Unlike Sanya Kapoor" [pressed] [ref=f7e364] [cursor=pointer]
+            - strong [ref=f7e368]: Sanya Kapoor, 28 ✓
+            - group "Sanya Kapoor available contact options" [ref=f7e369]:
+              - button "video call with Sanya Kapoor, 40 coins per minute" [ref=f7e370] [cursor=pointer]:
+                - generic [ref=f7e374]: Video Call
+              - button "audio call with Sanya Kapoor, 20 coins per minute" [ref=f7e375] [cursor=pointer]
+              - img "Chat package available for 10 coins per package of 25 messages" [ref=f7e378]
+          - article [ref=f7e381]:
+            - generic "Riya Das, 30" [ref=f7e382]:
+              - img "Profile photo of Riya Das" [ref=f7e383]
+              - generic [ref=f7e384]: Online
+            - button "Unlike Riya Das" [pressed] [ref=f7e385] [cursor=pointer]
+            - strong [ref=f7e389]: Riya Das, 30 ✓
+            - group "Riya Das available contact options" [ref=f7e390]:
+              - button "video call with Riya Das, 40 coins per minute" [ref=f7e391] [cursor=pointer]:
+                - generic [ref=f7e395]: Video Call
+              - button "audio call with Riya Das, 20 coins per minute" [ref=f7e396] [cursor=pointer]
+              - img "Chat package available for 10 coins per package of 25 messages" [ref=f7e399]
+          - article [ref=f7e402]:
+            - generic "Nila Joseph, 26" [ref=f7e403]:
+              - img "Profile photo of Nila Joseph" [ref=f7e404]
+              - generic [ref=f7e405]: Online
+            - button "Like Nila Joseph" [ref=f7e406] [cursor=pointer]
+            - strong [ref=f7e410]: Nila Joseph, 26 ✓
+            - group "Nila Joseph available contact options" [ref=f7e411]:
+              - button "video call with Nila Joseph, 40 coins per minute" [ref=f7e412] [cursor=pointer]:
+                - generic [ref=f7e416]: Video Call
+              - button "audio call with Nila Joseph, 20 coins per minute" [ref=f7e417] [cursor=pointer]
+              - img "Chat package available for 10 coins per package of 25 messages" [ref=f7e420]
+          - article [ref=f7e423]:
+            - generic "Meera Shah, 34" [ref=f7e424]:
+              - img "Profile photo of Meera Shah" [ref=f7e425]
+              - generic [ref=f7e426]: Online
+            - button "Like Meera Shah" [ref=f7e427] [cursor=pointer]
+            - strong [ref=f7e431]: Meera Shah, 34 ✓
+            - group "Meera Shah available contact options" [ref=f7e432]:
+              - button "video call with Meera Shah, 40 coins per minute" [ref=f7e433] [cursor=pointer]:
+                - generic [ref=f7e437]: Video Call
+              - button "audio call with Meera Shah, 20 coins per minute" [ref=f7e438] [cursor=pointer]
+              - img "Chat package available for 10 coins per package of 25 messages" [ref=f7e441]
+          - article [ref=f7e444]:
+            - generic "Ananya Menon, 20" [ref=f7e445]:
+              - img "Profile photo of Ananya Menon" [ref=f7e446]
+              - generic [ref=f7e447]: Online
+            - button "Like Ananya Menon" [ref=f7e448] [cursor=pointer]
+            - strong [ref=f7e452]: Ananya Menon, 20 ✓
+            - group "Ananya Menon available contact options" [ref=f7e453]:
+              - button "video call with Ananya Menon, 40 coins per minute" [ref=f7e454] [cursor=pointer]:
+                - generic [ref=f7e458]: Video Call
+              - button "audio call with Ananya Menon, 20 coins per minute" [ref=f7e459] [cursor=pointer]
+              - img "Chat package available for 10 coins per package of 25 messages" [ref=f7e462]
+          - article [ref=f7e465]:
+            - generic "Aadhya Nair, 25" [ref=f7e466]:
+              - img "Profile photo of Aadhya Nair" [ref=f7e467]
+              - generic [ref=f7e468]: Online
+            - button "Unlike Aadhya Nair" [pressed] [ref=f7e469] [cursor=pointer]
+            - strong [ref=f7e473]: Aadhya Nair, 25 ✓
+            - group "Aadhya Nair available contact options" [ref=f7e474]:
+              - button "video call with Aadhya Nair, 40 coins per minute" [ref=f7e475] [cursor=pointer]:
+                - generic [ref=f7e479]: Video Call
+              - button "audio call with Aadhya Nair, 20 coins per minute" [ref=f7e480] [cursor=pointer]
+              - img "Chat package available for 10 coins per package of 25 messages" [ref=f7e483]
+      - region "Random Video Calls" [ref=f7e486]:
+        - generic [ref=f7e491]:
+          - text: ✦ EXPLORE A SURPRISE CONNECTION
+          - heading "Random Video Calls" [level=2] [ref=f7e492]
+          - paragraph [ref=f7e493]: Get a surprise suggestion from active profiles and start a spontaneous video call.
+        - generic [ref=f7e494]: Verified profiles matched to your balance
+        - button "Find Random Call" [ref=f7e497] [cursor=pointer]
+      - region "Stories" [ref=f7e502]:
+        - generic [ref=f7e503]:
+          - generic [ref=f7e509]:
+            - generic [ref=f7e510]: YOUR DAILY MOMENT
+            - heading "Stories" [level=2] [ref=f7e511]:
+              - text: Stories
+              - generic [aria-hidden] [ref=f7e512]: ▶
+            - paragraph [ref=f7e513]: Real moments, daily updates, and stories from people on Luvzy.
+          - group "Filter stories" [ref=f7e514]:
+            - button "All Stories" [pressed] [ref=f7e515] [cursor=pointer]
+            - button "Following" [ref=f7e516] [cursor=pointer]
+        - generic "Stories from Luvzy members" [ref=f7e517]:
+          - status [ref=f7e518]: Loading stories
+          - generic [aria-hidden]:
+            - strong
+          - generic [aria-hidden]:
+            - strong
+          - generic [aria-hidden]:
+            - strong
+          - generic [aria-hidden]:
+            - strong
+          - generic [aria-hidden]:
+            - strong
+          - generic [aria-hidden]:
+            - strong
+      - region "Loading featured spotlight":
+        - status: Loading featured spotlight
+        - generic [aria-hidden]:
+          - generic: FEATURED SPOTLIGHT
+          - heading [level=2]: Your Moment in the Spotlight
+          - paragraph: Feature your profile and get noticed by more people.
+        - generic [aria-hidden]: Get Featured
+      - region "Your favorites" [ref=f7e519]:
+        - generic [ref=f7e526]:
+          - heading "Your favorites" [level=2] [ref=f7e527]
+          - paragraph [ref=f7e528]: Profiles you’ve marked with interest.
+        - generic [aria-hidden] [ref=f7e531]:
+          - article
+          - article
+          - article
+  - contentinfo [ref=f7e136]:
+    - generic [ref=f7e137]:
+      - link "LUVZY home" [ref=f7e186] [cursor=pointer]:
+        - /url: /
+        - img "LUVZY" [ref=f7e187]
+      - paragraph [ref=f7e188]: © 2026 LUVZY. All rights reserved.
+  - status [ref=f7e189]:
+    - generic [ref=f7e217]:
+      - strong [ref=f7e218]: Verification complete
+      - generic [ref=f7e219]: Your verification was completed.
+    - button "Dismiss notification" [ref=f7e220] [cursor=pointer]

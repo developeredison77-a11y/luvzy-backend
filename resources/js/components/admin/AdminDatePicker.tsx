@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { CalendarDays, ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, X } from 'lucide-react';
 
 type Props = {
     ariaLabel: string;
@@ -19,6 +19,7 @@ const parseDate = (value: string) => {
 const toDateKey = (date: Date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 const formatDate = (date: Date) => new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }).format(date);
 const formatMonth = (date: Date) => new Intl.DateTimeFormat('en-IN', { month: 'long', year: 'numeric' }).format(date);
+const formatMonthName = (date: Date) => new Intl.DateTimeFormat('en-IN', { month: 'long' }).format(date);
 
 export default function AdminDatePicker({ ariaLabel, value, onChange, min, max, invalid = false }: Props) {
     const fieldRef = useRef<HTMLButtonElement>(null);
@@ -28,10 +29,13 @@ export default function AdminDatePicker({ ariaLabel, value, onChange, min, max, 
     const today = new Date();
     const todayKey = toDateKey(today);
     const [open, setOpen] = useState(false);
+    const [selectingYear, setSelectingYear] = useState(false);
     const [viewMonth, setViewMonth] = useState(() => {
         const initial = parseDate(value) ?? new Date();
         return new Date(initial.getFullYear(), initial.getMonth(), 1);
     });
+    const decadeStart = Math.floor(viewMonth.getFullYear() / 10) * 10;
+    const years = Array.from({ length: 10 }, (_, index) => decadeStart + index);
     useEffect(() => {
         if (open && dialogRef.current && !dialogRef.current.open) dialogRef.current.showModal();
     }, [open]);
@@ -59,6 +63,7 @@ export default function AdminDatePicker({ ariaLabel, value, onChange, min, max, 
         if (!open) {
             const date = selectedDate ?? new Date();
             setViewMonth(new Date(date.getFullYear(), date.getMonth(), 1));
+            setSelectingYear(false);
         }
         setOpen(true);
     };
@@ -89,13 +94,33 @@ export default function AdminDatePicker({ ariaLabel, value, onChange, min, max, 
             >
                 <div className="admin-dialog__content">
                     <div className="flex items-center justify-between gap-2">
-                        <h2 className="text-sm font-semibold text-[#24134b]">{formatMonth(viewMonth)}</h2>
-                        <div className="flex items-center gap-1">
-                            <button type="button" aria-label="Previous month" onClick={() => changeMonth(-1)} className="grid size-9 place-items-center rounded-lg text-slate-500 hover:bg-violet-50 hover:text-violet-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-400"><ChevronLeft aria-hidden="true" className="size-4" /></button>
-                            <button type="button" aria-label="Next month" onClick={() => changeMonth(1)} className="grid size-9 place-items-center rounded-lg text-slate-500 hover:bg-violet-50 hover:text-violet-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-400"><ChevronRight aria-hidden="true" className="size-4" /></button>
-                            <button type="button" aria-label="Close calendar" onClick={closeCalendar} className="grid size-9 place-items-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-400"><X aria-hidden="true" className="size-4" /></button>
-                        </div>
+                        {selectingYear ? <>
+                            <div>
+                                <p className="text-[11px] font-medium text-slate-400">Choose a year</p>
+                                <h2 className="text-sm font-semibold text-[#24134b]">{decadeStart}–{decadeStart + 9}</h2>
+                            </div>
+                            <div className="flex items-center gap-1">
+                                <button type="button" aria-label="Previous decade" onClick={() => setViewMonth((current) => new Date(current.getFullYear() - 10, current.getMonth(), 1))} className="grid size-9 place-items-center rounded-lg text-slate-500 hover:bg-violet-50 hover:text-violet-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-400"><ChevronLeft aria-hidden="true" className="size-4" /></button>
+                                <button type="button" aria-label="Next decade" onClick={() => setViewMonth((current) => new Date(current.getFullYear() + 10, current.getMonth(), 1))} className="grid size-9 place-items-center rounded-lg text-slate-500 hover:bg-violet-50 hover:text-violet-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-400"><ChevronRight aria-hidden="true" className="size-4" /></button>
+                                <button type="button" aria-label="Close calendar" onClick={closeCalendar} className="grid size-9 place-items-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-400"><X aria-hidden="true" className="size-4" /></button>
+                            </div>
+                        </> : <>
+                            <div className="flex items-center gap-1">
+                                <h2 className="text-sm font-semibold text-[#24134b]">{formatMonthName(viewMonth)}</h2>
+                                <button type="button" aria-label={`Choose year, currently ${viewMonth.getFullYear()}`} onClick={() => setSelectingYear(true)} className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-sm font-semibold text-violet-700 transition hover:bg-violet-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-400">
+                                    {viewMonth.getFullYear()}<ChevronDown aria-hidden="true" className="size-3.5" />
+                                </button>
+                            </div>
+                            <div className="flex items-center gap-1">
+                                <button type="button" aria-label="Previous month" onClick={() => changeMonth(-1)} className="grid size-9 place-items-center rounded-lg text-slate-500 hover:bg-violet-50 hover:text-violet-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-400"><ChevronLeft aria-hidden="true" className="size-4" /></button>
+                                <button type="button" aria-label="Next month" onClick={() => changeMonth(1)} className="grid size-9 place-items-center rounded-lg text-slate-500 hover:bg-violet-50 hover:text-violet-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-400"><ChevronRight aria-hidden="true" className="size-4" /></button>
+                                <button type="button" aria-label="Close calendar" onClick={closeCalendar} className="grid size-9 place-items-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-400"><X aria-hidden="true" className="size-4" /></button>
+                            </div>
+                        </>}
                     </div>
+                    {selectingYear ? <div role="group" aria-label={`Years ${decadeStart} to ${decadeStart + 9}`} className="mt-4 grid grid-cols-2 gap-2">
+                        {years.map((year) => <button key={year} type="button" aria-pressed={year === viewMonth.getFullYear()} onClick={() => { setViewMonth((current) => new Date(year, current.getMonth(), 1)); setSelectingYear(false); }} className={`h-10 rounded-lg text-sm font-medium tabular-nums transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-400 ${year === viewMonth.getFullYear() ? 'bg-violet-600 text-white shadow-sm' : 'text-slate-700 hover:bg-violet-50 hover:text-violet-800'}`}>{year}</button>)}
+                    </div> : <>
                     <div className="mt-3 grid grid-cols-7 text-center text-[11px] font-semibold text-slate-400" aria-hidden="true">
                         {weekdays.map((day) => <span key={day} className="py-2">{day}</span>)}
                     </div>
@@ -111,10 +136,11 @@ export default function AdminDatePicker({ ariaLabel, value, onChange, min, max, 
                             >{date.getDate()}</button>
                         </div>)}
                     </div>
-                    <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-3">
+                    </>}
+                    {!selectingYear && <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-3">
                         <button type="button" disabled={!value} onClick={() => chooseDate('')} className="rounded-lg px-2 py-1.5 text-xs font-semibold text-slate-500 hover:bg-slate-50 hover:text-violet-700 disabled:cursor-not-allowed disabled:opacity-40">Clear</button>
                         <button type="button" disabled={todayDisabled} onClick={() => chooseDate(todayKey)} className="rounded-lg px-2 py-1.5 text-xs font-semibold text-violet-700 hover:bg-violet-50 disabled:cursor-not-allowed disabled:opacity-40">Today</button>
-                    </div>
+                    </div>}
                 </div>
             </dialog>,
             document.body,

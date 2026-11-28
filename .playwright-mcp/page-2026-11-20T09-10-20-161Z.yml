@@ -1,0 +1,118 @@
+- generic [ref=f32e3]:
+  - banner [ref=f32e4]:
+    - link "LUVZY home" [ref=f32e5] [cursor=pointer]:
+      - /url: /home
+      - img "LUVZY · Meet, Talk, Connect" [ref=f32e6]
+    - navigation "Main navigation" [ref=f32e7]:
+      - link "Home" [ref=f32e8] [cursor=pointer]:
+        - /url: /home
+      - link "Explore" [ref=f32e12] [cursor=pointer]:
+        - /url: /explore
+      - link "Matches" [ref=f32e16] [cursor=pointer]:
+        - /url: /matches
+      - link "Chats" [ref=f32e19] [cursor=pointer]:
+        - /url: /chats
+      - link "Calls" [ref=f32e22] [cursor=pointer]:
+        - /url: /calls
+      - link "Earnings" [ref=f32e26] [cursor=pointer]:
+        - /url: /earnings
+    - generic [ref=f32e29]:
+      - switch "Checking…" [disabled] [ref=f32e30]
+      - link "Notifications, undefined unread" [ref=f32e32] [cursor=pointer]:
+        - /url: /notifications
+      - link "My profile" [ref=f32e36] [cursor=pointer]:
+        - /url: /profile
+        - text: B
+      - button "Open navigation menu" [ref=f32e37] [cursor=pointer]
+  - main [ref=f32e39]:
+    - generic [ref=f32e40]:
+      - region "Good to see you, Browser!" [ref=f32e41]:
+        - generic [ref=f32e42]:
+          - text: YOUR VIDEO DATING COMMUNITY
+          - heading [level=1] [ref=f32e43]:
+            - text: Good to see you,
+            - emphasis [ref=f32e44]: Browser!
+          - paragraph [ref=f32e45]: Meet new people, start a video call, chat, and make real connections.
+          - generic [ref=f32e46]:
+            - button "Start Random Call" [ref=f32e47] [cursor=pointer]
+            - link "Explore People" [ref=f32e52] [cursor=pointer]:
+              - /url: /explore
+        - generic "Community profile preview" [ref=f32e56]:
+          - generic [aria-hidden] [ref=f32e61]: B
+        - complementary "Community activity" [ref=f32e69]:
+          - heading "Today’s Activity" [level=2] [ref=f32e70]
+          - link [ref=f32e73] [cursor=pointer]:
+            - /url: /explore
+            - strong [ref=f32e76]: Boys Online
+          - link [ref=f32e79] [cursor=pointer]:
+            - /url: /home#home-interested
+            - strong [ref=f32e83]: 0 Favorites
+          - link [ref=f32e86] [cursor=pointer]:
+            - /url: /chats
+            - strong [ref=f32e90]: 0 Unread Chats
+          - generic [ref=f32e93]: Activity from your community
+      - region "Active Boys" [ref=f32e94]:
+        - generic [ref=f32e95]:
+          - generic [ref=f32e96]:
+            - generic [ref=f32e97]:
+              - text: NOW ONLINE ·
+              - generic [ref=f32e99]: LIVE
+            - heading "Active Boys" [level=2] [ref=f32e100]
+            - paragraph [ref=f32e101]: Explore adult members who are online now.
+          - generic [ref=f32e102]: active now
+        - generic [ref=f32e104]:
+          - generic [ref=f32e113]:
+            - text: A QUIET MOMENT
+            - heading "No eligible profiles are online" [level=3] [ref=f32e114]
+            - paragraph [ref=f32e115]: Adult members appear here when they’re online.
+          - button "Check again" [ref=f32e116] [cursor=pointer]
+      - region "Stories" [ref=f32e122]:
+        - generic [ref=f32e123]:
+          - generic [ref=f32e129]:
+            - generic [ref=f32e130]: YOUR DAILY MOMENT
+            - heading "Stories" [level=2] [ref=f32e131]:
+              - text: Stories
+              - generic [aria-hidden] [ref=f32e132]: ▶
+            - paragraph [ref=f32e133]: Real moments, daily updates, and stories from people on Luvzy.
+          - group "Filter stories" [ref=f32e134]:
+            - button "All Stories" [pressed] [ref=f32e135] [cursor=pointer]
+            - button "Following" [ref=f32e136] [cursor=pointer]
+        - generic "Stories from Luvzy members" [ref=f32e137]:
+          - status [ref=f32e138]: Loading stories
+          - generic [aria-hidden]:
+            - generic:
+              - generic [aria-hidden]: +
+            - strong
+          - generic [aria-hidden]:
+            - strong
+          - generic [aria-hidden]:
+            - strong
+      - region "," [ref=f32e139]:
+        - img "No profile image uploaded" [ref=f32e141]
+        - generic [ref=f32e145]:
+          - generic [ref=f32e146]: Featured Spotlight
+          - heading "," [level=2] [ref=f32e149]
+          - paragraph [ref=f32e150]:
+            - text: India
+            - generic [ref=f32e155]: Featured member
+          - paragraph [ref=f32e157]: “”
+          - generic "Interests"
+        - generic [ref=f32e158]:
+          - button "Video Call" [ref=f32e159] [cursor=pointer]
+          - link "Chat now" [ref=f32e164] [cursor=pointer]:
+            - /url: /chats/undefined
+      - region "Your favorites" [ref=f32e167]:
+        - generic [ref=f32e169]:
+          - generic [ref=f32e174]:
+            - heading "Your favorites" [level=2] [ref=f32e175]
+            - paragraph [ref=f32e176]: Profiles you’ve marked with interest.
+          - generic [ref=f32e177]: 0 people
+        - status [ref=f32e178]:
+          - paragraph [ref=f32e186]: Profiles you mark with Interest will appear here.
+  - contentinfo [ref=f32e187]:
+    - generic [ref=f32e188]:
+      - link "LUVZY home" [ref=f32e189] [cursor=pointer]:
+        - /url: /
+        - img "LUVZY" [ref=f32e190]
+      - paragraph [ref=f32e191]: © 2026 LUVZY. All rights reserved.
+  - status

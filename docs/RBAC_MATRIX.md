@@ -9,12 +9,15 @@ This is an initial proposal, not an approved production policy. Roles must be co
 | `users.update` | ✓ | ✓ | — | Limited | — | — |
 | `users.suspend` | ✓ | ✓ | — | — | Limited | — |
 | `stories.moderate` | ✓ | — | — | — | ✓ | — |
+| `stories.remove` | ✓ | — | — | — | ✓ | — |
 | `reports.review` | ✓ | ✓ | — | Limited | ✓ | — |
 | `reports.evidence.view` | ✓ | — | — | — | — | — |
 | `reports.identities.view` | ✓ | — | — | — | — | — |
 | `conversations.view` | ✓ | Limited metadata | — | Limited metadata | Limited metadata | Aggregate |
 | `conversations.evidence.view` | Restricted grant | — | — | — | Restricted grant | — |
-| `calls.view` | ✓ | ✓ | Limited | — | — | Aggregate |
+| `calls.view` | ✓ | ✓ | ✓ | — | — | Aggregate |
+| `payments.view` | ✓ | — | ✓ | — | — | — |
+| `payments.refund` | ✓ | — | ✓ | — | — | — |
 | `wallets.view` | ✓ | — | ✓ | — | — | Aggregate |
 | `wallets.adjust` | ✓ | — | Optional dual control | — | — | — |
 | `withdrawals.review` | ✓ | — | ✓ | — | — | Aggregate |
@@ -29,3 +32,5 @@ This is an initial proposal, not an approved production policy. Roles must be co
 Before production: approve role names, permission semantics, subject scoping, emergency access, dual-control requirements, and periodic access review. Admins must not grant themselves privileges. Evidence access must capture case/purpose and actor in a protected audit trail.
 
 Current implementation note: seeded role templates are configurable data. Administrator role assignment is available to `admins.manage` holders; grants cannot exceed the actor's own permission set, self-role changes are rejected, and only a Super Admin can assign the Super Admin role. The last active Super Admin cannot be downgraded. Super Admins can edit role permission grants with a mandatory reason; the Super Admin role must retain `admins.manage` and `dashboard.view`. Finance and moderation audit lists are separately scoped by the actor's domain permissions. User-report identity and evidence and story-report evidence are omitted from GET responses and can be retrieved only with their separate permission and a case-specific purpose; each access is audited. The CLI is the only account provisioner.
+
+Story moderation permissions (current implementation): `stories.view` opens the Admin Stories list and detail pages (soft-deleted stories included). `stories.remove` is additionally required to hide/show a story (`PATCH /admin/stories/{story}/visibility`), soft-delete it (`DELETE /admin/stories/{story}`, reason of 10-1000 characters required), remove a comment, and remove a pending/approved story. Each action is audited (`stories.hidden`, `stories.shown`, `stories.deleted`, `stories.comment_removed`, `stories.removed`). `stories.approve` / `stories.reject` only apply to legacy `pending` stories; new member stories are published instantly.

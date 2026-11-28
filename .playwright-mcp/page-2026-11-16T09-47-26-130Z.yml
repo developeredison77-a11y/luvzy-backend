@@ -1,0 +1,156 @@
+- generic [ref=f35e3]:
+  - link "Skip to main content" [ref=f35e4] [cursor=pointer]:
+    - /url: "#main-content"
+  - complementary [ref=f35e5]:
+    - img "Luvzy" [ref=f35e8]
+    - navigation "Administration" [ref=f35e10]:
+      - generic [ref=f35e11]:
+        - paragraph [ref=f35e12]: Overview
+        - link "Dashboard" [ref=f35e14] [cursor=pointer]:
+          - /url: /admin/dashboard
+      - generic [ref=f35e21]:
+        - paragraph [ref=f35e22]: User Management
+        - generic [ref=f35e23]:
+          - link "Users" [ref=f35e24] [cursor=pointer]:
+            - /url: /admin/users
+          - link "Stories" [ref=f35e31] [cursor=pointer]:
+            - /url: /admin/stories
+      - generic [ref=f35e36]:
+        - paragraph [ref=f35e37]: Host Management
+        - link "Host Plans" [ref=f35e39] [cursor=pointer]:
+          - /url: /admin/host-plans
+      - generic [ref=f35e44]:
+        - paragraph [ref=f35e45]: Trust & Safety
+        - generic [ref=f35e46]:
+          - link "User Reports" [ref=f35e47] [cursor=pointer]:
+            - /url: /admin/reports
+          - link "Story Reports" [ref=f35e51] [cursor=pointer]:
+            - /url: /admin/story-reports
+      - generic [ref=f35e55]:
+        - paragraph [ref=f35e56]: Finance
+        - generic [ref=f35e57]:
+          - link "Withdrawals" [ref=f35e58] [cursor=pointer]:
+            - /url: /admin/withdrawals
+          - link "Wallet Ledger" [ref=f35e64] [cursor=pointer]:
+            - /url: /admin/wallets
+          - link "Coin Packages" [ref=f35e69] [cursor=pointer]:
+            - /url: /admin/coin-packages
+      - generic [ref=f35e76]:
+        - paragraph [ref=f35e77]: Administration
+        - generic [ref=f35e78]:
+          - link "Notification Drafts" [ref=f35e79] [cursor=pointer]:
+            - /url: /admin/notification-templates
+          - link "Administrators" [ref=f35e86] [cursor=pointer]:
+            - /url: /admin/administrators
+          - link "Audit Logs" [ref=f35e90] [cursor=pointer]:
+            - /url: /admin/audit-logs
+    - generic [ref=f35e96]:
+      - generic [ref=f35e97]: LA
+      - generic [ref=f35e98]:
+        - paragraph [ref=f35e99]: Luvzy Admin
+        - paragraph [ref=f35e100]: admin@luvzy.com
+      - button "Sign out" [ref=f35e101] [cursor=pointer]
+  - generic [ref=f35e105]:
+    - banner [ref=f35e106]:
+      - generic [ref=f35e107]:
+        - button "Collapse sidebar" [ref=f35e108] [cursor=pointer]
+        - search [ref=f35e114]:
+          - searchbox "Search admin pages" [ref=f35e115]
+          - generic: ⌘ K
+          - button "Open first matching admin page" [ref=f35e116] [cursor=pointer]
+      - generic [ref=f35e117]:
+        - link "Notification drafts" [ref=f35e118] [cursor=pointer]:
+          - /url: /admin/notification-templates
+        - button "Account menu for Luvzy Admin" [ref=f35e131] [cursor=pointer]: LA
+    - main [ref=f35e132]:
+      - generic [ref=f35e133]:
+        - generic [ref=f35e134]:
+          - generic [ref=f35e135]:
+            - paragraph [ref=f35e136]: Finance configuration
+            - heading "Coin packages" [level=1] [ref=f35e137]
+            - paragraph [ref=f35e138]: Manage package terms for future purchases. Existing purchase snapshots are immutable.
+          - button "New package" [ref=f35e139] [cursor=pointer]
+        - region "Package availability analytics" [ref=f35e141]:
+          - article [ref=f35e142]:
+            - paragraph [ref=f35e143]: Packages in date range
+            - paragraph [ref=f35e144]: "0"
+          - article [ref=f35e145]:
+            - paragraph [ref=f35e146]: Available now
+            - paragraph [ref=f35e147]: "0"
+          - article [ref=f35e148]:
+            - paragraph [ref=f35e149]: Scheduled
+            - paragraph [ref=f35e150]: "0"
+          - article [ref=f35e151]:
+            - paragraph [ref=f35e152]: Expired schedule
+            - paragraph [ref=f35e153]: "0"
+          - article [ref=f35e154]:
+            - paragraph [ref=f35e155]: Disabled
+            - paragraph [ref=f35e156]: "0"
+        - region "Package creation trend" [ref=f35e157]:
+          - generic [ref=f35e158]:
+            - generic [ref=f35e159]:
+              - heading "Package catalog activity" [level=2] [ref=f35e160]
+              - paragraph [ref=f35e161]: New package records by creation date · UTC
+            - generic [ref=f35e162]: 2026-10-18 – 2026-11-16
+          - paragraph [ref=f35e163]: No package records were created in this date range.
+        - generic [ref=f35e164]:
+          - generic [ref=f35e165]:
+            - generic [ref=f35e166]:
+              - generic [ref=f35e167]:
+                - generic [ref=f35e168]: Search
+                - searchbox "Search" [ref=f35e169]
+              - generic [ref=f35e170]:
+                - text: From
+                - 'button "From date: 18 Oct 2026" [ref=f35e171] [cursor=pointer]':
+                  - generic [ref=f35e172]: 18 Oct 2026
+              - generic [ref=f35e175]:
+                - text: Created to · UTC
+                - 'button "Packages created to · UTC: 16 Nov 2026" [ref=f35e176] [cursor=pointer]':
+                  - generic [ref=f35e177]: 16 Nov 2026
+              - generic [ref=f35e180]:
+                - button "Apply" [ref=f35e181] [cursor=pointer]
+                - button "Clear" [ref=f35e182] [cursor=pointer]
+            - generic [ref=f35e183]: Purchase performance unavailable until verified order records exist.
+          - paragraph [ref=f35e187]: Drag a package handle to reorder, or use the arrow controls. Changes save automatically.
+          - region "Coin packages table. Scroll horizontally to view all columns." [ref=f35e188]:
+            - table [ref=f35e189]:
+              - rowgroup [ref=f35e190]:
+                - row [ref=f35e191]:
+                  - columnheader "Sort by Package" [ref=f35e192]:
+                    - button "Sort by Package" [ref=f35e193] [cursor=pointer]: Package
+                  - columnheader "Sort by Coin offer" [ref=f35e197]:
+                    - button "Sort by Coin offer" [ref=f35e198] [cursor=pointer]: Coin offer
+                  - columnheader "Sort by Price" [ref=f35e202]:
+                    - button "Sort by Price" [ref=f35e203] [cursor=pointer]: Price
+                  - columnheader "Availability" [ref=f35e207]
+                  - columnheader "Sort by Display order, currently ascending" [ref=f35e208]:
+                    - button "Sort by Display order, currently ascending" [ref=f35e209] [cursor=pointer]: Display order
+                  - columnheader "Actions" [ref=f35e212]
+              - rowgroup [ref=f35e213]:
+                - row [ref=f35e214]:
+                  - cell [ref=f35e215]:
+                    - paragraph [ref=f35e222]: No coin packages configured
+                    - paragraph [ref=f35e223]: Demo packages are not seeded as real commercial terms. Add approved package terms when available.
+          - generic [ref=f35e224]:
+            - paragraph [ref=f35e225]:
+              - text: Showing
+              - generic [ref=f35e226]: 0–0
+              - text: of 0
+            - generic [ref=f35e227]:
+              - generic [ref=f35e228]:
+                - text: Rows per page
+                - combobox "Rows per page" [ref=f35e229]:
+                  - option "10" [selected]
+                  - option "25"
+                  - option "50"
+                  - option "100"
+              - generic [ref=f35e230]:
+                - generic [ref=f35e231]: Page
+                - generic [ref=f35e232]: "1"
+                - generic [ref=f35e233]: of 1
+              - navigation "Table pages" [ref=f35e234]:
+                - button "First page" [disabled] [ref=f35e235]
+                - button "Previous page" [disabled] [ref=f35e239]
+                - button "Next page" [disabled] [ref=f35e242]
+                - button "Last page" [disabled] [ref=f35e245]
+        - paragraph [ref=f35e249]: Prices are stored as integer paise. Package edits apply prospectively. Payment-provider integration and historical purchase price snapshots are not present yet.

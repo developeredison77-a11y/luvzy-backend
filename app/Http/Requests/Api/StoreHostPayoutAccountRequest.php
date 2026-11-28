@@ -1,0 +1,25 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Requests\Api;
+
+use Illuminate\Foundation\Http\FormRequest;
+
+final class StoreHostPayoutAccountRequest extends FormRequest
+{
+    public function authorize(): bool
+    {
+        return true;
+    }
+
+    public function rules(): array
+    {
+        return [
+            'account_holder_name' => ['required', 'string', 'max:120'],
+            'bank_name' => ['required', 'string', 'max:120'],
+            'account_number' => ['required', 'string', 'regex:/^[0-9]{9,18}$/'],
+            'ifsc_code' => ['required', 'string', 'regex:/^[A-Za-z]{4}0[A-Za-z0-9]{6}$/'],
+        ];
+    }
+}

@@ -1,0 +1,348 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\HostEarningsQueryRequest;
+use App\Http\Requests\Api\StoreHostPayoutAccountRequest;
+use App\Http\Requests\Api\StoreHostWithdrawalRequest;
+use App\Models\CallSession;
+use App\Models\HostPayoutAccount;
+use App\Models\User;
+use App\Models\WalletLedgerEntry;
+use App\Models\WithdrawalRequest;
+use App\Services\HostEarningsService;
+use App\Services\HostWithdrawalService;
+use App\Services\Wallet\CallEarningsReceivableService;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+
+final class HostEarningsController extends Controller
+{
+    public function overview(HostEarningsQueryRequest $request, HostEarningsService $earnings, HostWithdrawalService $withdrawals): JsonResponse
+    {
+        $host = $earnings->eligibleHost($request->user());
+        $reserved = (int) WithdrawalRequest::query()->where('user_id', $host->getKey())
+            ->whereIn('status', HostWithdrawalService::RESERVED_STATUSES)->sum('amount_minor');
+        $completed = (int) WithdrawalRequest::query()->where('user_id', $host->getKey())->where('status', 'completed')->sum('amount_minor');
+
+        $eligibility = $withdrawals->eligibility($host);
+
+        return $this->privateJson([
+            'currency' => 'INR',
+            'withdrawable_balance' => $eligibility['withdrawable_balance'],
+            'available_balance' => $eligibility['withdrawable_balance'],
+            // Call and chat earnings are credited as finalized ledger entries, so nothing is ever pending.
+            'pending_earnings' => '0.00',
+            'reserved_withdrawals' => $earnings->balanceRupees($reserved),
+            'lifetime_earnings' => $earnings->balanceRupees($earnings->interactionPaise($host)),
+            'total_withdrawn' => $earnings->balanceRupees($completed),
+            'earnings_data_available' => true,
+            'coin_display' => null,
+            'withdrawal' => [
+                'minimum_amount' => $eligibility['minimum_withdrawal'],
+                'currency' => 'INR',
+                'is_eligible' => $eligibility['is_eligible'],
+            ],
+        ]);
+    }
+
+    public function statistics(HostEarningsQueryRequest $request, HostEarningsService $earnings): JsonResponse
+    {
+        $host = $earnings->eligibleHost($request->user());
+        $now = Carbon::now(HostEarningsService::REPORTING_TIMEZONE);
+        $periods = [
+            'today' => [$now->copy()->startOfDay(), $now->copy()->startOfDay()->addDay(), $now->copy()->startOfDay()->subDay()],
+            'this_week' => [$now->copy()->startOfWeek(), $now->copy()->startOfWeek()->addWeek(), $now->copy()->startOfWeek()->subWeek()],
+            'this_month' => [$now->copy()->startOfMonth(), $now->copy()->startOfMonth()->addMonth(), $now->copy()->startOfMonth()->subMonth()],
+        ];
+
+        $metrics = [];
+        foreach ($periods as $name => [$start, $end, $previousStart]) {
+            $current = $earnings->interactionPaise($host, $start->copy()->utc(), $end->copy()->utc());
+            $previous = $earnings->interactionPaise($host, $previousStart->copy()->utc(), $start->copy()->utc());
+            $metrics[$name] = [
+                'amount' => $earnings->balanceRupees($current),
+                'previous_period_amount' => $earnings->balanceRupees($previous),
+                'growth_percentage' => $earnings->growthPercentage($current, $previous),
+                'status' => 'available',
+            ];
+        }
+
+        return $this->privateJson([
+            'currency' => 'INR',
+            'basis' => 'finalized host interaction earnings',
+            'earnings_data_available' => true,
+        ] + $metrics);
+    }
+
+    public function chart(HostEarningsQueryRequest $request, HostEarningsService $earnings): JsonResponse
+    {
+        $host = $earnings->eligibleHost($request->user());
+        $period = $request->validated('period', '7d');
+        $today = Carbon::now(HostEarningsService::REPORTING_TIMEZONE)->startOfDay();
+        $from = match ($period) {
+            '30d' => $today->copy()->subDays(29),
+            'month' => $today->copy()->startOfMonth(),
+            default => $today->copy()->subDays(6),
+        };
+        $daily = $earnings->dailyInteractionPaise($host, $from, $today);
+        $points = [];
+        $total = 0;
+        for ($day = $from->copy(); $day->lte($today); $day->addDay()) {
+            $paise = $daily[$day->toDateString()] ?? 0;
+            $total += $paise;
+            $points[] = ['date' => $day->toDateString(), 'label' => $day->format('j M'), 'earnings_amount' => $earnings->balanceRupees($paise)];
+        }
+
+        return $this->privateJson([
+            'period' => $period,
+            'currency' => 'INR',
+            'granularity' => 'day',
+            'earnings_data_available' => true,
+            'total_earnings' => $earnings->balanceRupees($total),
+            'points' => $points,
+        ]);
+    }
+
+    public function transactions(HostEarningsQueryRequest $request, HostEarningsService $earnings, CallEarningsReceivableService $receivables): JsonResponse
+    {
+        $host = $earnings->eligibleHost($request->user());
+        $wallet = $earnings->earningsWallet($host);
+        $filters = $request->validated();
+        $type = $filters['type'] ?? 'all';
+        $referenceTypes = match ($type) {
+            'call', 'audio', 'video' => [HostEarningsService::CALL_EARNING, 'call_earning_recovery', 'call_earning_receivable_recovery'],
+            'chat' => [HostEarningsService::CHAT_EARNING],
+            'adjustment' => [HostEarningsService::ADJUSTMENT],
+            default => [HostEarningsService::CALL_EARNING, 'call_earning_recovery', 'call_earning_receivable_recovery', HostEarningsService::CHAT_EARNING, HostEarningsService::ADJUSTMENT],
+        };
+
+        $query = WalletLedgerEntry::query()->whereRaw('1 = 0');
+        // Every row here is a finalized ledger posting; any other status filter matches nothing.
+        if ($wallet && (! isset($filters['status']) || $filters['status'] === 'finalized')) {
+            $query = WalletLedgerEntry::query()->where('wallet_account_id', $wallet->getKey())->whereIn('reference_type', $referenceTypes);
+            if (in_array($type, ['audio', 'video'], true)) {
+                $query->whereExists(static fn ($call) => $call->selectRaw('1')->from('call_sessions')
+                    ->whereColumn('call_sessions.id', 'wallet_ledger_entries.reference_id')
+                    ->where('call_sessions.callee_id', $host->getKey())
+                    ->where('call_sessions.type', $type));
+            }
+            if (($filters['date_from'] ?? null) || ($filters['date_to'] ?? null)) {
+                $from = $filters['date_from'] ?? '1970-01-01';
+                $to = $filters['date_to'] ?? Carbon::now(HostEarningsService::REPORTING_TIMEZONE)->toDateString();
+                [$start, $end] = $earnings->utcBounds($from, $to);
+                $query->whereBetween('created_at', [$start, $end]);
+            }
+        }
+
+        $rows = $query->latest('created_at')->latest('id')->paginate((int) ($filters['per_page'] ?? 20))->withQueryString();
+
+        $entries = $rows->getCollection();
+        $calls = CallSession::query()->where('callee_id', $host->getKey())
+            ->whereIn('id', $entries->whereIn('reference_type', [HostEarningsService::CALL_EARNING, 'call_earning_recovery', 'call_earning_receivable_recovery'])->pluck('reference_id')->filter(static fn ($id): bool => ctype_digit((string) $id))->map(static fn ($id): int => (int) $id)->all())
+            ->get()->keyBy('id');
+        $grants = DB::table('chat_message_allowance_grants')->where('host_user_id', $host->getKey())
+            ->whereIn('id', $entries->where('reference_type', HostEarningsService::CHAT_EARNING)->pluck('reference_id')->filter(static fn ($id): bool => ctype_digit((string) $id))->map(static fn ($id): int => (int) $id)->all())
+            ->get(['id', 'coins_charged', 'plan_snapshot'])->keyBy('id');
+
+        $rows->getCollection()->transform(fn (WalletLedgerEntry $entry): array => $this->transactionResource($entry, $calls, $grants));
+
+        $history = $rows->toArray();
+        $history['outstanding_receivable_paise'] = $receivables->outstanding((int) $host->getKey());
+
+        return $this->privateJson($history);
+    }
+
+    public function eligibility(HostEarningsQueryRequest $request, HostEarningsService $earnings, HostWithdrawalService $withdrawals): JsonResponse
+    {
+        $host = $earnings->eligibleHost($request->user());
+
+        return $this->privateJson($withdrawals->eligibility($host));
+    }
+
+    public function createWithdrawal(StoreHostWithdrawalRequest $request, HostEarningsService $earnings, HostWithdrawalService $service): JsonResponse
+    {
+        $host = $earnings->eligibleHost($request->user());
+        $withdrawal = $service->create(
+            $host,
+            $request->validated('amount'),
+            (int) $request->validated('payout_account_id'),
+            $request->validated('idempotency_key'),
+        );
+
+        return $this->privateJson($this->withdrawalResource($withdrawal), 201);
+    }
+
+    public function withdrawals(HostEarningsQueryRequest $request, HostEarningsService $earnings): JsonResponse
+    {
+        $host = $earnings->eligibleHost($request->user());
+        $filters = $request->validated();
+        $query = WithdrawalRequest::query()->where('user_id', $host->getKey())
+            ->when($filters['status'] ?? null, fn (Builder $builder, string $status) => $builder->where('status', $status))
+            ->when($filters['date_from'] ?? null, fn (Builder $builder, string $date) => $builder->where('requested_at', '>=', Carbon::parse($date, HostEarningsService::REPORTING_TIMEZONE)->startOfDay()->utc()))
+            ->when($filters['date_to'] ?? null, fn (Builder $builder, string $date) => $builder->where('requested_at', '<=', Carbon::parse($date, HostEarningsService::REPORTING_TIMEZONE)->endOfDay()->utc()));
+        $page = $query->with('payoutDetails')->latest('requested_at')->paginate((int) ($filters['per_page'] ?? 20))->withQueryString();
+        $page->getCollection()->transform(fn (WithdrawalRequest $withdrawal): array => $this->withdrawalResource($withdrawal));
+
+        return $this->privateJson($page);
+    }
+
+    public function payoutAccount(HostEarningsQueryRequest $request, HostEarningsService $earnings): JsonResponse
+    {
+        $host = $earnings->eligibleHost($request->user());
+        $account = HostPayoutAccount::query()->where('user_id', $host->getKey())->first();
+
+        return $this->privateJson(['payout_account' => $account ? $this->payoutResource($account) : null]);
+    }
+
+    public function savePayoutAccount(StoreHostPayoutAccountRequest $request, HostEarningsService $earnings): JsonResponse
+    {
+        $host = $earnings->eligibleHost($request->user());
+        $values = $request->validated();
+        $account = DB::transaction(function () use ($host, $values): HostPayoutAccount {
+            User::query()->lockForUpdate()->findOrFail($host->getKey());
+            $account = HostPayoutAccount::query()->where('user_id', $host->getKey())->lockForUpdate()->first();
+            $isNew = ! $account;
+            if (! $account) {
+                $account = new HostPayoutAccount(['user_id' => $host->getKey()]);
+            }
+            $changed = array_values(array_filter(array_keys($values), static fn (string $key): bool => $isNew || ! hash_equals((string) $account->getAttribute($key), (string) $values[$key])
+            ));
+            $attributes = array_intersect_key($values, array_flip($isNew ? array_keys($values) : $changed));
+            if ($isNew || in_array('account_number', $changed, true)) {
+                $attributes['account_number_last4'] = substr($values['account_number'], -4);
+            }
+            $account->fill($attributes);
+            // New or changed bank details always need verifying again (set explicitly: these are not mass-assignable).
+            if ($isNew || $changed !== []) {
+                $account->forceFill(['verification_status' => 'pending', 'verified_at' => null]);
+            }
+            $account->save();
+            DB::table('host_payout_account_audits')->insert([
+                'host_payout_account_id' => $account->getKey(),
+                'user_id' => $host->getKey(),
+                'action' => $isNew ? 'created' : ($changed === [] ? 'unchanged_resubmitted' : 'updated'),
+                'changed_fields' => json_encode($changed, JSON_THROW_ON_ERROR),
+                'created_at' => now(),
+            ]);
+
+            return $account;
+        });
+
+        return $this->privateJson(['payout_account' => $this->payoutResource($account)], 201);
+    }
+
+    /**
+     * @param  Collection<int, CallSession>  $calls
+     * @param  Collection<int, object>  $grants
+     */
+    private function transactionResource(WalletLedgerEntry $entry, $calls, $grants): array
+    {
+        $signed = $entry->direction === 'credit' ? (int) $entry->units : -(int) $entry->units;
+        $resource = [
+            'transaction_id' => (string) $entry->getKey(),
+            'type' => 'adjustment',
+            'interaction_reference' => null,
+            'date' => $entry->created_at?->toIso8601String(),
+            'coins_consumed' => null,
+            'gross_eligible_revenue' => null,
+            'direct_expense_attribution' => null,
+            'commission_percentage' => null,
+            'host_earnings' => null,
+            'refund_or_reversal_adjustment' => null,
+            'finalized_amount' => $signed,
+            'unit_code' => 'INR_PAISE',
+            'currency' => 'INR_PAISE',
+            'status' => 'finalized_adjustment',
+        ];
+
+        if ($entry->reference_type === HostEarningsService::CALL_EARNING) {
+            $call = $calls->get((int) $entry->reference_id);
+            $minute = preg_match('/:minute:(\d+):earning\z/', (string) $entry->idempotency_key, $matches) === 1 ? (int) $matches[1] : null;
+
+            return [
+                'type' => $call?->type ?? 'call',
+                'interaction_reference' => 'call:'.$entry->reference_id.($minute !== null ? ':minute:'.$minute : ''),
+                'coins_consumed' => $call ? (int) $call->rate_coins_per_minute : null,
+                'commission_percentage' => $call?->commission_percentage,
+                'host_earnings' => $signed,
+                'status' => 'finalized',
+            ] + $resource;
+        }
+
+        if (in_array($entry->reference_type, ['call_earning_recovery', 'call_earning_receivable_recovery'], true)) {
+            $call = $calls->get((int) $entry->reference_id);
+            $minute = preg_match('/:minute:(\d+):earning:reversal\z/', (string) $entry->idempotency_key, $matches) === 1 ? (int) $matches[1] : null;
+
+            return [
+                'type' => $call?->type ?? 'call',
+                'interaction_reference' => 'call:'.$entry->reference_id.($minute !== null ? ':minute:'.$minute : ''),
+                'host_earnings' => $signed,
+                'refund_or_reversal_adjustment' => $signed,
+                'status' => 'finalized',
+            ] + $resource;
+        }
+
+        if ($entry->reference_type === HostEarningsService::CHAT_EARNING) {
+            $grant = $grants->get((int) $entry->reference_id);
+            $snapshot = $grant ? json_decode((string) $grant->plan_snapshot, true) : null;
+
+            return [
+                'type' => 'chat',
+                'interaction_reference' => 'chat-extension:'.$entry->reference_id,
+                'coins_consumed' => $grant ? (int) $grant->coins_charged : null,
+                'commission_percentage' => is_array($snapshot) && isset($snapshot['commission_percentage']) ? (string) $snapshot['commission_percentage'] : null,
+                'host_earnings' => $signed,
+                'status' => 'finalized',
+            ] + $resource;
+        }
+
+        return $resource;
+    }
+
+    private function privateJson(mixed $data, int $status = 200): JsonResponse
+    {
+        return response()->json(['data' => $data], $status)
+            ->header('Cache-Control', 'private, no-store, max-age=0')
+            ->header('Pragma', 'no-cache');
+    }
+
+    private function payoutResource(HostPayoutAccount $account): array
+    {
+        return [
+            'id' => $account->getKey(),
+            'bank_name' => $account->bank_name,
+            'account_holder_name' => $account->account_holder_name,
+            'masked_account_number' => '••••'.str_pad($account->account_number_last4, 4, '•', STR_PAD_LEFT),
+            'ifsc_code' => $account->ifsc_code,
+            'verification_status' => $account->verification_status,
+            'verified_at' => $account->verified_at?->toIso8601String(),
+        ];
+    }
+
+    private function withdrawalResource(WithdrawalRequest $withdrawal): array
+    {
+        return [
+            'id' => $withdrawal->getKey(),
+            'reference' => $withdrawal->request_reference,
+            'amount' => intdiv((int) $withdrawal->amount_minor, 100).'.'.str_pad((string) ((int) $withdrawal->amount_minor % 100), 2, '0', STR_PAD_LEFT),
+            'currency' => $withdrawal->currency,
+            'status' => $withdrawal->status,
+            'requested_at' => $withdrawal->requested_at?->toIso8601String(),
+            'processed_at' => $withdrawal->reviewed_at?->toIso8601String(),
+            'completed_at' => $withdrawal->completed_at?->toIso8601String(),
+            'settlement_reference' => $withdrawal->settlement_reference,
+            'payout_method' => $withdrawal->payoutDetails ? [
+                'bank_name' => $withdrawal->payoutDetails->bank_name,
+                'masked_account_number' => '••••'.substr($withdrawal->payoutDetails->account_number, -4),
+            ] : null,
+            'rejection_reason' => $withdrawal->status === 'rejected' ? $withdrawal->review_reason : null,
+        ];
+    }
+}

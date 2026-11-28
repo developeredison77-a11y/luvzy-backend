@@ -17,6 +17,7 @@ final class UserStatusService
     {
         return DB::transaction(function () use ($request, $actor, $user, $status, $reason): User {
             $locked = User::query()->lockForUpdate()->findOrFail($user->getKey());
+            $locked->loadMissing('profile');
             $before = $locked->status;
 
             if ($before === $status) {
@@ -42,6 +43,11 @@ final class UserStatusService
                 $reason,
                 ['status' => $before],
                 ['status' => $status],
+            );
+
+            app(AdminMemberPageUpdates::class)->broadcastForAccountTypes(
+                $locked->profile?->account_type,
+                $locked->profile?->account_type,
             );
 
             return $locked;

@@ -27,7 +27,17 @@
 body { margin: 0; min-width: 320px; background: var(--luvzy-canvas); color: var(--luvzy-ink); }
 button, input { font: inherit; }
 button:focus-visible, a:focus-visible, input:focus-visible { outline: 3px solid #a78bfa; outline-offset: 2px; }
+.admin-shell :where(select, textarea, [role="button"], [role="menuitem"]):focus-visible,
+.admin-auth-shell :where(select, textarea, [role="button"], [role="menuitem"]):focus-visible,
+.admin-dialog :where(select, textarea, [role="button"], [role="menuitem"]):focus-visible { outline: 3px solid #a78bfa; outline-offset: 2px; }
 ::selection { background: #ddd6fe; color: #24134b; }
+
+.admin-shell :where(button, a[href], [role="button"]:not([aria-disabled="true"])):not(:disabled),
+.admin-auth-shell :where(button, a[href], [role="button"]:not([aria-disabled="true"])):not(:disabled),
+.admin-dialog :where(button, a[href], [role="button"]:not([aria-disabled="true"])):not(:disabled) { cursor: pointer; }
+.admin-shell :where(button:disabled, [role="button"][aria-disabled="true"]),
+.admin-auth-shell :where(button:disabled, [role="button"][aria-disabled="true"]),
+.admin-dialog :where(button:disabled, [role="button"][aria-disabled="true"]) { cursor: not-allowed; }
 
 .admin-dialog {
     position: fixed;

@@ -11,6 +11,9 @@ final class StoryStatusHistory extends Model
 {
     public const UPDATED_AT = null;
 
+    /** Pseudo status recorded when a story is hidden from members (by the system or an administrator). */
+    public const HIDDEN = 'hidden';
+
     protected $fillable = ['story_id', 'admin_user_id', 'from_status', 'to_status', 'reason'];
 
     protected function casts(): array
@@ -20,7 +23,7 @@ final class StoryStatusHistory extends Model
 
     public function story(): BelongsTo
     {
-        return $this->belongsTo(Story::class);
+        return $this->belongsTo(Story::class)->withTrashed();
     }
 
     public function actor(): BelongsTo

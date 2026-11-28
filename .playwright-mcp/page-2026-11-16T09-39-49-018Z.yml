@@ -1,0 +1,30 @@
+- main [ref=e3]:
+  - generic [ref=e4]:
+    - img "Luvzy" [ref=e8]
+    - generic [ref=e9]:
+      - paragraph [ref=e10]: Administration workspace
+      - heading "A thoughtful space to care for the community." [level=1] [ref=e11]
+      - paragraph [ref=e12]: Manage operations with clarity, care, and accountability.
+      - generic [ref=e13]: Restricted access for authorized administrators
+    - paragraph [ref=e18]: © 2026 LUVZY
+  - generic [ref=e20]:
+    - paragraph [ref=e21]: Secure sign in
+    - heading "Welcome back" [level=2] [ref=e22]
+    - paragraph [ref=e23]: Use your administrator account to continue.
+    - generic [ref=e24]:
+      - generic [ref=e25]:
+        - generic [ref=e26]: Work email
+        - textbox "Work email" [active] [ref=e27]:
+          - /placeholder: name@company.com
+      - generic [ref=e28]:
+        - generic [ref=e29]: Password
+        - textbox "Password" [ref=e30]:
+          - /placeholder: Enter your password
+      - generic [ref=e31]:
+        - generic [ref=e32]:
+          - checkbox "Keep me signed in" [ref=e33]
+          - text: Keep me signed in
+        - link "Forgot password?" [ref=e34] [cursor=pointer]:
+          - /url: /admin/password/forgot
+      - button "Sign in" [ref=e35] [cursor=pointer]
+    - paragraph [ref=e38]: Access is limited to accounts provisioned by your organization. Contact your administrator if you need help.

@@ -1,0 +1,44 @@
+- generic [ref=f5e3]:
+  - banner [ref=f5e4]:
+    - link "LUVZY home" [ref=f5e5] [cursor=pointer]:
+      - /url: /home
+      - img "LUVZY · Meet, Talk, Connect" [ref=f5e6]
+    - navigation "Main navigation" [ref=f5e45]:
+      - link "Home" [ref=f5e46] [cursor=pointer]:
+        - /url: /home
+      - link "Explore" [ref=f5e50] [cursor=pointer]:
+        - /url: /explore
+      - link "Matches" [ref=f5e54] [cursor=pointer]:
+        - /url: /matches
+      - link "Chats" [ref=f5e57] [cursor=pointer]:
+        - /url: /chats
+      - link "Calls" [ref=f5e60] [cursor=pointer]:
+        - /url: /calls
+      - link "Earnings" [ref=f5e64] [cursor=pointer]:
+        - /url: /earnings
+    - generic [ref=f5e12]:
+      - switch "Online" [checked] [ref=f5e67] [cursor=pointer]
+      - link "Notifications, 0 unread" [ref=f5e69] [cursor=pointer]:
+        - /url: /notifications
+      - link "My profile" [ref=f5e73] [cursor=pointer]:
+        - /url: /profile
+      - button "Open navigation menu" [ref=f5e74] [cursor=pointer]
+  - main [ref=f5e15]:
+    - generic [ref=f5e76]:
+      - generic [ref=f5e79]:
+        - generic [ref=f5e80]: YOUR CONNECTIONS
+        - heading "Matches" [level=1] [ref=f5e81]
+        - paragraph [ref=f5e82]: Your saved connections, ready for a conversation.
+      - textbox "Search matches by name, city, or interests" [ref=f5e88]:
+        - /placeholder: Search your matches...
+      - generic [ref=f5e89]:
+        - heading "Profiles could not be loaded" [level=3] [ref=f5e92]
+        - paragraph [ref=f5e93]: Unable to load profiles. Check your profile details and try again.
+        - button "Try again" [ref=f5e94] [cursor=pointer]
+  - contentinfo [ref=f5e17]:
+    - generic [ref=f5e18]:
+      - link "LUVZY home" [ref=f5e95] [cursor=pointer]:
+        - /url: /
+        - img "LUVZY" [ref=f5e96]
+      - paragraph [ref=f5e97]: © 2026 LUVZY. All rights reserved.
+  - status

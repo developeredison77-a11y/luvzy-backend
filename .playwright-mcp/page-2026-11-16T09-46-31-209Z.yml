@@ -1,0 +1,140 @@
+- generic [ref=f30e3]:
+  - link "Skip to main content" [ref=f30e4] [cursor=pointer]:
+    - /url: "#main-content"
+  - complementary [ref=f30e5]:
+    - img "Luvzy" [ref=f30e8]
+    - navigation "Administration" [ref=f30e10]:
+      - generic [ref=f30e11]:
+        - paragraph [ref=f30e12]: Overview
+        - link "Dashboard" [ref=f30e14] [cursor=pointer]:
+          - /url: /admin/dashboard
+      - generic [ref=f30e21]:
+        - paragraph [ref=f30e22]: User Management
+        - generic [ref=f30e23]:
+          - link "Users" [ref=f30e24] [cursor=pointer]:
+            - /url: /admin/users
+          - link "Stories" [ref=f30e31] [cursor=pointer]:
+            - /url: /admin/stories
+      - generic [ref=f30e36]:
+        - paragraph [ref=f30e37]: Host Management
+        - link "Host Plans" [ref=f30e39] [cursor=pointer]:
+          - /url: /admin/host-plans
+      - generic [ref=f30e44]:
+        - paragraph [ref=f30e45]: Trust & Safety
+        - generic [ref=f30e46]:
+          - link "User Reports" [ref=f30e47] [cursor=pointer]:
+            - /url: /admin/reports
+          - link "Story Reports" [ref=f30e51] [cursor=pointer]:
+            - /url: /admin/story-reports
+      - generic [ref=f30e55]:
+        - paragraph [ref=f30e56]: Finance
+        - generic [ref=f30e57]:
+          - link "Withdrawals" [ref=f30e58] [cursor=pointer]:
+            - /url: /admin/withdrawals
+          - link "Wallet Ledger" [ref=f30e64] [cursor=pointer]:
+            - /url: /admin/wallets
+          - link "Coin Packages" [ref=f30e69] [cursor=pointer]:
+            - /url: /admin/coin-packages
+      - generic [ref=f30e76]:
+        - paragraph [ref=f30e77]: Administration
+        - generic [ref=f30e78]:
+          - link "Notification Drafts" [ref=f30e79] [cursor=pointer]:
+            - /url: /admin/notification-templates
+          - link "Administrators" [ref=f30e86] [cursor=pointer]:
+            - /url: /admin/administrators
+          - link "Audit Logs" [ref=f30e90] [cursor=pointer]:
+            - /url: /admin/audit-logs
+    - generic [ref=f30e96]:
+      - generic [ref=f30e97]: LA
+      - generic [ref=f30e98]:
+        - paragraph [ref=f30e99]: Luvzy Admin
+        - paragraph [ref=f30e100]: admin@luvzy.com
+      - button "Sign out" [ref=f30e101] [cursor=pointer]
+  - generic [ref=f30e105]:
+    - banner [ref=f30e106]:
+      - generic [ref=f30e107]:
+        - button "Collapse sidebar" [ref=f30e108] [cursor=pointer]
+        - search [ref=f30e114]:
+          - searchbox "Search admin pages" [ref=f30e115]
+          - generic: ⌘ K
+          - button "Open first matching admin page" [ref=f30e116] [cursor=pointer]
+      - generic [ref=f30e117]:
+        - link "Notification drafts" [ref=f30e118] [cursor=pointer]:
+          - /url: /admin/notification-templates
+        - button "Account menu for Luvzy Admin" [ref=f30e131] [cursor=pointer]: LA
+    - main [ref=f30e132]:
+      - generic [ref=f30e133]:
+        - generic [ref=f30e134]:
+          - paragraph [ref=f30e135]: Finance operations
+          - heading "Withdrawal review" [level=1] [ref=f30e136]
+          - paragraph [ref=f30e137]: Review requests and record decisions. Approval does not initiate a payout.
+        - region "Withdrawal request summary" [ref=f30e138]:
+          - article [ref=f30e139]:
+            - paragraph [ref=f30e140]: pending requests
+            - paragraph [ref=f30e141]: "0"
+            - paragraph [ref=f30e142]: ₹0.00 requested
+          - article [ref=f30e143]:
+            - paragraph [ref=f30e144]: approved requests
+            - paragraph [ref=f30e145]: "0"
+            - paragraph [ref=f30e146]: ₹0.00 requested
+          - article [ref=f30e147]:
+            - paragraph [ref=f30e148]: rejected requests
+            - paragraph [ref=f30e149]: "0"
+            - paragraph [ref=f30e150]: ₹0.00 requested
+        - generic [ref=f30e151]:
+          - generic [ref=f30e153]:
+            - heading "Request activity" [level=2] [ref=f30e154]
+            - paragraph [ref=f30e155]: Daily requests by current status · 2026-11-03 to 2026-11-16
+          - generic [ref=f30e156]: No withdrawal requests recorded in this period
+        - generic [ref=f30e158]:
+          - generic [ref=f30e159]:
+            - generic [ref=f30e160]:
+              - generic [ref=f30e161]: Search
+              - searchbox "Search" [ref=f30e162]
+            - generic [ref=f30e163]:
+              - text: From
+              - button "From date" [ref=f30e164] [cursor=pointer]:
+                - generic [ref=f30e165]: Select date
+            - generic [ref=f30e168]:
+              - text: To
+              - button "Requested to" [ref=f30e169] [cursor=pointer]:
+                - generic [ref=f30e170]: Select date
+            - generic [ref=f30e173]:
+              - button "Apply" [ref=f30e174] [cursor=pointer]
+              - button "Clear" [ref=f30e175] [cursor=pointer]
+          - region "Withdrawal requests table. Scroll horizontally to view all columns." [ref=f30e176]:
+            - table [ref=f30e177]:
+              - rowgroup [ref=f30e178]:
+                - row [ref=f30e179]:
+                  - columnheader "Request" [ref=f30e180]
+                  - columnheader "User" [ref=f30e181]
+                  - columnheader "Amount" [ref=f30e182]
+                  - columnheader "Status" [ref=f30e183]
+                  - columnheader "Actions" [ref=f30e184]
+              - rowgroup [ref=f30e185]:
+                - row [ref=f30e186]:
+                  - cell [ref=f30e187]:
+                    - paragraph [ref=f30e193]: No withdrawal requests found
+                    - paragraph [ref=f30e194]: Requests appear when a verified application workflow creates them.
+          - generic [ref=f30e195]:
+            - paragraph [ref=f30e196]:
+              - text: Showing
+              - generic [ref=f30e197]: 0–0
+              - text: of 0
+            - generic [ref=f30e198]:
+              - generic [ref=f30e199]:
+                - text: Rows per page
+                - combobox "Rows per page" [ref=f30e200]:
+                  - option "10" [selected]
+                  - option "25"
+                  - option "50"
+                  - option "100"
+              - generic [ref=f30e201]:
+                - generic [ref=f30e202]: Page
+                - generic [ref=f30e203]: "1"
+                - generic [ref=f30e204]: of 1
+              - navigation "Table pages" [ref=f30e205]:
+                - button "First page" [disabled] [ref=f30e206]
+                - button "Previous page" [disabled] [ref=f30e210]
+                - button "Next page" [disabled] [ref=f30e213]
+                - button "Last page" [disabled] [ref=f30e216]

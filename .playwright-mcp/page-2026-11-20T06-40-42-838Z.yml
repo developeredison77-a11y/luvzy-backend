@@ -1,0 +1,88 @@
+- generic [ref=f20e3]:
+  - banner [ref=f20e4]:
+    - link "LUVZY home" [ref=f20e5] [cursor=pointer]:
+      - /url: /home
+      - img "LUVZY · Meet, Talk, Connect" [ref=f20e6]
+    - navigation "Main navigation" [ref=f20e7]:
+      - link "Home" [ref=f20e8] [cursor=pointer]:
+        - /url: /home
+      - link "Explore" [ref=f20e12] [cursor=pointer]:
+        - /url: /explore
+      - link "Matches" [ref=f20e16] [cursor=pointer]:
+        - /url: /matches
+      - link "Chats" [ref=f20e19] [cursor=pointer]:
+        - /url: /chats
+      - link "Calls" [ref=f20e22] [cursor=pointer]:
+        - /url: /calls
+      - link "Earnings" [ref=f20e26] [cursor=pointer]:
+        - /url: /earnings
+    - generic [ref=f20e29]:
+      - switch "Online" [checked] [ref=f20e131] [cursor=pointer]
+      - link "Notifications, 0 unread" [ref=f20e32] [cursor=pointer]:
+        - /url: /notifications
+      - link "My profile" [ref=f20e36] [cursor=pointer]:
+        - /url: /profile
+      - button "Open navigation menu" [ref=f20e37] [cursor=pointer]
+  - main [ref=f20e39]:
+    - generic [ref=f20e132]:
+      - generic [ref=f20e135]:
+        - generic [ref=f20e136]: FIND YOUR PEOPLE
+        - heading "Explore" [level=1] [ref=f20e137]
+        - paragraph [ref=f20e138]: Find amazing people in your city and beyond. Chat, call, and make real connections.
+      - generic [ref=f20e139]:
+        - textbox "Search people" [ref=f20e144]:
+          - /placeholder: Search people...
+        - button "More Filters" [expanded] [active] [ref=f20e145] [cursor=pointer]
+      - region "More profile filters" [ref=f20e211]:
+        - generic [ref=f20e212]:
+          - strong [ref=f20e213]: Available for
+          - generic [ref=f20e214]:
+            - button "Video call" [ref=f20e215] [cursor=pointer]
+            - button "Audio call" [ref=f20e219] [cursor=pointer]
+            - button "Chat" [ref=f20e222] [cursor=pointer]
+        - generic [ref=f20e225]:
+          - strong [ref=f20e226]: Age range
+          - combobox "Age range" [ref=f20e227] [cursor=pointer]:
+            - option "Any age" [selected]
+            - option "18–24"
+            - option "25–29"
+            - option "30+"
+        - button "Clear filters" [ref=f20e228] [cursor=pointer]
+      - generic [ref=f20e148]:
+        - article [ref=f20e149]:
+          - button "View QA Registration Member" [ref=f20e150] [cursor=pointer]:
+            - img "Member profile of QA Registration Member" [ref=f20e151]
+          - generic [ref=f20e156]: Online
+          - generic [ref=f20e158]:
+            - heading [level=2] [ref=f20e159]:
+              - text: QA Registration Member
+              - generic "Verified member" [ref=f20e160]
+            - paragraph [ref=f20e163]
+            - generic "QA Registration Member contact options" [ref=f20e168]:
+              - button "video call with QA Registration Member, Standard interaction · no paid rate" [ref=f20e169] [cursor=pointer]:
+                - generic [ref=f20e173]: Video Call
+              - button "audio call with QA Registration Member, Standard interaction · no paid rate" [ref=f20e174] [cursor=pointer]
+              - link "Chat with QA Registration Member" [ref=f20e177] [cursor=pointer]:
+                - /url: /chats/11
+        - article [ref=f20e180]:
+          - button "View George" [ref=f20e181] [cursor=pointer]:
+            - img "Member profile of George" [ref=f20e182]
+          - generic [ref=f20e187]: Online
+          - generic [ref=f20e189]:
+            - heading [level=2] [ref=f20e190]:
+              - text: George
+              - generic "Verified member" [ref=f20e191]
+            - paragraph [ref=f20e194]
+            - generic "George contact options" [ref=f20e199]:
+              - button "video call with George, Standard interaction · no paid rate" [ref=f20e200] [cursor=pointer]:
+                - generic [ref=f20e204]: Video Call
+              - button "audio call with George, Standard interaction · no paid rate" [ref=f20e205] [cursor=pointer]
+              - link "Chat with George" [ref=f20e208] [cursor=pointer]:
+                - /url: /chats/12
+  - contentinfo [ref=f20e126]:
+    - generic [ref=f20e127]:
+      - link "LUVZY home" [ref=f20e128] [cursor=pointer]:
+        - /url: /
+        - img "LUVZY" [ref=f20e129]
+      - paragraph [ref=f20e130]: © 2026 LUVZY. All rights reserved.
+  - status

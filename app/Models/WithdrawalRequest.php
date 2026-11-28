@@ -15,7 +15,7 @@ final class WithdrawalRequest extends Model
 
     protected function casts(): array
     {
-        return ['amount_minor' => 'integer', 'requested_at' => 'immutable_datetime', 'reviewed_at' => 'immutable_datetime'];
+        return ['amount_minor' => 'integer', 'requested_at' => 'immutable_datetime', 'reviewed_at' => 'immutable_datetime', 'completed_at' => 'immutable_datetime'];
     }
 
     public function user(): BelongsTo
@@ -36,5 +36,10 @@ final class WithdrawalRequest extends Model
     public function payoutDetails(): HasOne
     {
         return $this->hasOne(WithdrawalPayoutDetails::class);
+    }
+
+    public function payoutAccount(): BelongsTo
+    {
+        return $this->belongsTo(HostPayoutAccount::class, 'payout_account_id');
     }
 }

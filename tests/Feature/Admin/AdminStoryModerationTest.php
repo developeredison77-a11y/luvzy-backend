@@ -11,6 +11,7 @@ use App\Models\User;
 use Database\Seeders\AdminAccessSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 final class AdminStoryModerationTest extends TestCase
@@ -23,13 +24,16 @@ final class AdminStoryModerationTest extends TestCase
         $this->seed(AdminAccessSeeder::class);
     }
 
-    public function test_moderator_can_filter_metadata_and_story_media_is_never_exposed(): void
+    public function test_moderator_can_filter_metadata_and_privately_preview_story_media(): void
     {
+        Storage::fake('local');
         $this->loginAs('content-moderator');
+        Storage::disk('local')->put('website/stories/moderation-preview.jpg', 'private media bytes');
         $story = Story::query()->create([
             'user_id' => User::factory()->create()->id,
             'media_type' => 'image',
             'media_size_bytes' => 1200,
+            'media_path' => 'website/stories/moderation-preview.jpg',
             'status' => 'active',
             'expires_at' => now()->addDay(),
         ]);
@@ -59,8 +63,9 @@ final class AdminStoryModerationTest extends TestCase
                 ->component('Admin/Stories/Show')
                 ->where('timezone', config('app.timezone'))
                 ->where('story.mediaType', 'image')
-                ->missing('story.mediaUrl')
+                ->where('story.mediaUrl', route('admin.stories.media', ['story' => $story->id]))
                 ->missing('story.content'));
+        $this->get(route('admin.stories.media', ['story' => $story->id]))->assertOk();
 
         $this->get('/admin/stories?sort=media_type&direction=desc&per_page=10')
             ->assertOk()
@@ -78,7 +83,7 @@ final class AdminStoryModerationTest extends TestCase
         $this->get('/admin/stories?sort=status&direction=asc&per_page=10')
             ->assertOk()
             ->assertInertia(fn ($page) => $page
-                ->where('stories.data.0.status', 'active')
+                ->where('stories.data.0.status', 'approved')
                 ->where('stories.data.1.status', 'expired')
                 ->where('stories.data.2.status', 'removed'));
     }
@@ -99,13 +104,13 @@ final class AdminStoryModerationTest extends TestCase
             ->assertInertia(fn ($page) => $page
                 ->where('analytics.summary.activeStories', 1)
                 ->where('analytics.summary.expiredStories', 1)
-                ->where('analytics.summary.removedStories', 2)
-                ->where('analytics.statusDistribution.0.status', 'active')
-                ->where('analytics.statusDistribution.0.count', 1)
-                ->where('analytics.statusDistribution.1.status', 'expired')
+                ->where('analytics.summary.removedStories', 1)
+                ->where('analytics.statusDistribution.0.status', 'pending')
+                ->where('analytics.statusDistribution.0.count', 0)
+                ->where('analytics.statusDistribution.1.status', 'approved')
                 ->where('analytics.statusDistribution.1.count', 1)
-                ->where('analytics.statusDistribution.2.status', 'removed')
-                ->where('analytics.statusDistribution.2.count', 2)
+                ->where('analytics.statusDistribution.2.status', 'rejected')
+                ->where('analytics.statusDistribution.2.count', 0)
                 ->where('analytics.mediaTypes.0.mediaType', 'image')
                 ->where('analytics.mediaTypes.0.count', 2)
                 ->where('analytics.mediaTypes.1.mediaType', 'video')
@@ -122,8 +127,10 @@ final class AdminStoryModerationTest extends TestCase
 
     public function test_story_removal_requires_reason_and_records_immutable_history_and_audit(): void
     {
+        Storage::fake('local');
         $admin = $this->loginAs('content-moderator');
-        $story = Story::query()->create(['user_id' => User::factory()->create()->id, 'media_type' => 'image']);
+        Storage::disk('local')->put('website/stories/remove-this.jpg', 'private media');
+        $story = Story::query()->create(['user_id' => User::factory()->create()->id, 'media_type' => 'image', 'media_path' => 'website/stories/remove-this.jpg']);
 
         $this->patch('/admin/stories/'.$story->id.'/status', ['status' => 'removed', 'reason' => ''])->assertSessionHasErrors('reason');
         $this->assertSame('active', $story->fresh()->status);
@@ -134,6 +141,8 @@ final class AdminStoryModerationTest extends TestCase
         ])->assertRedirect();
 
         $this->assertSame('removed', $story->fresh()->status);
+        $this->assertNull($story->fresh()->media_path);
+        Storage::disk('local')->assertMissing('website/stories/remove-this.jpg');
         $this->assertDatabaseHas('story_status_histories', [
             'story_id' => $story->id,
             'admin_user_id' => $admin->id,
@@ -159,7 +168,7 @@ final class AdminStoryModerationTest extends TestCase
 
         $this->post('/admin/logout');
         $this->loginAs('content-moderator');
-        $this->get('/admin/stories?search=owner')->assertSessionHasErrors('search');
+        $this->get('/admin/stories?search='.str_repeat('x', 121))->assertSessionHasErrors('search');
         $this->get('/admin/stories?sort=media_url')->assertSessionHasErrors('sort');
         $this->get('/admin/stories?from='.now()->subDays(400)->toDateString().'&to='.now()->toDateString())->assertSessionHasErrors('to');
     }

@@ -1,0 +1,239 @@
+# Wallet, Razorpay coin purchases and Agora calls — API contract
+
+Status: contract for the 2026-11-19 implementation. All routes are under `/api/v1`, require
+`auth:sanctum` (website: Sanctum session cookie + `X-XSRF-TOKEN`; app: `Authorization: Bearer`),
+and return JSON. Validation errors use Laravel's `{message, errors:{field:[...]}}` shape.
+Server toasts may be attached as `toast` by the existing `AttachApiActionToast` middleware.
+
+Credentials are environment-only (never committed):
+
+| Variable | Purpose |
+|---|---|
+| `RAZORPAY_KEY_ID` | Public key id sent to Checkout (`rzp_test_...` in test mode) |
+| `RAZORPAY_KEY_SECRET` | Server-only; order API auth and payment signature HMAC |
+| `RAZORPAY_WEBHOOK_SECRET` | Server-only; webhook signature HMAC |
+| `RAZORPAY_BUSINESS_NAME` | Checkout display name (default `Luvzy`) |
+| `AGORA_APP_ID` | Agora project App ID (public, sent to clients) |
+| `AGORA_APP_CERTIFICATE` | Server-only; AccessToken2 signing |
+| `AGORA_TOKEN_TTL_SECONDS` | RTC token lifetime (default 3600) |
+| `CALL_RING_TIMEOUT_SECONDS` | Unanswered ring timeout (default 45) |
+| `CALL_HEARTBEAT_INTERVAL_SECONDS` | Client heartbeat cadence (default 15) |
+| `CALL_HEARTBEAT_STALE_SECONDS` | Participant considered disconnected after (default 60) |
+
+When Razorpay or Agora credentials are missing the feature reports itself disabled
+(`payments.enabled=false`, `calls/config enabled=false`) and mutating endpoints return
+`503 {"message": "..."}`. Clients must show their existing "unavailable" state, never simulate.
+
+## Ledger reference types
+
+| reference_type | wallet | direction | meaning |
+|---|---|---|---|
+| `coin_purchase` | coins | credit | Razorpay purchase credited (key `coin-purchase:{purchase_id}`) |
+| `coin_purchase_refund` | coins | debit | Clawback after a Razorpay refund (key `coin-purchase:{id}:refund:{refund_id}`) |
+| `call_minute` | coins | debit | One prepaid call minute (key `call:{id}:minute:{n}`) |
+| `call_minute_earning` | earnings | credit | Host share of that minute (key `call:{id}:minute:{n}:earning`) |
+| `chat_message_allowance` | coins | debit | Existing chat extension purchase |
+| `chat_extension_earning` | earnings | credit | Host share of a chat extension (key `chat-extension:{grant_id}:earning`) |
+| `spotlight_booking` / `spotlight_refund` | coins | debit / credit | Existing Spotlight flows |
+| `admin_adjustment` | any | any | Existing admin adjustments |
+
+Host share = coins x `coin.inr_per_coin` x plan `commission_percentage` (snapshot at interaction
+start), rounded half-up to a paisa (`App\Services\Wallet\HostEarningsCreditService`). Only paid
+hosts (`users.is_paid_host`) accrue earnings.
+
+## Wallet
+
+### `GET /wallet`
+```json
+{"data":{"balance":610,"unit":"COIN","payments":{"enabled":true,"provider":"razorpay","mode":"test"}}}
+```
+`mode` is `test` when the key id starts with `rzp_test_`, `live` for `rzp_live_`, `null` when disabled.
+A coin wallet is created on first access if the member has none.
+
+### `GET /wallet/packages`
+Active packages inside their availability window, ordered by `display_order`, `id`.
+```json
+{"data":[{"id":1,"code":"STARTER","name":"Starter","coins":100,"bonus_coins":10,"total_coins":110,
+  "price_minor":2000,"price":"20.00","currency":"INR","label":"Popular"}]}
+```
+
+### `GET /wallet/transactions?page=1&per_page=20`
+```json
+{"data":[{"id":"55","direction":"credit","coins":110,"balance_after":610,"type":"purchase",
+  "description":"Coin purchase · Starter","created_at":"2026-11-19T10:00:00+00:00"}],
+ "meta":{"current_page":1,"last_page":1,"per_page":20,"total":1}}
+```
+`type` is one of `purchase|refund|call|chat|spotlight|adjustment|other`.
+
+### `POST /wallet/orders` (throttled)
+Body: `{"package_id":1,"idempotency_key":"<uuid>"}`. Replaying the same key returns the same order.
+`201`:
+```json
+{"data":{"order":{"id":12,"status":"created","package_name":"Starter","coins":110,"amount_minor":2000,
+  "price":"20.00","currency":"INR","created_at":"...","paid_at":null,"failure_reason":null},
+ "checkout":{"key":"rzp_test_xxx","order_id":"order_ABC","amount":2000,"currency":"INR","name":"Luvzy",
+  "description":"Starter · 110 coins","prefill":{"name":"Asha","contact":"+919999999999"},
+  "notes":{"purchase_id":"12"}}}}
+```
+`503` payments not configured; `422` invalid/inactive package; `502` gateway error (order not created).
+
+### `POST /wallet/orders/{order}/verify`
+Body: `{"razorpay_order_id","razorpay_payment_id","razorpay_signature"}` from Checkout's handler.
+Server checks `HMAC_SHA256(order_id|payment_id, key_secret)` with `hash_equals`, then fetches the
+payment from Razorpay and requires matching order id, amount, currency and `captured` status
+(captures an `authorized` payment, only while the order is still uncredited: the credited state is re-checked under the
+row lock before capturing). Coins are credited exactly once (shared idempotency key with the webhook).
+If the order was already credited by a *different* payment id, nothing is credited or captured; the extra payment id is
+recorded on the purchase (`duplicate_payment_ids`, shown in the admin timeline as "Additional payment received") for a
+manual refund, and the response still reports the order as `paid`.
+`200`: `{"data":{"order":{...,"status":"paid"},"wallet":{"balance":720}}}`.
+`202` when the payment is not captured yet: `{"data":{"order":{...,"status":"processing"}}}`.
+`422` signature mismatch (order is not credited); `404` order not owned by caller.
+
+### `POST /wallet/orders/{order}/failure`
+Body: `{"reason":"cancelled|failed","code":"BAD_REQUEST_ERROR","description":"...","razorpay_payment_id":null}`.
+Records the client-side failure/dismissal. Status stays retryable (`created`) unless already paid. The record is marked
+`failure_source = member` and shown to admins as "Payment failure reported by member", distinct from gateway-confirmed
+failures (`failure_source = gateway`, "Payment failure recorded").
+
+### `GET /wallet/orders` and `GET /wallet/orders/{order}`
+Purchase history (paginated, same `meta`) and single-order status for polling.
+Order `status`: `created` → `processing` → `paid` | `failed` → `refunded` | `partially_refunded`.
+
+### `POST /payments/razorpay/webhook` (no auth)
+Verifies `X-Razorpay-Signature` = `HMAC_SHA256(raw body, webhook_secret)`; deduplicates by
+`X-Razorpay-Event-Id`. Handles `payment.captured`, `order.paid` (credit), `payment.failed`
+(record), `refund.processed` (clawback up to available balance; shortfall recorded), `refund.failed` and the
+`payment.dispute.*` events below. Always `200` for valid, already-processed or ignored events; `400` for a bad
+signature; `409` only when an event must be redelivered (see `deferred_not_credited`).
+
+Event `result` values worth knowing (stored on `payment_webhook_events.result`, shown in the admin timeline):
+
+| result | meaning |
+|---|---|
+| `credited` | the payment credited the purchase (or already had) |
+| `duplicate_payment` | the purchase was already credited by another payment; the extra id is recorded, nothing credited |
+| `mismatch` | amount/currency/order differs, or the payment id is already attached to another purchase |
+| `refund_of_other_payment` | the refunded payment is not the one that credited the purchase (failed, late-authorized or duplicate payment); no clawback, logged without personal data |
+| `deferred_not_credited` | a `refund.processed` arrived before its payment was credited; the event stays unprocessed and the webhook answers `409`, so Razorpay redelivers it |
+| `refunded` / `refunded_with_shortfall` / `duplicate_refund` | clawback applied / applied with an uncollectable remainder / refund id already applied |
+| `refund_failed` | `refund.failed`: the admin's local refund is marked failed and its reserved amount released; coins untouched |
+| `dispute_recorded` | a `payment.dispute.*` event was stored on the purchase |
+
+A refund is applied only when `refund.payment_id` equals the purchase's `provider_payment_id`; the order id is
+never used to apply a refund.
+
+**Admin refunds.** The local refund row id is sent to Razorpay as `notes.local_refund_id` (together with `purchase_id`
+and `admin_id`). `refund.processed` / `refund.failed` find the local row by Razorpay's refund id or by that note, so a
+row stuck in `creating`/`unknown` (gateway response lost) is resolved by the webhook: processed rows stop reserving
+the amount (no double count in the refundable maths), failed rows release it. Only the local id is kept from the
+notes in the stored webhook payload.
+
+**Disputes.** `payment.dispute.created`, `payment.dispute.lost` and `payment.dispute.won` set
+`coin_purchases.dispute_id`, `dispute_status` (`open|lost|won`; a late `created` never reopens a decided dispute) and
+`disputed_at`, shown in the admin payment detail and timeline. They are informational only: no coins, ledger rows,
+host earnings or purchase status are changed automatically; admins decide any follow-up.
+
+## Calls (Agora RTC)
+
+### `GET /calls/config`
+```json
+{"data":{"enabled":true,"app_id":"<agora app id>","ring_timeout_seconds":45,"heartbeat_interval_seconds":15}}
+```
+
+### Call payload (`CallPayload`)
+```json
+{"id":5,"type":"video","mode":"direct","status":"ringing","direction":"outgoing",
+ "peer":{"id":9,"name":"Ananya","age":24,"photo":"https://.../profiles/9/photo","role":"girl"},
+ "rate_coins_per_minute":40,"is_billable":true,"billed_minutes":0,"coins_charged":0,
+ "created_at":"...","ring_expires_at":"...","answered_at":null,"ended_at":null,
+ "duration_seconds":0,"end_reason":null,
+ "billing":{"balance":560,"funded_until":null,"seconds_remaining":null,"low_balance":false},
+ "earnings":null}
+```
+- `status`: `ringing|ongoing|ended|rejected|missed|cancelled|failed`.
+- `end_reason`: `hangup|insufficient_balance|connection_lost|timeout|rejected|cancelled|blocked|ineligible|null`
+  (`ineligible` also when a participant's account is suspended or closed mid-call: the first API request of that
+  member ends their ringing/ongoing calls after due minutes are settled).
+- `billing` is present only for the paying caller; `earnings` (`{"paise":1200,"amount":"12.00"}`)
+  only for the receiving paid host.
+- `low_balance` is true when the caller cannot fund the next minute; `seconds_remaining` counts
+  down to `funded_until`, after which the server ends the call.
+
+### RTC payload (`RtcPayload`)
+```json
+{"app_id":"...","channel":"lvz_5_a1b2c3d4e5f6","uid":12,"token":"007...","expires_at":"..."}
+```
+`uid` is the member's user id. Token role: publisher, join + publish privileges.
+
+Token lifetime (both the token and its privileges): free calls use `AGORA_TOKEN_TTL_SECONDS`. A billable call never
+gets a token that outlives its paid horizon by more than a minute of grace:
+`min(AGORA_TOKEN_TTL_SECONDS, max(60, funded_until + 60 s - now))` while ongoing, and
+`min(AGORA_TOKEN_TTL_SECONDS, max(60, ring_expires_at + 60 s - now))` while ringing (caller). `expires_at` reflects it.
+The `accept`/create tokens are therefore short (about two minutes); clients must call `POST /calls/{id}/token` when
+Agora fires token-privilege-will-expire. That endpoint first settles every due minute (it can end the call with
+`409 This call has ended.` when the caller cannot fund the next minute) and then issues a token for the new
+`funded_until`.
+
+### Endpoints
+| Method | Path | Who | Result |
+|---|---|---|---|
+| POST | `/calls` | caller (boy) | body `{"type":"audio|video","callee_id"?:int,"profile_key"?:string,"random"?:bool,"idempotency_key":"uuid"}` → `201 {"data":{"call","rtc"}}`. `random:true` alone lets the server pick a host; `random:true` with the `profile_key` of a host from `GET /home/random-call-profiles` calls that host with `mode:"random"` (see Rules). `random:true` with `callee_id` is a `422`. |
+| GET | `/calls/incoming` | callee | `{"data": CallPayload|null}` newest unexpired ringing call |
+| GET | `/calls/{call}` | participant | `{"data":{"call"}}` |
+| POST | `/calls/{call}/accept` | callee | charges minute 1, `{"data":{"call","rtc"}}` |
+| POST | `/calls/{call}/reject` | callee | `{"data":{"call"}}` |
+| POST | `/calls/{call}/cancel` | caller while ringing | `{"data":{"call"}}` |
+| POST | `/calls/{call}/heartbeat` | participant | bills due minutes, may end call, `{"data":{"call"}}` |
+| POST | `/calls/{call}/end` | participant | body `{"reason"?:"hangup|connection_lost"}` → `{"data":{"call"}}` |
+| POST | `/calls/{call}/token` | participant of ringing/ongoing call | `{"data":{"rtc"}}` (reconnect/renew) |
+| GET | `/calls?page=1` | participant | history, `{"data":[CallPayload],"meta":{...}}`; excludes calls the viewer has removed |
+| DELETE | `/calls/{call}` | participant | remove a finished call from the viewer's own history → `200 {"data":{"id":5,"hidden":true}}`; idempotent; `409 {"message":"You can remove a call after it has ended."}` while ringing/ongoing; `404` for a non-participant |
+
+Errors: `503` calling not configured; `422` `{"message":"Not enough coins...","errors":{"coins":[...]},"required_coins":40,"balance":10}`;
+`409` callee busy/offline/type-disabled/without an active plan, no random host available, or the caller is already in a
+call (`You are already in a call.`, also returned immediately by random calls); `409 {"message":"This member is no longer available. Shuffle again to find someone else."}`
+when a random call names a `profile_key` whose host is no longer a valid random candidate (offline, call type disabled,
+busy, blocked, ineligible, inactive plan or removed); `403` the caller is not allowed to call
+(not a member / not eligible); `404 {"message":"This member is not available for calls."}` for a direct call whose
+callee does not exist, is not a host, is unverified, underage, inactive or blocked in either direction. These cases are
+deliberately indistinguishable so a raw `callee_id` cannot probe account facts; the specific 409 messages are only
+shown for an otherwise eligible pair.
+
+### Rules
+- Calls are boy → girl. Both must be active, verified, 18+, not blocked either way; callee must have
+  `audio_call_enabled`/`video_call_enabled` for the type and `presence_status=online`; neither side
+  may be in another ringing/ongoing call.
+- Random call with a `profile_key` (client-matched): the key must decode like a direct call's (otherwise the same generic
+  `404 This member is not available for calls.`); the host must then pass exactly the random-candidate rules (active,
+  verified, 18+ host with a photo, call type enabled, `presence_status=online`, not blocked either way, not in another
+  ringing/ongoing call, active plan when paid) or the call is refused with the "no longer available" `409` above, and a
+  billable host needs the caller's balance ≥ one minute (`422` with `required_coins`/`balance`, as for any call). The
+  call is created with `mode:"random"`. A caller who is already in a call still gets `409 You are already in a call.`
+  `random:true` without `profile_key` keeps the server-picked behaviour. Idempotency is unchanged: a replayed
+  `idempotency_key` returns the original call (and never re-matches), and a key first used for a direct call cannot be
+  reused for a random one (or the reverse).
+- Removing a call from history (`DELETE /calls/{call}`) is per participant: it sets `caller_hidden_at` or
+  `callee_hidden_at` for the viewer only. Only terminal calls (`ended|rejected|missed|cancelled|failed`) can be removed;
+  a ringing call whose ring time has already run out is settled to `missed` first and can then be removed. The call row
+  is never deleted: the other participant's history, billing, host earnings and the admin call pages are unaffected,
+  and the remover can still open the call with `GET /calls/{call}`. Repeating the request returns the same `200`.
+  Throttled at 20 requests per minute per member (own counter).
+- Rate: paid host with an **active** plan (a paid host whose plan is missing or inactive is unavailable, and is
+  never picked for random calls; free hosts are unaffected) → plan `audio_coins_per_minute`/`video_coins_per_minute`
+  (snapshot at creation, with commission snapshot); otherwise the call is free (`is_billable=false`).
+- Billable calls require balance ≥ one minute to start ringing and to accept.
+- Prepaid per started minute: minute 1 is charged on accept; minute n+1 is charged when
+  `elapsed ≥ n x 60s` (heartbeat or sweeper). Elapsed time is measured with microsecond precision
+  (`answered_at`, `funded_until`, `ended_at` and the last-seen times are `timestamp(6)`), so a 59.15 s call is never
+  billed a second minute and exactly 60.000000 s is. If the caller cannot pay, the call ends at
+  `funded_until` with `insufficient_balance`. Charged minutes are not refunded.
+- Host earnings use the coin value snapshotted when the call was created; a call without a snapshot credits the host 0
+  (it never falls back to the current setting).
+- Every top-level call transaction is retried up to 3 times when MySQL aborts it as a deadlock victim, and the
+  missed-call notification is written after the call row's transaction commits. The scheduled `calls:sweep` uses
+  `withoutOverlapping(5)`.
+- Ringing calls expire after `CALL_RING_TIMEOUT_SECONDS` → `missed` (callee gets an in-app notification).
+- An ongoing call whose participant has not sent a heartbeat for `CALL_HEARTBEAT_STALE_SECONDS`
+  ends with `connection_lost`. `php artisan calls:sweep` (scheduled every minute) applies timeouts,
+  staleness and due billing; call endpoints also apply them opportunistically.

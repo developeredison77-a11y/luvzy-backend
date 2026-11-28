@@ -12,16 +12,18 @@ type PaginationData = {
 
 type Props = {
     pagination: PaginationData;
+    /** Page size the server uses when `per_page` is absent from the URL (10 for most tables). */
+    defaultPerPage?: number;
 };
 
-export default function AdminTablePagination({ pagination }: Props) {
-    const pageSize = Number(pagination.per_page ?? 10);
+export default function AdminTablePagination({ pagination, defaultPerPage = 10 }: Props) {
+    const pageSize = Number(pagination.per_page ?? defaultPerPage);
     const currentPage = pagination.current_page ?? (pagination.from ? Math.floor((pagination.from - 1) / pageSize) + 1 : 1);
     const totalPages = pagination.last_page ?? Math.max(1, Math.ceil(pagination.total / pageSize));
 
     const navigate = (page: number, perPage = pageSize) => {
         const params = new URLSearchParams(window.location.search);
-        if (perPage !== 10) params.set('per_page', String(perPage));
+        if (perPage !== defaultPerPage) params.set('per_page', String(perPage));
         else params.delete('per_page');
         if (page > 1) params.set('page', String(page));
         else params.delete('page');

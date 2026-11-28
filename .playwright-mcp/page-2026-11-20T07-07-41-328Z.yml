@@ -1,0 +1,199 @@
+- generic [ref=e3]:
+  - banner [ref=e4]:
+    - link "LUVZY home" [ref=e5] [cursor=pointer]:
+      - /url: /
+      - img "LUVZY · Meet, Talk, Connect" [ref=e6]
+    - navigation "Landing page" [ref=e7]:
+      - link "How it works" [ref=e8] [cursor=pointer]:
+        - /url: "#how-it-works"
+      - link "Why LUVZY" [ref=e9] [cursor=pointer]:
+        - /url: "#why-luvzy"
+      - link "Your safety" [ref=e10] [cursor=pointer]:
+        - /url: "#your-safety"
+      - link "FAQs" [ref=e11] [cursor=pointer]:
+        - /url: "#faqs"
+    - generic [ref=e12]:
+      - link "Sign in" [ref=e13] [cursor=pointer]:
+        - /url: /login
+      - link "Join now" [ref=e14] [cursor=pointer]:
+        - /url: /register
+  - main [ref=e15]:
+    - generic [ref=e16]:
+      - generic [ref=e18]:
+        - generic [ref=e19]:
+          - generic [ref=e20]:
+            - generic [ref=e21]: A MORE PERSONAL WAY TO MEET
+            - heading [level=1] [ref=e24]:
+              - text: Find your
+              - generic [ref=e25]: kind of spark.
+            - paragraph [ref=e26]: Meet people who match your vibe. Start with a conversation, explore a real connection, and take the next step when it feels right.
+            - generic [ref=e27]:
+              - link "Start connecting" [ref=e28] [cursor=pointer]:
+                - /url: /register
+              - link "See how it works" [ref=e31] [cursor=pointer]:
+                - /url: "#how-it-works"
+            - generic [ref=e32]:
+              - generic [ref=e33]: For adults 18+
+              - generic [ref=e36]: Connect at your pace
+          - generic [ref=e39]:
+            - generic "A couple sharing a quiet moment together"
+            - generic [ref=e40]: Made for meaningful moments
+            - generic [ref=e43]:
+              - generic [ref=e44]: ✦ CONNECTIONS WORTH MAKING
+              - strong [ref=e45]: Meet people your way.
+              - generic [ref=e46]: Explore · Connect · Message · Video intro
+        - generic [ref=e50]:
+          - generic [ref=e51]: Explore people who feel like your kind
+          - generic [ref=e55]: Make the first hello meaningful
+          - generic [ref=e58]: Get closer with video introductions
+      - generic [ref=e63]:
+        - generic [ref=e64]:
+          - generic [ref=e65]: SIMPLE BY DESIGN
+          - heading [level=2] [ref=e66]:
+            - text: A little curiosity can lead to
+            - emphasis [ref=e67]: something special.
+          - paragraph [ref=e68]: Real connections take more than a swipe. Explore, start talking, and see where your story goes.
+        - generic [ref=e69]:
+          - article [ref=e70]:
+            - generic [ref=e75]: 01 / EXPLORE
+            - heading "Find your vibe" [level=3] [ref=e76]
+            - paragraph [ref=e77]: Explore profiles, find interesting people, and notice the little things that catch your eye.
+          - article [ref=e78]:
+            - generic [ref=e82]: 02 / CONNECT
+            - heading "Start with a hello" [level=3] [ref=e83]
+            - paragraph [ref=e84]: Show interest, open a conversation, and get to know someone without rushing the moment.
+          - article [ref=e85]:
+            - generic [ref=e90]: 03 / GET CLOSER
+            - heading "Make it more personal" [level=3] [ref=e91]
+            - paragraph [ref=e92]: When you’re ready, take the conversation further with an in-app video introduction.
+      - generic [ref=e94]:
+        - generic [ref=e95]:
+          - generic [ref=e96]: MORE THAN JUST A MATCH
+          - heading [level=2] [ref=e97]:
+            - text: Because chemistry is about
+            - emphasis [ref=e98]: how you connect.
+          - paragraph [ref=e99]: Designed to make getting to know someone feel warm, real, and a little more human.
+          - list [ref=e100]:
+            - listitem [ref=e101]:
+              - generic [ref=e104]:
+                - strong [ref=e105]: Explore with intention
+                - generic [ref=e106]: Find people you’d genuinely like to know.
+            - listitem [ref=e107]:
+              - generic [ref=e110]:
+                - strong [ref=e111]: Go beyond an introduction
+                - generic [ref=e112]: From a first message to a more personal interaction.
+            - listitem [ref=e113]:
+              - generic [ref=e116]:
+                - strong [ref=e117]: Always on your pace
+                - generic [ref=e118]: Choose the conversations and connections that feel right for you.
+        - generic [ref=e119]:
+          - article [ref=e120]:
+            - heading "From messages to moments." [level=3] [ref=e125]
+            - paragraph [ref=e126]: Take a conversation beyond text with a more personal, face-to-face video introduction.
+          - article [ref=e127]:
+            - heading "Show your interest" [level=3] [ref=e131]
+            - paragraph [ref=e132]: Let someone know they caught your attention.
+          - article [ref=e133]:
+            - heading "Keep talking" [level=3] [ref=e137]
+            - paragraph [ref=e138]: Make room for conversations worth continuing.
+      - generic [ref=e140]:
+        - generic [ref=e141]:
+          - generic [ref=e142]:
+            - generic [ref=e143]: YOUR SPACE, YOUR CHOICE
+            - heading [level=2] [ref=e144]:
+              - text: Good connections begin with
+              - emphasis [ref=e145]: feeling comfortable.
+            - paragraph [ref=e146]: LUVZY is designed around personal choice and respectful interactions. Set your boundaries and connect with confidence.
+            - generic [ref=e147]: Adults-only experience · 18+
+          - generic [ref=e150]:
+            - article [ref=e151]:
+              - generic [ref=e157]:
+                - strong [ref=e158]: Connect on your terms
+                - generic [ref=e159]: Choose when you want to engage and who you want to talk to.
+            - article [ref=e160]:
+              - generic [ref=e164]:
+                - strong [ref=e165]: Respect comes first
+                - generic [ref=e166]: Tools for reporting or blocking unwanted interactions.
+            - article [ref=e167]:
+              - generic [ref=e171]:
+                - strong [ref=e172]: Own your experience
+                - generic [ref=e173]: Stay in control of your profile and the pace of your conversations.
+        - article [ref=e174]:
+          - generic [ref=e181]:
+            - strong [ref=e182]: Clear before you connect
+            - generic [ref=e183]: Some interactions may use coins. Display any applicable cost before a paid call, so members can decide whether to continue. Coin use and availability depend on the feature and account.
+      - generic [ref=e185]:
+        - generic [ref=e186]:
+          - generic [ref=e187]: GOOD TO KNOW
+          - heading [level=2] [ref=e188]:
+            - text: A few things you might be
+            - emphasis [ref=e189]: wondering.
+          - paragraph [ref=e190]: Start your journey with a little more clarity.
+        - generic [ref=e191]:
+          - group [ref=e192]:
+            - generic "Who can use LUVZY? +" [ref=e193] [cursor=pointer]:
+              - text: Who can use LUVZY?
+              - generic [ref=e194]: +
+          - group [ref=e195]:
+            - generic "How do I start connecting with someone? +" [ref=e196] [cursor=pointer]:
+              - text: How do I start connecting with someone?
+              - generic [ref=e197]: +
+          - group [ref=e198]:
+            - generic "Can I meet people through video? +" [ref=e199] [cursor=pointer]:
+              - text: Can I meet people through video?
+              - generic [ref=e200]: +
+          - group [ref=e201]:
+            - generic "What are coins used for? +" [ref=e202] [cursor=pointer]:
+              - text: What are coins used for?
+              - generic [ref=e203]: +
+          - group [ref=e204]:
+            - generic "How do I handle an uncomfortable interaction? +" [ref=e205] [cursor=pointer]:
+              - text: How do I handle an uncomfortable interaction?
+              - generic [ref=e206]: +
+      - generic [ref=e209]:
+        - generic [ref=e210]: YOUR NEXT HELLO STARTS HERE
+        - heading [level=2] [ref=e211]:
+          - text: The right connection could start with
+          - emphasis [ref=e212]: one hello.
+        - paragraph [ref=e213]: Come as you are. Explore profiles, start a conversation, and make moments that feel a little more meaningful.
+        - link "Join LUVZY" [ref=e214] [cursor=pointer]:
+          - /url: /register
+        - generic [ref=e217]: For adults 18+ · Join at your own pace
+  - contentinfo [ref=e218]:
+    - generic [ref=e219]:
+      - generic [ref=e220]:
+        - link [ref=e221] [cursor=pointer]:
+          - /url: /
+          - img "LUVZY" [ref=e222]
+        - paragraph [ref=e223]: More meaningful conversations, more personal connections, and more room to be yourself.
+        - generic [ref=e224]: For adults 18 and above
+      - generic [ref=e227]:
+        - strong [ref=e228]: Explore
+        - link "How it works" [ref=e229] [cursor=pointer]:
+          - /url: "#how-it-works"
+        - link "Features" [ref=e230] [cursor=pointer]:
+          - /url: "#why-luvzy"
+        - link "Safety" [ref=e231] [cursor=pointer]:
+          - /url: "#your-safety"
+      - generic [ref=e232]:
+        - strong [ref=e233]: Connect
+        - link "Create account" [ref=e234] [cursor=pointer]:
+          - /url: /register
+        - link "Sign in" [ref=e235] [cursor=pointer]:
+          - /url: /login
+        - link "Help & FAQ" [ref=e236] [cursor=pointer]:
+          - /url: /help
+        - link "Delete account" [ref=e237] [cursor=pointer]:
+          - /url: /delete-account
+      - generic [ref=e238]:
+        - strong [ref=e239]: Information
+        - link "Privacy policy" [ref=e240] [cursor=pointer]:
+          - /url: /privacy-policy
+        - link "Terms of service" [ref=e241] [cursor=pointer]:
+          - /url: /terms
+        - link "Community Guidelines" [ref=e242] [cursor=pointer]:
+          - /url: /community-guidelines
+      - generic [ref=e243]:
+        - generic [ref=e244]: © 2026 LUVZY. All rights reserved.
+        - generic [ref=e245]: Some features, including calls and coin purchases, are available only when enabled.
+  - status

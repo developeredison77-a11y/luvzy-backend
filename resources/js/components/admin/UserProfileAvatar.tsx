@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-const fallbackImage = '/images/defaults/default-image.png';
+const fallbackImage = '/images/default/default-image.png';
 
 type Props = {
     src: string | null;

@@ -1,0 +1,58 @@
+- generic [ref=f14e3]:
+  - banner [ref=f14e4]:
+    - link "LUVZY home" [ref=f14e5] [cursor=pointer]:
+      - /url: /home
+      - img "LUVZY · Meet, Talk, Connect" [ref=f14e6]
+    - navigation "Main navigation" [ref=f14e7]:
+      - link "Home" [ref=f14e8] [cursor=pointer]:
+        - /url: /home
+      - link "Explore" [ref=f14e12] [cursor=pointer]:
+        - /url: /explore
+      - link "Matches" [ref=f14e16] [cursor=pointer]:
+        - /url: /matches
+      - link "Chats" [ref=f14e19] [cursor=pointer]:
+        - /url: /chats
+      - link "Calls" [ref=f14e22] [cursor=pointer]:
+        - /url: /calls
+      - link "Earnings" [ref=f14e26] [cursor=pointer]:
+        - /url: /earnings
+    - generic [ref=f14e29]:
+      - switch "Online" [checked] [ref=f14e131] [cursor=pointer]
+      - link "Notifications, 0 unread" [ref=f14e32] [cursor=pointer]:
+        - /url: /notifications
+      - link "My profile" [ref=f14e36] [cursor=pointer]:
+        - /url: /profile
+      - button "Open navigation menu" [ref=f14e37] [cursor=pointer]
+  - main [ref=f14e39]:
+    - generic [ref=f14e211]:
+      - generic [ref=f14e214]:
+        - generic [ref=f14e215]: FIND YOUR PEOPLE
+        - heading "Explore" [level=1] [ref=f14e216]
+        - paragraph [ref=f14e217]: Find amazing people in your city and beyond. Chat, call, and make real connections.
+      - generic [ref=f14e218]:
+        - textbox "Search people" [ref=f14e223]:
+          - /placeholder: Search people...
+          - text: QA Registration Member
+        - button "More Filters" [ref=f14e224] [cursor=pointer]
+      - article [ref=f14e228]:
+        - button "View QA Registration Member, 18" [ref=f14e229] [cursor=pointer]:
+          - img "Member profile of QA Registration Member" [ref=f14e230]
+        - generic [ref=f14e235]: Online
+        - generic [ref=f14e237]:
+          - heading [level=2] [ref=f14e238]:
+            - text: QA Registration Member, 18
+            - generic "Verified member" [ref=f14e239]
+          - paragraph [ref=f14e242]
+          - generic "QA Registration Member contact options" [ref=f14e247]:
+            - button "video call with QA Registration Member, Standard interaction · no paid rate" [ref=f14e248] [cursor=pointer]:
+              - generic [ref=f14e252]: Video Call
+            - button "audio call with QA Registration Member, Standard interaction · no paid rate" [ref=f14e253] [cursor=pointer]
+            - link "Chat with QA Registration Member" [ref=f14e256] [cursor=pointer]:
+              - /url: /chats/11
+  - contentinfo [ref=f14e126]:
+    - generic [ref=f14e127]:
+      - link "LUVZY home" [ref=f14e128] [cursor=pointer]:
+        - /url: /
+        - img "LUVZY" [ref=f14e129]
+      - paragraph [ref=f14e130]: © 2026 LUVZY. All rights reserved.
+  - status

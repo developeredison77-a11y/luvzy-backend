@@ -26,7 +26,7 @@ final class ExportUsersRequest extends FormRequest
             'account_type' => ['sometimes', 'nullable', 'in:boy,girl'],
             'from' => ['sometimes', 'nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
             'to' => ['sometimes', 'nullable', 'date_format:Y-m-d', 'before_or_equal:today', 'after_or_equal:from'],
-            'sort' => ['sometimes', 'nullable', 'in:created_at,name,status'],
+            'sort' => ['sometimes', 'nullable', 'in:created_at,name,status,order_number'],
             'direction' => ['sometimes', 'nullable', 'in:asc,desc'],
             'reason' => ['required', 'string', 'min:10', 'max:1000'],
         ];

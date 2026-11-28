@@ -1,0 +1,85 @@
+- generic [ref=e3]:
+  - banner [ref=e4]:
+    - link "LUVZY home" [ref=e5] [cursor=pointer]:
+      - /url: /home
+      - img "LUVZY · Meet, Talk, Connect" [ref=e6]
+    - navigation "Main navigation" [ref=e7]:
+      - link "Home" [ref=e83] [cursor=pointer]:
+        - /url: /home
+      - link "Explore" [ref=e87] [cursor=pointer]:
+        - /url: /explore
+      - link "Matches" [ref=e91] [cursor=pointer]:
+        - /url: /matches
+      - link "Chats" [ref=e94] [cursor=pointer]:
+        - /url: /chats
+      - link "Calls" [ref=e97] [cursor=pointer]:
+        - /url: /calls
+    - generic [ref=e26]:
+      - link "610" [ref=e27] [cursor=pointer]:
+        - /url: /wallet
+      - link "Notifications, 0 unread" [ref=e33] [cursor=pointer]:
+        - /url: /notifications
+      - link "My profile" [ref=e109] [cursor=pointer]:
+        - /url: /profile
+        - text: D
+      - button "Close navigation menu" [expanded] [active] [ref=e152] [cursor=pointer]
+    - navigation "All website sections" [ref=e153]:
+      - link "Home" [ref=e154] [cursor=pointer]:
+        - /url: /home
+      - link "Explore people" [ref=e157] [cursor=pointer]:
+        - /url: /explore
+      - link "Matches" [ref=e160] [cursor=pointer]:
+        - /url: /matches
+      - link "Your likes" [ref=e163] [cursor=pointer]:
+        - /url: /likes
+      - link "Chats" [ref=e166] [cursor=pointer]:
+        - /url: /chats
+      - link "Calls" [ref=e169] [cursor=pointer]:
+        - /url: /calls
+      - link "Coin packages" [ref=e172] [cursor=pointer]:
+        - /url: /wallet
+      - link "Featured Spotlight" [ref=e175] [cursor=pointer]:
+        - /url: /featured-spotlight
+      - link "Notifications" [ref=e178] [cursor=pointer]:
+        - /url: /notifications
+      - link "My profile" [ref=e181] [cursor=pointer]:
+        - /url: /profile
+      - link "Settings" [ref=e184] [cursor=pointer]:
+        - /url: /settings
+      - link "Safety center" [ref=e187] [cursor=pointer]:
+        - /url: /safety
+      - link "Help & FAQ" [ref=e190] [cursor=pointer]:
+        - /url: /help
+      - link "Preferences" [ref=e193] [cursor=pointer]:
+        - /url: /settings
+  - main [ref=e40]:
+    - generic [ref=e112]:
+      - generic [ref=e113]:
+        - generic [ref=e114]:
+          - generic [ref=e115]: COIN STORE
+          - heading "Coin packages" [level=1] [ref=e116]
+          - paragraph [ref=e117]: Choose a package to add coins for calls and chat. Your wallet balance and activity are shown here.
+        - generic [ref=e118]: DEMO CHECKOUT
+      - generic [ref=e119]:
+        - generic [ref=e120]: Your balance
+        - strong [ref=e126]: 610 coins
+        - paragraph [ref=e127]: Coins are for calls and chat packages only. They cannot be withdrawn.
+      - article [ref=e129]:
+        - generic [ref=e130]: MOST POPULAR
+        - heading "🪙 110 coins" [level=2] [ref=e131]
+        - paragraph [ref=e132]: "Price: ₹20 · includes 10 bonus"
+        - button "Buy coins" [ref=e133] [cursor=pointer]
+        - generic [ref=e134]: "Demo only: no payment will be charged."
+      - status [ref=e135]: Demo purchases do not charge a payment method. Coins are credited to your wallet immediately.
+      - region "Transaction history" [ref=e136]:
+        - heading "Transaction history" [level=2] [ref=e138]
+        - status [ref=e142]:
+          - strong [ref=e147]: No transactions yet
+          - generic [ref=e148]: Coin purchases and spending will appear here.
+  - contentinfo [ref=e78]:
+    - generic [ref=e79]:
+      - link "LUVZY home" [ref=e149] [cursor=pointer]:
+        - /url: /
+        - img "LUVZY" [ref=e150]
+      - paragraph [ref=e151]: © 2026 LUVZY. All rights reserved.
+  - status

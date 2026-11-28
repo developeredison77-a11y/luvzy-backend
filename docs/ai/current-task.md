@@ -1,4 +1,554 @@
+## 2026-11-27 — AI draft generation in progress
+
+- Owner authorized generating translations without approved source files. English catalogue remains the source of truth. Added 833 missing AI drafts; all 12 registration modules and small payment/withdrawal/OTP modules now have drafts. No non-English locale is complete, approved, active, or published. See `localization-progress.md` for counts and checks.
+- Next: generate remaining 39,469 values in bounded language/module batches; then obtain native/legal/financial review, publish, and perform end-to-end verification. Preserve existing dirty work.
+
+## 2026-11-26 — Thirteen-language localization continuation
+
+- User now requests en/ml/hi/ta/kn/te/bn/mr/gu/pa/ur/or/as across backend, admin, web and app. This supersedes the seven-language scope below. English is the global fallback; each registration choice is the user's default after login.
+- Phase record, coverage and remaining gates: `docs/ai/localization-progress.md`. Existing uncommitted work preserved. No non-English translation published.
+
+## 2026-11-26 — Seven-language scope, Codex inline
+
+- User now requests only en/ml/hi/ta/kn/te/bn (Bengali); no delegates. Supersedes the earlier 23-language scope.
+- Recovered unrecorded prior work: local canonical sync published English v1; Malayalam Home draft has 138 entries; strict catalogue coverage command and tests exist but require re-verification.
+- In progress: archive unsupported languages without deleting historical records; update seven-language regression coverage; continue real draft catalogues. Preserve review/publication safeguards and existing UI.
+- Pending: complete six non-English catalogues, native/legal review and publication, browser coverage. Independent level-3 gates unavailable under no-delegation instruction.
+
+## 2026-11-25T02:15:25Z — Follow-up to user screenshots
+
+- Rechecked the running `127.0.0.1:8002` service: local DB has 23 language rows; public languages and Malayalam bundle endpoints return 200. Admin controller is unfiltered by default; `LanguageManagementTest` asserts 23 rows. The screenshot's one-row result is stale relative to current server state; refresh `/admin/languages` to reload Inertia props.
+- Reproduced customer flow in Chrome: 23 locale options; selecting Malayalam stores `ml`, sets document `lang=ml`, but headline remains English because Malayalam is inactive/unpublished and bundle `revision=0.0` contains English fallback messages. No reviewed Malayalam translation pack exists.
+- No code edits in this follow-up. No design or data changes. Do not claim the interface is translated or production ready. Next: publish only reviewed translation packs; rerun customer and authenticated admin browser checks after reload.
+
+## 2026-11-25 locale-404 follow-up — Codex (supersedes the stale English-only availability status below)
+
+- **Scope:** fix configured locales returning 404 and verify language switching; risk level 3 (public localization APIs, account preferences, registration).
+- **Done:** public locale/version APIs expose every configured locale; bundles provide explicit English fallback for inactive/unpublished locales and preserve direction/plural metadata; unknown locale codes still 404. Registration, request locale and account preference accept configured locales. Added idempotent migration to insert missing language reference rows. Applied only to local environment; no production data touched.
+- **Verified:** all 23 bundle endpoints return 200; all 23 options selected in browser with correct `lang`/`dir` (three RTL); four legal/FAQ APIs return all expected sections for all locales with fallback metadata. Backend Localization suite: 279 tests / 5,313 assertions. Website i18n tests: 177 pass; TypeScript clean. Full website suite has 5 failures (details in `verification.md`). Flutter commands blocked by host macOS 13 vs Flutter minimum 14.
+- **Still open:** translated packs are absent; non-English text remains English fallback. Native/legal translation review, authenticated routes, independent level-3 tester/security/judge, legal entity/address placeholders, and delete-account recovery remain outstanding. Production readiness is not established.
+- **Evidence:** `docs/ai/browser-all-pages-localization.md` and latest entries in `docs/ai/verification.md`.
+
+## Browser verification checkpoint — 2026-11-25T01:27:40+00:00 (superseded for locale availability)
+
+- Customer website browser check completed for public routes and responsive widths; detailed evidence in `browser-all-pages-localization.md`. English only is active. All 22 non-English bundle requests return `locale_not_available`; protected pages could not be accessed without a signed-in test account. No database or account mutations.
+- Open findings: non-English visual/function verification blocked; legal operator/address placeholders; account-recovery form disconnected.
+
+## Team blocked — 2026-11-24T20:04:40+00:00
+
+- Both authorized Claude delegates terminated before tool execution due to the weekly usage limit. Malayalam draft file count is zero and no report was created. RTL verification and Malayalam draft creation remain unfinished. No delegate remains running; no automatic retry is scheduled.
+- Reported Claude reset: 2026-11-25 10:30 Asia/Kolkata. Codex delegation last failed workspace routing discovery. User authorization for Claude persists.
+- Next: when delegation is available, start new scoped R and Malayalam tasks, then complete remaining translation batches and independent QA/security/judge. Preserve verified C2 consolidation and existing dirty work.
+
+## Delegation failure — 2026-11-24T20:04:06+00:00
+
+- Claude RTL specialist failed before executing any tools or edits. Terminal history reports weekly usage limit, reset 2026-11-25 10:30 Asia/Kolkata. R remains unfinished; no result accepted.
+- Malayalam delegate has not yet delivered a terminal result to the lead; do not poll or assume completion. Await its completion event.
+- User authorization to use Claude persists. Codex delegation last reported workspace routing discovery timeout. No replacement provider or CLI fallback started.
+
+## Team continuation — 2026-11-24T20:02:59+00:00 — Codex lead
+
+- User explicitly authorized the Claude team for remaining delegated implementation and independent reviews. The prior provider-choice blocker is resolved; no further approval needed for this provider choice.
+- Planned parallel ownership: Claude Sonnet finishes R (website RTL/script CSS, browser checks, focused tests/report); Claude Opus creates the Malayalam draft pack (only drafts/ml and its report). Both preserve existing source/catalogue and do not publish. C2 already verified.
+- After results: inspect changed-file scope, rerun decisive checks, finish remaining locale batches, then separate tester/reviewer/security and final judge. Human native/legal review remains required before publication.
+
+## Recovery checkpoint — 2026-11-24T20:01:08+00:00 — Codex
+
+- Resumed after the delegated R/C2 run failed at the provider usage limit. Inspected its terminal history and compared all current tracked/untracked file hashes with its baseline: exactly 35 paths changed, all within catalogue scope (12 staging removals, 23 module files); no UI or other source edits by that delegate.
+- C2 consolidation is now verified: 2989 non-document keys in 23 module files; 530 document keys unchanged. Canonical export equals pre-consolidation export exactly across all 3519 keys, including metadata and source hashes. Website and Flutter generated fallbacks pass drift checks without regeneration.
+- Focused backend Catalogue, LegalDocument and HostTermsLocalization suites pass: 59 tests, 3127 assertions. Catalogue validator reports zero errors/warnings. No translation draft files exist yet.
+- R visual verification, draft production, independent tester/reviewer/security and final judge remain pending. Overall risk level 3; production readiness not established.
+- Delegation blocker: Codex capability probe reports `workspace routing discovery timed out` and canRunChildTask=false. Claude is listed as available; requested the user's choice before switching provider, as required by T3 orchestration. No replacement agent or provider switch started. Continue authorized independent work while awaiting that choice.
+- Branch main, HEAD 577f06e; preserve all existing work. Snapshot /tmp/luvzy-resume-nov25-snapshot.txt. No commits, configured database mutations or deployments.
+
+## Recovery checkpoint — 2026-11-24T13:54:56+00:00 — Codex
+
+- Active task: centralized localization (2026-11-24 request), not the completed earlier audit or Host Terms UI requests. Owner: Codex. Risk level 3.
+- Recovered the final previous-run reports and checked source: W2c, W3b and B5 finished; their code is present. R (RTL/script CSS) was interrupted during browser verification. Prior handoffs and the Progress/Next lines below are stale for localization; this checkpoint supersedes those progress claims.
+- Current-session verification: website TypeScript clean; 58 focused Host Terms, accessibility, App section C and legal-document tests passed. Backend Localization and Admin/Localization suites: 351 tests passed, 6152 assertions. English catalogue: 3519 distinct keys, no conflicting values. Full regression, Flutter checks and independent review are not yet repeated.
+- Remaining: finish RTL/script and English visual-parity verification; consolidate staging catalogue and regenerate/check both fallbacks; audit remaining hardcoded text; create reviewed-as-draft translations (draft directory currently absent); independent tester/reviewer/security, browser/mobile verification, final judge.
+- Preserve the extensive existing dirty tree, including existing deletions. Branch main, HEAD 577f06e. Recovery snapshot: /tmp/luvzy-resume-snapshot.txt. No commit, push, deploy or configured database mutation.
+- Next action: delegate completion of R and C2 with bounded file ownership, then inspect scope and rerun decisive checks before the translation and QA phases.
+
+# Current task — Centralized multilingual localization (backend, admin, website, Flutter) — 2026-11-24
+
+- **Provider:** Claude Code (orchestrator). **Risk level:** 3 — migrations, new public + member APIs, admin permissions, registration change, legal/consent content.
+- **Request (summary):** backend is the single source of truth for 23 languages (English default/fallback, Malayalam second) and all translations; admin Language & Translation Management (stats, CRUD, order, activate, draft → review → publish, preview, import/export, versions, rollback, audit); public versioned APIs (languages, bundles, versions, ETag, cache, rate limit) + authenticated preference API; registration collects preferred app language; website + Flutter fetch/cache/apply bundles with a minimal bundled English fallback, searchable selector (landing/header, app welcome, registration, settings), RTL; localize every user-facing screen + backend messages/notifications (recipient's language); translations for all languages, non-English kept in draft for native/legal review; preserve UI and all verified behaviour.
+- **Environment limits:** no Android/iOS emulator or device (flutter devices: macOS desktop + Chrome only; the app has no macos/web targets). Flutter verification = widget/integration tests + rendered screenshots unless the owner provides a device.
+- **Phases:** 1 audit + architecture → 2 DB/seeders → 3 admin module → 4 APIs/cache → 5 website → 6 Flutter → 7 registration/preferences → 8 backend messages/notifications/legal → 9 translations + UI verification → 10 security/perf/regression/judge.
+- **Progress:** Phase 1 done (plan + UX + audit in `localization-plan.md`; db-architect corrections applied in B1a; string rules in `localization-migration-rules.md`). Done: W1 website runtime (src/i18n, selector, customerApi), F1 Flutter runtime (lib/core/localization, delegates, sheet), B1a backend core (7 migrations + permissions, models, services, commands, seeders; 188 tests), W2a (App.tsx top → directoryHeading + selector placements), W3 part 1 (other website pages/services, legal page chrome), F2 + F3 (all Flutter features). Catalogue staging files: web-runtime, app-runtime, web-app-a, web-pages, app-a, app-b. Checks at that point: backend 1202 tests / 3 known failures; website 597 tests / 5 known failures; Flutter 413/413, analyze clean.
+- **Next:** B1b (public APIs, locale middleware, DB translation loader, preference API, registration) ‖ B2 (admin module) ‖ W2b (App.tsx ProfileDirectoryPage → CallsPage); then B3 (legal documents + Host Terms), B4 (server messages/notifications/SMS), W2c (App.tsx EarningsPage → end + Settings placement), W3 part 2 (legal pages from the document endpoint), R (RTL/script CSS), translations, QA.
+
+# Current task — 6 UI/admin fixes (parallel with Host Terms) — 2026-11-24
+
+- **Risk level:** 2. **Request:** (1) /explore skeleton ≠ loaded cards (button shape); (2) /home Active users click doesn't open profile; (3) /likes skeleton should match content, same approach as /explore; (4) /matches skeleton ≠ loaded (button shape); (5) /settings "visible in explore" — verify end to end, fix; (6) admin /dashboard: Total earnings, Host earned, LUVZY earned (no GST).
+- **Assignment:** frontend-react → 1–5 (website only; backend changes for 5 reported, not applied, because the Host Terms backend developer is editing backend files); backend-laravel → 6 (DashboardController, Dashboard.tsx, tests; no npm build until both backend developers finish).
+- **Definitions for 6:** Total = gross INR value of Coins spent on paid chats/calls; Host = host share credited; LUVZY = Total − Host (reconciles in paise).
+- **Status:** DONE — judge PASS. Fixes 1–4 website skeletons/aria-hidden, 2 active profile id/handle (backend) + button (website), 5 read-only by design (decision 2026-11-21), 6 PlatformEarningsService + dashboard cards (wallets.view). Live: ₹138.00 = ₹41.40 + ₹96.60.
+
+# Current task — Host Terms & Conditions + recorded host consent — 2026-11-24
+
+- **Provider:** Claude Code (orchestrator). **Risk level:** 3 — legal consent records, migration, new member API, admin approval guard, access lock.
+- **Request:** add a dedicated Host Terms & Conditions section to the website Terms (facts from code/config only; flag undefined rules), disclose compensated hosts to paying members; one required checkbox on `/verification-pending` (Terms + Privacy links, notice); backend: persist acceptance (version, time, evidence), validate server-side, block admin approval without current acceptance, show status in admin user details, idempotent, old users never treated as accepted.
+- **User decisions (2026-11-24):** already-approved girls without acceptance are LOCKED like pending (403 `host_terms_required`) until they accept on the website (app-only hosts locked out — accepted by user). One checkbox + privacy notice (no separate data-processing checkbox; flag DPDP for legal).
+- **Facts used in the Terms (from DB/code):** plans Friendly/Standard/Premium 10/15/20 coins per 20-message pack, audio 20/30/40, video 40/60/80 coins/min, host share 30% each (host_call_plans); coin value ₹0.20 (RevenueShareCalculator default; no saved revision locally); plan change every 7 days; min withdrawal = admin setting (unset locally; admin default 50000 paise) → Terms point to the Earnings page; manual withdrawal review, bank account checked by hand; refund/chargeback → earnings hold; no recording/encryption configured; photos approved before public; 3 missed calls → offline.
+- **Done so far:** website `terms-of-service-content.json` (hostTermsVersion 2026-11-24, hostTermsSha256 = sha256(JSON.stringify(host-terms section)), new `host-terms` section with 10 `subsections`, disclosure paragraph in `what-luvzy-provides`, earnings section points to Host Terms) and `privacy-policy-content.json` (agreement records row in collection + retention tables). Backups /tmp/terms-before.json, /tmp/privacy-before.json.
+- **Progress (2026-11-24):** implemented (backend: user_agreement_acceptances table, config/legal.php, HostTermsService, POST /api/v1/host-terms/acceptance, payload host_terms, lock + allowlist incl. host earnings/payout/withdrawal routes for the terms lock only, admin approval guard + Show.tsx status, chat/list exposure fixes, idempotent replays before eligibility; website: Terms subsections, consent block, accountGated routing, /earnings reachable when terms-locked). Tester PASS, security PASS (mediums fixed or flagged), reviewer FAIL→fixed→re-review PASS, ui-verifier PASS (52 screenshots .playwright-mcp/verify-*.png). Terms hash now 590e757a… (JSON + config in sync). Open: Home dashboard `people` list still shows a locked host online (no actions); retention period, grievance details, trustProxies, TDS, effective_from notice → owner/legal.
+- **Original next:** backend-laravel (table `user_agreement_acceptances`, config/legal.php, HostTermsService, POST /api/v1/host-terms/acceptance, payloads, middleware lock, approval guard, admin Show) ‖ frontend-react (Terms subsections renderer, consent block on /verification-pending, routing for host_terms_required) → tester + reviewer + security → fixes → ui-verifier/live → judge.
+- **Status:** DONE — judge PASS (2026-11-24). Post-judge: header chip shows "Host Terms required" for verified hosts who must re-accept. Not committed.
+
+# Current task — Full-screen premium call interface (website + Android) — 2026-11-23
+
+- **Provider:** Claude Code (orchestrator). **Risk level:** 2 — UI redesign of the live call screens; media cleanup touched; no billing/API/schema change.
+- **Request:** replace the centred call popup with a full-screen call UI (web full viewport + optional browser fullscreen; Android full-screen page): remote video full-bleed, draggable local preview, peer name/photo/status/duration/rate/balance, animated ringing avatar (no fake remote video), bottom controls (Mute, Camera, Switch camera, Speaker, red End call), low-balance warning, audio-only avatar screen, responsive, no accidental end (outside click / Escape), tracks released on end. Preserve all call logic.
+- **Baseline (before, live real Agora web↔web):** calls #14 video answered+ended, #15 audio answered+ended by her, #16 declined, #17 cancelled — all OK; Escape/outside click did not end the call; no video elements left. Screenshots /tmp/luvzy-e2e/before-*.png. Member #1 coins 390 before this task; girl #2 earnings 1560 before.
+- **Plan:** website `ActiveCallDialog` + incoming popup → full-screen `nc-callscreen` (new CSS file), speaker on/off = remote audio volume (callSession), no close-X; Flutter `CallPreviewScreen` + incoming sheet → full-screen redesign with draggable local preview. Accessible names kept (Mute/Unmute, Camera off/on, End call, Cancel call, Accept, Decline; dialog name contains "Video call"/"Audio call").
+- **Status:** DONE (not committed). Web reviewer PASS (Decline-focus medium + 3 lows fixed); Flutter reviewer PASS (4 mediums fixed: live-region clock, keyboard over ring buttons, blur/repaint cost, preview slots); judge PASS. Post-judge fix: avatar stays until the first remote video frame (a slow Agora edge left a black full screen for ~20 s once). Website: tsc OK, eslint 1 known warning, vitest 382 + 5 known failures, build OK. Flutter: format/analyze clean, 260/260. No Android device — widget tests + rendered screenshots only.
+
+# Current task — Calling: coin exhaustion ends calls at once, 3 missed calls → offline, scenario audit — 2026-11-23
+
+- **Request:** verify gaps/security in calling; correct billing + balance checks; warn before coins run out; end the call without delay when coins are empty; set a girl offline after 3 consecutive unanswered calls; check all call scenarios.
+- **Audit result:** billing math, wallet locking and the low-balance warning (web + app, last paid minute with countdown) were already correct. Gaps: end could lag the paid horizon by up to ~5 s (client early beat) or up to ~60 s (sweeper/token) if the caller's app stopped; no missed-call rule; the website incoming popup polled every 15 s (none at all with realtime), so an expired ring stayed on screen.
+- **Changes (level 3, billing):**
+  - Backend: `SettleCallAtFundedHorizon` job queued (after commit, delay = funded_until) when a charge leaves balance < rate → `CallService::settleNow()` ends it as `insufficient_balance` at the horizon and broadcasts to both; `sweep()` and `markMissed()` broadcast to both; `seconds_remaining` rounded up (µs); new `MissedCallPresenceGuard` (every 3rd consecutive miss → offline + `call.auto_offline` notice + broadcasts); admin presence change also tells the member; "an audio call" grammar.
+  - Website: exact-horizon heartbeat timer + 1 s retry gap; realtime `calls`/`wallet` hints sync the active call; incoming popup polls 3 s (realtime down or ring shown) / 30 s safety; header re-reads presence on realtime.
+  - Flutter: exact-horizon timer + 1 s gap; profile reload when a ring disappears unanswered.
+- **Review fixes:** settle job delay rounded up to the next whole second and queued for every paid minute; call routes broadcast to the other participant only when the status changed (hide → actor only); website incoming-call hints merged to ≤1 poll per 2 s; Flutter re-reads presence when polling starts (foreground / after a call); new calls announced to the callee however addressed.
+- **Status:** DONE. Tester PASS, reviewer findings fixed, security PASS (medium/low fixed), judge PASS. Backend 955 (3 known failures), Pint clean; website tsc OK, eslint 1 known warning, vitest 375 + 5 known failures (3 incoming-call failures fixed), build OK; Flutter format/analyze clean, 229/229. Live real-Agora web↔web: 3rd missed → offline; low-balance calls #10/#11 ended with ended_at == funded_until, client closed ≤1 s after, toast shown. Not committed.
+- **Open product choices (for the owner):** decline resets the run; caller-cancelled rings don't count; misses before she went offline herself still count; one caller can trigger it. Production needs a queue worker for the server-side end and realtime hints.
+- **Local test data:** calls #7–#11 (member #1 → girl #2); member #1 coins 430 → 390 (held 400 and released in full via `admin_adjustment` ledger rows `qa:low-balance-*:20261123`); girl #2 earnings 1320 → 1560 paise; girl #2 got 3 missed-call notices + 1 auto-offline notice; her presence restored to online.
+
+# Current task — Agora RTC: complete and harden calling (backend, website, Android) — 2026-11-22
+
+- **Provider:** Claude Code (orchestrator). **Risk level:** 3 — calls, coin billing, host earnings, public webhook, native Android config.
+- **Finding:** Agora is already integrated end to end (AccessToken2 PHP builder, `CallService` state machine with locks/idempotency, prepaid per-minute billing + host earnings, token TTL capped at the paid horizon, `calls:sweep`, website `callSession.ts` on agora-rtc-sdk-ng 4.24.10, Flutter `agora_rtc_engine` 6.6.4). `.env` already has AGORA_APP_ID/AGORA_APP_CERTIFICATE (32-hex each, values never printed). Config lives in `config/agora.php` (existing convention; not duplicated into services.php).
+- **Gaps to close (plan):**
+  - B1 Channel ban on every terminal transition via Agora REST kicking-rule (cname, join_channel), queued after commit; off unless AGORA_CUSTOMER_ID/SECRET set.
+  - B2 Signed NCS webhook `POST /api/v1/agora/notifications` (Agora-Signature-V2 HMAC-SHA256); event 108 leave with reason 1/3/12 settles up to Agora's `ts` and ends the call; off unless AGORA_NCS_SECRET set.
+  - W1-W4 website: peer-drop grace (ServerTimeOut), server-checked conclusion on DISCONNECTED/token expiry, renewal retries, immediate heartbeat when paid time hits 0.
+  - F1-F7 Flutter: same as website + speaker toggle + Android foreground service (microphone/camera) during calls.
+- **Environment limits:** no Android device/emulator attached; system Flutter needs macOS 14 → use pinned `~/development/flutter-3.32.8`. Baselines: backend Call|Agora 175/175, Flutter analyze clean + 199/199.
+- **Status:** Implemented, reviewed (tester/reviewer/security/second-opinion), one fix round applied, live-verified on real Agora (web↔web). Judge PASS. Not committed. Open: Android device testing; owner must supply AGORA_CUSTOMER_ID/AGORA_CUSTOMER_SECRET (channel ban) and AGORA_NCS_SECRET + console webhook (NCS) to switch those features on; 3 stale incoming-call vitest cases (pre-existing).
+
+# Current task — Girls wait for admin verification before using the app — 2026-11-22
+
+- **Provider:** Claude Code (orchestrator). **Risk level:** 3 — access control on member APIs, admin action, realtime.
+- **Request:** A girl who registers must not reach Home until an admin verifies her (Admin → Users → verification). Real-time. A waiting page. Boys stay verified at sign-up (already the case: `CustomerRegistrationService::isVerifiedByDefault`).
+- **Plan:** Backend `member.verified` middleware (403 `code: verification_pending`) on the member API groups (api.php, api_calls.php, api_wallet.php) with an allowlist: auth/me + logout (website + app), support requests, account deletion, own profile photo. `verification_status` (`verified`/`pending`) in the three user payloads. Admin verification toggle: `MemberPageUpdated(user, ['account'])`, a notification on approval, end active calls on revoke. Audience channel refused while pending. Website: `/verification-pending` page (live via realtime `account` + polling fallback), Protected routes redirect pending girls there; 403 `verification_pending` triggers a re-check.
+- **Defaults chosen (not asked):** while waiting she can use Contact us, Help/legal pages, Delete account and Sign out; nothing else. Only girls are gated (an admin-unverified boy keeps today's behaviour). Flutter app (`luvzy-app`) has no waiting screen yet: it will get 403 `verification_pending` for a pending girl.
+- **Status:** Done. Tester (backend + website) PASS, reviewer PASS, security PASS (findings fixed), judge NEEDS-FIX only for Pint on bootstrap/app.php → fixed (imports), so PASS. Not committed. Open follow-ups for the user: Flutter app waiting screen; presence stays 'online' from sign-up; existing unverified girls are locked out on deploy; withdrawal approval does not re-check verification.
+
+# Current task — Laravel Reverb real-time linking — 2026-11-20
+
+- **Provider:** Codex. **Risk level:** 3 — authenticated channels, chat, calls, wallet, and private member data.
+- **Goal:** Install Reverb, connect website pages without reloads, and use the configured local credentials safely.
+- **Status:** Implemented and verified locally with a real database member login. Private channels authenticate and notification updates work live. Story upload/comment routes map to audience broadcasts; the logged-in DB profile cannot pass story-feed eligibility because its city is blank, so a real story mutation was not browser-tested.
+- **Done:** Installed Reverb; private per-member and audience-role channels; resource-only post-commit events; linked local website public key; CSRF bootstrap and credentialed auth; fixed website to subscribe to its own audience role; REST refresh hooks and fallbacks.
+- **Verification:** Both user and audience channels receive Pusher subscription success in Chromium. A queued notification updated the Notifications page and unread count 0→1; after deleting the temporary test row and dispatching refresh, count returned to 0. The Home story feed listener refreshes on `stories`; an open comment panel now refreshes comments and expanded replies. Focused backend tests, PHP lint/Pint, website build and scoped lint pass. Story API returns 403 for current DB member at `StoryFeedService::mayDiscover` because profile city is blank.
+- **Limit:** No independent Level 3 reviewer/tester/judge tool was available. Production WSS/reverse-proxy and supervised queue/Reverb deployment remain environment setup.
+- **Next:** Deploy matching Reverb credentials and supervised Reverb/queue processes per `docs/realtime.md`; no local code blocker remains.
+
+# Current task — City-free Explore eligibility and paginated favorites — 2026-11-20
+
+- **Provider:** Codex. **Risk level:** 3 — authenticated profile discovery, counterpart eligibility, and private profile data.
+- **Goal:** Let Explore, Favorites, and Likes load cityless live profiles for both account types; keep verified opposite-type eligibility and efficient pagination.
+- **Status:** Implemented. Local live-browser checks and focused backend tests pass.
+- **Changes:** Explore no longer requires city for viewers or candidates, and it no longer loads all profiles to build unused City/Interest facets. Favorites use correlated `EXISTS` instead of plucking IDs. Pagination remains server-side. Boy profiles with no DOB follow the existing adult-consent policy; known underage profiles remain excluded. Profile details/photos from these lists use the same city-free counterpart eligibility.
+- **Verification:** Five focused `WebsiteHomeApiTest` cases PASS (84 assertions); website browser tested both account types and all three pages against the local live database. Details and limits are in the sibling website worktree's `docs/ai/verification.md`.
+- **Database evidence:** Local read-only `EXPLAIN` used `user_interactions_unique` and `user_profiles_user_id_unique` for the favorites query. It sorted the small matching set for deterministic ordering; production-scale load was not measured.
+- **Limit:** Live result counts are below 24, so page 2 was not exercised against live data; mocked scroll test passes. Independent level-3 reviewer/judge unavailable.
+- **Next:** None for implementation.
+
+# Current task — Story publishing limits and upload feedback — 2026-11-20
+
+- **Provider:** Codex. **Risk level:** 3 — media uploads and publishing.
+- **Goal:** Keep story uploads instant; use 10 MB image / 40 MB video configured limits and clear validation messages.
+- **Status:** Code complete; local database migration and configured-server smoke test remain pending.
+- **Done:** Confirmed `StoryController::store` stores stories as `approved` and responds 201. Raised fresh-install defaults, added an additive migration for untouched existing defaults, updated docs and frontend defaults/tests. Backend upload errors already return clear type/size/transport messages; website shows dynamic server limits.
+- **Verified:** `StoryInstantPublishAndAdminVisibilityTest` 25 passed (406 assertions); website `home.test.tsx` 34 passed; Playwright story flows 14 passed; Pint and whitespace checks pass.
+- **Finding:** The direct PHP CLI reports `upload_max_filesize=2M` and `post_max_size=2M`, so effective limits are capped until the PHP process serving the API loads the configured 40M/48M settings. No configured database was touched.
+- **Next:** Apply migration `2026_11_20_000003_raise_default_story_upload_limits.php` to the intended database after the existing migration backup/process, confirm the API settings endpoint advertises 10 MB/40 MB under the serving runtime, then upload a real image and confirm it appears immediately.
+
+# Current task — Website /home: skeleton, instant stories, admin story hide/show/soft delete, favorites link, responsive — 2026-11-19
+
+- **Provider:** Claude Code (orchestrator). **Risk level:** 3 — uploads, admin permissions, additive migration (stories visibility and soft deletes).
+- **Findings:**
+  - Story uploads default to `pending` (`media_review_required` defaults to true), so they never appear in the feed.
+  - Local PHP `upload_max_filesize`=2M and `post_max_size`=8M are below the 35 MB video limit; larger uploads are dropped by PHP.
+  - Website `uploadHomeStory` never settles on a non-JSON error, so the dialog hangs.
+  - A member with an active story has no way to add another.
+  - The favorites API has no numeric `id`, and favorites cards are not clickable.
+  - Spotlight has no loading skeleton.
+- **Plan:**
+  - Backend agent: stories publish instantly (`media_review_required` stays for profile photos only); effective upload limits in the settings endpoint; JSON 413; migration for `hidden_at`/`hidden_by`/`deleted_at`/`deleted_by`; admin hide/show and soft delete (permission `stories.remove`) with audit; admin list shows all stories with visibility/deleted filters; `id` added to favorites; tests.
+  - Website agent: full /home skeleton, upload robustness and client-side limit checks, story shows instantly, add-another-story control, favorites cards link to `/home/profile/{id}`, responsive audit from 320 to 1920 px; tests.
+  - Then an isolated browser run (sqlite at /tmp, backend on :8010, Vite on :5174) without touching the configured DB or :8002; then tester, reviewer and security, then judge.
+- **Round 1 results:**
+  - Backend: 459 tests pass, plus the tester's file (63 tests, 1 bug found).
+  - Website: Vitest 109, Playwright 35.
+  - Browser run on the isolated stack (:8011/:5174): every requested feature passes.
+- **Security: FAIL.**
+  - Instant publish has no safety net.
+  - EXIF/GPS metadata leaks to other members.
+  - Block bypass in home lists.
+  - Generic 404 bodies, ffprobe hardening, feed host-plan rule, trashed-media retention.
+- **Review: PASS** with medium findings:
+  - The dashboard's active-stories count is wrong.
+  - Favorites drops non-openable entries.
+- **Fix round 2 in progress (backend and website):**
+  - Auto-hide after N distinct reports.
+  - Strip media metadata.
+  - Block filters on lists and interactions.
+  - Generic 404.
+  - Favorites keep every entry; `id`/`can_open` set only when the profile opens.
+  - Dashboard counts fixed.
+  - Chat search 422 fixed.
+  - Admin Show page moderation card limited to legacy pending stories.
+  - Website: abortable upload, 401 handling, deduplicated requests, viewer arrow icons, tap targets, sticky dialog footer.
+- **Round 2 verified:**
+  - Security re-review: PASS; all 7 original findings closed or partial.
+  - Tester: PASS (backend 577, Vitest 130, Playwright 41, Flutter 199, CSS append-only).
+  - Browser re-check on the isolated stack: PASS for 10 items. Covers EXIF removal on served media, auto-hide, blocks, cancel, tap targets, viewer arrows.
+- **Round 3 (final):**
+  - Backend: GD memory guard and temp clean-up; admin hide/show history rows, and auto-hide respects an admin show; `hiddenBySystem` taken from history; admin-uploaded photos stripped, plus a one-off command `media:strip-profile-images --dry-run` (never run on real data); block filter on story comments; video stream mapping, pinned input format and post-remux duration check; toast copy fixed.
+  - Backend tests: 599 pass.
+  - Website: no cancel once the body is sent (Processing state); reaction requests serialized.
+  - Website tests: Vitest 137, Playwright 44.
+- **Status:** judge PASS (2026-11-20). Not yet applied to the local MySQL: the 2 pending migrations `2026_11_20_000001` and `2026_11_20_000002` (the user runs them). php.ini upload limits (2M/8M) must be raised on the 8002 server for videos.
+
+# Current task — Full audit, Razorpay coin purchases, Agora calling, dynamic completion — 2026-11-19
+
+- **Provider:** Claude Code (orchestrator, Opus). **Risk level:** 3 — payments, wallet ledger, calls billing, auth, migrations.
+- **Backup:** pre-change snapshot of the whole uncommitted tree at `~/luvzy-backups/luvzy-pre-audit-2026-11-19.tgz` (local only).
+- **Baseline (this session):** backend `php artisan test` 159 pass / 2 fail (AdminDashboardFiltersTest summary, AdminRoleManagementTest last super admin); website Vitest 23 pass / 4 fail, `tsc -b` clean; Flutter analyze clean, 13 tests pass.
+- **Contract:** `docs/payments-and-calls-api.md` (wallet, Razorpay, Agora calls, ledger reference types).
+- **Shared services written by orchestrator:** `app/Services/Wallet/MemberWalletService.php` (idempotent locked postings, lazy wallet creation), `HostEarningsCreditService.php` (host share = coins x coin.inr_per_coin x commission snapshot), `InsufficientWalletBalance.php`. Route files `routes/api_wallet.php`, `routes/api_calls.php` required from `routes/api.php`.
+- **Plan:** B1 wallet + Razorpay (backend) ‖ B2 Agora calls + billing + real host earnings (backend) ‖ F1 website wallet/calls/chat wiring ‖ M1 Flutter auth fixes + wallet + calls; then round 2 (remaining demo areas: block list, user reports, account deletion request, edit profile/settings, Flutter discovery/chat/earnings), then tester + reviewer + security + second-opinion, fixes, judge.
+- **Constraints:** preserve design exactly; do not touch configured DB (tests use sqlite memory); `CITIES_MODULE_DROP_APPROVED` guard stays; no commits.
+- **Round 1 done (2026-11-19, verified by orchestrator):** B1 wallet API + Razorpay orders/verify/failure/webhook/refund clawback, coin wallet at registration, lazy wallets for chat/spotlight, chat extension host earnings. B2 Agora AccessToken2 port (official vectors pass), call lifecycle + per-minute prepaid billing + sweeper + missed-call notification (migration makes user_notifications.campaign_run_id nullable), real host earnings API. F1 website wallet/Razorpay Checkout, Agora calls (lazy agora-rtc-sdk-ng 4.24.10), incoming popup, call history, chat top-up link, logout fix, stale tests updated. M1 Flutter session bootstrap, free-text city (cities API removed), wallet + razorpay_flutter 1.4.7, calls + agora_rtc_engine 6.6.4, permission_handler 12.0.1, Android/iOS permissions.
+- **Checks re-run by orchestrator:** backend 249 pass / 2 known fails; website tsc OK, eslint 0, vitest 59/59; Flutter analyze clean, test 65/65; (agent-run) website build + Playwright 14/14, Flutter `build apk --debug` OK.
+- **Round 2-3 done (verified by orchestrator):** B3 safety (blocked list/unblock fix/user reports), account closure (status `suspended`, tokens+session revoked), inbox notifications for story/withdrawal/purchase/missed-call events (migration 2026_11_19_000010). B4 admin Coin Purchases + Calls pages, admin Razorpay refunds (migration 2026_11_19_100001), real dashboard/coin-economy aggregates, permissions payments.view/payments.refund, fixed both pre-existing failing tests (stale fixtures). Orchestrator: `EnsureActiveMember` middleware (`member.active`) on all member API groups — suspended/closed accounts get 401 and lose token/session; unused import fixed in Admin/Stories/Show.tsx. F2 website edit profile/settings/safety/report/account deletion/401 sign-out/profile redirect. M2+M3 Flutter discovery/chat/stories/earnings/profile/safety/report/deletion all API-backed.
+- **Checks re-run by orchestrator:** backend 310/310; admin `tsc --noEmit` clean; website tsc, eslint 0, vitest 83/83 (agent: build OK, Playwright 21/21); Flutter analyze clean, test 178/178 (agent: debug APK OK).
+- **Not possible here:** MySQL migration/locking verification (no MySQL, Docker daemon off), live Razorpay/Agora (no credentials), device/iOS runs.
+- **QA round (independent):** reviewer x3, security, second-opinion (Codex), tester (+58 adversarial backend tests, no defects). No critical findings. Fixed: payments P1-P9 (refund only against crediting payment, duplicate/colliding payments recorded, refund webhooks resolve admin refund rows + refund.failed, early refunds retried 409, afterCommit notification, locking fallback reads, locked gateway-failure write, member-reported failure label, dispute events recorded; migration 2026_11_19_100002); calls C1-C9 (deadlock retries attempts:3, missed-call notify after commit, active plan required, microsecond billing precision in call_sessions migration, coin-value snapshot only, Agora token TTL capped to funded_until+60s, caller-busy check for random, sweeper withoutOverlapping(5), generic 404 for non-callable members, suspended member's calls ended by EnsureActiveMember); website W1-W5 (mic before accept, random call unmount cancel, verify polling, declined popup, Call Again rate); Flutter M1-M5 (live screen pushed at start, purchase key lifecycle, join-failure message, poll generation guard, auth headers only to API origin).
+- **Final checks (orchestrator, after fixes):** backend 409/409, pint OK, admin tsc + build OK; website tsc, eslint 0, vitest 90/90, build OK (agent: Playwright 21/21); Flutter analyze clean, test 192/192 (agent: debug APK OK).
+- **Judge round 1: NEEDS-FIX.** Two original website UI pieces had been removed earlier in the session: the random-call "It's a match!" step, and the call-history delete action / "Remove from history". Also: no decisions.md entries, a "demo" iOS photo usage string, and Flutter swipe-delete that only removed rows locally.
+- **Remediation (done, verified):**
+  - Backend: `DELETE /calls/{call}` per-participant hide (migration 2026_11_19_000004). `POST /calls {random:true, profile_key}` calls the matched host, and a host who is gone returns a 409 asking the member to shuffle again.
+  - Website: the original match step and delete markup are restored and wired to the real APIs.
+  - Flutter: `hideCall` uses the API; the row is removed optimistically and restored on error.
+  - Info.plist copy fixed; decisions.md entry added.
+  - An independent tester added 9 backend tests (QaCallHistoryHideTest) and 5 Playwright tests.
+- **Checks after remediation:**
+  - Backend: 435/435, admin tsc clean.
+  - Website: tsc, eslint, vitest 97/97, build, Playwright 27/27.
+  - Flutter: analyze clean, 199/199.
+  - All 10 website CSS files are byte-identical to the pre-session backup.
+- **Status:** judge round 2 PASS (2026-11-19). Code work is complete. NOT production-ready until the open items below are done.
+- **Open (cannot be done here):**
+  - MySQL staging run of all new migrations plus concurrency.
+  - Live Razorpay test mode and Agora with real credentials.
+  - Device/iOS runs.
+  - Legal review of the privacy-policy deletion wording.
+  - Background-call support (iOS UIBackgroundModes audio, Android foreground service).
+  - Earnings holding period / chargeback reversal decision.
+  - Pint style issues in three pre-existing story files that are outside this scope.
+
+# Current task — Own uploaded profile image on website Home — 2026-11-17
+
+- **Risk level:** 3 — authenticated access to private profile images.
+- **Goal:** Make the signed-in user's approved uploaded image render on `/home` while preserving checks for other users' images.
+- **Finding:** Home loads for an active user whose discovery profile is incomplete, but `profilePhoto` checked discoverability before checking whether the requester was the image owner. This made the owner's own image return 403; the admin image route has a separate permission check.
+- **Changed:** Active users may view their own image. Discovery and counterpart eligibility checks still apply to another user's image.
+- **Verification:** PHP syntax and scoped `git diff --check` pass. Feature tests were not run. Browser tool had no signed-in session, so the authenticated image request could not be reproduced end to end.
+- **Next:** Verify with the signed-in account on `http://127.0.0.1:5173/home`.
+
+# Current task — Resume migrations after pricing gate removal — 2026-11-17
+
+- **Risk level:** 3 — irreversible pricing-column removal and schema migrations.
+- **Owner:** Codex.
+- **Request:** User explicitly requested removing `HOST_PLAN_PRICING_DROP_APPROVED` guard and retrying the previously requested `php artisan migrate`.
+- **Completed:** Removed only that manual approval guard; retained paid-host assignment/profile eligibility checks. Pricing column removal, coin revenue tables, and host payout tables are applied to configured local MySQL. Fixed `2026_11_16_000007_create_host_payout_accounts` index name and made the migration resume-safe after its failed MySQL DDL attempt.
+- **Pending:** `php artisan migrate` stops at `2026_11_16_000008_remove_cities_module`, which has a separate `CITIES_MODULE_DROP_APPROVED` guard. That guard remains intact.
+- **Next:** Await user direction on the separate Cities migration gate before retrying the full migration command.
+
+# Current task — Remove automated nudity scan draft — 2026-11-17
+
+- **Risk level:** 3 — moderation behavior and database migration.
+- **Status:** Removed scan service, scan-only migration and schema fields, provider configuration, AWS SDK direct dependency, and automated-scan UI. Restored the `media_review_required` manual review control.
+- **Database:** Scanner migration was an untracked file. Existing task records state migrations were not applied; no database rollback was run.
+- **Verification:** PHP syntax, scoped Pint, Composer validation/install, and backend Vite production build pass. Scanner code/config/schema/UI search is clean; the user report reason `nudity` remains for manual reports. Automated tests and independent Level 3 review were not run.
+- **Next:** None.
+
+# Current task — Admin-controlled media review — 2026-11-17
+
+- **Risk level:** 3 — user-uploaded private media, publication gating, admin authorization, and moderation decisions.
+- **Owner:** Codex.
+- **Goal:** Let admins require or disable manual review for new media; keep uploads private until approved when review is enabled.
+- **Audit:** Story images/videos already enter pending review and the admin Stories module can approve/reject them. Community posts are text-only. Before this task, profile photo upload existed only in admin user editing; there was no member upload route. Automated nudity scanning was removed at the user's request; manual review remains.
+- **Implemented:** Safe-default-on `media_review_required` setting in Stories settings controls new Story photos/videos and member profile-photo submissions. When enabled, new content remains private until an authorized admin approves it; rejection retains the current approved profile photo. When disabled, future uploads publish immediately. Existing pending submissions are unchanged. Added member profile-photo upload/status API, private storage, submission state, admin review queue, `users.profile.moderate` permission, audit records, queue badge, and member status/reason UI. Trusted admin profile-photo replacements remain direct and clear any stale member submission.
+- **Status:** Implemented in code. PHP syntax, scoped Pint, backend and website Vite production builds, route registration, and `git diff --check` pass. Backend TypeScript check is blocked only by pre-existing unused `ShieldAlert` import in Stories/Show.tsx. Automated tests were not requested and were not added/run.
+- **Limits:** This is manual moderation, not automated nudity detection. No configured database migrations were applied, no live UI flow was exercised, and independent Level 3 reviewer/security/tester/judge checks were unavailable. The un-applied automated scanning migration and its schema additions were removed.
+- **Next:** Apply migrations and run `AdminAccessSeeder` in staging, then exercise member upload, pending privacy, approval/rejection, toggle-off publication, and existing admin replacement before deployment.
+
+# Current task — Chat contact-detail blocking — 2026-11-17
+
+- **Risk level:** 3 — user-generated private messages and privacy enforcement.
+- **Owner:** Codex.
+- **Goal:** Prevent contact details from being shared through in-app chat by checking every new message on the backend and explaining blocked messages in the website UI.
+- **Acceptance:** Server rejects phone numbers (including spaced and spelled-out digits), email addresses, common URLs/domain links, @handles, and social-platform contact handoffs before message persistence or allowance consumption; idempotent retries remain safe; the website displays a clear reason; no stored data is modified.
+- **Status:** Implemented in code. New chat sends are checked server-side before persistence and allowance consumption; the website explains rejected messages. PHP syntax/Pint, website production build, and diff whitespace checks pass. Automated tests were not requested or added; no independent tester/judge tool is available.
+- **Limits:** Heuristic text filtering cannot prevent contact exchange through coded content, media, calls, screenshots, or other channels. Contact-like text can be falsely blocked. The feature is not deployed; existing chat migration/runtime rollout remains outstanding.
+- **Next:** Add dedicated automated coverage and review false-positive/obfuscation cases before rollout; deploy only through the existing staging process.
+
+# Current task — Dynamic Chat & Host Plan message limits — 2026-11-17
+
+- **Risk level:** 3 — private conversations, authenticated APIs, package limits, and wallet debits.
+- **Owner:** Codex.
+- **Audit:** Chat page still uses local demoStore and fixture conversations; backend has no chat tables/routes. Active Host Plans already configure `chat_message_limit` and `chat_coins_per_package`; wallet ledger is available. No member coin top-up/payment API or real call signaling exists.
+- **Design:** One conversation per boy/girl pair. First conversation snapshots one included allowance from the receiving girl's active assigned Host Plan. Each successful boy-to-girl text consumes one; girl replies are unlimited. Extension purchases use the plan active at purchase time and grant its configured message count/price. Existing grants and usage remain unchanged after plan changes.
+- **Limits:** Keep real top-up and live call initiation unavailable rather than simulate payments/calls. Reuse current call confirmation UI with server plan prices and explicit unavailable initiation state.
+- **Status:** Implementation complete in code; latest focused Chat/Host Plan suite passes (16 tests, 134 assertions), including sender validation, read receipts and admin metrics. Backend full suite has two unrelated existing failures. Frontend build and focused chat test pass; full Vitest has four unrelated Home/profile/logout failures.
+- **Implemented:** REST conversation/message/read APIs; per-boy/per-girl allowance snapshots; idempotent sends and extension debits via existing wallet ledger; block/eligibility checks; low-limit settings and messaging metrics in Host Plans admin; polling, paginated history/list, read receipts, responsive warning/extension UI, existing call modal with live initiation disabled.
+- **Limits:** Existing system has no real coin top-up or live call signaling. No configured database migration, true MySQL concurrency test, live authenticated API session, or independent tester/judge run. Preserve broad shared dirty work.
+- **Next:** Deploy additive chat migration to staging after confirming target DB, configure the real coin top-up dependency before enabling an insufficient-balance route, and perform concurrent-send checks on the deployed database.
+
+# Current task — Featured Spotlight replacement — 2026-11-17
+
+- **Risk level:** 3 — coin wallet mutations, booking allocation, admin permissions, and migration.
+- **Status:** Implementation complete in the shared dirty worktree. Focused backend feature suite (8 tests, 82 assertions), scoped Pint, backend admin TypeScript check/build, and mocked frontend booking/browser checks pass.
+- **Limits:** Full backend suite has 2 unrelated failures; website Vitest has 4 failures. No real top-up API exists. No deployed MySQL concurrency or authenticated live API/browser run. Do not claim production-ready; stage migration and wallet reconciliation before deployment.
+- **Next:** Preserve unrelated dirty changes. Review verification/handoff records before deployment; coordinate real coin top-up and MySQL concurrency validation.
+
+# Current task — Dynamic Stories module — 2026-11-17
+
+- **Risk level:** 3 — private media uploads, moderation controls, admin authorization, and user content.
+- **Audit:** Existing Stories is incomplete: `HomeStories`/viewer use mock profiles, static story images, local-only reactions/comments; backend story table, private media endpoint, one reaction per user, basic comments, manual removal, reports, and hourly prune already exist. No follow table, views, replies, story settings, or mandatory approval workflow were found. Existing `user_interactions` can represent an explicit `follow`, distinct from likes/interests.
+- **Plan:** Extend existing schemas with additive migration; require pending moderation and begin expiry at approval; keep media on private local disk; add settings, follow, feed, view, reaction, comments/replies, reports, ownership delete and admin moderation endpoints; extend `/admin/stories` and link reports/settings; connect the current React viewer without redesigning its styling.
+- **Status:** Stories implementation complete in code; isolated SQLite feature tests pass. Live browser integration and independent Level 3 tester/judge remain unverified because the running Laravel server returns 404 for routes present in `route:list`, and no agent-spawn tool is available. Preserve extensive unrelated dirty work.
+- **Implemented:** Pending approval, configurable approval-time expiry, private media, all/following/my feeds, views, reactions, comments/replies, reports, owner deletion, admin moderation/settings/analytics and current React UI integration.
+- **Verification:** 28 focused backend tests / 404 assertions pass; website `npm run build` passes. Website Vitest has 4 existing Home/profile/logout expectation failures; lint retains one pre-existing empty-catch error and one Random Call hook warning. Browser UI layout measured without overflow at 375, 768, 1440; story API requests returned 404. No configured/production DB was migrated.
+- **Next:** Diagnose local Laravel server/runtime route mismatch, then rerun authenticated end-to-end Stories and admin browser flows. Do not claim full production readiness until independent Level 3 review and deployment video-inspection prerequisites are addressed.
+
+## Boy accounts always online and verified on registration — 2026-11-17
+
+- **Goal:** New boy accounts complete registration as verified and always online; boy presence cannot be toggled offline and public/admin representations remain online even for legacy stale presence values.
+- **Risk level:** 3 — registration identity verification and account presence/discovery.
+- **Owner provider:** Codex.
+- **Status:** Implemented. PHP syntax/Pint and backend Vite build pass. Automated tests and authenticated registration/UI behavior were not run; separate tester/judge unavailable.
+- **Behavior:** Shared registration defaults already verified boys on both registration paths; now also persists online at creation. Website presence updates force boys online; admin presence rejects offline requests. Home queries/payloads and admin list present boys as online. Girl behavior unchanged.
+- **Next action:** Confirm through an authenticated registration and account session when available.
+
+## Viewer-specific active profiles on Home — 2026-11-17
+
+- **Goal:** Return eligible opposite-gender active profiles based on the authenticated viewer for the Home section.
+- **Risk level:** 3 — authenticated discovery API, private profile photos, and likes.
+- **Owner provider:** Codex.
+- **Status:** Implemented. PHP syntax/Pint, website TypeScript/lint/build, route registration, and diff checks pass. Automated tests and authenticated browser behavior were not run.
+- **Next action:** Confirm girl and boy account behavior in an authenticated browser.
+
+## Current account profile photo after account switch — 2026-11-17
+
+- **Goal:** Return the authenticated customer’s current profile image URL and prevent the website from displaying a prior account’s persisted photo.
+- **Risk level:** 3 — authenticated identity and private profile media.
+- **Owner provider:** Codex.
+- **Status:** Implemented in auth payloads and profile-photo authorization. PHP syntax, website TypeScript/lint/build, and diff checks pass. Authenticated browser switch remains unverified; automated tests were not requested.
+- **Next action:** User refreshes and signs in again to confirm the current account image.
+
+## Admin user phone editing — 2026-11-17
+
+- **Goal:** Allow authorized admins to update a user’s phone number from `/admin/users/{id}/edit`.
+- **Risk level:** 3 — private contact data and admin mutations.
+- **Owner provider:** Codex.
+- **Acceptance:** Phone number editable only with `users.contact.view`, validated as unique Indian E.164 and marked unverified after change; audit records changed field names only. Password remains outside this edit flow.
+- **Status:** Phone-only edit flow implemented. Password controls and update handling were removed at the user’s request. PHP syntax/style, TypeScript, diff checks, and frontend build passed. Automated tests were not run (not requested).
+- **Pre-existing work:** Preserve broad uncommitted edits across backend and sibling website. Changes were made only in existing admin edit/controller/request/service files and continuity notes.
+- **Next action:** Refresh `/admin/users/11/edit`; authenticate if redirected to admin login. Browser behavior after sign-in remains unverified.
+
+## Coin Economy & Revenue Management — 2026-11-16
+
+## Dynamic Home featured profile — 2026-11-17
+
+- **Goal:** Return the admin-selected featured adult profile to authenticated website Home without exposing private profile fields or media paths.
+- **Risk level:** 3 — authenticated member profile API and private image access.
+- **Owner provider:** Codex.
+- **Acceptance:** Endpoint selects active, verified, adult `is_featured=true`; photo is streamed through an authenticated handler; payload contains only display fields.
+- **Status:** Implemented. PHP syntax/Pint, route registration, unauthenticated access checks, and diff whitespace checks pass. Authenticated API behavior remains unverified; automated tests were not requested.
+- **Next action:** None for implementation; confirm the featured profile endpoint with an authenticated website session.
+
+- **Goal:** Add configurable, audited coin valuation, gateway/provider cost assumptions, server-side financial preview, and shared operating-expense records.
+- **Risk level:** 3 — financial configuration, admin authorization, calculations, and schema.
+- **Owner provider:** Codex.
+- **Status:** Admin settings and estimate foundation implemented. Actual revenue/settlement integration is unavailable in this checkout.
+- **Architecture audit:** See `docs/coin-economy-architecture.md`. Coin packages and integer wallet ledgers exist, but purchase/provider payment, Agora usage, Reverb, chat/call billing, host earnings, and completed payout sources do not. Dashboard already marks revenue metrics unavailable.
+- **Implemented:** New effective-dated append-only setting revisions and operating expense records; finance-only Inertia page and sidebar; separate integer-minor-unit `RevenueCalculationService`; Razorpay planning inputs; optional Agora costs with original currency, exchange rate, currency exponent and tier; explicit customer-tax basis; dynamic host-plan INR equivalents; admin-audited settings and expense status; non-overwriting seeder.
+- **Not implemented:** Actual payment/refund/webhook integration, provider invoice/usage reconciliation, paid/promo coin provenance and consumption, chat/call charging, financial interaction snapshots, actual host earnings/settlement, reconciled revenue/profit analytics. No source event/contract exists; no mock ledger postings were created.
+- **Legacy host rates:** Pricing code uses Host Call Plans; the prior gated removal migration for old user columns is not applied. Client rollout/data review remain required before dropping those columns.
+- **Verification:** Focused `CoinRevenueManagementTest` 7/7 PASS (56 assertions); full Laravel suite 117 PASS / 1 pre-existing `AdminDashboardFiltersTest` failure (`summary` expected missing); backend TypeScript and Vite build PASS (3,259 modules); scoped Pint PASS; coin-economy routes registered with `coin_revenue.manage` and preview throttle; `git diff --check` PASS. Tests use SQLite `:memory:`.
+- **UI/runtime:** Build and Inertia route tests pass. No authenticated browser/responsive device exercise was run; configured DB and app server were not accessed. Separate Level 3 reviewer/judge were unavailable.
+- **Next action:** Integrate actual payment/webhook/refund, Agora usage/invoice, chat/call billing, commission ledger, and settlement events before treating estimates as actual financial results.
+- **Database safety:** Do not apply migrations or seed a configured database in this session. Only PHPUnit's SQLite `:memory:` DB was used.
+
 # Current task
+
+## Girl registration Friendly host plan and admin plan switching — 2026-11-16
+
+- **Goal:** Make an approved host plan selectable on girl account editing and assign the active Friendly plan at girl registration.
+- **Risk level:** 3 — registration and server-side paid-host pricing eligibility.
+- **Owner provider:** Codex.
+- **Acceptance:** Girl account plan selector is visible in admin edit; admin can assign/change approved plans without silently enabling paid-host pricing; active Friendly is assigned to new girl accounts on all shared registration paths; boys and existing ordinary-account eligibility stay unchanged; tests cover registration, admin assignment, and unchanged host gate.
+- **Architecture decision:** `host_call_plan_id` may be preassigned to a girl account while `is_paid_host` remains false. `HostCallPricingService` still requires `is_paid_host=true`, active account, and girl profile before any paid rates resolve. No client controls plan prices or host status.
+- **Status:** Complete for the scoped code changes. Independent tester, reviewer, security, and judge report PASS. MySQL concurrency and authenticated browser interaction remain unverified deployment checks.
+- **Pre-existing work:** The repository has broad uncommitted backend, website, UI, and docs changes. Current task source files already contain earlier host-plan work; preserve all unrelated hunks.
+- **Implemented:** Girl account edit now always exposes the approved-plan selector; plan changes can be saved while paid-host pricing remains disabled; selecting a non-girl account clears the dormant plan value in the form. Admin service allows active-plan assignment to girls and preserves immutable selection snapshots, while still rejecting plan assignment to boys and requiring a plan when enabling a paid host. Shared registration assigns the active `friendly` plan and a price/history snapshot to girls on both email and verified-phone paths; boys stay unassigned, and missing/unseeded plan schema/catalog does not block registration.
+- **Related safeguards:** Corrected an existing undefined-variable check in Host Plan creation; prevented default-plan reseeding from introducing a second default after an administrator renames Friendly; aligned slug validation with its database-wide unique index, including soft-deleted plans.
+- **Tests added/updated:** Admin may preassign and switch a plan for girl accounts without unintentionally changing paid-host status; boys cannot receive plans; both shared registration paths assign Friendly only to girls; registration succeeds without a seeded plan; seeder preserves custom prices/default and remains idempotent; soft-deleted slugs remain reserved; creating a non-default plan preserves the current default.
+- **Verification:** Final focused suites PASS, 38 tests / 406 assertions; separate tester PASS on the same suites; Pint, TypeScript, Vite build, and `git diff --check` PASS. Full backend suite: 137 passed, 1 pre-existing unrelated dashboard filter assertion failure (`summary` is present where the test expects it missing). Reviewer and security PASS after fixes for slug uniqueness and consistent settings/plan lock order. SQLite tests do not verify MySQL concurrency behavior.
+- **Next:** Preserve unrelated existing changes; validate lock behavior on the deployment MySQL version and visually verify `/admin/users/{id}/edit` in the authorized browser environment.
+
+## Migrate user pricing to Host Call Plans — 2026-11-16
+
+- **Goal:** Remove user-level interaction rates and resolve eligible paid-host pricing from assigned `host_call_plans` only.
+- **Risk level:** 3 — public API, admin authorization, financial configuration, and destructive schema change.
+- **Owner provider:** Codex.
+- **Status:** Code changes implemented; focused isolated suites pass. Configured database migration/data audit and independent Level 3 review are not run.
+- **Pre-existing work:** Extensive uncommitted work exists across backend and website. Preserve all changes; only modify migration scope files. The existing Host Call Plan module is untracked and part of prior user-authorized work.
+- **Audit:** Runtime rate reads are in Admin user editing/persistence and Website Home/Random Call responses. Website displays legacy rate values. Flutter tree is demo-only with local call/chat/wallet data and no backend pricing contract. No server chat/call session, purchased allowance, Agora billing, or interaction ledger exists. Host plan selections already preserve price/commission snapshots.
+- **Migration constraint:** Existing old rates cannot map unambiguously to package-based chat; no configured database access or established backup procedure is authorized. Keep paid hosts without an approved plan pending, add a preflight/report path, and make column removal a separate guarded migration that is not run here.
+- **Implemented:** Added server `HostCallPricingService`; removed user-rate casts, admin inputs, request validation and audit persistence; added approved-plan assignment/default suggestion and price summaries to the admin editor; appended admin assignment snapshots; public Active Girls/Random Call prices resolve from plan snapshots (video/audio compatibility values remain plan-derived; per-minute chat key removed); Random Call filters and rates candidates by call mode; commission is excluded from public payloads; added read-only legacy pricing report and operator-gated irreversible drop migration; added focused tests.
+- **Ordinary-profile assumption:** Website presents non-paid-host contact as standard with no paid rate, and its local demo does not deduct coins. User confirmation is still pending.
+- **Verification:** HostCallPlanManagementTest 7/7 PASS (46 assertions); AdminUserManagementTest 14/14 PASS (202 assertions); full Laravel suite 110 PASS / 1 existing `AdminDashboardFiltersTest` failure (`summary` expected missing); backend TypeScript/build PASS; website TypeScript/build PASS; website Vitest 23/26 PASS with 3 Home-flow failures outside the changed pricing behavior; website lint 0 errors and 1 `react-hooks/exhaustive-deps` warning; PHP syntax and targeted Pint PASS; report command registered; `git diff --check` PASS.
+- **Not run:** No configured database access, backup, legacy pricing report, migration, seeder, or production data inspection. No live call/chat billing integration exists in this checkout. Separate tester/judge/reviewer agents are not available in this session.
+- **Next action:** Confirm ordinary-profile pricing; on the intended environment take the approved backup, run and securely review the report, assign plans, coordinate client rollout, then explicitly set `HOST_PLAN_PRICING_DROP_APPROVED=yes` to run the guarded migration. Do not run it before those steps.
+
+## Host plan management — 2026-11-16
+
+- **Goal:** Add admin-managed chat/audio/video host pricing plans, identify paid hosts, and let eligible hosts choose active plans with audited snapshots.
+- **Risk level:** 3 — financial configuration, account authorization, schema, API, and admin mutations.
+- **Owner provider:** Codex.
+- **Status:** Plan-management foundation implemented; full billing and earnings scope remains incomplete.
+- **Acceptance in this checkout:** Plan catalog with idempotent non-overwriting defaults; admin permission-gated CRUD/default/status/delete behavior; paid-host designation and active-plan selection; plan history snapshots; seven-day configurable selection interval; authenticated host plan endpoints; focused tests.
+- **Architecture constraint:** Existing backend has wallet ledger/admin adjustment only. It has no persisted chat/call event source, user-facing wallet debit/purchase endpoint, provider call lifecycle, commission ledger, settlement, or payout execution. Do not fabricate these. Billing, analytics, INR conversion, and commission recognition remain pending integration/policy.
+- **Pre-existing work:** Preserve all dirty backend/website files present before this task.
+- **Implemented:** Additive plan/settings/selection-history schema; non-overwriting Friendly/Standard/Premium seeder; RBAC-protected admin listing and create/edit/default/status/delete/settings operations; paid-host admin designation; authenticated Sanctum active-plan/current-plan/selection endpoints; server-owned price assignment, seven-day configurable interval, rate snapshots, website paid-host marker and plan-based prices; focused tests.
+- **Verification:** Host plan tests 5/30 PASS; AdminUserManagementTest 12/178 PASS; WebsiteHomeApiTest related tests 2/19 PASS, full focused suite 13/14 PASS with one local story-file size failure; full Laravel suite 106/107 PASS with an unrelated dashboard props assertion; PHP Pint, backend/website TypeScript, website production build, backend production build and `git diff --check` PASS.
+- **Pending:** Actual chat package purchases/allowance consumption, user wallet debits/refunds/idempotency, Agora call lifecycle billing, immutable interaction/financial ledgers, net-revenue commission, earnings/settlement, analytics/reports, host selection UI in the mobile app, authenticated admin UI exercise, migration/seed on an approved non-production DB, and independent Level 3 tester/reviewer/security/judge.
+- **Next action:** Integrate only after chat/call lifecycle and buyer wallet transaction contracts exist; run independent Level 3 review before production use.
+
+## Featured female profile selector — 2026-11-16
+
+- **Goal:** On `/admin/users`, let an authorized admin search female profiles with photos, select and submit one featured profile, and see the existing selection.
+- **Risk level:** 3 — permission-protected global profile mutation and schema change.
+- **Owner provider:** Codex.
+- **Status:** implementation complete; migration/runtime UI and independent Level 3 review unverified.
+- **Acceptance:** [x] only active girl accounts appear; [x] search results include protected profile images; [x] `is_featured` defaults false and selecting a profile clears the flag for all others; [x] current selection is shown; [x] updates require `users.update` and `users.profile.view` and are audited.
+- **Done:** Added `users.is_featured`, default-false migration, serialized update that clears all flags before setting the selected active girl, admin search/update endpoints, permission checks, audit record, Featured column, and searchable image selector. Follow-ups moved Submit into the popup and removed the inner max-width clamp that caused right-side whitespace. Existing unrelated dirty work remains preserved.
+- **Verification:** Current boolean implementation PHP syntax/Pint, TypeScript, Vite build, admin route registration, and `git diff --check` pass. Popup changes TypeScript, Vite build, and targeted diff checks pass. Automated suites were not run. Port 8002 and configured database remain untouched.
+- **Pending:** Apply migration only to the intended development database and exercise authenticated selector through an approved runtime. Independent Level 3 tester/judge unavailable because no agent-spawn tool is exposed.
+- **Next action:** Continue with approved database/UI verification when available.
+
+## Preserved prior task context
+
+## Active Girls load failure screenshot follow-up (2026-11-16)
+
+- **Goal:** Resolve the generic Active Girls load error shown in the user's screenshot.
+- **Risk level:** 3 — authenticated profile discovery access control.
+- **Status:** Code fix implemented; independent reviewer, security, tester, and judge PASS. Actual authenticated response status remains unavailable.
+- **Evidence:** Frontend hides request status and shows a generic error; screenshot is consistent with the new viewer check returning 403, but the user session response could not be inspected.
+- **Pending:** User-session reload and live authenticated API response remain unverified.
+- **Next action:** If the error persists, inspect GET /api/v1/home/active-girls status/body.
+
+
+## Active Girls contact options (2026-11-16)
+
+- **Goal:** Return each eligible Active Girls profile's video/audio/chat availability and service-specific rates to the website.
+- **Risk level:** 3 — authenticated member profile API contract.
+- **Owner provider:** Codex.
+- **Status:** Complete. The screenshot follow-up removed a too-strict discoverable-viewer gate that could reject active viewers with incomplete profiles; authentication and target eligibility remain.
+- **Acceptance:** Include `video_call_enabled`, `audio_call_enabled`, `chat_enabled`, and `coins_per_minute_video/audio/chat`; preserve existing verification/online/adult eligibility, opaque keys, and photo/like behavior.
+- **Context:** Keep unrelated dirty admin, migrations, model, and controller work intact.
+- **Done:** Added the six response fields. List/photo/like require an active authenticated viewer; target verification, online, adult, and opaque-key checks remain.
+- **Pending:** The user’s authenticated backend request cannot be reproduced without their session. Automated suites were not requested.
+- **Next action:** None; follow-up is tracked above.
+
+## Admin communication availability toggles (2026-11-16)
+
+- **Goal:** Add independent enable/disable switches for video calls, audio calls, and chat on the admin user edit page.
+- **Risk level:** 3 — additive schema migration, admin mutation, audit data, and video discovery eligibility.
+- **Owner provider:** Codex.
+- **Status:** Implemented and migrated locally; PHP/style/type/build/schema/route checks pass. Authenticated UI save remains unverified.
+- **Acceptance:** Persist three booleans; existing accounts default enabled; switches appear and save in admin editor with audit values; disabled video targets are excluded from Random Call and photo access.
+- **Context:** Continue from the existing rate-split changes in the same dirty worktree; preserve all unrelated changes.
+- **Done:** Added migration/model/request/service/controller wiring and accessible admin switches; Random Call and private photo checks respect `video_call_enabled`.
+- **Pending:** Verify toggle interaction and save in an authenticated browser; independent level-3 roles were unavailable in this session.
+- **Next action:** Sign in and confirm the three switches load, change state, and persist after save.
+
+## Separate user rates for video, audio, and chat (2026-11-16)
+
+- **Goal:** Replace the shared user coin rate with editable video, audio, and chat rates.
+- **Risk level:** 3 — schema migration, admin mutation, and API contract update.
+- **Owner provider:** Codex.
+- **Status:** Implemented; syntax/style/type/build and migration checks pass. Authenticated browser flow and independent level-3 reviews remain unverified.
+- **Acceptance:** Existing `coins_per_minute` data becomes `coins_per_minute_video`; add audio default 50 and chat default 10; admin edit supports all three and audits changes; Random Call API/client use the video-specific key.
+- **Context:** Existing user-rate migration is applied in the configured local database. Existing unrelated working-tree changes are being preserved.
+- **Done:** Added forward migration and wired all three rates through model, admin validation/service/UI; updated Random Call API/client rate keys.
+- **Pending:** Verify the edit form in an authenticated browser; independent tester/reviewer/security/judge were unavailable in this session.
+- **Next action:** Sign in to the admin UI and confirm the three rate inputs; obtain independent level-3 review if required by the project gate.
+
+## Random Call balance source alignment (2026-11-16)
+
+- **Goal:** Keep Random Call affordability aligned with the local sample wallet shown in the website header and wallet page.
+- **Risk level:** 3 — wallet eligibility source and authenticated profile API contract.
+- **Owner provider:** Codex.
+- **Status:** Complete. PHP syntax/style, independent tester, reviewer, security review, and final judge PASS. Browser interaction remains unverified.
+- **Acceptance:** Backend retains active, verified, online, adult, and photo eligibility; frontend filters rates against its displayed sample wallet; photo access does not compare against a separate server wallet.
+- **Done:** Removed server-wallet filtering and affordability checks from candidate/photo API responses; Active Girls like/photo endpoints recheck target verification.
+- **Pending:** Browser interaction and automated test suites were not run; tests were not requested.
+- **Next action:** None for implementation.
+
+## Conditional Random Call purchase CTA (2026-11-15)
+
+- **Goal:** Let the website distinguish insufficient wallet balance from an empty online profile set.
+- **Risk level:** 3 — authenticated wallet eligibility response contract.
+- **Owner provider:** Codex.
+- **Status:** Minimum-rate metadata implemented; PHP syntax/style, independent reviewer/security/tester, and final judge PASS. Browser behavior remains unverified.
+- **Acceptance:** Return the minimum rate only across otherwise eligible active, verified, online adult girls with photos; frontend shows purchase CTA only when the viewer balance is below that minimum.
+- **Done:** Candidate response includes nullable minimum coins per minute computed from the eligible profile query.
+- **Pending:** Browser behavior was not run; automated test suites were not requested.
+- **Next action:** None for implementation.
+
+## Dynamic eligible profiles for Random Call (2026-11-15)
+
+- **Goal:** Serve only verified, online, affordable girl profiles to the website Random Call shuffle.
+- **Risk level:** 3 — authenticated member data, private profile photos, and coin eligibility.
+- **Owner provider:** Codex.
+- **Status:** Endpoint and route implemented. PHP syntax/style, independent reviewer, security, tester static checks, and final judge PASS. Authenticated API/browser behavior remains unverified.
+- **Acceptance:** Active, verified, online adult girls with a profile photo and coins_per_minute <= the viewer's active coin wallet are returned; user IDs remain encrypted; photo requests repeat eligibility checks.
+- **Done:** Added authenticated candidate listing and photo response routes under the API home prefix.
+- **Pending:** Authenticated API/browser behavior and automated suites were not run; tests were not requested.
+- **Next action:** None for implementation; verify through an authenticated session when available.
+
+## Account verification status (2026-11-15)
+
+- **Goal:** Replace the Joined table column with admin-managed `is_verified`; new girl accounts start unverified and boys start verified.
+- **Risk level:** 3 — registration behavior, additive user schema, and permission-protected admin mutation.
+- **Owner provider:** Codex.
+- **Status:** Implementation and production build complete; independent reviewer, security reviewer, and final judge PASS. DB migration reports applied in the local environment. Authenticated browser refresh remains unverified.
+- **Acceptance:** Separate `is_verified` from phone OTP verification; backfill existing boys as verified; assign defaults in both registration flows; show and audit admin changes in `/admin/users` with `users.update` permission; Joined column removed.
+- **Done:** Added additive migration, registration defaults, model boolean cast, admin verification endpoint/request and audited UI switch with required reason. Admin list query now explicitly selects `users.is_verified`.
+- **Pending:** Independent tester run and authenticated browser refresh after the rebuilt asset.
+- **Next action:** Hard-refresh `/admin/users` and confirm the Is verified switch appears in place of the Joined table column.
+
+## Admin users manual ordering (2026-11-15)
+
+- **Goal:** Add persistent drag-and-drop ordering to `/admin/users` using `users.order_number`; newly created users must appear last.
+- **Risk level:** 3 — additive database migration and permission-protected admin mutation.
+- **Owner provider:** Codex.
+- **Status:** Implemented; PHP syntax/Pint, TypeScript, Vite build, route registration, whitespace, database architecture, security, reviewer, and final judge checks pass. Local configured database reports the ordering migration as applied. Existing uncommitted Home API work and prior date-picker / Boys Presence changes are preserved.
+- **Acceptance:** Add and backfill indexed `order_number`; default list follows saved order while filter and alternate-sort behavior remains; authorized admins can reorder rows within and across pages in the unfiltered default view; unauthorized users cannot reorder; new users receive a final position; `order_number` is not displayed as a value.
+- **Done:** Traced the users query, filters, permissions, account-creation service, audit service, and existing city/package reorder patterns. Added and backfilled indexed `order_number`, default manual ordering, a permission-checked audited move endpoint, and new-user final positioning. The UI supports row dragging and keyboard/touch move controls only in the unfiltered manual-order view.
+- **Pending:** Confirm the rebuilt page enables the controls in the authenticated browser; user's attached screenshot showed the earlier UI gate still disabled them.
+- **Next action:** Reload `/admin/users`; on a URL without active filter/sort parameters, drag handles and arrows should be enabled (edge arrows remain disabled).
 
 ## Secured dynamic Website Home (2026-11-15)
 
@@ -647,3 +1197,208 @@ Next: inspect another partially implemented module and extend only policy-indepe
 
 - Added `AdminSeeder`, configured `ADMIN_MAIL`/`ADMIN_PASSWORD` through `config/services.php`, and registered it in `DatabaseSeeder`. It validates configuration, creates the admin only if absent, ensures the super-admin access role, and never prints credentials. Existing admin passwords are not reset on reruns.
 - PHP syntax and Pint pass. Seeder was not executed; no `.env` content or database was accessed.
+
+## User coins-per-minute rate (2026-11-15)
+
+- **Goal:** Add a per-user coin rate, default 100, editable in Admin Users.
+- **Risk level:** 2 — additive user schema and audited admin update.
+- **Status:** Implemented; PHP syntax/Pint, TypeScript, and diff checks pass. Migration not applied.
+- **Done:** Added `coins_per_minute`, request validation, edit form value, and audit-tracked update.
+- **Pending:** Apply migration in the intended environment.
+- **Next action:** Run the new migration when ready to update the database.
+
+## Admin panel UI/UX audit and design polish — 2026-11-16
+
+- **Goal:** Audit all actual Inertia admin pages and improve interactive-state consistency and keyboard accessibility without changing business behavior.
+- **Risk level:** 2 — broad frontend component and styling scope; no business, API, authorization, database, or workflow changes allowed.
+- **Owner provider:** Codex.
+- **Status:** Focused shared-state fixes implemented and verified. 24 Admin TSX pages inventoried and source-audited. Public login/recovery pages browser-checked; protected pages cannot be exercised without an authorized admin test session.
+- **Baseline:** `npx tsc --noEmit` PASS; `npm run build` PASS; Laravel suite 129 PASS / 1 pre-existing `AdminDashboardFiltersTest` failure. No frontend test script is configured.
+- **Findings:** 90 of 99 page-level `<button>` tags lacked explicit cursor utilities. Buttons have inconsistent handwritten hover classes; existing global focus styling omitted select, textarea, and ARIA menu/button roles. Existing button event wiring was preserved.
+- **Changes:** Scope pointer/not-allowed cursors to enabled/disabled controls inside the admin shell, auth pages, and shared dialogs. Extend visible keyboard focus to selects, textareas, and menu/button roles. No backend, data, route, permission, request, or financial code changed.
+- **Verification:** Final `npx tsc --noEmit` PASS; final `npm run build` PASS; final Laravel suite 129 PASS / 1 pre-existing dashboard-filter failure. Login and forgot-password routes rendered; login viewport checks at 375, 430, 768, 1024, 1280, 1440, and 1920px found no horizontal overflow. Enabled submit cursor computed as `pointer`, keyboard focus outline verified, browser console 0 errors/warnings. Audit matrix and access limitation are recorded in `docs/admin-ui-audit.md`.
+- **Remaining verification:** Protected pages require an authorized isolated admin session for browser interactions/responsive QA. No frontend tests are configured. No backend or business changes were made.
+
+## Admin Users Export button screenshot follow-up — 2026-11-16
+
+- **Finding:** The user screenshot showed “Export CSV” broken onto two lines. In the Users page header, the desktop button used `w-auto` but remained shrinkable beside a non-wrapping note.
+- **Fix:** Added `sm:flex-none sm:whitespace-nowrap`; the mobile full-width button behavior remains.
+- **Verification:** In Playwright with the built CSS and a fixture matching the Users header, the old classes reproduced at 768px as 119px width / 2 label lines. Updated classes measured 141px / 1 line. At 375px and 430px the button stayed full-width and one line with no overflow. `npx tsc --noEmit` PASS; `npm run build` PASS (3,258 modules).
+- **Related scan:** 24 Admin pages / 99 buttons; one click-handled pagination control lacked an explicit type and now uses `type="button"`; no non-semantic click targets found.
+- **Superseded by authenticated browser QA follow-up (2026-11-16):** the authorized session later opened Users and checked all seven viewport widths; see `docs/admin-ui-audit.md`.
+# Host Earnings and Withdrawal REST API — 2026-11-16
+
+- **Goal:** Add authenticated host earnings reads, payout account APIs, eligibility checks, atomic withdrawal reservation, history, and audited admin-review integration.
+- **Risk level:** 3 — financial ledger, public API, authorization, sensitive payout data, and schema.
+- **Owner provider:** Codex.
+- **Status:** Backend API implementation complete against available sources; focused tests, independent tester, reviewer, security, and judge pass. Actual interaction earnings and verified payout transfer remain provider/workflow dependencies.
+- **Takeover note:** Resumed after context compaction. Verified worktree is `main` at `577f06e`; pre-existing dirty work includes host plans and coin-economy changes. No files from those changes were reverted. Earlier task verification claims are historical and are not used as current verification for this task.
+- **Architecture audit:** `docs/host-earnings-api-architecture.md`. Existing wallet is integer `INR_PAISE`; withdrawal review exists but only pending → approved/rejected and approval does not pay. No interaction commission events or payout-account verification provider exists.
+- **Scope decision:** Do not infer interaction earnings from admin adjustments, current coin conversion, or unverified client/provider data. Expose such analytics as unavailable until finalized host earnings events exist. Withdrawal eligibility requires configured minimum, actual earnings wallet funds, active host, and verified payout account. No transfer or fake completion.
+- **Done:** Existing routes, wallet ledger, withdrawal review, settings, host identity and verification fields inspected; audit gaps documented. Added owner-scoped earnings/withdrawal/payout APIs, encrypted payout storage, audit events, integer-paise reserve/release, compatibility with legacy open requests, API docs, and 9 focused feature tests.
+- **Verified:** Final focused suite 22 tests / 208 assertions; separate tester, reviewer, security, and judge PASS. Success, 401, and validation responses have no-store headers. The full suite has one existing unrelated dashboard-filter assertion failure. Exact results are in `docs/ai/verification.md`.
+- **Pending integration:** Real host commission postings for chat/audio/video; authorized bank/KYC verification workflow; external payout transfer/evidence workflow; MySQL concurrency verification.
+- **Next action:** Deploy only after approving and applying the additive migration, seed/configure `finance.minimum_settlement_minor`, establish an authorized payout-account verification process, and reconcile pre-existing open withdrawals and wallet balances. Keep interactions reporting unavailable until finalized commission events exist.
+
+## Remove Cities module — 2026-11-16
+
+- **Goal:** Remove Cities admin/API/code/permission/catalog while preserving free-text profile location and unrelated account workflows.
+- **Risk level:** 3 — public API removal, RBAC, and destructive schema migration.
+- **Owner provider:** Codex.
+- **Status:** Backend Cities module removed and verified. Cleanup migration is intentionally unapplied pending verified backup, deployment approval, and Flutter client rollout. Separate client source is outside this task's authorized edit scope.
+- **Audit:** Existing City migrations are marked applied in the configured local database. Read-only schema counts showed zero city rows and zero `user_profiles.city_id` values. No project backup artifact/procedure was found. Flutter consumes `/api/v1/app/cities` and sends city IDs; separate website uses local city fixtures. Neither client was modified.
+- **Implemented:** Removed admin/API routes, React Cities page/navigation, controllers/model/service/requests/seeder/state config, and `cities.manage` definition. Removed City relationship/FK runtime access; profile update, display, discovery, and App registration use free-text `city`. New migration backfills city names into blank profile text, drops the profile FK/column and catalog, and removes the Cities permission/pivot. Migration requires `CITIES_MODULE_DROP_APPROVED=yes` outside testing. Historical applied migrations remain in place.
+- **Verification:** Final migration/route tests PASS (2/15); Home API PASS (14/137); App registration PASS (1/5); OTP PASS (8/114); admin user management PASS (14/202); host plans PASS (7/46); host earnings PASS (9/99); TypeScript and Vite build PASS. Final full suite: 129 pass, 1 pre-existing `AdminDashboardFiltersTest` failure (`summary` expected absent). Independent tester, reviewer, security, and judge PASS for authorized backend-only scope.
+- **Next action:** Complete deployment preflight after Flutter client rollout and verified backup. Do not edit website/Flutter or run configured DB migration in this task.
+
+
+## Authenticated admin UI audit follow-up — 2026-11-16
+
+- **Goal:** Complete browser QA of accessible admin inner pages using an authorized isolated local admin session; UI-only scope.
+- **Status:** Responsive checks and safe interaction checks complete; source changes are unchanged. Authenticated results supersede earlier “no session” limitations in `docs/admin-ui-audit.md`.
+- **Browser QA:** 12 accessible list pages passed seven viewport widths; user details/edit passed 375/768/1440px; four create/review dialogs opened and dismissed without submission; Host Plan details and mobile navigation were exercised. No horizontal overflow or undersized visible actions were found in the corrected sweep.
+- **Limits:** Coin Economy returns 403 to this admin. Record-specific pages for empty datasets and password reset without a token remain unverified. Two console errors are the expected 403 responses. No account, financial, or data-changing control was submitted.
+- **Verification:** `npx tsc --noEmit` PASS; `npm run build` PASS (3,258 modules); `git diff --check` PASS. Authenticated browser matrix and limitations are documented in `docs/admin-ui-audit.md` and `docs/ai/verification.md`. No business behavior or backend code changed.
+
+## Gender-specific account defaults at registration — 2026-11-17
+
+- **Goal:** Boys register active and verified; girls register online and unverified for manual admin verification. Boys have no online/offline toggle.
+- **Risk level:** 3 — account status and verification.
+- **Owner provider:** Codex.
+- **Status:** Implemented in the shared registration service for email and verified-phone registration. Website header already renders the presence switch only for girls.
+- **Next action:** Independent security/tester/judge review and authenticated registration verification remain unavailable in this session.
+
+## Show all active boys in Active Boys — 2026-11-17
+
+- **Goal:** Return all active boy accounts to girl viewers, with `online=true` and `verified=true` in Active Profiles.
+- **Risk level:** 3 — authenticated profile discovery and photo/like authorization.
+- **Status:** Implemented. Boy results no longer depend on stored presence, verification, DOB, or paid-host plan eligibility. Their profile photo and like authorization use the same boy-specific rules; girls retain existing eligibility checks.
+- **Next action:** Authenticated browser/API confirmation; feature tests were not run.
+
+- **Correction:** The first Active Boys adjustment was applied to an incorrect path and did not change the backend controller. The screenshot exposed the unchanged DOB eligibility filter. The edit is now applied to `luvzy-backend/app/Http/Controllers/Api/Website/Home/HomeController.php`; local DB aggregate confirms 2 active boy profiles and PHP/Pint checks pass.
+
+## Active Boys verified-only display — 2026-11-17
+
+- **Goal:** Hide unverified boys from Active Boys and omit the dangling comma when a profile has no DOB/age.
+- **Status:** Implemented. Backend now filters all Active Profiles by `is_verified=true`; Active Boys still report online and verified. Website displays names without an age suffix when age is null.
+
+## Active Boys interest action and persisted interests — 2026-11-17
+
+- **Goal:** Replace girl-to-boy video/audio controls with Interest/Interested toggle plus the existing chat icon; store interests in a dedicated table.
+- **Status:** Implemented. Added reversible `interests` migration with backfill from `user_interactions`, model, API toggle, and interested state in Active Profiles. Existing generic Home interest actions now use the table. Video/audio actions are suppressed for girls viewing boys.
+- **Database:** Migration `2026_11_17_000001_create_interests_table` applied locally; 0 previous interest rows were present to backfill.
+- **Verification:** PHP syntax/Pint, frontend production build, route registration, migration pretend/apply, and diff checks pass. Feature tests and authenticated UI interaction were not run.
+
+## Backend-sourced action toasts — 2026-11-17
+
+- **Goal:** Show screenshot-style success/warning toasts using API response payloads, with no hardcoded frontend toast copy.
+- **Status:** Added API toast payload generation for JSON mutations and API exceptions; frontend request helper dispatches backend toast payloads; ToastHost renders title, message, severity, dismiss, and timed close. Removed local hardcoded toast copy.
+- **Scope:** API-backed actions receive backend toasts. Client-only demo actions do not call the server and therefore do not emit action toasts.
+- **Verification:** Website build and diff check pass; unauthenticated mutation returns a backend warning toast. Authenticated success behavior and independent security review remain unverified.
+
+
+## Unify Active Boys interest with Home favorites — 2026-11-17
+
+- **Goal:** For girl accounts, make Active Boys Interest toggle the persisted favorite; remove the duplicate heart action. Populate the Home favorites panel from an authenticated backend endpoint.
+- **Risk level:** 3 — authenticated profile discovery, private photos, and persisted user interactions.
+- **Owner provider:** Codex.
+- **Status:** Implementation and build checks pass. Final independent judge returned NEEDS-FIX only because tests and authenticated browser behavior were not run; no feature-code defect was found. Preserve this as a verification follow-up.
+- **Implemented:** Girl-to-boy Interest now toggles the existing `user_interactions.type=like` favorite. Existing girl-to-boy Interest rows appear as favorites and are removed on toggle. Added `GET /home/favorites` with eligible opposite-gender profiles, opaque profile keys, and authorized photo URLs. Known under-18 profiles are filtered on male-target listing, favorite, and photo paths; DOB may remain blank after phone registration with adult consent, preserving the incomplete-profile browsing requirement.
+- **Next action:** Run the relevant tests and authenticated browser flow when resuming this feature.
+
+## Replace Featured Profile with Featured Spotlight — 2026-11-17
+
+- **Goal:** Audit and replace the single-admin-selected Featured Profile with a coin-backed, date-reserved Spotlight booking system, including member page, homepage, admin module, pricing, concurrency, cancellation/refunds, and safe legacy cleanup.
+- **Risk level:** 3 — wallet transactions, bookings, permissions, migrations, APIs, and profile visibility.
+- **Owner provider:** Codex.
+- **Status:** Implemented; focused Spotlight and Home API tests, PHP formatting, API route registration, website/admin production builds, and a responsive browser booking smoke test passed. Full backend and frontend suites still have pre-existing failures documented in `verification.md`.
+- **Worktree:** Preserve 184 existing dirty/untracked paths. HEAD remains `577f06e`; do not reset, stash, deploy, or mutate configured data.
+- **Implemented:** Dedicated bookings, dates, slots, settings, legacy Featured Profile archive, and audit tables; atomic coin booking/refund service with date/category uniqueness and request idempotency; member APIs/page; admin module and scoped permissions; dynamic Home active-profile/promotion state. No Spotlight dates or legacy user flags were changed in configured data.
+- **Known dependency:** The existing coin top-up feature is demo-only; no real top-up/payment workflow exists. Spotlight rejects insufficient balances without charging and does not link to a fake purchase.
+- **Next action:** Before deployment, apply the additive migration in staging after backup and seed admin permissions. Resolve unrelated existing suite failures and validate concurrency against production MySQL.
+# Current task — Story changes propagate through Reverb — 2026-11-20
+
+- **Risk level:** 3 — authenticated broadcast audience and user-generated content.
+- **Status:** Fixed upload event routing. `POST /api/v1/home/stories` is an exact route and was omitted by the middleware’s slash-suffix matcher; now exact upload and nested story writes both emit `stories`, `home`, and `notifications` invalidations to the opposite account-type audience. Comments and replies already matched.
+- **Browser evidence:** Authenticated user subscribed successfully to `App.Models.User.10` and `App.Members.girl`. A queued story invalidation triggered a fresh settings/feed request without page reload. The feed returned 403 because the configured DB has no eligible profiles (adult + city) and zero public stories; a real upload/comment between eligible accounts remains unverified.
+- **Checks:** `php -l`, Pint, route listing, `git diff --check`, and `StoryDynamicTest` pass. A broader filtered run had 39 passes and one unrelated existing favorite-visibility assertion failure in `StoryInstantPublishAndAdminVisibilityTest`.
+- **Next action:** None for this local fix. Verify an actual two-account story upload/comment on data with eligible profiles before claiming full end-to-end story behavior.
+
+# Current task — Realtime story reactions and profile likes — 2026-11-20
+
+- **Risk level:** 3 — private interactions, notifications, and authenticated broadcasts.
+- **Status:** Implemented. First-time likes/favorites and interests now create coalesced unread target notifications; story reactions already used the notification service. Realtime invalidations refresh the actor’s likes/favorites data, the target’s inbox, and all eligible story viewers.
+- **Routing fix:** Story uploads/deletes broadcast to the opposite account type. Reactions/comments/replies/deletions broadcast to the actor’s account-type audience (the other viewers of that story) and directly to the story owner. The actor is excluded from duplicate per-user invalidations when included in that audience.
+- **Verification:** Focused backend suite passes (43 tests / 417 assertions). Authenticated browser showed target notification badge 0→1 and inbox entry without reload; after deleting the exact temporary row, a realtime refresh returned it to 0. `/likes` and `/matches` each re-fetched Explore data after realtime events without navigation. Actual eligible story mutation remains unverified in configured live data: it has no public stories and story feed returns 403 for its incomplete profiles.
+
+# Current task — Owner story removal and realtime refresh — 2026-11-20
+
+- **Risk level:** 3 — owner-authorized content removal and audience invalidation.
+- **Finding:** The owner has `Delete story` in the viewer action menu and a `Delete` action beside their story submissions. The API verifies ownership, marks status `removed`, records status history, deletes the private media file, and rejects further reads.
+- **Realtime:** Successful `DELETE /api/v1/home/stories/{id}` sends a `stories` invalidation to the owner and opposite account-type audience. The owner refreshes their own stories; other viewers silently reload the feed.
+- **Verification:** `StoryDynamicTest` passes (6 tests / 63 assertions), including owner authorization, media removal, owner event and audience event. Browser `/home` showed no owned stories; its story feed returns 403 for the incomplete configured profile, so the actual delete click was not browser-tested.
+
+# Current task — Realtime unread chat navigation badge — 2026-11-20
+
+- **Provider:** Codex. **Risk level:** 3 — authenticated private chat state.
+- **Goal:** Show total unread chat messages in desktop and mobile navigation, updating from Reverb without reload.
+- **Status:** Implemented; focused backend/frontend checks and local browser verification pass.
+- **Done:** Added an authenticated indexed unread-count endpoint; the app shell refreshes it on `chat` Reverb updates and polls every 15 seconds only while disconnected. Desktop and mobile Chats links show an accessible badge; Home activity shares the same count.
+- **Verification:** 6 focused chat tests / 64 assertions pass. Browser authenticated API returns 200/count 0. Dispatched a real private `MemberPageUpdated(['chat'])` event to the active browser member; Chromium observed two unread-count refreshes and remained on `/home`. A browser-stubbed event changed both navigation badges 2→5; mobile nav was visible at 390px. Build, TypeScript, scoped lint, PHP lint/Pint pass.
+- **Limit:** No real message row was created and delivered in this verification; the live account has zero unread messages. Independent Level 3 tester/judge tools unavailable.
+- **Next:** None for local implementation. Preserve the existing dirty worktree; do not commit/deploy.
+
+# Current task — Realtime Home active-user presence and admin updates — 2026-11-20
+
+- **Provider:** Codex. **Risk level:** 3 — member presence, eligibility, and admin-controlled visibility.
+- **Goal:** Refresh Home active-user cards and counts when members or admins change online state or list eligibility, without page reload.
+- **Status:** Investigation complete; implementation in progress.
+- **Finding:** Member presence writes already broadcast `presence`/`home` to the opposite-role private audience. Home active profiles subscribes and refetches on these resources. Admin presence/status/verification/profile writes bypass the API broadcast middleware, so their changes do not refresh active-user lists.
+- **Plan:** Add post-commit audience invalidation for affected admin user mutations; add focused audience tests and browser realtime verification. Preserve existing unrelated dirty work.
+
+# Current task — Realtime Home active-user presence and admin updates — 2026-11-20
+
+- **Provider:** Codex. **Risk level:** 3 — member presence, eligibility, and admin-controlled visibility.
+- **Goal:** Update Home active-user cards and counts on member/admin online and eligibility changes without reload.
+- **Status:** Implemented; focused tests and browser event flow verified.
+- **Changes:** Member presence events already target the opposite-role audience. Added post-commit audience invalidation for admin presence, status, verification, profile edits, and user ordering; account-type changes update both affected audiences. Home fetches fresh cancellable active-profile results on realtime events, preserves loaded cards during refresh, and polls every 15 seconds only while Reverb is disconnected.
+- **Verification:** Realtime/admin audience tests 4 / 13 assertions; Admin user management 17 / 224 assertions. Frontend focused Vitest, TypeScript, ESLint and build pass. A real private Reverb `presence`/`home` event caused authenticated Chromium `/home` to refetch active profiles (HTTP 200) without navigation. Controlled browser responses added and removed a profile with no skeleton flash.
+- **Limit:** Attempted a reversible live switch in Chromium; this local member profile is not discoverable, so the API correctly returned 403 and the UI reverted without changing database state. The browser event flow was tested with a fetch stub. Independent Level 3 reviewer/tester/judge unavailable.
+- **Next:** None locally. Preserve dirty worktree; no commit/deploy.
+# Current task — Coin package storefront and demo purchases — 2026-11-20
+
+- **Provider:** Codex. **Risk level:** 3 — wallet balance credits and purchase records.
+- **Goal:** Replace the membership preview with the admin-managed coin package storefront and a clearly disclosed demo checkout.
+- **Status:** Implemented. Focused Laravel and website checks pass; browser exercised the UI against controlled API responses. Independent Level 3 tester/judge unavailable.
+- **Done:** Added authenticated, throttled demo purchase API. Purchase snapshots use provider `demo`; existing locked idempotent wallet ledger credits once. Demo mode defaults on only for local/testing and can be explicitly configured. Demo records are excluded from real Razorpay revenue summaries and cannot be refunded through Razorpay.
+- **Next:** Independent review/judge if available; later disable demo mode and configure the selected real payment provider before enabling production purchases.
+
+# Current task — Story uploads fail on the local API — 2026-11-20
+
+- **Provider:** Codex. **Risk level:** 3 — authenticated public media uploads.
+- **Goal:** Restore 10 MB image / 40 MB video story uploads and verify instant publish behavior.
+- **Status:** Local API restarted with sufficient PHP request limits; dev startup command now sets `upload_max_filesize=40M` and `post_max_size=42M` to match project requirements.
+- **Root cause:** Herd's active PHP configuration had both limits at 2M, so PHP rejected files before Laravel could process them. The frontend's server-derived limit was consequently capped and the API could not accept the advertised story sizes.
+- **Verified:** API health returns 200 after restart; focused isolated SQLite upload tests pass (6 tests / 61 assertions); focused frontend upload tests pass (8 tests); browser E2E instant-publish/add-another story flow passes. No live story was created.
+- **Limit:** Broader backend and frontend suites each contain one unrelated existing failure (favorites visibility assertion; Home skeleton heading assertion). Independent level-3 reviewer/judge unavailable. Actual user-account upload was not sent to the configured database.
+- **Next:** No source/runtime fix remains. Restart any future API server through `composer dev` so it inherits the 40M/42M limits; production PHP and reverse-proxy limits remain deployment configuration.
+
+# Current task — Help desk chat and host plan change date — 2026-11-22
+
+- **Provider:** Claude. **Risk level:** 3 — new public member API, new admin permission, migration.
+- **Goal:** Host Plans shows the exact next plan-change date (confirm dialog, after switching, and when she tries to switch early) and points to the help desk; a real help desk chat at the top of /help, answered from a new admin "Help Desk".
+- **Status:** Implemented and verified (tester, security review, browser run). Migration `2026_11_22_000001_create_support_chat_tables` run locally; must be run on the server.
+- **Next:** None locally. No commit/deploy.
+
+# Current task — Contact us page, admin Contact Requests, host plan tools — 2026-11-22
+
+- **Provider:** Claude. **Risk level:** 3 — public member API, admin permissions, realtime channel auth, migrations.
+- **Goal:** Move the help desk chat from /help to a new /contact-us page (subject + message, both required, validated); admin "Contact Requests" module (user name links to the user page; reply; resolve), instant updates; prefill from Host Plans only; admin can change a girl's host plan and reset her plan-change wait.
+- **Status:** Implemented and verified (tester, security review, browser run, judge pending at the time of writing). Migrations `2026_11_22_000001` (reshaped while still empty locally) and `2026_11_22_000002` run locally; both must run on the server.
+- **Next:** None locally. No commit/deploy.
+## 2026-11-27 — Five-language scope (current; supersedes prior entries)
+
+- Owner narrowed scope to en/ml/ta/te/kn. Local DB and active clients now use exactly those five; 19 retired rows and 1,136 values were backed up before deletion. The local language switch translates `common` and `home`, but the landing hero and most other groups still fall back to English.
+- Current counts, browser route checklist, backups, tests and remaining work: `docs/ai/localization-progress.md`, latest section. Four non-English languages each have 321 ordinary UI keys published, 84–85 drafts, and 3,113–3,114 missing. Sensitive wording awaits human approval. Complete language/module batches before broad browser and device verification.
+- Preserve unrelated dirty work. No production migration or deployment. Independent level-3 review and Flutter runtime verification remain unavailable in this pass.
+

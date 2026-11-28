@@ -1,0 +1,59 @@
+- generic [ref=f11e3]:
+  - banner [ref=f11e4]:
+    - link "LUVZY home" [ref=f11e5] [cursor=pointer]:
+      - /url: /
+      - img "LUVZY · Meet, Talk, Connect" [ref=f11e6]
+    - navigation "Landing page" [ref=f11e7]:
+      - link "How it works" [ref=f11e8] [cursor=pointer]:
+        - /url: /#how-it-works
+      - link "Why LUVZY" [ref=f11e9] [cursor=pointer]:
+        - /url: /#why-luvzy
+      - link "Your safety" [ref=f11e10] [cursor=pointer]:
+        - /url: /#your-safety
+      - link "FAQs" [ref=f11e11] [cursor=pointer]:
+        - /url: /#faqs
+    - generic [ref=f11e12]:
+      - link "Sign in" [ref=f11e13] [cursor=pointer]:
+        - /url: /login
+      - link "Join now" [ref=f11e14] [cursor=pointer]:
+        - /url: /register
+  - main [ref=f11e15]:
+    - status [ref=f11e16]: Checking your session…
+  - contentinfo [ref=f11e17]:
+    - generic [ref=f11e18]:
+      - generic [ref=f11e19]:
+        - link [ref=f11e20] [cursor=pointer]:
+          - /url: /
+          - img "LUVZY" [ref=f11e21]
+        - paragraph [ref=f11e22]: More meaningful conversations, more personal connections, and more room to be yourself.
+        - generic [ref=f11e23]: For adults 18 and above
+      - generic [ref=f11e26]:
+        - strong [ref=f11e27]: Explore
+        - link "How it works" [ref=f11e28] [cursor=pointer]:
+          - /url: /#how-it-works
+        - link "Features" [ref=f11e29] [cursor=pointer]:
+          - /url: /#why-luvzy
+        - link "Safety" [ref=f11e30] [cursor=pointer]:
+          - /url: /#your-safety
+      - generic [ref=f11e31]:
+        - strong [ref=f11e32]: Connect
+        - link "Create account" [ref=f11e33] [cursor=pointer]:
+          - /url: /register
+        - link "Sign in" [ref=f11e34] [cursor=pointer]:
+          - /url: /login
+        - link "Help & FAQ" [ref=f11e35] [cursor=pointer]:
+          - /url: /help
+        - link "Delete account" [ref=f11e36] [cursor=pointer]:
+          - /url: /delete-account
+      - generic [ref=f11e37]:
+        - strong [ref=f11e38]: Information
+        - link "Privacy policy" [ref=f11e39] [cursor=pointer]:
+          - /url: /privacy-policy
+        - link "Terms of service" [ref=f11e40] [cursor=pointer]:
+          - /url: /terms
+        - link "Community Guidelines" [ref=f11e41] [cursor=pointer]:
+          - /url: /community-guidelines
+      - generic [ref=f11e42]:
+        - generic [ref=f11e43]: © 2026 LUVZY. All rights reserved.
+        - generic [ref=f11e44]: Some features, including calls and coin purchases, are available only when enabled.
+  - status

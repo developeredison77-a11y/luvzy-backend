@@ -1,0 +1,45 @@
+- generic [ref=f3e3]:
+  - banner [ref=f3e4]:
+    - link "LUVZY home" [ref=f3e5] [cursor=pointer]:
+      - /url: /home
+      - img "LUVZY · Meet, Talk, Connect" [ref=f3e6]
+    - navigation "Main navigation" [ref=f3e45]:
+      - link "Home" [ref=f3e46] [cursor=pointer]:
+        - /url: /home
+      - link "Explore" [ref=f3e50] [cursor=pointer]:
+        - /url: /explore
+      - link "Matches" [ref=f3e54] [cursor=pointer]:
+        - /url: /matches
+      - link "Chats" [ref=f3e57] [cursor=pointer]:
+        - /url: /chats
+      - link "Calls" [ref=f3e60] [cursor=pointer]:
+        - /url: /calls
+      - link "Earnings" [ref=f3e64] [cursor=pointer]:
+        - /url: /earnings
+    - generic [ref=f3e12]:
+      - switch "Online" [checked] [ref=f3e67] [cursor=pointer]
+      - link "Notifications, 0 unread" [ref=f3e69] [cursor=pointer]:
+        - /url: /notifications
+      - link "My profile" [ref=f3e73] [cursor=pointer]:
+        - /url: /profile
+      - button "Open navigation menu" [ref=f3e74] [cursor=pointer]
+  - main [ref=f3e15]:
+    - generic [ref=f3e76]:
+      - generic [ref=f3e78]:
+        - generic [ref=f3e79]: YOUR CONNECTIONS
+        - heading "Your likes" [level=1] [ref=f3e80]
+        - paragraph [ref=f3e81]: Profiles you have saved.
+      - textbox "Search your likes" [ref=f3e87]:
+        - /placeholder: Search your likes...
+      - generic [ref=f3e88]:
+        - heading "No likes yet" [level=3] [ref=f3e91]
+        - paragraph [ref=f3e92]: Explore profiles and save someone who catches your eye.
+        - link "Explore profiles" [ref=f3e93] [cursor=pointer]:
+          - /url: /explore
+  - contentinfo [ref=f3e17]:
+    - generic [ref=f3e18]:
+      - link "LUVZY home" [ref=f3e94] [cursor=pointer]:
+        - /url: /
+        - img "LUVZY" [ref=f3e95]
+      - paragraph [ref=f3e96]: © 2026 LUVZY. All rights reserved.
+  - status

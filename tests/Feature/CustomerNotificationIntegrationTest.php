@@ -9,6 +9,7 @@ use App\Models\NotificationCampaign;
 use App\Models\NotificationCampaignRun;
 use App\Models\User;
 use App\Models\UserNotification;
+use Database\Factories\UserFactory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Tests\TestCase;
@@ -33,6 +34,9 @@ final class CustomerNotificationIntegrationTest extends TestCase
 
         $user = User::query()->where('email', 'member@example.test')->firstOrFail();
         $this->assertTrue($user->profile->notifications_enabled);
+        // A new girl waits for admin verification before she can use the app; this test is about the inbox.
+        $user->forceFill(['is_verified' => true])->save();
+        UserFactory::recordHostTermsAcceptance($user);
         $other = User::factory()->create();
 
         $this->actingAs($user)->getJson('/api/v1/notifications')->assertOk()->assertJsonPath('meta.unread_count', 0);

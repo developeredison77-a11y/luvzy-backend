@@ -1,0 +1,55 @@
+{
+  "format": "luvzy-languages/1",
+  "languages": [
+    {
+      "code": "en",
+      "name": "English",
+      "native_name": "English",
+      "direction": "ltr",
+      "plural_rule": "one_i1_v0",
+      "display_order": 1,
+      "is_active": true,
+      "is_fallback": true
+    },
+    {
+      "code": "ml",
+      "name": "Malayalam",
+      "native_name": "മലയാളം",
+      "direction": "ltr",
+      "plural_rule": "one_n1",
+      "display_order": 2,
+      "is_active": false,
+      "is_fallback": false
+    },
+    {
+      "code": "ta",
+      "name": "Tamil",
+      "native_name": "தமிழ்",
+      "direction": "ltr",
+      "plural_rule": "one_n1",
+      "display_order": 3,
+      "is_active": false,
+      "is_fallback": false
+    },
+    {
+      "code": "te",
+      "name": "Telugu",
+      "native_name": "తెలుగు",
+      "direction": "ltr",
+      "plural_rule": "one_n1",
+      "display_order": 4,
+      "is_active": false,
+      "is_fallback": false
+    },
+    {
+      "code": "kn",
+      "name": "Kannada",
+      "native_name": "ಕನ್ನಡ",
+      "direction": "ltr",
+      "plural_rule": "one_i0_or_n1",
+      "display_order": 5,
+      "is_active": false,
+      "is_fallback": false
+    }
+  ]
+}

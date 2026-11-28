@@ -40,10 +40,10 @@ final class DashboardAnalyticsService
         $availability = [
             'activeUsers' => ['available' => false, 'reason' => 'No verified user activity events are stored. Account status is not engagement.'],
             'onlineUsers' => ['available' => false, 'reason' => 'No reliable presence heartbeat is stored.'],
-            'payingUsers' => ['available' => false, 'reason' => 'No payment or purchase records are stored.'],
-            'payments' => ['available' => false, 'reason' => 'Payment attempts, collections, refunds, and chargebacks are not integrated.'],
-            'recognizedRevenue' => ['available' => false, 'reason' => 'No revenue recognition events or approved accounting split are stored.'],
-            'callsAndChat' => ['available' => false, 'reason' => 'Call/chat sessions and billing events are not stored.'],
+            'payingUsers' => ['available' => false, 'reason' => 'Distinct paying-user, repeat-purchase and conversion cohorts are not derived yet.'],
+            'payments' => ['available' => true, 'reason' => 'Paid purchases, coins sold and refunds come from stored Razorpay purchase records. Settlements, gateway fees, taxes and chargebacks are not integrated.'],
+            'recognizedRevenue' => ['available' => false, 'reason' => 'Gross collections are stored, but no revenue recognition events or approved accounting split exist.'],
+            'callsAndChat' => ['available' => true, 'reason' => 'Call sessions, billed minutes, coins consumed and host earnings come from stored call and wallet-ledger records. Agora provider usage and invoices are not integrated.'],
             'settlements' => ['available' => false, 'reason' => 'Withdrawal approval records do not verify payout settlement.'],
             'profit' => ['available' => false, 'reason' => 'Recognized revenue and operating costs are not available.'],
         ];

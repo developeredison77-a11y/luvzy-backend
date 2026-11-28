@@ -1,0 +1,46 @@
+- generic [ref=f5e3]:
+  - banner [ref=f5e4]:
+    - link "LUVZY home" [ref=f5e5] [cursor=pointer]:
+      - /url: /home
+      - img "LUVZY · Meet, Talk, Connect" [ref=f5e6]
+    - navigation "Main navigation" [ref=f5e45]:
+      - link "Home" [ref=f5e46] [cursor=pointer]:
+        - /url: /home
+      - link "Explore" [ref=f5e50] [cursor=pointer]:
+        - /url: /explore
+      - link "Matches" [ref=f5e54] [cursor=pointer]:
+        - /url: /matches
+      - link "Chats" [ref=f5e57] [cursor=pointer]:
+        - /url: /chats
+      - link "Calls" [ref=f5e60] [cursor=pointer]:
+        - /url: /calls
+      - link "Earnings" [ref=f5e64] [cursor=pointer]:
+        - /url: /earnings
+    - generic [ref=f5e12]:
+      - switch "Online" [checked] [ref=f5e67] [cursor=pointer]
+      - link "Notifications, 1 unread" [active] [ref=f5e277] [cursor=pointer]:
+        - /url: /notifications
+        - generic [ref=f5e278]: "1"
+      - link "My profile" [ref=f5e73] [cursor=pointer]:
+        - /url: /profile
+      - button "Open navigation menu" [ref=f5e74] [cursor=pointer]
+  - main [ref=f5e15]:
+    - generic [ref=f5e338]:
+      - generic [ref=f5e339]:
+        - generic [ref=f5e340]:
+          - generic [ref=f5e341]: IN THE LOOP
+          - heading "Notifications" [level=1] [ref=f5e342]
+          - paragraph [ref=f5e343]: Updates sent to your LUVZY in-app inbox.
+        - button "Mark all read" [ref=f5e344] [cursor=pointer]
+      - button [ref=f5e346] [cursor=pointer]:
+        - generic [ref=f5e351]:
+          - heading "New like" [level=3] [ref=f5e352]
+          - paragraph [ref=f5e353]: Realtime verification notice.
+          - text: 20 Nov 2026, 3:44 pm
+  - contentinfo [ref=f5e17]:
+    - generic [ref=f5e18]:
+      - link "LUVZY home" [ref=f5e274] [cursor=pointer]:
+        - /url: /
+        - img "LUVZY" [ref=f5e275]
+      - paragraph [ref=f5e276]: © 2026 LUVZY. All rights reserved.
+  - status

@@ -10,11 +10,11 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 final class StoryReport extends Model
 {
-    protected $fillable = ['story_id', 'reporter_user_id', 'category', 'description', 'status', 'priority', 'assigned_admin_user_id'];
+    protected $fillable = ['story_id', 'reporter_user_id', 'category', 'description', 'status', 'priority', 'assigned_admin_user_id', 'dedupe_key'];
 
     public function story(): BelongsTo
     {
-        return $this->belongsTo(Story::class);
+        return $this->belongsTo(Story::class)->withTrashed();
     }
 
     public function reporter(): BelongsTo

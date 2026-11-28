@@ -24,6 +24,13 @@ final class AdminAuditController extends Controller
             $allowedActions = array_merge($allowedActions, ['wallets.%', 'withdrawals.%', 'coin_packages.%']);
             $scopes[] = 'finance';
         }
+        if ($actor->hasPermission('payments.view')) {
+            $allowedActions[] = 'payments.%';
+            // Payment events belong to the finance scope; label them separately only for payment-only roles.
+            if (! in_array('finance', $scopes, true)) {
+                $scopes[] = 'payments';
+            }
+        }
         if ($actor->hasPermission('reports.review')) {
             $allowedActions = array_merge($allowedActions, ['reports.%', 'story_reports.%', 'stories.%']);
             $scopes[] = 'moderation';
