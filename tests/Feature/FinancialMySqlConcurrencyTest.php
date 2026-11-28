@@ -30,7 +30,7 @@ final class FinancialMySqlConcurrencyTest extends TestCase
 
     public function test_concurrent_debits_cannot_overdraw_wallet(): void
     {
-        $wallet = app(MemberWalletService::class)->coinWallet(User::factory()->create());
+        $wallet = app(MemberWalletService::class)->coinWallet(User::factory()->create(['email' => 'fin-'.bin2hex(random_bytes(8)).'@example.test']));
         $wallet->forceFill(['balance_units' => 10])->save();
         $prefix = 'mysql-'.bin2hex(random_bytes(8));
         $results = $this->race((int) $wallet->id, [$prefix.'-1', $prefix.'-2']);
@@ -42,7 +42,7 @@ final class FinancialMySqlConcurrencyTest extends TestCase
 
     public function test_concurrent_duplicate_debit_is_applied_once(): void
     {
-        $wallet = app(MemberWalletService::class)->coinWallet(User::factory()->create());
+        $wallet = app(MemberWalletService::class)->coinWallet(User::factory()->create(['email' => 'fin-'.bin2hex(random_bytes(8)).'@example.test']));
         $wallet->forceFill(['balance_units' => 20])->save();
         $key = 'mysql-'.bin2hex(random_bytes(8));
         $this->assertSame(['ok', 'ok'], $this->race((int) $wallet->id, [$key, $key]));
@@ -53,7 +53,7 @@ final class FinancialMySqlConcurrencyTest extends TestCase
     public function test_outer_transaction_rollback_reverts_wallet_and_ledger(): void
     {
         $service = app(MemberWalletService::class);
-        $wallet = $service->coinWallet(User::factory()->create());
+        $wallet = $service->coinWallet(User::factory()->create(['email' => 'fin-'.bin2hex(random_bytes(8)).'@example.test']));
         $wallet->forceFill(['balance_units' => 20])->save();
         $key = 'mysql-'.bin2hex(random_bytes(8));
         try {
@@ -71,7 +71,7 @@ final class FinancialMySqlConcurrencyTest extends TestCase
 
     public function test_wallet_row_lock_blocks_two_independent_debits_until_commit(): void
     {
-        $wallet = app(MemberWalletService::class)->coinWallet(User::factory()->create());
+        $wallet = app(MemberWalletService::class)->coinWallet(User::factory()->create(['email' => 'fin-'.bin2hex(random_bytes(8)).'@example.test']));
         $wallet->forceFill(['balance_units' => 10])->save();
         $prefix = 'mysql-'.bin2hex(random_bytes(8));
 

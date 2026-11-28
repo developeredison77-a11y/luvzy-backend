@@ -6,6 +6,7 @@ namespace App\Services\Admin;
 
 use App\Models\AdminUser;
 use App\Models\User;
+use App\Models\WalletAccount;
 use App\Models\WithdrawalRequest;
 use App\Models\WithdrawalStatusHistory;
 use App\Services\HostWithdrawalService;
@@ -36,10 +37,12 @@ final class WithdrawalReviewService
                 if ($host?->earnings_held_at !== null) {
                     throw ValidationException::withMessages(['status' => 'This host\'s earnings are on hold for a payment review. Release the hold on her account before approving.']);
                 }
-                if ($host && app(CallEarningsReceivableService::class)->outstanding((int) $host->getKey()) > 0) {
-                    $wallet = app(MemberWalletService::class)->earningsWallet($host, true);
+                // Wallet lock first, then locking receivable reads: a plain read would reuse the stale REPEATABLE READ snapshot.
+                $wallet = $host ? WalletAccount::query()->where('user_id', $host->getKey())->where('asset_type', 'earnings')->lockForUpdate()->first() : null;
+                if ($host && app(CallEarningsReceivableService::class)->outstanding((int) $host->getKey(), true) > 0) {
+                    $wallet ??= app(MemberWalletService::class)->earningsWallet($host, true);
                     app(CallEarningsReceivableService::class)->collect($wallet);
-                    if (app(CallEarningsReceivableService::class)->outstanding((int) $host->getKey()) > 0) {
+                    if (app(CallEarningsReceivableService::class)->outstanding((int) $host->getKey(), true) > 0) {
                         throw ValidationException::withMessages(['status' => 'This host has an outstanding call earnings correction. Resolve it before approving a withdrawal.']);
                     }
                 }

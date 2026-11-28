@@ -13,6 +13,7 @@ use App\Models\WithdrawalRequest;
 use App\Models\WithdrawalStatusHistory;
 use App\Services\Admin\CoinRevenueSettingsService;
 use App\Services\Wallet\CallEarningsReceivableService;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -23,12 +24,18 @@ final class HostWithdrawalService
 {
     public const RESERVED_STATUSES = ['pending', 'under_review', 'approved', 'processing'];
 
-    public function eligibility(User $host): array
+    /** With $lock (inside a transaction), the wallet and receivable are read as locked, latest-committed rows. */
+    public function eligibility(User $host, bool $lock = false): array
     {
-        $wallet = app(HostEarningsService::class)->earningsWallet($host);
+        $wallet = $lock
+            ? WalletAccount::query()->where('user_id', $host->getKey())
+                ->where('asset_type', 'earnings')->where('unit_code', 'INR_PAISE')
+                ->where('is_active', true)->lockForUpdate()->first()
+            : app(HostEarningsService::class)->earningsWallet($host);
         $minimum = $this->minimumAmountPaise();
-        $payout = HostPayoutAccount::query()->where('user_id', $host->getKey())->first();
-        $balance = $wallet ? max(0, $wallet->balance_units - $this->unreservedOutstandingPaise($host) - app(CallEarningsReceivableService::class)->outstanding((int) $host->getKey())) : null;
+        $payoutQuery = HostPayoutAccount::query()->where('user_id', $host->getKey());
+        $payout = $lock ? $payoutQuery->lockForUpdate()->first() : $payoutQuery->first();
+        $balance = $wallet ? max(0, $wallet->balance_units - $this->unreservedOutstandingPaise($host) - app(CallEarningsReceivableService::class)->outstanding((int) $host->getKey(), $lock)) : null;
         $checks = [
             ['key' => 'host_account', 'label' => __('withdrawals.eligibility.host_account'), 'passed' => $host->is_verified === true],
             ['key' => 'minimum_balance', 'label' => __('withdrawals.eligibility.minimum_balance'), 'passed' => $minimum !== null && $balance !== null && $balance >= $minimum],
@@ -60,6 +67,11 @@ final class HostWithdrawalService
 
         try {
             return DB::transaction(function () use ($host, $amountPaise, $payoutAccountId, $idempotencyKey): WithdrawalRequest {
+                $lockedHost = User::query()->lockForUpdate()->findOrFail($host->getKey());
+                // Plain read on purpose. The host lock is this transaction's first statement and locking reads do not
+                // create the REPEATABLE READ read view, so this first consistent read sees same-host duplicates committed
+                // while we waited. A locking read would take a gap lock on the unique idempotency_key index and deadlock
+                // concurrent inserts from other hosts; cross-host duplicates are caught by the unique index and the catch below.
                 $existing = WithdrawalRequest::query()->where('idempotency_key', $idempotencyKey)->first();
                 if ($existing) {
                     $this->assertSameRequest($existing, $host, $amountPaise, $payoutAccountId);
@@ -67,9 +79,10 @@ final class HostWithdrawalService
                     return $existing;
                 }
 
-                $lockedHost = User::query()->lockForUpdate()->findOrFail($host->getKey());
                 $host = app(HostEarningsService::class)->eligibleHost($lockedHost);
-                $eligibility = $this->eligibility($host);
+                // Lock order stays host -> payout account -> earnings wallet; a missing account still fails after the eligibility checks.
+                $payout = HostPayoutAccount::query()->where('user_id', $host->getKey())->lockForUpdate()->find($payoutAccountId);
+                $eligibility = $this->eligibility($host, true);
                 if (! $eligibility['is_eligible']) {
                     throw ValidationException::withMessages(['withdrawal' => $eligibility['blocking_reasons']]);
                 }
@@ -78,7 +91,9 @@ final class HostWithdrawalService
                     throw ValidationException::withMessages(['amount' => __('errors.withdrawals.below_minimum')]);
                 }
 
-                $payout = HostPayoutAccount::query()->where('user_id', $host->getKey())->lockForUpdate()->findOrFail($payoutAccountId);
+                if (! $payout) {
+                    throw (new ModelNotFoundException)->setModel(HostPayoutAccount::class, [$payoutAccountId]);
+                }
                 if ($payout->verification_status !== 'verified') {
                     throw ValidationException::withMessages(['payout_account_id' => __('errors.withdrawals.payout_not_verified')]);
                 }
@@ -86,7 +101,7 @@ final class HostWithdrawalService
                 $wallet = WalletAccount::query()->where('user_id', $host->getKey())
                     ->where('asset_type', 'earnings')->where('unit_code', 'INR_PAISE')
                     ->where('is_active', true)->lockForUpdate()->first();
-                $spendable = $wallet ? max(0, $wallet->balance_units - $this->unreservedOutstandingPaise($host) - app(CallEarningsReceivableService::class)->outstanding((int) $host->getKey())) : 0;
+                $spendable = $wallet ? max(0, $wallet->balance_units - $this->unreservedOutstandingPaise($host) - app(CallEarningsReceivableService::class)->outstanding((int) $host->getKey(), true)) : 0;
                 if (! $wallet || $amountPaise > $spendable) {
                     throw ValidationException::withMessages(['amount' => __('errors.withdrawals.exceeds_balance')]);
                 }

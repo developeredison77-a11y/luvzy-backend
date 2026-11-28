@@ -14,10 +14,13 @@ final class CallEarningsReceivableService
 {
     public function __construct(private readonly MemberWalletService $wallets) {}
 
-    public function outstanding(int $hostId): int
+    /** With $lock, read the latest committed rows (needed under REPEATABLE READ); take it after the earnings wallet lock. */
+    public function outstanding(int $hostId, bool $lock = false): int
     {
-        return (int) DB::table('call_minute_reversals')->where('host_user_id', $hostId)
-            ->selectRaw('COALESCE(SUM(receivable_paise - recovered_paise), 0) as total')->value('total');
+        $query = DB::table('call_minute_reversals')->where('host_user_id', $hostId)
+            ->selectRaw('COALESCE(SUM(receivable_paise - recovered_paise), 0) as total');
+
+        return (int) ($lock ? $query->lockForUpdate() : $query)->value('total');
     }
 
     /** Legacy pending withdrawals may not yet have a reservation ledger debit. */
