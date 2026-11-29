@@ -1,6 +1,6 @@
 # Windows round 3 handoff — 2026-11-29 (Claude lead) — READ FIRST
 
-Commits (main, no force): backend `7858f77` AUD-029 chat limiter/broadcast scope, then the docs commit containing this file; website `5244fb1` AUD-029 post-send refresh. Verdict unchanged: **NOT READY**.
+Commits (main, no force): backend `7858f77` AUD-029 chat limiter/broadcast scope, then the docs commit containing this file; website `5244fb1` AUD-029 post-send refresh, `24e2fdb` chat refresh run-again. Verdict unchanged: **NOT READY**.
 
 Done: website workflows W1-W9 and 11 admin detail pages PASS on the isolated stack (details in current-task.md top section, verification.md last section); AUD-029 chat 429 fan-out fixed (tester, reviewer, security PASS; backend full suite 1082 tests/20533 assertions with only the AUD-023 Defender failure; website Vitest 443/443); wallet/earnings arithmetic cross-checked in DB; `deployment-checklist.md` written; AUD-026/027/028 logged.
 
@@ -8,7 +8,7 @@ Blocked: physical Android screen-by-screen run, because the phone was in persona
 
 Also done: API coverage matrix (`api-coverage-matrix.md`, 117/118 routes with evidence; 55 new tests for phone-link and other untested routes, all PASS; full suite 1137 with only AUD-023 failing); admin inventory rows updated.
 
-Next (executable): Android run when the phone is free; optional website follow-up (queue one more chat refresh when an event arrives mid-flight, `App.tsx` ~3503/~3603). Owner-blocked items unchanged (see round 2 below and deployment-checklist.md).
+Next (executable): Android run when the phone is free; website chat run-again done in website `24e2fdb`. Owner-blocked items unchanged (see round 2 below and deployment-checklist.md).
 
 # Windows round 2 handoff — 2026-11-28 (Claude lead) — READ FIRST
 
