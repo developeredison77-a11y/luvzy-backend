@@ -125,6 +125,31 @@ final class StoryDynamicTest extends TestCase
         $this->get(route('api.website.home.story-media', ['story' => $story->id]))->assertNotFound();
     }
 
+    public function test_only_the_comment_author_can_delete_a_comment_and_its_replies_go_with_it(): void
+    {
+        Storage::fake('local');
+        $commenter = $this->member('boy');
+        $otherViewer = $this->member('boy');
+        $author = $this->member('girl');
+        $story = $this->publishedStory($author);
+        $otherStory = $this->publishedStory($this->member('girl'));
+
+        $this->actingAs($commenter);
+        $comment = $this->postJson("/api/v1/home/stories/{$story->id}/comments", ['body' => 'Root comment', 'idempotency_key' => 'delete-root-1'])->assertCreated()->json('data');
+        $reply = $this->postJson("/api/v1/home/stories/{$story->id}/comments/{$comment['id']}/replies", ['body' => 'Reply', 'idempotency_key' => 'delete-reply-1'])->assertCreated()->json('data');
+
+        // Another member, the story author and a mismatched story cannot delete it.
+        $this->actingAs($otherViewer)->deleteJson("/api/v1/home/stories/{$story->id}/comments/{$comment['id']}")->assertNotFound();
+        $this->actingAs($author)->deleteJson("/api/v1/home/stories/{$story->id}/comments/{$comment['id']}")->assertNotFound();
+        $this->actingAs($commenter)->deleteJson("/api/v1/home/stories/{$otherStory->id}/comments/{$comment['id']}")->assertNotFound();
+        $this->assertDatabaseHas('story_comments', ['id' => $comment['id'], 'deleted_at' => null]);
+
+        $this->actingAs($commenter)->deleteJson("/api/v1/home/stories/{$story->id}/comments/{$comment['id']}")->assertOk();
+        $this->assertSoftDeleted('story_comments', ['id' => $comment['id']]);
+        $this->assertSoftDeleted('story_comments', ['id' => $reply['id']]);
+        $this->deleteJson("/api/v1/home/stories/{$story->id}/comments/{$comment['id']}")->assertNotFound();
+    }
+
     public function test_rejected_and_expired_stories_are_not_publicly_readable(): void
     {
         Storage::fake('local');

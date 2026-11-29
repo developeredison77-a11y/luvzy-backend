@@ -8,7 +8,7 @@ Blocked: physical Android screen-by-screen run, because the phone was in persona
 
 Also done: API coverage matrix (`api-coverage-matrix.md`, 117/118 routes with evidence; 55 new tests for phone-link and other untested routes, all PASS; full suite 1137 with only AUD-023 failing); admin inventory rows updated.
 
-Next (executable): Android run when the phone is free; a test for member story-comment DELETE; optional website follow-up (queue one more chat refresh when an event arrives mid-flight, `App.tsx` ~3503/~3603). Owner-blocked items unchanged (see round 2 below and deployment-checklist.md).
+Next (executable): Android run when the phone is free; optional website follow-up (queue one more chat refresh when an event arrives mid-flight, `App.tsx` ~3503/~3603). Owner-blocked items unchanged (see round 2 below and deployment-checklist.md).
 
 # Windows round 2 handoff — 2026-11-28 (Claude lead) — READ FIRST
 

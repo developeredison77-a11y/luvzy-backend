@@ -5,7 +5,7 @@ Generated from `php artisan route:list --json --path=api` (118 routes). Two evid
 - **Browser**: request count for that method and route in the isolated stack's `php -S` access log during the 2026-11-28/29 website workflow runs (W1-W9, AUD-029 measurement). The log has no status codes. A hit means the route was exercised inside a workflow the ui-verifier reported as PASS, not that every call succeeded.
 - **Feature tests**: test classes that call the route. A script matched literal paths and `route('api...')` names; interpolated paths were checked by hand (PhoneLinkApiTest, random-call photo).
 
-Summary: 65 routes have both; 48 have feature tests only; 4 browser only (`GET host/payout-account`, `GET spotlight`, `GET spotlight/availability`, `GET spotlight/bookings`); **1 has neither: member `DELETE home/stories/{story}/comments/{comment}`** (the admin comment delete is tested separately).
+Summary: 65 routes have both; 49 have feature tests only (including member story-comment DELETE, added 2026-11-29 in `StoryDynamicTest`); 4 browser only (`GET host/payout-account`, `GET spotlight`, `GET spotlight/availability`, `GET spotlight/bookings`); none has neither.
 
 Not covered by this matrix: live Agora calls (paid calls gated, owner credentials missing), the payment gateway (excluded), and Twilio delivery.
 
@@ -77,7 +77,7 @@ Backend full suite at this point: 1137 tests/20915 assertions, 1 failure = known
 | `DELETE` | `api/v1/home/stories/{story}` | no | StoryDynamicTest, StoryInstantPublishAndAdminVisibilityTest |
 | `GET` | `api/v1/home/stories/{story}/comments` | yes (2) | QaStoriesAgeRuleTest, QaStoriesVisibilityTest, StoryInstantPublishAndAdminVisibilityTest +1 |
 | `POST` | `api/v1/home/stories/{story}/comments` | yes (1) | MemberNotificationEventsTest, QaStoriesAgeRuleTest, QaStoriesVisibilityTest +3 |
-| `DELETE` | `api/v1/home/stories/{story}/comments/{comment}` | no | **none found** |
+| `DELETE` | `api/v1/home/stories/{story}/comments/{comment}` | no | StoryDynamicTest |
 | `GET` | `api/v1/home/stories/{story}/comments/{comment}/replies` | no | StoryInstantPublishAndAdminVisibilityTest, StoryRound3Test |
 | `POST` | `api/v1/home/stories/{story}/comments/{comment}/replies` | no | MemberNotificationEventsTest, StoryInstantPublishAndAdminVisibilityTest, StoryRound3Test |
 | `GET` | `api/v1/home/stories/{story}/media` | yes (13) | QaStoriesAgeRuleTest, QaStoriesRound2Test, QaStoriesVisibilityTest +3 |
