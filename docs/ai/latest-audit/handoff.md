@@ -6,7 +6,7 @@ Done: website workflows W1-W9 and 11 admin detail pages PASS on the isolated sta
 
 Blocked: physical Android screen-by-screen run, because the phone was in personal use at 9% battery. Owner must hand it over charged, unlocked and untouched for 30-45 minutes. Then rerun: `. ~/.luvzy/android-env.sh; adb reverse tcp:8010 tcp:8010`, app `com.luvzy.luvzy_app` is installed (debug build against 127.0.0.1:8010). Test accounts: phone boy +918000000030, website girl +917000000030, girl role +917000000031 (demo OTP; per-phone cap 10 per hour).
 
-Next (executable): Android run when the phone is free; live browser re-measure of chat request counts after AUD-029; API matrix rows; optional website follow-up (queue one more chat refresh when an event arrives mid-flight, `App.tsx` ~3503/~3603). Owner-blocked items unchanged (see round 2 below and deployment-checklist.md).
+Next (executable): Android run when the phone is free; API matrix rows; optional website follow-up (queue one more chat refresh when an event arrives mid-flight, `App.tsx` ~3503/~3603). Owner-blocked items unchanged (see round 2 below and deployment-checklist.md).
 
 # Windows round 2 handoff — 2026-11-28 (Claude lead) — READ FIRST
 

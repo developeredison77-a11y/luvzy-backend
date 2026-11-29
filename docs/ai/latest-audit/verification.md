@@ -64,3 +64,11 @@ Environment: Windows 10, Laravel Herd PHP 8.5.13 (`C:\Users\user\.config\herd\bi
 - AUD-029 chat fan-out: debugger measured boy 16 calls/send (11-18), girl 10 (9-10); `X-RateLimit-Remaining` boy 119 -> 28 in 7 sends, girl 118 -> 30 in 11 sends while sending nothing. After the fix: focused chat/broadcast suites 100 tests/1255 assertions PASS; tester full backend suite 1081 tests/20527 assertions, 1 failure = known Defender case (AUD-023), 31 skipped; website tsc, eslint, Vitest 443/443 PASS; pint clean. New tests: chat-read limiter routes, chat writes keep `api`, 121 chat polls without 429 while `api` keeps 119 remaining, chat writes broadcast `['chat']` only, pack purchase broadcasts chat/wallet/earnings to both, no-op read broadcasts nothing, website send success with failing refresh shows no error. Live browser re-measure not yet repeated.
 - Physical Android: BLOCKED (phone in personal use, 9% battery). Not counted as verified.
 - The full Laravel suite is NOT declared passing: the Defender-blocked upload test (AUD-023) remains unverified on this machine.
+- AUD-029 live re-measure on the isolated stack after `7858f77`/`5244fb1` (ui-verifier, Playwright desktop): PASS.
+  - Chat GETs show `X-RateLimit-Limit: 600`.
+  - 3 spaced sends + 13-send burst: 0 requests with 429; no "Too Many Attempts." in the UI.
+  - Sender 9-17 requests per send, recipient 5-10, with no notifications refetch per chat event.
+  - Recipient `api` remaining 118 -> 117 over 3 spaced sends (before the fix: 118 -> 30 in 11 sends).
+  - Allowance counter matched the server (7 remaining).
+  - Ticks, unread badge and bell work.
+  - One burst send returned 422 because the test text "dbg burst 13 45678" holds 7 digits, which `ChatContactDetailsGuard` treats as a phone number. Confirmed by direct call; this is by design.
