@@ -1,0 +1,150 @@
+# Production deployment checklist
+
+Status: checklist only. Nothing here has been verified on staging or production. Verdict remains NOT READY.
+
+Updated: 2026-11-29
+
+## Application
+
+- [ ] Set APP_ENV=production and APP_DEBUG=false.
+- [ ] Run `php artisan key:generate` once and keep APP_PREVIOUS_KEYS for rotation.
+- [ ] Set APP_URL=https://<real host> to the real host.
+- [ ] Confirm the app forces the root URL and https scheme from APP_URL in production.
+
+## Host and proxy trust (AUD-024)
+
+- [ ] Set TRUSTED_HOSTS with extra hosts beyond the APP_URL host as a comma list.
+- [ ] Set TRUSTED_PROXIES with load balancer IPs or CIDRs.
+- [ ] Do not use `*`, `**`, `REMOTE_ADDR` or any `/0` range in TRUSTED_PROXIES; the app rejects them on purpose.
+- [ ] Confirm only X-Forwarded-For, X-Forwarded-Proto and X-Forwarded-Port are trusted.
+- [ ] Verify with a request using a forged Host header that it returns 400 or 404, not a page.
+- [ ] Confirm admin password reset email links use APP_URL.
+- [ ] Confirm rate limits key on the real client IP behind the load balancer.
+
+## OTP
+
+- [ ] Set LUVZY_DEMO_OTP to false or remove it in production.
+- [ ] Confirm the demo OTP requires a local or testing environment and a loopback APP_URL host.
+- [ ] Set OTP_PHONE_HOURLY_LIMIT (default 10 issued challenges per phone per hour).
+- [ ] Set OTP_GLOBAL_HOURLY_LIMIT (default 0 = off; set a value only with an SMS cost model).
+- [ ] Set TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN and TWILIO_FROM.
+
+## Sessions and CORS
+
+- [ ] Set SESSION_DRIVER=database or redis.
+- [ ] Set SESSION_SECURE_COOKIE=true.
+- [ ] Set SESSION_DOMAIN, SESSION_SAME_SITE and SESSION_ENCRYPT.
+- [ ] Set SANCTUM_STATEFUL_DOMAINS and LUVZY_WEB_ORIGINS to real website origins only.
+- [ ] Confirm localhost dev origins are not added in production and `*` is never allowed.
+
+## Security headers
+
+- [ ] Confirm global middleware sends X-Frame-Options DENY, CSP frame-ancestors 'none', nosniff and Referrer-Policy.
+- [ ] Confirm HSTS is sent only on HTTPS requests.
+- [ ] Verify with `curl -sI https://<host>/up`.
+- [ ] Confirm TLS terminates before the app and the proxy sends X-Forwarded-Proto.
+
+## Database
+
+- [ ] Use MySQL 8 or 9 with InnoDB.
+- [ ] Set the DB_* keys.
+- [ ] Set MYSQL_ATTR_SSL_CA for TLS to the database.
+- [ ] Run `php artisan migrate --force`.
+- [ ] Back up before every migration.
+- [ ] Confirm the financial race suite was verified on local MySQL 9.7.1 only (AUD-018); staging MySQL verification remains open.
+
+## Queue
+
+- [ ] Set QUEUE_CONNECTION=database or redis.
+- [ ] Confirm BanCallChannel uses tries 5 and timeout 30.
+- [ ] Confirm SettleCallAtFundedHorizon uses tries 3 and timeout 30.
+- [ ] Confirm DeliverNotificationCampaign uses tries 5 and timeout 120, unique per run, with insertOrIgnore inserts.
+- [ ] Set DB_QUEUE_RETRY_AFTER or REDIS_QUEUE_RETRY_AFTER to at least 150; retry_after defaults to 90, which is lower than the 120 second campaign job timeout.
+- [ ] Run supervised workers with `php artisan queue:work --timeout=120 --tries=5` under systemd or supervisor.
+- [ ] Run `php artisan queue:restart` on every deploy.
+- [ ] Monitor failed_jobs.
+
+## Scheduler
+
+- [ ] Run cron `* * * * * php /path/artisan schedule:run`.
+- [ ] Confirm notifications:dispatch-campaigns runs every minute.
+- [ ] Confirm calls:sweep runs every minute and ends stale or unfunded calls; it is critical for billing.
+- [ ] Confirm sanctum:prune-expired runs with --hours=24.
+- [ ] Confirm website-auth:prune-otp-challenges runs at 03:20.
+- [ ] Confirm website:prune-expired-stories runs hourly and removes leftover luvzy-media-* temp files.
+- [ ] Confirm notifications:prune runs with --days=15 at 03:40.
+- [ ] Verify with `php artisan schedule:list`.
+- [ ] Run `php artisan finance:wallet-reconcile` after deploy and periodically, and check the output.
+- [ ] Run `php artisan media:strip-profile-images --dry-run`.
+
+## Reverb
+
+- [ ] Set BROADCAST_CONNECTION=reverb.
+- [ ] Set REVERB_APP_ID, REVERB_APP_KEY and REVERB_APP_SECRET to random values.
+- [ ] Set REVERB_HOST, REVERB_PORT and REVERB_SCHEME=https to the public values.
+- [ ] Set REVERB_SERVER_HOST and REVERB_SERVER_PORT to the bind values.
+- [ ] Set REVERB_ALLOWED_ORIGINS to real website hosts only.
+- [ ] Set REVERB_APP_ACCEPT_CLIENT_EVENTS_FROM=none.
+- [ ] Enable REVERB_APP_RATE_LIMITING_ENABLED=true.
+- [ ] Run `php artisan reverb:start` supervised behind a TLS websocket proxy.
+- [ ] Confirm the website build needs VITE_REVERB_APP_KEY, VITE_REVERB_HOST, VITE_REVERB_PORT and VITE_REVERB_SCHEME to match.
+- [ ] Note: the Flutter app uses HTTP polling only, not websockets.
+
+## Cache and mail
+
+- [ ] Set CACHE_STORE to database or redis.
+- [ ] Confirm rate limiters rely on the cache and it must be shared by all app servers.
+- [ ] Set MAIL_MAILER to a real mailer.
+- [ ] Set MAIL_FROM_ADDRESS and MAIL_FROM_NAME.
+- [ ] Verify an admin password reset email arrives and its link uses APP_URL.
+
+## Storage and media
+
+- [ ] Set FILESYSTEM_DISK.
+- [ ] Confirm the local private disk has serve=false and no public route.
+- [ ] Set AWS_* keys if S3 is used.
+- [ ] Set STORIES_FFPROBE_BINARY and STORIES_FFMPEG_BINARY to installed binaries.
+- [ ] Run `php artisan storage:link` for the public disk.
+- [ ] Back up the storage directory.
+
+## Payments
+
+Payment gateway and payout provider integration are out of scope for this audit.
+
+- [ ] Set RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET, RAZORPAY_WEBHOOK_SECRET and RAZORPAY_BUSINESS_NAME.
+- [ ] Keep COIN_PURCHASES_DUMMY_ENABLED false or absent in production.
+
+## Admin bootstrap
+
+- [ ] Set ADMIN_MAIL and ADMIN_PASSWORD with a minimum of 14 characters.
+- [ ] Run `php artisan db:seed --class=AdminSeeder` or `php artisan admin:create`.
+- [ ] Remove ADMIN_PASSWORD from env after the first seed.
+
+## Logging and monitoring
+
+- [ ] Set LOG_CHANNEL and LOG_LEVEL to warning or error in production.
+- [ ] Check uptime on /up.
+- [ ] Alert on failed jobs and on calls:sweep not running.
+
+## Build and deploy
+
+- [ ] Run `composer install --no-dev --optimize-autoloader`.
+- [ ] Run `composer audit --locked --no-dev` and expect no advisories.
+- [ ] Run the admin asset build with npm or pnpm.
+- [ ] Run `php artisan config:cache`, `php artisan route:cache`, `php artisan view:cache` and `php artisan event:cache`.
+- [ ] Run `php artisan migrate --force`.
+- [ ] Run `php artisan queue:restart`.
+- [ ] Restart Reverb.
+
+## Owner-blocked open items
+
+- [ ] Set AGORA_APP_ID and AGORA_APP_CERTIFICATE; set AGORA_CUSTOMER_ID and AGORA_CUSTOMER_SECRET (REST channel ban) and AGORA_NCS_SECRET (webhook signature). The last three are missing locally.
+- [ ] Review AGORA_TOKEN_TTL_SECONDS, CALL_RING_TIMEOUT_SECONDS, CALL_HEARTBEAT_INTERVAL_SECONDS and CALL_HEARTBEAT_STALE_SECONDS.
+- [ ] Complete Agora staging verification (see agora-staging-verification.md). While AGORA_PAID_ENFORCEMENT_VERIFIED is false, paid calls stay gated off.
+- [ ] Keep AGORA_PAID_ENFORCEMENT_VERIFIED=false until the provider-side cut-off at the funded boundary is verified in an isolated Agora staging project.
+- [ ] Confirm Android release keystore and final package ID (debug-signed now, AUD-014).
+- [ ] Confirm iOS build.
+- [ ] Confirm final legal text (AUD-009).
+- [ ] Confirm signed-out account deletion path (AUD-010).
+- [ ] Commit the missing `assets/video/welcome.mp4` to the Flutter repo (AUD-026).
+- [ ] Run the disguised-PHP upload test on Linux CI (AUD-023).

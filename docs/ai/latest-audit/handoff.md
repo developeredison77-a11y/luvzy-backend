@@ -1,4 +1,26 @@
-# Windows continuation handoff — 2026-11-28 (Claude lead) — READ FIRST
+# Windows round 3 handoff — 2026-11-29 (Claude lead) — READ FIRST
+
+Commits (main, no force): backend `7858f77` AUD-029 chat limiter/broadcast scope, then the docs commit containing this file; website `5244fb1` AUD-029 post-send refresh. Verdict unchanged: **NOT READY**.
+
+Done: website workflows W1-W9 and 11 admin detail pages PASS on the isolated stack (details in current-task.md top section, verification.md last section); AUD-029 chat 429 fan-out fixed (tester, reviewer, security PASS; backend full suite 1082 tests/20533 assertions with only the AUD-023 Defender failure; website Vitest 443/443); wallet/earnings arithmetic cross-checked in DB; `deployment-checklist.md` written; AUD-026/027/028 logged.
+
+Blocked: physical Android screen-by-screen run, because the phone was in personal use at 9% battery. Owner must hand it over charged, unlocked and untouched for 30-45 minutes. Then rerun: `. ~/.luvzy/android-env.sh; adb reverse tcp:8010 tcp:8010`, app `com.luvzy.luvzy_app` is installed (debug build against 127.0.0.1:8010). Test accounts: phone boy +918000000030, website girl +917000000030, girl role +917000000031 (demo OTP; per-phone cap 10 per hour).
+
+Next (executable): Android run when the phone is free; live browser re-measure of chat request counts after AUD-029; API matrix rows; optional website follow-up (queue one more chat refresh when an event arrives mid-flight, `App.tsx` ~3503/~3603). Owner-blocked items unchanged (see round 2 below and deployment-checklist.md).
+
+# Windows round 2 handoff — 2026-11-28 (Claude lead) — READ FIRST
+
+Commits pushed to origin/main (no force): backend `3021a24`, `35ce21c`, `9487f38`, `c231213` (round 1), `3313eec` production hardening (AUD-024), `9cf78a2` checkpoints; luvzy-app `0e57d91`. Website unchanged `8926022`.
+
+New this round: independent judge PASS on round-1 diff; admin session browser verification PASS (AUD-025); production config hardening AUD-024 (host/proxy trust, demo OTP opt-in, OTP caps, global security headers). **Local dev now needs `LUVZY_DEMO_OTP=true`** in `.env` for demo login, and `ADMIN_PASSWORD` must be at least 14 characters for `db:seed`.
+
+Android: physical phone only (owner declined emulator/hypervisor). JDK 17 + SDK under `C:\Users\user\sdk`, env `. ~/.luvzy/android-env.sh`. Machine-local `~/.gradle/gradle.properties` caps Gradle heap at 2.5 GB (project file asks for 8 GB, which swaps this 7.7 GB PC). Debug build: `flutter.bat build apk --debug --target-platform android-arm64 --dart-define=LUVZY_API_BASE_URL=http://127.0.0.1:8010` (~8 min), then `adb reverse tcp:8010 tcp:8010`. The previous Nov-10 sideloaded dev build was uninstalled (signature mismatch). `assets/video/welcome.mp4` is referenced in `pubspec.yaml`/Welcome screen but missing from the repo (poster fallback shows; owner should commit the file from the Mac — AUD-026).
+
+Isolated runtime stack for browser/device tests (session scratchpad `browser/run-stack.sh`; recreate if the scratchpad is cleared): `php -S` backend 127.0.0.1:8010 on SQLite (do not use `artisan serve` — it drops env overrides when `.env` exists), Reverb 127.0.0.1:8081, website Vite 127.0.0.1:5175, synthetic admins + 850 demo members, `LUVZY_DEMO_OTP=true`.
+
+Remaining (owner-blocked): Agora REST/NCS credentials and project isolation (live calls, paid-boundary cut-off), Android release signing/package ID, iOS, final legal text, signed-out deletion path, staging deploy checks (TLS, TRUSTED_PROXIES/TRUSTED_HOSTS, Reverb client events `none`, mailer, workers/cron, backups), Linux/macOS run of the Defender-blocked upload test. Remaining (executable): finish mobile screen-by-screen and website↔mobile chat results, website workflow + admin detail pages results, then API matrix rows.
+
+# Windows continuation handoff — 2026-11-28 (Claude lead)
 
 Machine moved from macOS to Windows. Start here, then `current-task.md` (top section) and `verification.md` (last section). Verdict unchanged: **NOT READY** — owner blockers remain (isolated Agora staging/provider enforcement, Android/iOS devices, release signing/package ID, final legal text, signed-out deletion path, production infrastructure checks). Keep `AGORA_PAID_ENFORCEMENT_VERIFIED=false`.
 

@@ -1,5 +1,14 @@
 # Current task — English-only removal
 
+## 2026-11-29 Windows round 3 (Claude lead) — checkpoint
+
+- Physical Android run BLOCKED: the phone (R9ZX90P87KK) was in personal use (Facebook Lite foregrounded within 1 s of each launch), 9% battery, USB power flapping. Only Boot/Welcome (poster fallback, AUD-026) and the profile menu were seen. Screenshots that captured personal apps were deleted. Owner asked to hand over the phone charged, unlocked and untouched for 30-45 minutes.
+- Website workflows W1-W9 PASS on the isolated stack (synthetic girl +917000000010, boy +918000000010): login/terms gate/profile/photo review, discovery likes/match, realtime chat both ways, 20-message allowance then 409 with nothing stored, admin coin credit, chat-pack purchase (boy 500 -> 490, girl earnings wallet 60 paise = 10 coins x INR 0.20 x 30% host share, matches website INR 0.60), calls blocked 503 "Calling is not configured yet." with no charge, stories/reports, notifications with realtime badge, withdrawal refused 422 (minimum balance, unverified payout), support chat realtime reply, spotlight book/admin cancel+refund.
+- Admin detail pages PASS: reports.show, story-reports.show, stories.show/media, profile-image-reviews.media + users.profile-image (approve), contact-requests.show, notification-campaigns recipients/recipient-count (445 = 57 + 388), spotlight.bookings.show (cancel and refund), audit log entries. NOT TESTABLE without data: calls.show, payments.show, withdrawals.show/payout-details.
+- Found and fixed AUD-029 (chat 429 fan-out, P1). Logged AUD-026 (welcome.mp4 missing), AUD-027 (queue retry_after 90 < campaign job timeout 120, deploy config), AUD-028 (Flutter Earnings tab shown to boys with a graceful 403 state; website redirects; product decision, no change).
+- Low-severity UI notes from the website run, not changed (preserve UI): Spotlight uses native `window.confirm`/`prompt()`, admin booking detail shows raw labels/JSON ("One_day", price snapshot), story detail time "7:02 Pm", notifications page marks all read on open.
+- New `deployment-checklist.md` (checklist only, nothing verified on staging).
+
 ## 2026-11-28 Windows round 2 (Claude lead) — checkpoint
 
 - Owner approvals: commit/push verified fixes (done: backend `3021a24`, `35ce21c`, `9487f38`, `c231213`; app `0e57d91`); Android runtime testing on a **physical phone** (owner declined emulator/hypervisor; emulator packages removed); keep Windows Defender on, no broad exclusions; keep the PHP-upload test unchanged and verify it on Linux/macOS later.
