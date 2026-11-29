@@ -1,4 +1,4 @@
-# Production audit inventory — 2026-11-27
+# Production audit inventory — 2026-11-27 (admin rows updated 2026-11-29)
 
 > 2026-11-28 continuation: route and screen statuses below have **not** been promoted by source review or focused unit/feature tests. An isolated MySQL wallet race pass and Agora REST request-shape fix are recorded in `production-audit-final.md`; no new browser page/control, Android device or live Agora media scenario has earned a runtime PASS. A high-severity admin password-reset session defect was reproduced and is under independent fix review.
 
@@ -16,43 +16,43 @@ Generated from active source and `php artisan route:list --json`. Presence is di
 | `admin/administrators` | `admin.administrators.index` | `web, Illuminate\Auth\Middleware\Authenticate:admin, App\Http\Middleware\RequireAdminPermission:admins.manage` | PASS |
 | `admin/audit-logs` | `admin.audit.index` | `web, Illuminate\Auth\Middleware\Authenticate:admin, App\Http\Middleware\RequireAdminPermission:audit_logs.view` | PASS |
 | `admin/calls` | `admin.calls.index` | `web, Illuminate\Auth\Middleware\Authenticate:admin, App\Http\Middleware\RequireAdminPermission:calls.view` | PASS |
-| `admin/calls/{call}` | `admin.calls.show` | `web, Illuminate\Auth\Middleware\Authenticate:admin, App\Http\Middleware\RequireAdminPermission:calls.view` | NOT TESTED |
+| `admin/calls/{call}` | `admin.calls.show` | `web, Illuminate\Auth\Middleware\Authenticate:admin, App\Http\Middleware\RequireAdminPermission:calls.view` | NOT TESTABLE (no call/purchase/withdrawal data; paid calls gated, gateway excluded) |
 | `admin/coin-economy` | `admin.coin-economy.index` | `web, Illuminate\Auth\Middleware\Authenticate:admin, App\Http\Middleware\RequireAdminPermission:coin_revenue.manage` | PASS |
 | `admin/coin-packages` | `admin.coin-packages.index` | `web, Illuminate\Auth\Middleware\Authenticate:admin, App\Http\Middleware\RequireAdminPermission:coin_packages.manage` | PASS |
 | `admin/coin-packages/{package}` | `admin.coin-packages.show` | `web, Illuminate\Auth\Middleware\Authenticate:admin, App\Http\Middleware\RequireAdminPermission:coin_packages.manage` | PASS |
 | `admin/contact-requests` | `admin.contact-requests.index` | `web, Illuminate\Auth\Middleware\Authenticate:admin, App\Http\Middleware\RequireAdminPermission:support.manage` | PASS |
-| `admin/contact-requests/{contactRequest}` | `admin.contact-requests.show` | `web, Illuminate\Auth\Middleware\Authenticate:admin, App\Http\Middleware\RequireAdminPermission:support.manage` | NOT TESTED |
+| `admin/contact-requests/{contactRequest}` | `admin.contact-requests.show` | `web, Illuminate\Auth\Middleware\Authenticate:admin, App\Http\Middleware\RequireAdminPermission:support.manage` | PASS (2026-11-29 browser workflow) |
 | `admin/dashboard` | `admin.dashboard` | `web, Illuminate\Auth\Middleware\Authenticate:admin, App\Http\Middleware\RequireAdminPermission:dashboard.view` | PASS |
 | `admin/host-plans` | `admin.host-plans.index` | `web, Illuminate\Auth\Middleware\Authenticate:admin, App\Http\Middleware\RequireAdminPermission:host_plans.manage` | PASS |
 | `admin/login` | `admin.login` | `web` | PASS |
-| `admin/notification-campaigns/recipient-count` | `admin.notification-campaigns.count` | `web, Illuminate\Auth\Middleware\Authenticate:admin, App\Http\Middleware\RequireAdminPermission:notifications.templates.manage` | NOT TESTED |
-| `admin/notification-campaigns/recipients` | `admin.notification-campaigns.recipients` | `web, Illuminate\Auth\Middleware\Authenticate:admin, App\Http\Middleware\RequireAdminPermission:notifications.templates.manage` | NOT TESTED |
+| `admin/notification-campaigns/recipient-count` | `admin.notification-campaigns.count` | `web, Illuminate\Auth\Middleware\Authenticate:admin, App\Http\Middleware\RequireAdminPermission:notifications.templates.manage` | PASS (2026-11-29 browser workflow) |
+| `admin/notification-campaigns/recipients` | `admin.notification-campaigns.recipients` | `web, Illuminate\Auth\Middleware\Authenticate:admin, App\Http\Middleware\RequireAdminPermission:notifications.templates.manage` | PASS (2026-11-29 browser workflow) |
 | `admin/notification-templates` | `admin.notification-templates.index` | `web, Illuminate\Auth\Middleware\Authenticate:admin, App\Http\Middleware\RequireAdminPermission:notifications.templates.manage` | PASS |
-| `admin/password/forgot` | `admin.password.request` | `web` | NOT TESTED |
-| `admin/password/reset/{token}` | `admin.password.reset` | `web` | NOT TESTED |
+| `admin/password/forgot` | `admin.password.request` | `web` | PASS (2026-11-28 AUD-025 browser) |
+| `admin/password/reset/{token}` | `admin.password.reset` | `web` | PASS (2026-11-28 AUD-025 browser) |
 | `admin/payments` | `admin.payments.index` | `web, Illuminate\Auth\Middleware\Authenticate:admin, App\Http\Middleware\RequireAdminPermission:payments.view` | PASS |
-| `admin/payments/{purchase}` | `admin.payments.show` | `web, Illuminate\Auth\Middleware\Authenticate:admin, App\Http\Middleware\RequireAdminPermission:payments.view` | NOT TESTED |
+| `admin/payments/{purchase}` | `admin.payments.show` | `web, Illuminate\Auth\Middleware\Authenticate:admin, App\Http\Middleware\RequireAdminPermission:payments.view` | NOT TESTABLE (no call/purchase/withdrawal data; paid calls gated, gateway excluded) |
 | `admin/profile-image-reviews` | `admin.profile-image-reviews.index` | `web, Illuminate\Auth\Middleware\Authenticate:admin, App\Http\Middleware\RequireAdminPermission:users.profile.moderate` | PASS |
-| `admin/profile-image-reviews/{user}/media` | `admin.profile-image-reviews.media` | `web, Illuminate\Auth\Middleware\Authenticate:admin, App\Http\Middleware\RequireAdminPermission:users.profile.moderate` | NOT TESTED |
+| `admin/profile-image-reviews/{user}/media` | `admin.profile-image-reviews.media` | `web, Illuminate\Auth\Middleware\Authenticate:admin, App\Http\Middleware\RequireAdminPermission:users.profile.moderate` | PASS (2026-11-29 browser workflow) |
 | `admin/reports` | `admin.reports.index` | `web, Illuminate\Auth\Middleware\Authenticate:admin, App\Http\Middleware\RequireAdminPermission:reports.review` | PASS |
-| `admin/reports/{report}` | `admin.reports.show` | `web, Illuminate\Auth\Middleware\Authenticate:admin, App\Http\Middleware\RequireAdminPermission:reports.review` | NOT TESTED |
+| `admin/reports/{report}` | `admin.reports.show` | `web, Illuminate\Auth\Middleware\Authenticate:admin, App\Http\Middleware\RequireAdminPermission:reports.review` | PASS (2026-11-29 browser workflow) |
 | `admin/spotlight` | `admin.spotlight.index` | `web, Illuminate\Auth\Middleware\Authenticate:admin, App\Http\Middleware\RequireAdminPermission:spotlight.view` | PASS |
-| `admin/spotlight/bookings/{booking}` | `admin.spotlight.bookings.show` | `web, Illuminate\Auth\Middleware\Authenticate:admin, App\Http\Middleware\RequireAdminPermission:spotlight.view` | NOT TESTED |
+| `admin/spotlight/bookings/{booking}` | `admin.spotlight.bookings.show` | `web, Illuminate\Auth\Middleware\Authenticate:admin, App\Http\Middleware\RequireAdminPermission:spotlight.view` | PASS (2026-11-29 browser workflow) |
 | `admin/stories` | `admin.stories.index` | `web, Illuminate\Auth\Middleware\Authenticate:admin, App\Http\Middleware\RequireAdminPermission:stories.view` | PASS |
 | `admin/stories/settings` | `admin.stories.settings` | `web, Illuminate\Auth\Middleware\Authenticate:admin, App\Http\Middleware\RequireAdminPermission:stories.settings.manage` | PASS |
-| `admin/stories/{story}` | `admin.stories.show` | `web, Illuminate\Auth\Middleware\Authenticate:admin, App\Http\Middleware\RequireAdminPermission:stories.view` | NOT TESTED |
-| `admin/stories/{story}/media` | `admin.stories.media` | `web, Illuminate\Auth\Middleware\Authenticate:admin, App\Http\Middleware\RequireAdminPermission:stories.view` | NOT TESTED |
+| `admin/stories/{story}` | `admin.stories.show` | `web, Illuminate\Auth\Middleware\Authenticate:admin, App\Http\Middleware\RequireAdminPermission:stories.view` | PASS (2026-11-29 browser workflow) |
+| `admin/stories/{story}/media` | `admin.stories.media` | `web, Illuminate\Auth\Middleware\Authenticate:admin, App\Http\Middleware\RequireAdminPermission:stories.view` | PASS (2026-11-29 browser workflow) |
 | `admin/story-reports` | `admin.story-reports.index` | `web, Illuminate\Auth\Middleware\Authenticate:admin, App\Http\Middleware\RequireAdminPermission:reports.review` | PASS |
-| `admin/story-reports/{report}` | `admin.story-reports.show` | `web, Illuminate\Auth\Middleware\Authenticate:admin, App\Http\Middleware\RequireAdminPermission:reports.review` | NOT TESTED |
+| `admin/story-reports/{report}` | `admin.story-reports.show` | `web, Illuminate\Auth\Middleware\Authenticate:admin, App\Http\Middleware\RequireAdminPermission:reports.review` | PASS (2026-11-29 browser workflow) |
 | `admin/users` | `admin.users.index` | `web, Illuminate\Auth\Middleware\Authenticate:admin, App\Http\Middleware\RequireAdminPermission:users.view` | PASS |
 | `admin/users/{user}` | `admin.users.show` | `web, Illuminate\Auth\Middleware\Authenticate:admin, App\Http\Middleware\RequireAdminPermission:users.view` | PASS |
 | `admin/users/{user}/edit` | `admin.users.edit` | `web, Illuminate\Auth\Middleware\Authenticate:admin, App\Http\Middleware\RequireAdminPermission:users.view, App\Http\Middleware\RequireAdminPermission:users.update, App\Http\Middleware\RequireAdminPermission:users.profile.view` | PASS |
-| `admin/users/{user}/profile-image` | `admin.users.profile-image` | `web, Illuminate\Auth\Middleware\Authenticate:admin, App\Http\Middleware\RequireAdminPermission:users.view, App\Http\Middleware\RequireAdminPermission:users.profile.view` | NOT TESTED |
+| `admin/users/{user}/profile-image` | `admin.users.profile-image` | `web, Illuminate\Auth\Middleware\Authenticate:admin, App\Http\Middleware\RequireAdminPermission:users.view, App\Http\Middleware\RequireAdminPermission:users.profile.view` | PASS (2026-11-29 browser workflow) |
 | `admin/wallets` | `admin.wallets.index` | `web, Illuminate\Auth\Middleware\Authenticate:admin, App\Http\Middleware\RequireAdminPermission:wallets.view` | PASS |
 | `admin/wallets/{wallet}` | `admin.wallets.show` | `web, Illuminate\Auth\Middleware\Authenticate:admin, App\Http\Middleware\RequireAdminPermission:wallets.view` | PASS |
 | `admin/withdrawals` | `admin.withdrawals.index` | `web, Illuminate\Auth\Middleware\Authenticate:admin, App\Http\Middleware\RequireAdminPermission:withdrawals.review` | PASS |
-| `admin/withdrawals/{withdrawal}` | `admin.withdrawals.show` | `web, Illuminate\Auth\Middleware\Authenticate:admin, App\Http\Middleware\RequireAdminPermission:withdrawals.review` | NOT TESTED |
-| `admin/withdrawals/{withdrawal}/payout-details` | `admin.withdrawals.payout-details` | `web, Illuminate\Auth\Middleware\Authenticate:admin, App\Http\Middleware\RequireAdminPermission:withdrawals.review, App\Http\Middleware\RequireAdminPermission:withdrawals.approve` | NOT TESTED |
+| `admin/withdrawals/{withdrawal}` | `admin.withdrawals.show` | `web, Illuminate\Auth\Middleware\Authenticate:admin, App\Http\Middleware\RequireAdminPermission:withdrawals.review` | NOT TESTABLE (no call/purchase/withdrawal data; paid calls gated, gateway excluded) |
+| `admin/withdrawals/{withdrawal}/payout-details` | `admin.withdrawals.payout-details` | `web, Illuminate\Auth\Middleware\Authenticate:admin, App\Http\Middleware\RequireAdminPermission:withdrawals.review, App\Http\Middleware\RequireAdminPermission:withdrawals.approve` | NOT TESTABLE (no call/purchase/withdrawal data; paid calls gated, gateway excluded) |
 
 ## Website paths
 

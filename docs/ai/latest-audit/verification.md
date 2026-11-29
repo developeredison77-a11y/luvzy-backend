@@ -72,3 +72,8 @@ Environment: Windows 10, Laravel Herd PHP 8.5.13 (`C:\Users\user\.config\herd\bi
   - Allowance counter matched the server (7 remaining).
   - Ticks, unread badge and bell work.
   - One burst send returned 422 because the test text "dbg burst 13 45678" holds 7 digits, which `ChatContactDetailsGuard` treats as a phone number. Confirmed by direct call; this is by design.
+- API coverage (2026-11-29): new `PhoneLinkApiTest` (32 tests: app and website phone-link OTP, including a phone already owned by another account, attempt cap, expired/consumed/superseded challenges, no login-challenge replay, verify throttle) and `UntestedApiRoutesTest` (23 tests: documents, notification preferences, read-all scoping, photo status, active-girls aliases, spotlight photo audience). 55 tests/382 assertions PASS; no product defect found.
+  - Spotlight booking photos are served only to the opposite-gender audience, owner included (404 for the owner). The owner UI does not use that URL, so this is by design.
+  - Full backend suite: 1137 tests/20915 assertions, 1 failure = AUD-023 Defender case, 31 skipped.
+  - Matrix in `api-coverage-matrix.md`: 117/118 routes have test or browser evidence. The remaining gap is the member story-comment DELETE.
+- Inventory admin rows updated: 12 rows PASS (10 from the 2026-11-29 browser workflow, password request/reset from AUD-025); calls/payments/withdrawal detail pages NOT TESTABLE without data; `admin.home` still NOT TESTED.
