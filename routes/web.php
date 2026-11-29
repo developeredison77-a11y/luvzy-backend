@@ -66,6 +66,8 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
         Route::middleware('admin.permission:spotlight.view')->prefix('spotlight')->name('spotlight.')->group(function (): void {
             Route::get('/', [SpotlightController::class, 'index'])->name('index');
             Route::get('/bookings/{booking}', [SpotlightController::class, 'show'])->whereNumber('booking')->name('bookings.show');
+            Route::get('/girls', [SpotlightController::class, 'searchGirls'])->middleware(['admin.permission:spotlight.calendar.manage', 'throttle:30,1'])->name('girls.search');
+            Route::post('/featured-girls', [SpotlightController::class, 'featureGirl'])->middleware('admin.permission:spotlight.calendar.manage')->name('featured-girls.store');
             Route::post('/settings', [SpotlightController::class, 'updateSettings'])->middleware('admin.permission:spotlight.settings.manage')->name('settings');
             Route::post('/calendar/blocks', [SpotlightController::class, 'block'])->middleware('admin.permission:spotlight.calendar.manage')->name('calendar.block');
             Route::delete('/calendar/blocks/{date}/{gender}', [SpotlightController::class, 'unblock'])->where('gender', 'boy|girl')->middleware('admin.permission:spotlight.calendar.manage')->name('calendar.unblock');

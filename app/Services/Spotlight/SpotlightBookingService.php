@@ -20,11 +20,14 @@ use Illuminate\Validation\ValidationException;
 
 final class SpotlightBookingService
 {
+    public const COMPLIMENTARY = 'complimentary';
+
     public function __construct(private readonly MemberWalletService $wallets) {}
 
     /** @param list<string> $dates */
     public function book(User $user, array $dates, string $idempotencyKey): SpotlightBooking
     {
+        $this->assertMayBook($user);
         $dates = array_values(array_unique($dates));
         sort($dates);
 
@@ -107,11 +110,14 @@ final class SpotlightBookingService
     {
         return DB::transaction(function () use ($booking, $actor, $reason): SpotlightBooking {
             $locked = SpotlightBooking::query()->lockForUpdate()->findOrFail($booking->getKey());
-            if ($locked->status === 'cancelled' && $locked->payment_status === 'refunded') {
+            if ($locked->status === 'cancelled' && in_array($locked->payment_status, ['refunded', self::COMPLIMENTARY], true)) {
                 return $locked->load('dates');
             }
             if ($locked->status !== 'confirmed') {
                 throw ValidationException::withMessages(['booking' => 'Only confirmed bookings can be cancelled.']);
+            }
+            if ($locked->payment_status === self::COMPLIMENTARY || $locked->coins_charged === 0) {
+                return $this->cancelComplimentary($locked, $actor, $reason);
             }
 
             $debit = WalletLedgerEntry::query()->where('idempotency_key', $locked->debit_ledger_key)->firstOrFail();
@@ -152,9 +158,135 @@ final class SpotlightBookingService
         }, 3);
     }
 
+    /** A complimentary (admin-chosen) booking has no charge: cancelling it frees the dates and touches no wallet or ledger. */
+    private function cancelComplimentary(SpotlightBooking $locked, AdminUser $actor, string $reason): SpotlightBooking
+    {
+        $lastDate = $locked->dates()->max('spotlight_date');
+        if ($lastDate !== null && substr((string) $lastDate, 0, 10) < now($this->settings()->timezone ?: 'UTC')->toDateString()) {
+            throw ValidationException::withMessages(['booking' => 'A booking cannot be cancelled after all of its placement dates have passed.']);
+        }
+        $locked->forceFill([
+            'status' => 'cancelled', 'cancelled_by_admin_id' => $actor->getKey(), 'cancellation_reason' => $reason, 'cancelled_at' => now(),
+        ])->save();
+        DB::table('spotlight_slots')->where('booking_id', $locked->getKey())->where('status', 'reserved')->update([
+            'status' => 'available', 'booking_id' => null, 'updated_at' => now(),
+        ]);
+        DB::table('spotlight_admin_events')->insert([
+            'admin_user_id' => $actor->getKey(), 'booking_id' => $locked->getKey(), 'event_type' => 'cancel_complimentary',
+            'reason' => $reason, 'details' => json_encode(['coins_refunded' => 0]), 'created_at' => now(),
+        ]);
+
+        return $locked->load('dates');
+    }
+
+    /**
+     * Admin action: put a girl in the Featured Spotlight for free. Girls cannot buy Spotlight; the LUVZY team chooses them.
+     * Creates a confirmed, complimentary booking (0 coins, no wallet or ledger entry) and reserves her girls-category dates.
+     *
+     * @param  list<string>  $dates
+     */
+    public function featureGirl(User $girl, array $dates, AdminUser $actor): SpotlightBooking
+    {
+        $dates = array_values(array_unique($dates));
+        sort($dates);
+
+        return DB::transaction(function () use ($girl, $dates, $actor): SpotlightBooking {
+            $locked = User::query()->whereKey($girl->getKey())->lockForUpdate()->first();
+            $problem = $locked ? $this->girlIneligibleReason($locked) : 'This member does not exist.';
+            if ($problem !== null) {
+                throw ValidationException::withMessages(['user_id' => $problem]);
+            }
+            $this->assertDatesInWindow($dates, $this->settings());
+
+            foreach ($dates as $date) {
+                DB::table('spotlight_slots')->insertOrIgnore([
+                    'spotlight_date' => $date, 'gender_category' => 'girl', 'status' => 'available',
+                    'created_at' => now(), 'updated_at' => now(),
+                ]);
+            }
+            $slots = DB::table('spotlight_slots')->where('gender_category', 'girl')->whereIn('spotlight_date', $dates)
+                ->orderBy('spotlight_date')->lockForUpdate()->get();
+            if ($slots->count() !== count($dates)) {
+                throw ValidationException::withMessages(['dates' => __('errors.spotlight.availability_changed')]);
+            }
+            foreach ($slots as $slot) {
+                if ($slot->status === 'blocked') {
+                    throw ValidationException::withMessages(['dates' => $slot->spotlight_date.' is blocked for girls.']);
+                }
+                if ($slot->status !== 'available') {
+                    throw ValidationException::withMessages(['dates' => $slot->spotlight_date.' already has a featured girl.']);
+                }
+            }
+            $taken = DB::table('spotlight_booking_dates')->join('spotlight_bookings', 'spotlight_bookings.id', '=', 'spotlight_booking_dates.booking_id')
+                ->whereIn('spotlight_booking_dates.spotlight_date', $dates)->where('spotlight_bookings.gender_category', 'girl')
+                ->where('spotlight_bookings.status', 'confirmed')->value('spotlight_booking_dates.spotlight_date');
+            if ($taken !== null) {
+                throw ValidationException::withMessages(['dates' => substr((string) $taken, 0, 10).' already has a featured girl.']);
+            }
+
+            $reference = 'SP'.Str::upper(Str::random(20));
+            $booking = SpotlightBooking::query()->create([
+                'reference' => $reference, 'user_id' => $locked->getKey(), 'user_name_snapshot' => $locked->name,
+                'gender_category' => 'girl', 'idempotency_key' => 'admin:'.$reference, 'package_code' => 'admin',
+                'day_count' => count($dates), 'coins_charged' => 0, 'payment_status' => self::COMPLIMENTARY,
+                'pricing_snapshot' => ['source' => 'admin', 'admin_id' => $actor->getKey(), 'dates' => $dates],
+                'debit_ledger_key' => 'spotlight:complimentary:'.$reference,
+            ]);
+            foreach ($dates as $date) {
+                $booking->dates()->create(['spotlight_date' => $date]);
+            }
+            DB::table('spotlight_slots')->where('gender_category', 'girl')->whereIn('spotlight_date', $dates)->update([
+                'status' => 'reserved', 'booking_id' => $booking->getKey(), 'updated_at' => now(),
+            ]);
+
+            return $booking->load('dates');
+        }, 3);
+    }
+
+    /** Why a member cannot be featured, or null when she shows in the members' Spotlight (mirrors the `current()` filters). */
+    public function girlIneligibleReason(User $user): ?string
+    {
+        $user->loadMissing('profile');
+        if ($user->profile?->account_type !== 'girl') {
+            return 'Only girl accounts can be featured.';
+        }
+        if ($user->status !== 'active') {
+            return 'This account is not active.';
+        }
+        if (! $user->is_verified) {
+            return 'This account is not verified.';
+        }
+        if (! $user->meetsAgeRule()) {
+            return 'This profile does not meet the age requirement.';
+        }
+        if (trim((string) $user->profile->city) === '') {
+            return 'This profile has no city set.';
+        }
+        if ($user->is_paid_host && ! $user->hostCallPlan()->exists()) {
+            return 'This paid host has no call plan yet.';
+        }
+
+        return null;
+    }
+
     public function settings(): SpotlightSetting
     {
         return SpotlightSetting::query()->findOrFail(1);
+    }
+
+    /** Girls cannot buy Spotlight: the LUVZY team chooses them. Every purchase path goes through this. */
+    public function assertMayBook(User $user): void
+    {
+        $user->loadMissing('profile');
+        abort_if($user->profile?->account_type === 'girl', 403, __('errors.spotlight.girls_chosen_by_team'));
+    }
+
+    /** Eligibility for a purchase: not a girl, then the normal profile rules. Returns the gender category. */
+    public function eligibleBookingCategory(User $user): string
+    {
+        $this->assertMayBook($user);
+
+        return $this->eligibleCategory($user);
     }
 
     public function eligibleCategory(User $user): string
@@ -201,6 +333,12 @@ final class SpotlightBookingService
         if (count($dates) < $settings->minimum_days || count($dates) > $settings->maximum_days) {
             throw ValidationException::withMessages(['dates' => __('errors.spotlight.duration_out_of_range')]);
         }
+        $this->assertDatesInWindow($dates, $settings);
+    }
+
+    /** @param list<string> $dates */
+    private function assertDatesInWindow(array $dates, SpotlightSetting $settings): void
+    {
         $timezone = $settings->timezone ?: 'UTC';
         $today = now($timezone)->toDateString();
         $lastDate = now($timezone)->addDays($settings->advance_days)->toDateString();

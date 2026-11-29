@@ -4,14 +4,19 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Admin;
 
+use App\Events\MemberPageUpdated;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\AdminSpotlightIndexRequest;
 use App\Http\Requests\Admin\UpdateSpotlightSettingsRequest;
 use App\Models\SpotlightBooking;
 use App\Models\SpotlightSetting;
+use App\Models\User;
+use App\Models\UserProfile;
 use App\Services\Admin\AdminAuditService;
+use App\Services\Admin\PhoneMask;
 use App\Services\Spotlight\SpotlightBookingService;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -19,6 +24,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Throwable;
 
 final class SpotlightController extends Controller
 {
@@ -174,12 +180,90 @@ final class SpotlightController extends Controller
     public function cancel(Request $request, SpotlightBooking $booking, SpotlightBookingService $service, AdminAuditService $audit): RedirectResponse
     {
         $data = $request->validate(['reason' => ['required', 'string', 'min:10', 'max:500']]);
-        DB::transaction(function () use ($request, $booking, $service, $audit, $data): void {
+        $complimentary = $booking->payment_status === SpotlightBookingService::COMPLIMENTARY || $booking->coins_charged === 0;
+        DB::transaction(function () use ($request, $booking, $service, $audit, $data, $complimentary): void {
             $cancelled = $service->cancel($booking, $request->user('admin'), $data['reason']);
-            $audit->record($request, 'spotlight.booking_cancelled_refunded', 'succeeded', $request->user('admin'), SpotlightBooking::class, $cancelled->getKey(), $data['reason'], ['status' => $booking->status, 'coins' => $booking->coins_charged], ['status' => $cancelled->status, 'payment_status' => $cancelled->payment_status, 'coins_refunded' => $cancelled->coins_charged]);
+            $audit->record($request, $complimentary ? 'spotlight.complimentary_booking_cancelled' : 'spotlight.booking_cancelled_refunded', 'succeeded', $request->user('admin'), SpotlightBooking::class, $cancelled->getKey(), $data['reason'], ['status' => $booking->status, 'coins' => $booking->coins_charged], ['status' => $cancelled->status, 'payment_status' => $cancelled->payment_status, 'coins_refunded' => $complimentary ? 0 : $cancelled->coins_charged]);
         });
 
-        return back()->with('success', 'Booking cancelled and coins refunded.');
+        return back()->with('success', $complimentary ? 'Featured booking cancelled.' : 'Booking cancelled and coins refunded.');
+    }
+
+    /** Girls cannot buy Spotlight: the team picks them. The booking is complimentary (0 coins, no wallet or ledger entry). */
+    public function featureGirl(Request $request, SpotlightBookingService $service, AdminAuditService $audit): RedirectResponse
+    {
+        $data = $request->validate([
+            'user_id' => ['required', 'integer', 'exists:users,id'],
+            'dates' => ['required', 'array', 'min:1', 'max:30'],
+            'dates.*' => ['required', 'date_format:Y-m-d', 'distinct'],
+            'reason' => ['required', 'string', 'min:10', 'max:500'],
+        ]);
+        $girl = User::query()->findOrFail($data['user_id']);
+        $booking = DB::transaction(function () use ($request, $service, $audit, $girl, $data): SpotlightBooking {
+            $booking = $service->featureGirl($girl, $data['dates'], $request->user('admin'));
+            $dates = $booking->dates->pluck('spotlight_date')->map(fn ($date) => $date->toDateString())->all();
+            DB::table('spotlight_admin_events')->insert([
+                'admin_user_id' => $request->user('admin')->getKey(), 'booking_id' => $booking->getKey(), 'event_type' => 'featured_girl',
+                'reason' => $data['reason'], 'details' => json_encode(['user_id' => $girl->getKey(), 'dates' => $dates]), 'created_at' => now(),
+            ]);
+            $audit->record($request, 'spotlight.girl_featured', 'succeeded', $request->user('admin'), SpotlightBooking::class, $booking->getKey(), $data['reason'], null,
+                ['user_id' => $girl->getKey(), 'dates' => $dates, 'coins' => 0, 'payment_status' => $booking->payment_status]);
+
+            return $booking;
+        }, 3);
+        try {
+            event(new MemberPageUpdated((int) $girl->getKey(), ['spotlight', 'home']));
+            event(new MemberPageUpdated(0, ['spotlight', 'home'], 'boy'));
+        } catch (Throwable $exception) {
+            report($exception);
+        }
+        $count = $booking->dates->count();
+
+        return back()->with('success', $girl->name.' is featured on '.$count.($count === 1 ? ' date.' : ' dates.'));
+    }
+
+    /** Small search for the "Feature a girl" panel: up to 10 girls who would actually show in the members' Spotlight. */
+    public function searchGirls(Request $request): JsonResponse
+    {
+        $search = trim((string) ($request->validate(['search' => ['nullable', 'string', 'max:100']])['search'] ?? ''));
+        if (mb_strlen($search) < 2) {
+            return response()->json(['data' => []]);
+        }
+        $term = '%'.str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $search).'%';
+        $canViewImages = $request->user('admin')->hasPermission('users.profile.view');
+        // Phone lookup needs users.contact.view and an exact full number, so a partial match can never rebuild a number digit by digit.
+        $phone = $request->user('admin')->hasPermission('users.contact.view') ? $this->phoneCandidates($search) : null;
+        $girls = User::query()->with('profile:id,user_id,city')
+            ->where('status', 'active')->where('is_verified', true)
+            ->where(fn (Builder $query) => $query->where('is_paid_host', false)->orWhereHas('hostCallPlan'))
+            ->whereHas('profile', fn (Builder $profile) => UserProfile::whereAgeAllowed($profile->where('account_type', 'girl'))->whereNotNull('city')->whereRaw("TRIM(city) <> ''"))
+            ->where(function (Builder $query) use ($term, $phone): void {
+                $query->where('name', 'like', $term);
+                if ($phone !== null) {
+                    $query->orWhereIn('phone_number', $phone);
+                }
+            })
+            ->orderBy('name')->orderBy('id')->limit(10)->get();
+
+        return response()->json(['data' => $girls->map(fn (User $user): array => [
+            'id' => $user->getKey(), 'name' => $user->name, 'phone' => PhoneMask::mask($user->phone_number), 'city' => $user->profile?->city,
+            'photoUrl' => $canViewImages && $user->profile_image_path !== null ? route('admin.users.profile-image', $user) : null,
+        ])->all()]);
+    }
+
+    /** @return list<string>|null Stored forms of one full phone number (digits, +, optional 91 prefix), or null when the term is not a full number. */
+    private function phoneCandidates(string $search): ?array
+    {
+        $digits = preg_replace('/\D+/', '', $search) ?? '';
+        if (preg_match('/^[\d\s+()-]+$/', $search) !== 1) {
+            return null;
+        }
+        $national = strlen($digits) === 12 && str_starts_with($digits, '91') ? substr($digits, 2) : $digits;
+        if (strlen($national) !== 10) {
+            return null;
+        }
+
+        return ['+91'.$national, '91'.$national, $national];
     }
 
     private function bookingRow(SpotlightBooking $booking, string $timezone): array
@@ -192,7 +276,7 @@ final class SpotlightController extends Controller
 
         return ['id' => $booking->id, 'reference' => $booking->reference, 'userId' => $booking->user_id, 'user' => $booking->user_name_snapshot,
             'gender' => $booking->gender_category, 'dates' => $dates, 'dateStatuses' => $dateStatuses, 'placementStatus' => $placementStatus, 'days' => $booking->day_count, 'package' => $booking->package_code,
-            'coins' => $booking->coins_charged, 'status' => $booking->status, 'paymentStatus' => $booking->payment_status,
+            'coins' => $booking->coins_charged, 'complimentary' => $booking->payment_status === SpotlightBookingService::COMPLIMENTARY, 'status' => $booking->status, 'paymentStatus' => $booking->payment_status,
             'createdAt' => $booking->created_at?->toIso8601String(), 'cancellationReason' => $booking->cancellation_reason];
     }
 }

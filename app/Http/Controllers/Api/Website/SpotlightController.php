@@ -24,11 +24,12 @@ final class SpotlightController extends Controller
 {
     public function __construct(private readonly SpotlightBookingService $bookings) {}
 
-    public function settings(): JsonResponse
+    public function settings(Request $request): JsonResponse
     {
         $settings = $this->bookings->settings();
+        $canBook = $request->user()->loadMissing('profile')->profile?->account_type === 'boy';
 
-        return response()->json(['enabled' => $settings->enabled, 'visible' => $settings->visible, 'pricing' => $settings->pricing,
+        return response()->json(['can_book' => $canBook, 'enabled' => $settings->enabled, 'visible' => $settings->visible, 'pricing' => $settings->pricing,
             'minimum_days' => $settings->minimum_days, 'maximum_days' => $settings->maximum_days, 'advance_days' => $settings->advance_days,
             'timezone' => $settings->timezone, 'cancellation_policy' => $settings->cancellation_policy]);
     }
@@ -64,7 +65,7 @@ final class SpotlightController extends Controller
         $dates = array_values(array_unique($data['dates']));
         sort($dates);
         $setting = $this->bookings->settings();
-        $category = $this->bookings->eligibleCategory($request->user());
+        $category = $this->bookings->eligibleBookingCategory($request->user());
         $this->assertDatesAvailable($dates, $category, $setting);
         [$package, $coins, $snapshot] = $this->bookings->price($dates, $setting);
         $balance = (int) WalletAccount::query()->where('user_id', $request->user()->getKey())->where('asset_type', 'coins')->where('unit_code', 'COIN')->value('balance_units');

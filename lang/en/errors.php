@@ -101,6 +101,7 @@ return [
         'dates_taken' => 'One or more selected dates are unavailable.',
         'dates_unavailable' => 'One or more selected dates are no longer available.',
         'duration_out_of_range' => 'The selected number of dates is outside the allowed booking duration.',
+        'girls_chosen_by_team' => 'Featured Spotlight for girls is chosen by the LUVZY team.',
         'idempotency_key_reused' => 'This request key was already used for different booking dates.',
         'invalid_dates' => 'Choose valid future dates within the booking window.',
         'not_accepting_bookings' => 'Featured Spotlight is not accepting bookings right now.',

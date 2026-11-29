@@ -11,6 +11,7 @@ use App\Models\SpotlightBooking;
 use App\Models\User;
 use App\Models\WalletAccount;
 use App\Models\WalletLedgerEntry;
+use App\Services\Spotlight\SpotlightBookingService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Hash;
@@ -20,26 +21,24 @@ final class SpotlightBookingTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_one_boy_and_one_girl_can_book_the_same_date_but_same_category_cannot_double_book(): void
+    public function test_one_boy_and_one_admin_chosen_girl_can_share_a_date_but_same_category_cannot_double_book(): void
     {
         $boy = $this->member('boy');
         $secondBoy = $this->member('boy');
         $girl = $this->member('girl');
         $boyWallet = $this->wallet($boy, 500);
         $this->wallet($secondBoy, 500);
-        $girlWallet = $this->wallet($girl, 500);
         $date = now('UTC')->addDays(3)->toDateString();
 
         $this->actingAs($boy)->postJson('/api/v1/spotlight/bookings', ['dates' => [$date], 'idempotency_key' => 'boy-booking-request-0001'])->assertCreated()
             ->assertJsonPath('data.gender_category', 'boy')->assertJsonPath('data.coins_charged', 150);
-        $this->actingAs($girl)->postJson('/api/v1/spotlight/bookings', ['dates' => [$date], 'idempotency_key' => 'girl-booking-request-0001'])->assertCreated()
-            ->assertJsonPath('data.gender_category', 'girl');
+        $this->actingAsAdmin($this->adminWithPermissions(['spotlight.view', 'spotlight.calendar.manage']))
+            ->post('/admin/spotlight/featured-girls', ['user_id' => $girl->id, 'dates' => [$date], 'reason' => 'Chosen by the LUVZY team.'])->assertRedirect()->assertSessionHas('success');
         $this->actingAs($secondBoy)->postJson('/api/v1/spotlight/bookings', ['dates' => [$date], 'idempotency_key' => 'boy-booking-request-0002'])->assertUnprocessable()->assertJsonValidationErrors('dates');
 
         $this->assertSame(350, (int) $boyWallet->fresh()->balance_units);
-        $this->assertSame(350, (int) $girlWallet->fresh()->balance_units);
         $this->assertDatabaseCount('spotlight_bookings', 2);
-        $this->assertDatabaseCount('wallet_ledger_entries', 2);
+        $this->assertDatabaseCount('wallet_ledger_entries', 1);
         $this->assertDatabaseHas('spotlight_slots', ['spotlight_date' => $date, 'gender_category' => 'boy', 'status' => 'reserved']);
         $this->assertDatabaseHas('spotlight_slots', ['spotlight_date' => $date, 'gender_category' => 'girl', 'status' => 'reserved']);
     }
@@ -61,7 +60,7 @@ final class SpotlightBookingTest extends TestCase
 
     public function test_insufficient_coin_balance_does_not_create_a_booking_or_reserve_any_date(): void
     {
-        $member = $this->member('girl');
+        $member = $this->member('boy');
         $wallet = $this->wallet($member, 100);
         $date = now('UTC')->addDays(5)->toDateString();
 
@@ -90,7 +89,7 @@ final class SpotlightBookingTest extends TestCase
 
     public function test_past_dates_and_underage_or_unverified_profiles_cannot_book(): void
     {
-        $member = $this->member('girl');
+        $member = $this->member('boy');
         $this->wallet($member, 500);
         $this->actingAs($member)->postJson('/api/v1/spotlight/bookings', ['dates' => [now('UTC')->subDay()->toDateString()], 'idempotency_key' => 'past-spotlight-request-0001'])->assertUnprocessable();
 
@@ -108,7 +107,7 @@ final class SpotlightBookingTest extends TestCase
 
     public function test_admin_cancellation_refunds_once_and_releases_the_booked_dates(): void
     {
-        $member = $this->member('girl');
+        $member = $this->member('boy');
         $wallet = $this->wallet($member, 500);
         $date = now('UTC')->addDays(12)->toDateString();
         $bookingResponse = $this->actingAs($member)->postJson('/api/v1/spotlight/bookings', ['dates' => [$date], 'idempotency_key' => 'refundable-spotlight-0001'])->assertCreated();
@@ -124,7 +123,7 @@ final class SpotlightBookingTest extends TestCase
         $this->assertSame(500, (int) $wallet->fresh()->balance_units);
         $this->assertSame(2, WalletLedgerEntry::query()->count());
         $this->assertDatabaseHas('spotlight_bookings', ['id' => $booking->id, 'status' => 'cancelled', 'payment_status' => 'refunded']);
-        $this->assertDatabaseHas('spotlight_slots', ['spotlight_date' => $date, 'gender_category' => 'girl', 'status' => 'available', 'booking_id' => null]);
+        $this->assertDatabaseHas('spotlight_slots', ['spotlight_date' => $date, 'gender_category' => 'boy', 'status' => 'available', 'booking_id' => null]);
         $this->assertDatabaseCount('spotlight_admin_events', 1);
     }
 
@@ -152,9 +151,8 @@ final class SpotlightBookingTest extends TestCase
     {
         $boy = $this->member('boy');
         $girl = $this->member('girl');
-        $this->wallet($girl, 500);
         $date = now('UTC')->addDays(15)->toDateString();
-        $this->actingAs($girl)->postJson('/api/v1/spotlight/bookings', ['dates' => [$date], 'idempotency_key' => 'visible-spotlight-0001'])->assertCreated();
+        app(SpotlightBookingService::class)->featureGirl($girl, [$date], $this->adminWithPermissions(['spotlight.view']));
 
         Carbon::setTestNow(Carbon::parse($date.' 12:00:00', 'UTC'));
         $this->actingAs($boy)->getJson('/api/v1/spotlight/current')->assertOk()
