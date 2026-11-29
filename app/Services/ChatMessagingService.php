@@ -72,9 +72,10 @@ final class ChatMessagingService
         }
 
         $page = $query->orderByDesc('updated_at')->orderByDesc('id')->paginate(min(50, max(1, $perPage)));
+        $funds = $this->viewerFunds($viewer);
 
         return [
-            'data' => $page->getCollection()->map(fn (ChatConversation $conversation): array => $this->conversationPayload($conversation, $viewer))->all(),
+            'data' => $page->getCollection()->map(fn (ChatConversation $conversation): array => $this->conversationPayload($conversation, $viewer, $funds))->all(),
             'current_page' => $page->currentPage(),
             'last_page' => $page->lastPage(),
             'total' => $page->total(),
@@ -114,10 +115,8 @@ final class ChatMessagingService
                     throw ValidationException::withMessages(['host_call_plan' => __('errors.chat.no_active_plan')]);
                 }
 
-                $conversation = ChatConversation::query()->create(['boy_user_id' => $lockedBoy->id, 'girl_user_id' => $lockedGirl->id]);
-                $this->createAllowanceGrant($conversation, $lockedGirl, $lockedGirl->hostCallPlan, 'included', 'included-'.$conversation->id, 0);
-
-                return $conversation;
+                // No free messages: a boy's messages are paid from his coins as he sends them (see send()).
+                return ChatConversation::query()->create(['boy_user_id' => $lockedBoy->id, 'girl_user_id' => $lockedGirl->id]);
             });
         } catch (QueryException $exception) {
             $conversation = ChatConversation::query()->where('boy_user_id', $boy->id)->where('girl_user_id', $girl->id)->first();
@@ -168,15 +167,17 @@ final class ChatMessagingService
         ];
     }
 
-    public function send(ChatConversation $conversation, User $sender, string $body, string $idempotencyKey): array
+    /** @param int|null $expectedPackageCoins the package price the sender saw; checked only when this send auto-charges */
+    public function send(ChatConversation $conversation, User $sender, string $body, string $idempotencyKey, ?int $expectedPackageCoins = null): array
     {
         $body = trim($body);
         if ($body === '') {
             throw ValidationException::withMessages(['body' => __('errors.chat.message_required')]);
         }
 
+        $charge = null;
         try {
-            $message = DB::transaction(function () use ($conversation, $sender, $body, $idempotencyKey): ChatMessage {
+            $message = DB::transaction(function () use ($conversation, $sender, $body, $idempotencyKey, $expectedPackageCoins, &$charge): ChatMessage {
                 $lockedConversation = ChatConversation::query()->lockForUpdate()->findOrFail($conversation->id);
                 $this->assertParticipant($lockedConversation, $sender);
 
@@ -206,7 +207,11 @@ final class ChatMessagingService
                         ->lockForUpdate()
                         ->first();
                     if (! $grant) {
-                        throw new ConflictHttpException(__('errors.chat.message_limit_reached'));
+                        // Pay-per-use: no message left, so one package of the host's current plan is charged now, in this
+                        // same transaction. The key comes from the message, so a retry never reaches this point twice.
+                        $grantKey = 'auto-'.substr(hash('sha256', $lockedConversation->id.':'.$sender->id.':'.$idempotencyKey), 0, 48);
+                        $charge = $this->chargePackage($lockedConversation, $sender, $grantKey, $expectedPackageCoins, automatic: true);
+                        $grant = $charge['grant'];
                     }
                     $grant->increment('messages_used');
                 }
@@ -222,6 +227,7 @@ final class ChatMessagingService
                 return $message;
             });
         } catch (QueryException $exception) {
+            $charge = null; // the transaction rolled back, so nothing was charged by this attempt
             $message = ChatMessage::query()->where('conversation_id', $conversation->id)->where('sender_id', $sender->id)->where('idempotency_key', $idempotencyKey)->first();
             if (! $message || $message->body !== $body) {
                 throw $exception;
@@ -230,6 +236,9 @@ final class ChatMessagingService
 
         if ($message->wasRecentlyCreated) {
             $this->notifyRecipient($message, $sender);
+        }
+        if ($charge !== null) {
+            $this->broadcastCharge((int) $sender->id, (int) $message->recipient_id, $charge['hostEarned']);
         }
 
         return $this->messagePayload($message, $sender);
@@ -330,60 +339,7 @@ final class ChatMessagingService
                     throw ValidationException::withMessages(['messages' => __('errors.chat.use_remaining_messages')]);
                 }
 
-                $girl = User::query()->with(['profile', 'hostCallPlan'])->lockForUpdate()->findOrFail($lockedConversation->girl_user_id);
-                $this->assertEligiblePair($buyer, $girl);
-                $plan = HostCallPlan::query()->whereKey($girl->host_call_plan_id)->where('is_active', true)->lockForUpdate()->first();
-                if (! $plan) {
-                    throw ValidationException::withMessages(['host_call_plan' => __('errors.chat.no_active_package')]);
-                }
-
-                $messages = (int) $plan->chat_message_limit;
-                $coins = $this->revenue->price($plan, RevenueShareCalculator::CHAT);
-                if ($expectedCoins !== null && $expectedCoins !== $coins) {
-                    throw new ConflictHttpException(__('errors.chat.package_price_changed', ['coins' => $coins]));
-                }
-                $wallet = $this->wallets->coinWallet($buyer, lock: true);
-                if ($this->holds->spendingPaused($buyer)) {
-                    throw ValidationException::withMessages(['coins' => __('errors.wallet.spending_paused')]);
-                }
-                if (! $wallet->is_active) {
-                    throw ValidationException::withMessages(['wallet' => __('errors.wallet.unavailable')]);
-                }
-                if ($wallet->balance_units < $coins) {
-                    throw ValidationException::withMessages(['coins' => __('errors.chat.not_enough_coins', ['coins' => $coins, 'balance' => $wallet->balance_units])]);
-                }
-
-                $grant = $this->createAllowanceGrant($lockedConversation, $girl, $plan, 'extension', $idempotencyKey, $coins);
-                $balanceBefore = (int) $wallet->balance_units;
-                $balanceAfter = $balanceBefore - $coins;
-                $wallet->forceFill(['balance_units' => $balanceAfter])->save();
-                $ledgerKey = hash('sha256', 'chat-extension:'.$lockedConversation->id.':'.$idempotencyKey);
-                $entry = WalletLedgerEntry::query()->create([
-                    'wallet_account_id' => $wallet->id,
-                    'direction' => 'debit',
-                    'units' => $coins,
-                    'balance_after' => $balanceAfter,
-                    'idempotency_key' => $ledgerKey,
-                    'reference_type' => 'chat_message_allowance',
-                    'reference_id' => (string) $grant->id,
-                    'reason' => 'Purchased additional chat messages.',
-                ]);
-                $grant->forceFill(['wallet_ledger_entry_id' => $entry->id])->save();
-
-                // Paid hosts earn their plan share (30%) of the pack's revenue; the rest stays with the company.
-                if ($girl->is_paid_host) {
-                    $paise = $this->revenue->split($coins, (string) $plan->commission_percentage)->hostPaise;
-                    if ($paise > 0) {
-                        $this->hostEarnings->credit(
-                            $girl,
-                            $paise,
-                            'chat-extension:'.$grant->id.':earning',
-                            'chat_extension_earning',
-                            (string) $grant->id,
-                            'Earnings from a chat extension.',
-                        );
-                    }
-                }
+                $grant = $this->chargePackage($lockedConversation, $buyer, $idempotencyKey, $expectedCoins, automatic: false)['grant'];
 
                 return $grant;
             });
@@ -404,18 +360,129 @@ final class ChatMessagingService
         return $this->details($conversation, $buyer);
     }
 
-    private function conversationPayload(ChatConversation $conversation, User $viewer): array
+    /**
+     * Charge the boy one message package of the host's current plan: lock girl, plan, wallet; check spending, wallet
+     * and balance; create the 'extension' grant; debit the wallet; credit a paid host's share. Runs inside the caller's
+     * transaction with the conversation already locked. $idempotencyKey is the grant's idempotency key; $automatic picks the
+     * 409 (send) over the validation error (manual purchase) for an insufficient balance.
+     *
+     * @return array{grant: ChatMessageAllowanceGrant, hostEarned: bool}
+     */
+    private function chargePackage(ChatConversation $lockedConversation, User $buyer, string $idempotencyKey, ?int $expectedCoins, bool $automatic): array
+    {
+        $girl = User::query()->with(['profile', 'hostCallPlan'])->lockForUpdate()->findOrFail($lockedConversation->girl_user_id);
+        $this->assertEligiblePair($buyer, $girl);
+        $plan = HostCallPlan::query()->whereKey($girl->host_call_plan_id)->where('is_active', true)->lockForUpdate()->first();
+        if (! $plan) {
+            throw ValidationException::withMessages(['host_call_plan' => __('errors.chat.no_active_package')]);
+        }
+
+        $coins = $this->revenue->price($plan, RevenueShareCalculator::CHAT);
+        if ($expectedCoins !== null && $expectedCoins !== $coins) {
+            throw new ConflictHttpException(__('errors.chat.package_price_changed', ['coins' => $coins]));
+        }
+        $wallet = $this->wallets->coinWallet($buyer, lock: true);
+        if ($this->holds->spendingPaused($buyer)) {
+            throw ValidationException::withMessages(['coins' => __('errors.wallet.spending_paused')]);
+        }
+        if (! $wallet->is_active) {
+            throw ValidationException::withMessages(['wallet' => __('errors.wallet.unavailable')]);
+        }
+        if ($wallet->balance_units < $coins) {
+            if ($automatic) {
+                throw new ConflictHttpException(__('errors.chat.not_enough_coins_to_message', ['coins' => $coins, 'balance' => $wallet->balance_units]));
+            }
+            throw ValidationException::withMessages(['coins' => __('errors.chat.not_enough_coins', ['coins' => $coins, 'balance' => $wallet->balance_units])]);
+        }
+
+        $grant = $this->createAllowanceGrant($lockedConversation, $girl, $plan, 'extension', $idempotencyKey, $coins);
+        $balanceBefore = (int) $wallet->balance_units;
+        $balanceAfter = $balanceBefore - $coins;
+        $wallet->forceFill(['balance_units' => $balanceAfter])->save();
+        $ledgerKey = hash('sha256', 'chat-extension:'.$lockedConversation->id.':'.$idempotencyKey);
+        $entry = WalletLedgerEntry::query()->create([
+            'wallet_account_id' => $wallet->id,
+            'direction' => 'debit',
+            'units' => $coins,
+            'balance_after' => $balanceAfter,
+            'idempotency_key' => $ledgerKey,
+            'reference_type' => 'chat_message_allowance',
+            'reference_id' => (string) $grant->id,
+            'reason' => 'Purchased additional chat messages.',
+        ]);
+        $grant->forceFill(['wallet_ledger_entry_id' => $entry->id])->save();
+
+        // Paid hosts earn their plan share (30%) of the pack's revenue; the rest stays with the company.
+        $hostEarned = false;
+        if ($girl->is_paid_host) {
+            $paise = $this->revenue->split($coins, (string) $plan->commission_percentage)->hostPaise;
+            if ($paise > 0) {
+                $this->hostEarnings->credit(
+                    $girl,
+                    $paise,
+                    'chat-extension:'.$grant->id.':earning',
+                    'chat_extension_earning',
+                    (string) $grant->id,
+                    'Earnings from a chat extension.',
+                );
+                $hostEarned = true;
+            }
+        }
+
+        return ['grant' => $grant, 'hostEarned' => $hostEarned];
+    }
+
+    /**
+     * Coins the viewer can spend on chat, read once so a conversation list does not repeat the queries per row.
+     *
+     * @return array{balance: int, paused: bool}
+     */
+    private function viewerFunds(User $viewer): array
+    {
+        if ($this->role($viewer) !== 'boy') {
+            return ['balance' => 0, 'paused' => false];
+        }
+
+        return ['balance' => $this->walletBalance($viewer), 'paused' => $this->holds->spendingPaused($viewer)];
+    }
+
+    /** A package was charged while sending: refresh the boy's wallet and, when she earned, the host's earnings. */
+    private function broadcastCharge(int $boyId, int $girlId, bool $hostEarned): void
+    {
+        $updates = [[$boyId, ['wallet']]];
+        if ($hostEarned) {
+            $updates[] = [$girlId, ['earnings']];
+        }
+        foreach ($updates as [$userId, $resources]) {
+            try {
+                event(new MemberPageUpdated($userId, $resources));
+            } catch (Throwable $exception) {
+                // The money is moved and the message saved; a realtime problem must not fail the request.
+                report($exception);
+            }
+        }
+    }
+
+    /** @param array{balance: int, paused: bool}|null $funds the viewer's coins, when the caller already has them */
+    private function conversationPayload(ChatConversation $conversation, User $viewer, ?array $funds = null): array
     {
         $boy = $conversation->boy;
         $girl = $conversation->girl;
         $other = $viewer->is($boy) ? $girl : $boy;
         $grants = $conversation->allowanceGrants ?? $conversation->allowanceGrants()->get();
-        $remaining = $grants->sum(fn (ChatMessageAllowanceGrant $grant): int => $grant->remainingMessages());
+        $grantRemaining = (int) $grants->sum(fn (ChatMessageAllowanceGrant $grant): int => $grant->remainingMessages());
         $isBoy = $this->role($viewer) === 'boy';
         $setting = HostCallPlanSetting::query()->find(1);
         $currentPlan = $girl->hostCallPlan;
         $planIsActive = $currentPlan?->is_active === true;
-        $walletBalance = $this->walletBalance($viewer);
+        $funds ??= $this->viewerFunds($viewer);
+        $walletBalance = $funds['balance'];
+        // Pay-per-use: messages already granted come first, then as many packages as his coins cover at the host's price.
+        $packageCoins = (int) $currentPlan?->chat_coins_per_package;
+        $affordable = $isBoy && $planIsActive && $packageCoins > 0 && ! $funds['paused']
+            ? intdiv($walletBalance, $packageCoins) * (int) $currentPlan->chat_message_limit
+            : 0;
+        $remaining = $grantRemaining + $affordable;
         $deliveredThroughId = array_key_exists('delivered_through_id', $conversation->getAttributes())
             ? $conversation->getAttribute('delivered_through_id')
             : $conversation->messages()->where('sender_id', $viewer->id)->whereNotNull('delivered_at')->max('id');
@@ -449,6 +516,11 @@ final class ChatMessagingService
                 'limit_reached' => $isBoy && $remaining === 0,
                 'warning_threshold' => (int) ($setting?->chat_low_message_warning_threshold ?? 3),
                 'extension' => $extension,
+                // What one package costs now (the price send() charges), so a client can show it before the first send.
+                'package' => $isBoy && $planIsActive ? [
+                    'messages' => (int) $currentPlan->chat_message_limit,
+                    'coins' => $this->revenue->price($currentPlan, RevenueShareCalculator::CHAT),
+                ] : null,
                 'wallet_balance' => $walletBalance,
             ],
         ];

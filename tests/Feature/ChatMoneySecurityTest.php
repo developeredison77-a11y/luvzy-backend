@@ -65,7 +65,7 @@ final class ChatMoneySecurityTest extends TestCase
         $this->buy($boy, $c, 'tamper-ignored-0000000', [
             'plan_id' => $cheap?->id ?? 999, 'host_call_plan_id' => $cheap?->id ?? 999, 'host_user_id' => $otherGirl->id,
             'girl_user_id' => $otherGirl->id, 'wallet_account_id' => 1, 'commission_percentage' => 0,
-        ])->assertOk()->assertJsonPath('data.messaging.remaining', 2);
+        ])->assertOk()->assertJsonPath('data.messaging.remaining', 2 + 8); // the pack + 40 coins at 10 coins per 2 messages
 
         $this->assertSame([40, 60], $this->balances($boy, $girl));
         $this->assertSame([0, 0], [$this->earnings($otherGirl), $this->rows('chat_message_allowance_grants', ['host_user_id' => $otherGirl->id])]);
@@ -147,9 +147,12 @@ final class ChatMoneySecurityTest extends TestCase
     public function test_a_boy_cannot_buy_while_messages_remain(): void
     {
         [$boy, $girl, $c] = $this->chat(50);
+        $this->buy($boy, $c, 'first-buy-0000000001')->assertOk();
+        $this->assertSame([40, 60], $this->balances($boy, $girl));
+        $before = $this->rows('wallet_ledger_entries');
         $this->buy($boy, $c, 'early-buy-0000000001')->assertUnprocessable()->assertJsonValidationErrors('messages');
-        $this->assertSame([50, 0], $this->balances($boy, $girl));
-        $this->assertSame(0, $this->rows('wallet_ledger_entries'));
+        $this->assertSame([40, 60], $this->balances($boy, $girl));
+        $this->assertSame($before, $this->rows('wallet_ledger_entries'));
     }
 
     // ---- 4. Idempotency ------------------------------------------------------------------------------------------
@@ -160,7 +163,7 @@ final class ChatMoneySecurityTest extends TestCase
         [$boy, $girl, $c] = $this->chat(50);
         $this->exhaust($boy, $c);
         for ($i = 0; $i < 5; $i++) {
-            $this->buy($boy, $c, 'replay-key-000000001')->assertOk()->assertJsonPath('data.messaging.remaining', 2);
+            $this->buy($boy, $c, 'replay-key-000000001')->assertOk()->assertJsonPath('data.messaging.remaining', 2 + 8);
         }
         $this->assertSame([40, 60], $this->balances($boy, $girl));
         $this->assertSame(1, $this->rows('chat_message_allowance_grants', ['grant_type' => 'extension']));
@@ -182,8 +185,8 @@ final class ChatMoneySecurityTest extends TestCase
 
         $key = 'shared-key-0000000001';
         $this->buy($boyA, $cA, $key)->assertOk();
-        $this->buy($boyB, $cB, $key)->assertOk()->assertJsonPath('data.messaging.remaining', 2);
-        $this->buy($boyA, $cC, $key)->assertOk()->assertJsonPath('data.messaging.remaining', 2);
+        $this->buy($boyB, $cB, $key)->assertOk()->assertJsonPath('data.messaging.remaining', 2 + 8);
+        $this->buy($boyA, $cC, $key)->assertOk()->assertJsonPath('data.messaging.remaining', 2 + 6);
 
         $this->assertSame(30, $this->coins($boyA));
         $this->assertSame(40, $this->coins($boyB));
@@ -320,7 +323,7 @@ final class ChatMoneySecurityTest extends TestCase
         // Grants already made keep their snapshot: still 2 messages from the old pack.
         $this->assertSame(2, (int) DB::table('chat_message_allowance_grants')->where('grant_type', 'extension')->value('messages_granted'));
         $this->exhaust($boy, $c, 'p');
-        $this->buy($boy, $c, 'plan-new-00000000001')->assertOk()->assertJsonPath('data.messaging.remaining', 3);
+        $this->buy($boy, $c, 'plan-new-00000000001')->assertOk()->assertJsonPath('data.messaging.remaining', 3 + 6); // the pack + 65 coins at 25 coins per 3 messages
 
         // 25 coins x 0.20 x 40% = INR 2.00 = 200 paise.
         $this->assertSame([65, 260], $this->balances($boy, $girl));
@@ -400,10 +403,11 @@ final class ChatMoneySecurityTest extends TestCase
 
     public function test_messages_used_never_exceeds_granted_and_guard_rejections_consume_nothing(): void
     {
-        [$boy, , $c] = $this->chat(50);
+        [$boy, , $c] = $this->chat(10); // exactly one 2-message package
         $this->send($boy, $c, 'allow-0000000000001', 'Call me on 9876543210')->assertUnprocessable();
         $this->send($boy, $c, 'allow-0000000000002', 'mail me a@b.com')->assertUnprocessable();
-        $this->assertSame(0, (int) DB::table('chat_message_allowance_grants')->value('messages_used'));
+        $this->assertSame(0, $this->rows('chat_message_allowance_grants'));
+        $this->assertSame(10, $this->coins($boy));
         $this->send($boy, $c, 'allow-0000000000003', 'Hello')->assertCreated();
         $this->send($boy, $c, 'allow-0000000000004', 'Hello again')->assertCreated();
         foreach (range(5, 9) as $i) {
@@ -413,6 +417,7 @@ final class ChatMoneySecurityTest extends TestCase
         $this->assertSame(2, (int) DB::table('chat_message_allowance_grants')->value('messages_used'));
         $this->assertSame(0, (int) DB::table('chat_message_allowance_grants')->whereColumn('messages_used', '>', 'messages_granted')->count());
         $this->assertSame(2, $this->rows('chat_messages'));
+        $this->assertSame(0, $this->coins($boy)); // charged for one package only; later sends are refused for lack of coins
     }
 
     public function test_the_extensions_route_is_throttled_to_six_a_minute(): void

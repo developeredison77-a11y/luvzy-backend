@@ -224,20 +224,21 @@ final class WalletApiTest extends TestCase
         $girl = $this->host(paid: true, messages: 1, coins: 10);
         $conversation = $this->openConversation($boy, $girl);
         $this->coinWallet($boy, 40);
+        // The first message pays for its 1-message package automatically (10 coins, 60 paise to her).
         $this->sendMessage($boy, $conversation, 'consume-allowance-0001');
 
         $this->actingAs($boy)->postJson("/api/v1/chat/conversations/{$conversation}/extensions", ['idempotency_key' => 'extension-earn-00001'])->assertOk();
         $this->postJson("/api/v1/chat/conversations/{$conversation}/extensions", ['idempotency_key' => 'extension-earn-00001'])->assertOk();
 
-        $grantId = (int) ChatConversation::query()->findOrFail($conversation)->allowanceGrants()->where('grant_type', 'extension')->value('id');
-        // 10 coins x INR 0.20 x 30% = INR 0.60 = 60 paise, credited once.
-        $this->assertSame(60, (int) WalletAccount::query()->where('user_id', $girl->id)->where('asset_type', 'earnings')->value('balance_units'));
+        $grantId = (int) ChatConversation::query()->findOrFail($conversation)->allowanceGrants()->where('idempotency_key', 'extension-earn-00001')->value('id');
+        // 10 coins x INR 0.20 x 30% = INR 0.60 = 60 paise per package, credited once for the manual purchase (replay adds nothing).
+        $this->assertSame(120, (int) WalletAccount::query()->where('user_id', $girl->id)->where('asset_type', 'earnings')->value('balance_units'));
         $this->assertDatabaseHas('wallet_ledger_entries', [
             'idempotency_key' => 'chat-extension:'.$grantId.':earning', 'reference_type' => 'chat_extension_earning',
             'reference_id' => (string) $grantId, 'direction' => 'credit', 'units' => 60,
         ]);
-        $this->assertSame(30, (int) WalletAccount::query()->where('user_id', $boy->id)->where('asset_type', 'coins')->value('balance_units'));
-        $this->assertSame(1, WalletLedgerEntry::query()->where('reference_type', 'chat_extension_earning')->count());
+        $this->assertSame(20, (int) WalletAccount::query()->where('user_id', $boy->id)->where('asset_type', 'coins')->value('balance_units'));
+        $this->assertSame(2, WalletLedgerEntry::query()->where('reference_type', 'chat_extension_earning')->count());
     }
 
     public function test_chat_extension_does_not_credit_a_host_who_is_not_paid(): void
@@ -251,7 +252,7 @@ final class WalletApiTest extends TestCase
 
         $this->actingAs($boy)->postJson("/api/v1/chat/conversations/{$conversation}/extensions", ['idempotency_key' => 'extension-free-0001'])->assertOk();
 
-        $this->assertSame(30, (int) WalletAccount::query()->where('user_id', $boy->id)->where('asset_type', 'coins')->value('balance_units'));
+        $this->assertSame(20, (int) WalletAccount::query()->where('user_id', $boy->id)->where('asset_type', 'coins')->value('balance_units'));
         $this->assertSame(0, WalletLedgerEntry::query()->where('reference_type', 'chat_extension_earning')->count());
         $this->assertSame(0, WalletAccount::query()->where('user_id', $girl->id)->where('asset_type', 'earnings')->count());
     }
@@ -262,7 +263,7 @@ final class WalletApiTest extends TestCase
         $boy = $this->chatMember('boy');
         $girl = $this->host(paid: true, messages: 1, coins: 10);
         $conversation = $this->openConversation($boy, $girl);
-        $this->sendMessage($boy, $conversation, 'consume-allowance-0003');
+        $this->actingAs($boy)->postJson("/api/v1/chat/conversations/{$conversation}/messages", ['body' => 'Hello there', 'idempotency_key' => 'consume-allowance-0003'])->assertConflict();
 
         $this->actingAs($boy)->postJson("/api/v1/chat/conversations/{$conversation}/extensions", ['idempotency_key' => 'extension-nowallet-1'])
             ->assertUnprocessable()->assertJsonValidationErrors('coins');

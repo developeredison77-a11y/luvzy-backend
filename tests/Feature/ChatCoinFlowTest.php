@@ -17,7 +17,7 @@ use Illuminate\Support\Facades\Event;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
-/** Chat money flow: the boy pays coins for message packs, a paid host earns her plan share, nothing moves at 0 coins. */
+/** Chat money flow: the boy pays coins for message packs (manual purchase here; sending pays automatically, see ChatPayPerUseTest), a paid host earns her plan share, nothing moves at 0 coins. */
 final class ChatCoinFlowTest extends TestCase
 {
     use RefreshDatabase;
@@ -29,13 +29,9 @@ final class ChatCoinFlowTest extends TestCase
         $this->coinValue('0.200000');
         [$boy, $girl, $conversation] = $this->chat(boyCoins: 25);
 
-        // The 2 free messages, then the limit.
-        $this->send($boy, $conversation, 'free-0001')->assertCreated();
-        $this->send($boy, $conversation, 'free-0002')->assertCreated();
-        $this->send($boy, $conversation, 'blocked-0001')->assertStatus(409)->assertJsonPath('message', 'You have reached your message limit with this host.');
-
-        // Pack 1: 10 coins off him; 10 x INR 0.20 x 30% = INR 0.60 = 60 paise to her.
-        $this->buy($boy, $conversation, 'pack-0001')->assertOk()->assertJsonPath('data.messaging.remaining', 2);
+        // No free messages: a pack can be bought straight away.
+        // Pack 1: 10 coins off him; 10 x INR 0.20 x 30% = INR 0.60 = 60 paise to her. 2 in the pack + 15 coins buy 2 more.
+        $this->buy($boy, $conversation, 'pack-0001')->assertOk()->assertJsonPath('data.messaging.remaining', 4);
         $this->assertSame([15, 60], $this->balances($boy, $girl));
         // Retrying the same purchase (network retry) charges nothing more.
         $this->buy($boy, $conversation, 'pack-0001')->assertOk();
@@ -55,7 +51,8 @@ final class ChatCoinFlowTest extends TestCase
         // 5 coins left, pack costs 10: refused, nothing charged or credited, still cannot send.
         $this->buy($boy, $conversation, 'pack-0003')->assertUnprocessable()->assertJsonPath('errors.coins.0', 'Not enough coins. You need 10 coins and have 5.');
         $this->assertSame([5, 120], $this->balances($boy, $girl));
-        $this->send($boy, $conversation, 'blocked-0002')->assertStatus(409);
+        $this->send($boy, $conversation, 'blocked-0002')->assertStatus(409)->assertJsonPath('message', 'You need 10 coins to send more messages to this host. Your balance is 5 coins.');
+        $this->assertSame([5, 120], $this->balances($boy, $girl));
         Sanctum::actingAs($boy);
         $this->getJson("/api/v1/chat/conversations/{$conversation}")->assertOk()
             ->assertJsonPath('data.messaging.limit_reached', true)->assertJsonPath('data.messaging.remaining', 0)
@@ -71,22 +68,20 @@ final class ChatCoinFlowTest extends TestCase
     {
         $this->coinValue('0.200000');
         [$boy, $girl, $conversation] = $this->chat(boyCoins: 0);
-        $this->send($boy, $conversation, 'free-0001')->assertCreated();
-        $this->send($boy, $conversation, 'free-0002')->assertCreated();
 
         $this->buy($boy, $conversation, 'pack-0001')->assertUnprocessable()->assertJsonPath('errors.coins.0', 'Not enough coins. You need 10 coins and have 0.');
 
         $this->assertSame([0, 0], $this->balances($boy, $girl));
         $this->assertSame(0, DB::table('chat_message_allowance_grants')->where('grant_type', 'extension')->count());
         $this->assertSame(0, DB::table('wallet_ledger_entries')->count());
+        $this->send($boy, $conversation, 'zero-0001')->assertStatus(409);
+        $this->assertSame(0, DB::table('chat_messages')->count());
     }
 
     public function test_without_a_saved_coin_value_the_girl_is_paid_at_the_coin_economy_default(): void
     {
         // Nothing saved in Admin → Coin economy: the INR 0.20 per coin the page shows is used, never INR 0.
         [$boy, $girl, $conversation] = $this->chat(boyCoins: 25);
-        $this->send($boy, $conversation, 'free-0001')->assertCreated();
-        $this->send($boy, $conversation, 'free-0002')->assertCreated();
 
         $this->buy($boy, $conversation, 'pack-0001')->assertOk();
 
@@ -97,8 +92,6 @@ final class ChatCoinFlowTest extends TestCase
     {
         $this->coinValue('0.500000');
         [$boy, $girl, $conversation] = $this->chat(boyCoins: 25);
-        $this->send($boy, $conversation, 'free-0001')->assertCreated();
-        $this->send($boy, $conversation, 'free-0002')->assertCreated();
 
         $this->buy($boy, $conversation, 'pack-0001')->assertOk();
 
@@ -111,8 +104,6 @@ final class ChatCoinFlowTest extends TestCase
         $this->withoutMiddleware(ThrottleRequests::class);
         $this->coinValue('0.200000');
         [$boy, $girl, $conversation] = $this->chat(boyCoins: 25);
-        $this->send($boy, $conversation, 'free-0001')->assertCreated();
-        $this->send($boy, $conversation, 'free-0002')->assertCreated();
 
         Event::fake([MemberPageUpdated::class]);
         $this->buy($boy, $conversation, 'pack-0001')->assertOk();

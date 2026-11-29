@@ -66,7 +66,7 @@ final class ChatController extends Controller
     {
         $validated = $request->validated();
 
-        return response()->json(['data' => $chat->send($conversation, $request->user(), $validated['body'], $validated['idempotency_key'])], 201);
+        return response()->json(['data' => $chat->send($conversation, $request->user(), $validated['body'], $validated['idempotency_key'], isset($validated['expected_package_coins']) ? (int) $validated['expected_package_coins'] : null)], 201);
     }
 
     public function read(ChatConversation $conversation, Request $request, ChatMessagingService $chat): JsonResponse

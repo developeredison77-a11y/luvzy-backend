@@ -12,6 +12,7 @@ use App\Models\WalletAccount;
 use Database\Seeders\HostCallPlanSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Routing\Middleware\ThrottleRequests;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 final class ChatMessagingTest extends TestCase
@@ -30,6 +31,7 @@ final class ChatMessagingTest extends TestCase
         $boy = $this->member('boy');
         $girl = $this->host(12, 25);
         $conversation = $this->open($boy, $girl);
+        $this->wallet($boy, 100);
 
         $this->actingAs($boy)->postJson("/api/v1/chat/conversations/{$conversation}/messages", [
             'body' => '   ', 'idempotency_key' => 'failed-message-00001',
@@ -45,6 +47,8 @@ final class ChatMessagingTest extends TestCase
         $this->assertDatabaseHas('chat_message_allowance_grants', [
             'conversation_id' => $conversation, 'messages_granted' => 12, 'messages_used' => 1,
         ]);
+        $this->assertDatabaseCount('wallet_ledger_entries', 1);
+        $this->assertSame(75, (int) WalletAccount::query()->where('user_id', $boy->id)->value('balance_units'));
         $this->assertDatabaseHas('chat_messages', ['id' => $sent->json('data.id'), 'sender_id' => $boy->id]);
 
         $this->actingAs($girl)->postJson("/api/v1/chat/conversations/{$conversation}/messages", [
@@ -78,12 +82,24 @@ final class ChatMessagingTest extends TestCase
         $boy = $this->member('boy');
         $firstHost = $this->host(1);
         $firstConversation = $this->open($boy, $firstHost);
-        $secondHost = $this->host(3);
+        $secondHost = $this->host(1);
         $secondConversation = $this->open($boy, $secondHost);
+        $this->wallet($boy, 25);
 
+        // Each message here is its own 1-message package at 10 coins.
         $this->send($boy, $firstConversation, 'scope-check-000001', 'One')->assertCreated();
-        $this->send($boy, $firstConversation, 'scope-check-000002', 'Two')->assertConflict();
-        $this->send($boy, $secondConversation, 'scope-check-000003', 'Independent allowance')->assertCreated();
+        $this->send($boy, $firstConversation, 'scope-check-000002', 'Two')->assertCreated();
+        $this->send($boy, $firstConversation, 'scope-check-000003', 'Three')->assertConflict();
+        $this->send($boy, $secondConversation, 'scope-check-000004', 'Independent allowance')->assertConflict();
+        $this->assertSame(5, (int) WalletAccount::query()->where('user_id', $boy->id)->value('balance_units'));
+        $this->assertSame(2, DB::table('chat_message_allowance_grants')->where('conversation_id', $firstConversation)->count());
+        $this->assertSame(0, DB::table('chat_message_allowance_grants')->where('conversation_id', $secondConversation)->count());
+        $this->assertSame(0, DB::table('chat_message_allowance_grants')->whereColumn('messages_used', '>', 'messages_granted')->count());
+
+        WalletAccount::query()->where('user_id', $boy->id)->update(['balance_units' => 15]);
+        $this->send($boy, $secondConversation, 'scope-check-000005', 'Independent allowance')->assertCreated();
+        $this->assertSame(1, DB::table('chat_message_allowance_grants')->where('conversation_id', $secondConversation)->count());
+        $this->assertSame(2, DB::table('chat_message_allowance_grants')->where('conversation_id', $firstConversation)->count());
 
         $otherBoy = $this->member('boy');
         $this->actingAs($otherBoy)->getJson("/api/v1/chat/conversations/{$firstConversation}")->assertForbidden();
@@ -96,8 +112,11 @@ final class ChatMessagingTest extends TestCase
         $conversation = $this->open($boy, $girl);
         $this->wallet($boy, 40);
 
+        // The first message pays for a 2-message package automatically (15 coins).
         $this->send($boy, $conversation, 'consume-allowance-0001', 'One')->assertCreated();
         $this->send($boy, $conversation, 'consume-allowance-0002', 'Two')->assertCreated();
+        $this->assertDatabaseCount('wallet_ledger_entries', 1);
+        // A manual purchase is still allowed once nothing is left.
         $this->actingAs($boy)->postJson("/api/v1/chat/conversations/{$conversation}/extensions", [
             'idempotency_key' => 'extension-key-000001',
         ])->assertOk()->assertJsonPath('data.messaging.remaining', 2);
@@ -106,17 +125,18 @@ final class ChatMessagingTest extends TestCase
         ])->assertOk();
 
         $this->assertDatabaseCount('chat_message_allowance_grants', 2);
-        $this->assertDatabaseCount('wallet_ledger_entries', 1);
-        $this->assertSame(25, (int) WalletAccount::query()->where('user_id', $boy->id)->value('balance_units'));
+        $this->assertDatabaseCount('wallet_ledger_entries', 2);
+        $this->assertSame(10, (int) WalletAccount::query()->where('user_id', $boy->id)->value('balance_units'));
 
         $girl->hostCallPlan->update(['chat_message_limit' => 7, 'chat_coins_per_package' => 5]);
         $this->send($boy, $conversation, 'consume-extension-0001', 'Three')->assertCreated();
         $this->send($boy, $conversation, 'consume-extension-0002', 'Four')->assertCreated();
-        $this->send($boy, $conversation, 'consume-extension-0003', 'Five')->assertConflict();
+        // The bought package keeps the price it was bought at; the new price only applies to the next one.
+        $this->assertSame(15, (int) DB::table('chat_message_allowance_grants')->where('idempotency_key', 'extension-key-000001')->value('coins_charged'));
         $this->actingAs($boy)->postJson("/api/v1/chat/conversations/{$conversation}/extensions", [
             'idempotency_key' => 'extension-key-000002',
-        ])->assertOk()->assertJsonPath('data.messaging.remaining', 7);
-        $this->assertSame(20, (int) WalletAccount::query()->where('user_id', $boy->id)->value('balance_units'));
+        ])->assertOk()->assertJsonPath('data.messaging.remaining', 14); // 7 granted + 5 coins buy another 7
+        $this->assertSame(5, (int) WalletAccount::query()->where('user_id', $boy->id)->value('balance_units'));
     }
 
     public function test_failed_extension_and_blocked_conversations_do_not_change_wallet_or_allowance(): void
@@ -125,7 +145,10 @@ final class ChatMessagingTest extends TestCase
         $girl = $this->host(1, 10);
         $conversation = $this->open($boy, $girl);
         $this->wallet($boy, 9);
-        $this->send($boy, $conversation, 'consume-one-allowance', 'One')->assertCreated();
+        // 9 coins cannot pay the 10-coin package: the send is refused and nothing is stored or charged.
+        $this->send($boy, $conversation, 'consume-one-allowance', 'One')->assertConflict();
+        $this->assertDatabaseCount('chat_messages', 0);
+        $this->assertDatabaseCount('chat_message_allowance_grants', 0);
         $this->actingAs($boy)->postJson("/api/v1/chat/conversations/{$conversation}/extensions", [
             'idempotency_key' => 'insufficient-key-0001',
         ])->assertUnprocessable()->assertJsonValidationErrors('coins');
@@ -137,19 +160,19 @@ final class ChatMessagingTest extends TestCase
         $this->send($boy, $conversation, 'blocked-message-0001', 'Blocked')->assertForbidden();
     }
 
-    public function test_open_is_authenticated_and_reuses_one_conversation_and_included_grant(): void
+    public function test_open_is_authenticated_and_reuses_one_conversation_and_grants_no_free_messages(): void
     {
         $boy = $this->member('boy');
         $girl = $this->host(5);
 
         $this->postJson('/api/v1/chat/conversations', ['participant_id' => $girl->id])->assertUnauthorized();
         $this->actingAs($boy)->postJson('/api/v1/chat/conversations', ['participant_id' => $girl->id])->assertOk()
-            ->assertJsonPath('data.messaging.remaining', 5);
+            ->assertJsonPath('data.messaging.remaining', 0);
         $this->postJson('/api/v1/chat/conversations', ['participant_id' => $girl->id])->assertOk();
 
         $this->assertDatabaseCount('chat_conversations', 1);
-        $this->assertDatabaseCount('chat_message_allowance_grants', 1);
-        $this->assertSame('included', ChatConversation::query()->firstOrFail()->allowanceGrants()->value('grant_type'));
+        $this->assertDatabaseCount('chat_message_allowance_grants', 0);
+        $this->assertSame(0, ChatConversation::query()->firstOrFail()->allowanceGrants()->count());
     }
 
     public function test_a_girl_can_start_a_chat_with_a_boy_and_his_unread_count_goes_up(): void
@@ -160,7 +183,7 @@ final class ChatMessagingTest extends TestCase
         $conversation = (int) $this->actingAs($girl)->postJson('/api/v1/chat/conversations', ['participant_id' => $boy->id])
             ->assertOk()->json('data.id');
         $this->assertDatabaseCount('chat_conversations', 1);
-        $this->assertDatabaseCount('chat_message_allowance_grants', 1);
+        $this->assertDatabaseCount('chat_message_allowance_grants', 0);
 
         $this->send($girl, $conversation, 'girl-first-message', 'Hi there')->assertCreated();
         $this->actingAs($boy)->getJson('/api/v1/chat/unread-count')->assertOk()->assertJsonPath('unread_count', 1);

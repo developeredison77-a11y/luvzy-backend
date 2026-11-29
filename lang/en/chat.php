@@ -55,7 +55,7 @@ return [
         'get_more_coins' => 'Get More Coins',
         'get_package' => 'Get :messages messages · :coins coins',
         'last_remaining' => 'Last message remaining.',
-        'limit_reached_host' => 'You’ve reached your message limit with this host.',
+        'limit_reached_host' => 'Not enough coins to message this host.',
         'list_failed' => 'Conversations could not be loaded.',
         'load_more_conversations' => 'Load more conversations',
         'load_older' => 'Load older messages',
@@ -108,7 +108,7 @@ return [
         'conversation' => 'Conversation',
         'empty_message' => 'Send a message to start the conversation.',
         'input_hint' => 'Write a message…',
-        'limit_reached' => 'Message limit reached',
+        'limit_reached' => 'Not enough coins',
         'load_earlier' => 'Load earlier messages',
         'messages_left' => [
             'one' => ':count message left',

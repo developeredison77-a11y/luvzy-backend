@@ -69,7 +69,10 @@ final class HostTermsExposureTest extends TestCase
 
         // A new version is published: she is locked.
         $this->lock($girl);
+        // The 2 messages above paid for one package automatically (her earnings and that grant are the baseline).
         $coinsBefore = $this->coinBalance($boy);
+        $earningsBefore = $this->earningsBalance($girl);
+        $extensionsBefore = DB::table('chat_message_allowance_grants')->where('grant_type', 'extension')->count();
         $ledgerBefore = DB::table('wallet_ledger_entries')->count();
 
         $this->send($boy, $conversation, 'locked-0001')->assertForbidden()->assertJsonPath('message', self::UNAVAILABLE);
@@ -77,15 +80,15 @@ final class HostTermsExposureTest extends TestCase
 
         $this->assertSame(2, DB::table('chat_messages')->count());
         $this->assertSame($coinsBefore, $this->coinBalance($boy));
-        $this->assertSame(0, $this->earningsBalance($girl));
+        $this->assertSame($earningsBefore, $this->earningsBalance($girl));
         $this->assertSame($ledgerBefore, DB::table('wallet_ledger_entries')->count());
-        $this->assertSame(0, DB::table('chat_message_allowance_grants')->where('grant_type', 'extension')->count());
+        $this->assertSame($extensionsBefore, DB::table('chat_message_allowance_grants')->where('grant_type', 'extension')->count());
 
         // After she accepts, the same boy can buy the pack and write again.
         $this->accept($girl);
         $this->buy($boy, $conversation, 'pack-0002')->assertOk();
         $this->assertSame($coinsBefore - 10, $this->coinBalance($boy));
-        $this->assertGreaterThan(0, $this->earningsBalance($girl));
+        $this->assertGreaterThan($earningsBefore, $this->earningsBalance($girl));
         $this->send($boy, $conversation, 'after-0001')->assertCreated();
         $this->assertSame(3, DB::table('chat_messages')->count());
     }
@@ -190,8 +193,6 @@ final class HostTermsExposureTest extends TestCase
         $girl = $this->girl();
         $conversation = (int) $this->actingAs($boy)->postJson('/api/v1/chat/conversations', ['participant_id' => $girl->id])
             ->assertOk()->json('data.id');
-        $this->send($boy, $conversation, 'free-0001')->assertCreated();
-        $this->send($boy, $conversation, 'free-0002')->assertCreated();
         $original = $this->buy($boy, $conversation, 'pack-0001')->assertOk()->json('data');
         $coinsAfterPurchase = $this->coinBalance($boy);
         $earningsAfterPurchase = $this->earningsBalance($girl);
@@ -214,7 +215,7 @@ final class HostTermsExposureTest extends TestCase
         $this->send($boy, $conversation, 'locked-0001')->assertForbidden()->assertJsonPath('message', self::UNAVAILABLE);
         $this->assertSame($coinsAfterPurchase, $this->coinBalance($boy));
         $this->assertSame(1, DB::table('chat_message_allowance_grants')->where('grant_type', 'extension')->count());
-        $this->assertSame(2, DB::table('chat_messages')->count());
+        $this->assertSame(0, DB::table('chat_messages')->count());
     }
 
     public function test_replaying_a_sent_message_after_the_host_is_locked_returns_the_original_without_a_duplicate(): void

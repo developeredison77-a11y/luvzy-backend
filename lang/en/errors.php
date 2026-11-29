@@ -54,6 +54,7 @@ return [
         'no_active_package' => 'This host does not currently have an active messaging package.',
         'no_active_plan' => 'This profile does not have an active messaging plan.',
         'not_enough_coins' => 'Not enough coins. You need :coins coins and have :balance.',
+        'not_enough_coins_to_message' => 'You need :coins coins to send more messages to this host. Your balance is :balance coins.',
         'package_price_changed' => 'The message package now costs :coins coins. Check the new price and try again.',
         'retry_key_conflict' => 'This message retry key was already used for different text.',
         'use_remaining_messages' => 'Use your remaining messages before purchasing another package.',

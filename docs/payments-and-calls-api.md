@@ -32,8 +32,8 @@ When Razorpay or Agora credentials are missing the feature reports itself disabl
 | `coin_purchase_refund` | coins | debit | Clawback after a Razorpay refund (key `coin-purchase:{id}:refund:{refund_id}`) |
 | `call_minute` | coins | debit | One prepaid call minute (key `call:{id}:minute:{n}`) |
 | `call_minute_earning` | earnings | credit | Host share of that minute (key `call:{id}:minute:{n}:earning`) |
-| `chat_message_allowance` | coins | debit | Existing chat extension purchase |
-| `chat_extension_earning` | earnings | credit | Host share of a chat extension (key `chat-extension:{grant_id}:earning`) |
+| `chat_message_allowance` | coins | debit | One chat message package: paid automatically when a boy sends with no message left, or bought manually |
+| `chat_extension_earning` | earnings | credit | Host share of a chat message package (key `chat-extension:{grant_id}:earning`) |
 | `spotlight_booking` / `spotlight_refund` | coins | debit / credit | Existing Spotlight flows |
 | `admin_adjustment` | any | any | Existing admin adjustments |
 
@@ -133,6 +133,40 @@ notes in the stored webhook payload.
 `coin_purchases.dispute_id`, `dispute_status` (`open|lost|won`; a late `created` never reopens a decided dispute) and
 `disputed_at`, shown in the admin payment detail and timeline. They are informational only: no coins, ledger rows,
 host earnings or purchase status are changed automatically; admins decide any follow-up.
+
+## Chat messages (pay-per-use)
+
+There are no free messages. A boy's messages to a host are paid from his coin balance at that host's package price;
+the host's messages to a boy are always free and unlimited. A package is `chat_message_limit` messages for
+`chat_coins_per_package` coins of the host's current active plan.
+
+- Opening a conversation (`POST /chat/conversations`) creates no message allowance.
+- `POST /chat/conversations/{id}/messages` as a boy first uses messages left on the conversation's existing grants
+  (older free `included` grants and packages already bought). When none is left it charges **one package of the host's
+  current plan** automatically, in the same transaction as the message: coin debit (`chat_message_allowance`), a grant of
+  `grant_type = extension` (so admin stats count it), and the host's share when she is a paid host
+  (`chat_extension_earning`). Locks are taken in the order conversation, host, plan, wallet.
+- The grant key is `auto-` plus the first 48 hex characters of `sha256(conversationId:senderId:messageIdempotencyKey)`.
+  Retrying a message with the same `idempotency_key` and body returns the original message and never charges again.
+- Refusals send nothing and charge nothing: no active plan `422` (`host_call_plan`); coin spending paused or wallet
+  inactive `422`; balance below the package price `409 {"message":"You need 10 coins to send more messages to this host. Your balance is 4 coins."}`
+  (clients refresh on 409).
+- `POST /chat/conversations/{id}/extensions` still buys one package manually, only while no message is left; it is
+  idempotent per `idempotency_key` and shares the charging code with the automatic path.
+- A send that charged refreshes the boy's `wallet` and the host's `earnings` (`MemberPageUpdated`) after commit, besides the
+  usual `chat` refresh.
+- Conversation `messaging` for a boy: `remaining` is the unused messages on existing grants plus what his balance can still
+  pay for (`floor(balance / coins) * chat_message_limit`, or 0 when the plan is inactive, spending is paused or the wallet
+  is missing/inactive); `limit_reached` is `remaining === 0`; `extension` (`messages`, `coins`, `plan_name`,
+  `wallet_balance`) is present when `remaining` is 0 and the plan is active, so the client can show how many coins are needed.
+- `messaging.package` is `{ "messages": int, "coins": int }` for a boy whenever the host's plan is active (the same price
+  `send()` charges), and `null` otherwise (including for a host viewer). Clients show it before the first send.
+- `POST /chat/conversations/{id}/messages` accepts an optional `expected_package_coins` (integer, 1 to 1000000000): the
+  package price the member saw. It is checked only when that send has to charge a new package; a mismatch returns
+  `409` (`errors.chat.package_price_changed`) before any debit, so nothing is charged or sent. A send that uses a prepaid
+  message, a retry of an already sent message, and a request without the field ignore it (old clients charge the current price).
+- Manual purchase `idempotency_key` values starting with `auto-` are rejected with `422`: that prefix is reserved for the
+  automatic charges made while sending.
 
 ## Calls (Agora RTC)
 
