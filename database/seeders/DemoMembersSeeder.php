@@ -7,6 +7,7 @@ namespace Database\Seeders;
 use App\Models\HostCallPlan;
 use App\Models\HostCallPlanSelection;
 use App\Models\User;
+use App\Models\UserAgreementAcceptance;
 use App\Services\Wallet\MemberWalletService;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Carbon;
@@ -21,9 +22,11 @@ use Throwable;
  * Demo members for local testing: 100 girls and 750 boys, set up the same way a real phone sign-up is (active,
  * profile row, empty coin wallet, the Friendly call plan for girls) plus a birth date, city, occupation, bio,
  * interests and a sample profile photo from public/images/users/{women|men}, so they show on Home and Explore.
+ * Every demo girl has accepted the current Host Terms, so she is listed with her presence and can receive chats and calls.
  *
  * Every member has a reserved phone number (girls +917000000001…, boys +918000000001…) and signs in with the
- * normal OTP flow. Running the seeder again skips numbers that already exist, so it never duplicates or overwrites.
+ * normal OTP flow. Running the seeder again skips numbers that already exist, so it never duplicates or overwrites;
+ * it only adds the current Host Terms acceptance to existing demo girls that do not have it yet.
  * Not part of DatabaseSeeder; run it with: php artisan db:seed --class=DemoMembersSeeder
  */
 final class DemoMembersSeeder extends Seeder
@@ -101,7 +104,12 @@ final class DemoMembersSeeder extends Seeder
     private function createMember(string $type, int $index, string $password, ?HostCallPlan $girlPlan, array $photos): bool
     {
         $phone = self::phoneFor($type, $index);
-        if (User::query()->where('phone_number', $phone)->exists()) {
+        $existing = User::query()->where('phone_number', $phone)->first();
+        if ($existing !== null) {
+            if ($type === 'girl') {
+                $this->acceptHostTerms($existing, Carbon::now());
+            }
+
             return false;
         }
 
@@ -155,6 +163,9 @@ final class DemoMembersSeeder extends Seeder
                     'selected_at' => $joinedAt,
                 ]);
             }
+            if ($isGirl) {
+                $this->acceptHostTerms($user, $joinedAt);
+            }
             $this->wallets->coinWallet($user);
 
             return $user;
@@ -166,6 +177,28 @@ final class DemoMembersSeeder extends Seeder
         }
 
         return true;
+    }
+
+    /**
+     * Records the current Host Terms acceptance (same agreement, version and document hash a real acceptance stores),
+     * once per girl and version, so demo hosts are not locked out of chats and calls or always shown as offline.
+     */
+    private function acceptHostTerms(User $girl, Carbon $acceptedAt): void
+    {
+        UserAgreementAcceptance::query()->firstOrCreate(
+            [
+                'user_id' => $girl->getKey(),
+                'agreement' => UserAgreementAcceptance::AGREEMENT_HOST_TERMS,
+                'version' => (string) config('legal.host_terms.version'),
+            ],
+            [
+                'document_sha256' => config('legal.host_terms.sha256'),
+                'accepted_at' => $acceptedAt,
+                'ip_address' => null,
+                'user_agent' => 'DemoMembersSeeder',
+                'channel' => 'website',
+            ],
+        );
     }
 
     /** @return list<string> absolute paths, sorted so every run spreads the same pictures the same way */

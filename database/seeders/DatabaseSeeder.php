@@ -17,5 +17,10 @@ class DatabaseSeeder extends Seeder
         $this->call(AdminSeeder::class);
         $this->call(HostCallPlanSeeder::class);
         $this->call(CoinPackageSeeder::class);
+
+        // Local development only: 100 demo girls (Host Terms accepted) and 750 demo boys. Never in production.
+        if (app()->environment('local')) {
+            $this->call(DemoMembersSeeder::class);
+        }
     }
 }

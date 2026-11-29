@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Models\User;
+use App\Models\UserAgreementAcceptance;
 use App\Models\WalletAccount;
+use App\Services\Legal\HostTermsService;
 use Database\Seeders\DemoMembersSeeder;
 use Database\Seeders\HostCallPlanSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -46,12 +48,17 @@ final class DemoMembersSeederTest extends TestCase
         $this->assertTrue($boys->every(fn (User $boy): bool => $boy->host_call_plan_id === null));
         $this->assertSame(850, WalletAccount::query()->count());
         $this->assertSame(70, $girls->where('presence_status', 'online')->count());
+        // Every demo girl has accepted the current Host Terms, so she is not locked out or shown as offline.
+        $terms = app(HostTermsService::class);
+        $this->assertTrue($girls->every(fn (User $girl): bool => ! $terms->requiresAcceptance($girl)));
+        $this->assertSame(100, UserAgreementAcceptance::query()->count());
 
         // Running it again adds and changes nothing.
         $before = User::query()->orderBy('id')->pluck('profile_image_path', 'id')->all();
         $this->seed(DemoMembersSeeder::class);
         $this->assertSame(850, User::query()->count());
         $this->assertSame($before, User::query()->orderBy('id')->pluck('profile_image_path', 'id')->all());
+        $this->assertSame(100, UserAgreementAcceptance::query()->count());
     }
 
     public function test_demo_girls_are_listed_for_a_signed_in_boy(): void
