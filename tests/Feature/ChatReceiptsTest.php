@@ -81,6 +81,61 @@ final class ChatReceiptsTest extends TestCase
         $this->assertNull(DB::table('chat_messages')->where('id', $messageId)->value('delivered_at'));
     }
 
+    public function test_chat_writes_refresh_only_chat_for_both_participants(): void
+    {
+        [$girl, $boy, $conversation] = $this->pair();
+        // Chat notifications send their own ['notifications', 'home'] event; switch them off so this test
+        // sees only the middleware's chat refresh hints.
+        DB::table('user_profiles')->where('user_id', $boy->id)->update(['notifications_enabled' => false]);
+        Event::fake([MemberPageUpdated::class]);
+
+        Sanctum::actingAs($girl);
+        $messageId = (int) $this->postJson("/api/v1/chat/conversations/{$conversation}/messages", ['body' => 'Hi Arjun', 'idempotency_key' => 'receipt-test-0004'])->assertCreated()->json('data.id');
+
+        Sanctum::actingAs($boy);
+        $this->patchJson("/api/v1/chat/conversations/{$conversation}/read", ['through_id' => $messageId])->assertOk();
+
+        $events = Event::dispatched(MemberPageUpdated::class)->map(static fn (array $arguments): MemberPageUpdated => $arguments[0]);
+        $this->assertNotEmpty($events);
+        foreach ($events as $event) {
+            $this->assertSame(['chat'], $event->resources);
+        }
+        $this->assertTrue($events->contains(static fn (MemberPageUpdated $event): bool => $event->userId === $girl->id));
+        $this->assertTrue($events->contains(static fn (MemberPageUpdated $event): bool => $event->userId === $boy->id));
+    }
+
+    public function test_chat_polling_does_not_use_up_the_api_limiter(): void
+    {
+        [, $boy] = $this->pair();
+        Sanctum::actingAs($boy);
+
+        // The api limiter allows 120 a minute; chat reads have their own 600 a minute budget.
+        for ($i = 0; $i < 121; $i++) {
+            $response = $this->getJson('/api/v1/chat/unread-count');
+            $this->assertNotSame(429, $response->getStatusCode(), "Request {$i} was throttled.");
+            $response->assertOk();
+        }
+        $this->assertSame('600', $response->headers->get('X-RateLimit-Limit'));
+
+        $notifications = $this->getJson('/api/v1/notifications');
+        $notifications->assertOk();
+        $this->assertSame('120', $notifications->headers->get('X-RateLimit-Limit'));
+        $this->assertSame('119', $notifications->headers->get('X-RateLimit-Remaining'));
+    }
+
+    public function test_marking_a_chat_read_with_nothing_unread_sends_no_refresh_hints(): void
+    {
+        [$girl, $boy, $conversation] = $this->pair();
+        Event::fake([MemberPageUpdated::class]);
+
+        // Repeating a read with nothing unread must not make the other member's pages refetch.
+        Sanctum::actingAs($boy);
+        $this->patchJson("/api/v1/chat/conversations/{$conversation}/read")->assertOk()->assertJsonPath('read_count', 0);
+        $this->patchJson("/api/v1/chat/conversations/{$conversation}/read")->assertOk()->assertJsonPath('read_count', 0);
+
+        Event::assertNotDispatched(MemberPageUpdated::class);
+    }
+
     /** @return array{0: User, 1: User, 2: int} */
     private function pair(): array
     {

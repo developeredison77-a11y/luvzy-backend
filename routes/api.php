@@ -44,11 +44,11 @@ Route::prefix('v1')->group(function (): void {
         Route::get('/app/auth/me', [CustomerAuthController::class, 'current']);
         Route::post('/app/auth/logout', [CustomerAuthController::class, 'logout']);
         Route::prefix('chat')->name('api.chat.')->middleware('throttle:api')->group(function (): void {
-            Route::get('/unread-count', [ChatController::class, 'unreadCount'])->name('unread-count');
-            Route::get('/conversations', [ChatController::class, 'index'])->name('conversations.index');
+            Route::get('/unread-count', [ChatController::class, 'unreadCount'])->withoutMiddleware('throttle:api')->middleware('throttle:chat-read')->name('unread-count');
+            Route::get('/conversations', [ChatController::class, 'index'])->withoutMiddleware('throttle:api')->middleware('throttle:chat-read')->name('conversations.index');
             Route::post('/conversations', [ChatController::class, 'open'])->middleware('throttle:12,1,chat-open')->name('conversations.open');
-            Route::get('/conversations/{conversation}', [ChatController::class, 'show'])->whereNumber('conversation')->name('conversations.show');
-            Route::get('/conversations/{conversation}/messages', [ChatController::class, 'messages'])->whereNumber('conversation')->name('messages.index');
+            Route::get('/conversations/{conversation}', [ChatController::class, 'show'])->whereNumber('conversation')->withoutMiddleware('throttle:api')->middleware('throttle:chat-read')->name('conversations.show');
+            Route::get('/conversations/{conversation}/messages', [ChatController::class, 'messages'])->whereNumber('conversation')->withoutMiddleware('throttle:api')->middleware('throttle:chat-read')->name('messages.index');
             Route::post('/conversations/{conversation}/messages', [ChatController::class, 'send'])->whereNumber('conversation')->middleware('throttle:30,1,chat-send')->name('messages.store');
             Route::patch('/conversations/{conversation}/read', [ChatController::class, 'read'])->whereNumber('conversation')->name('conversations.read');
             Route::post('/conversations/{conversation}/extensions', [ChatController::class, 'purchaseExtension'])->whereNumber('conversation')->middleware('throttle:6,1,chat-extension')->name('extensions.store');

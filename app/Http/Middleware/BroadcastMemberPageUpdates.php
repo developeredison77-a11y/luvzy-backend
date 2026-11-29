@@ -11,6 +11,7 @@ use App\Models\Story;
 use App\Models\User;
 use Closure;
 use Illuminate\Contracts\Encryption\DecryptException;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Crypt;
 use Symfony\Component\HttpFoundation\Response;
@@ -27,7 +28,8 @@ final class BroadcastMemberPageUpdates
         if (! in_array($method, ['POST', 'PUT', 'PATCH', 'DELETE'], true)
             || ! $response->isSuccessful()
             || ! $request->user()
-            || $request->routeIs('api.calls.heartbeat', 'api.calls.token', 'api.website.spotlight.quote', 'api.website.home.stories.view', 'api.website.home.stories.reports.store')) {
+            || $request->routeIs('api.calls.heartbeat', 'api.calls.token', 'api.website.spotlight.quote', 'api.website.home.stories.view', 'api.website.home.stories.reports.store')
+            || $this->isNoOpChatRead($request, $response)) {
             return $response;
         }
 
@@ -64,11 +66,26 @@ final class BroadcastMemberPageUpdates
         return $response;
     }
 
+    /**
+     * Marking a chat read when nothing was unread changes nothing, so it must not push refresh hints: repeating it
+     * would otherwise make the other member's pages refetch on every call.
+     */
+    private function isNoOpChatRead(Request $request, Response $response): bool
+    {
+        if (! $request->routeIs('api.chat.conversations.read') || ! $response instanceof JsonResponse) {
+            return false;
+        }
+
+        return (int) ($response->getData(true)['read_count'] ?? 0) === 0;
+    }
+
     /** @return list<string> */
     private function resourcesFor(string $path): array
     {
         return match (true) {
-            str_starts_with($path, '/api/v1/chat/') => ['chat', 'home', 'notifications'],
+            // Chat writes refresh only chat (chat notifications send their own event); a pack purchase also moves the buyer's coins and the host's earnings.
+            str_starts_with($path, '/api/v1/chat/') && str_ends_with($path, '/extensions') => ['chat', 'wallet', 'earnings'],
+            str_starts_with($path, '/api/v1/chat/') => ['chat'],
             str_starts_with($path, '/api/v1/calls/') => ['calls', 'wallet', 'earnings', 'home', 'notifications'],
             str_starts_with($path, '/api/v1/wallet/'), str_starts_with($path, '/api/v1/payments/') => ['wallet', 'home'],
             str_starts_with($path, '/api/v1/host/earnings/'), str_starts_with($path, '/api/v1/host/withdrawals'), str_starts_with($path, '/api/v1/host/payout-account') => ['earnings', 'wallet', 'home', 'notifications'],

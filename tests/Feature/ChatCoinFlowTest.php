@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Events\MemberPageUpdated;
 use App\Models\HostCallPlan;
 use App\Models\User;
 use App\Models\WalletAccount;
@@ -12,6 +13,7 @@ use Database\Seeders\HostCallPlanSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -102,6 +104,27 @@ final class ChatCoinFlowTest extends TestCase
 
         // 10 coins x INR 0.50 x 30% = INR 1.50.
         $this->assertSame([15, 150], $this->balances($boy, $girl));
+    }
+
+    public function test_a_pack_purchase_refreshes_chat_wallet_and_earnings_for_both_participants(): void
+    {
+        $this->withoutMiddleware(ThrottleRequests::class);
+        $this->coinValue('0.200000');
+        [$boy, $girl, $conversation] = $this->chat(boyCoins: 25);
+        $this->send($boy, $conversation, 'free-0001')->assertCreated();
+        $this->send($boy, $conversation, 'free-0002')->assertCreated();
+
+        Event::fake([MemberPageUpdated::class]);
+        $this->buy($boy, $conversation, 'pack-0001')->assertOk();
+
+        $events = Event::dispatched(MemberPageUpdated::class)->map(static fn (array $arguments): MemberPageUpdated => $arguments[0]);
+        foreach ([$boy, $girl] as $member) {
+            $this->assertTrue(
+                $events->contains(static fn (MemberPageUpdated $event): bool => $event->userId === $member->id && $event->resources === ['chat', 'wallet', 'earnings']),
+                "User {$member->id} did not get a ['chat','wallet','earnings'] event.",
+            );
+        }
+        $this->assertFalse($events->contains(static fn (MemberPageUpdated $event): bool => in_array('home', $event->resources, true) && in_array('chat', $event->resources, true)));
     }
 
     /** @return array{0: User, 1: User, 2: int} */

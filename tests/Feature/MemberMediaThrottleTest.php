@@ -49,4 +49,53 @@ final class MemberMediaThrottleTest extends TestCase
 
         $this->assertContains('Illuminate\Routing\Middleware\ThrottleRequests:api', array_values($throttles));
     }
+
+    /** @return iterable<string, array{string}> */
+    public static function chatReadRoutes(): iterable
+    {
+        foreach ([
+            'api.chat.unread-count',
+            'api.chat.conversations.index',
+            'api.chat.conversations.show',
+            'api.chat.messages.index',
+        ] as $name) {
+            yield $name => [$name];
+        }
+    }
+
+    /** @dataProvider chatReadRoutes */
+    public function test_chat_read_routes_use_the_chat_read_limiter_instead_of_api(string $name): void
+    {
+        $route = Route::getRoutes()->getByName($name);
+        $this->assertNotNull($route, "Route [{$name}] is missing.");
+
+        $throttles = array_values(array_filter(
+            app('router')->gatherRouteMiddleware($route),
+            static fn (string $middleware): bool => str_contains($middleware, 'ThrottleRequests'),
+        ));
+
+        $this->assertSame(['Illuminate\Routing\Middleware\ThrottleRequests:chat-read'], $throttles);
+    }
+
+    public function test_chat_writes_keep_the_api_limiter(): void
+    {
+        $send = Route::getRoutes()->getByName('api.chat.messages.store');
+        $this->assertNotNull($send);
+        $sendThrottles = array_values(array_filter(
+            app('router')->gatherRouteMiddleware($send),
+            static fn (string $middleware): bool => str_contains($middleware, 'ThrottleRequests'),
+        ));
+
+        $this->assertContains('Illuminate\Routing\Middleware\ThrottleRequests:api', $sendThrottles);
+        $this->assertContains('Illuminate\Routing\Middleware\ThrottleRequests:30,1,chat-send', $sendThrottles);
+
+        $read = Route::getRoutes()->getByName('api.chat.conversations.read');
+        $this->assertNotNull($read);
+        $readThrottles = array_values(array_filter(
+            app('router')->gatherRouteMiddleware($read),
+            static fn (string $middleware): bool => str_contains($middleware, 'ThrottleRequests'),
+        ));
+
+        $this->assertContains('Illuminate\Routing\Middleware\ThrottleRequests:api', $readThrottles);
+    }
 }
