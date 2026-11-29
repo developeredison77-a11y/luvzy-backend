@@ -20,10 +20,13 @@ type Props = {
         range: { from: string; to: string };
     };
     can: { suspend: boolean; managePresence: boolean; manageVerification: boolean; reorderUsers: boolean; viewProfileImages: boolean; edit: boolean; export: boolean };
+    mode?: 'users' | 'hosts';
 };
 
 const number = (value: number) => new Intl.NumberFormat('en-IN').format(value);
-export default function UserIndex({ users, ordering, filters, analytics, can }: Props) {
+export default function UserIndex({ users, ordering, filters, analytics, can, mode }: Props) {
+    const hosts = mode === 'hosts';
+    const baseUrl = hosts ? '/admin/hosts' : '/admin/users';
     const [exportOpen, setExportOpen] = useState(false);
     const exportDialog = useRef<HTMLDialogElement>(null);
     const [exportReason, setExportReason] = useState('');
@@ -35,6 +38,7 @@ export default function UserIndex({ users, ordering, filters, analytics, can }: 
     const verificationForm = useForm({ is_verified: true, reason: '' });
     const [search, setSearch] = useState(filters.search ?? '');
     const [status] = useState(filters.status ?? '');
+    const [presence, setPresence] = useState(filters.presence ?? '');
     const [accountType] = useState(filters.account_type ?? '');
     const [from, setFrom] = useState(filters.from ?? '');
     const [to, setTo] = useState(filters.to ?? '');
@@ -78,13 +82,13 @@ export default function UserIndex({ users, ordering, filters, analytics, can }: 
     };
     const apply = (event?: FormEvent) => {
         event?.preventDefault();
-        router.get('/admin/users', { search: search.trim(), status, account_type: accountType, from, to, per_page: filters.per_page ?? '10', sort: filters.sort, direction: filters.direction }, { preserveState: true, preserveScroll: true, replace: true });
+        router.get(baseUrl, { search: search.trim(), status, account_type: accountType, from, to, per_page: filters.per_page ?? '10', sort: filters.sort, direction: filters.direction, ...(hosts ? { presence } : {}) }, { preserveState: true, preserveScroll: true, replace: true });
     };
-    const clear = () => router.get('/admin/users', {}, { replace: true });
+    const clear = () => router.get(baseUrl, {}, { replace: true });
     const sortHref = (column: string) => {
         const direction = filters.sort === column && filters.direction === 'asc' ? 'desc' : 'asc';
         const params = new URLSearchParams(Object.entries({ ...filters, sort: column, direction }));
-        return `/admin/users?${params.toString()}`;
+        return `${baseUrl}?${params.toString()}`;
     };
     const detailHref = (id: number) => {
         const params = new URLSearchParams(filters);
@@ -100,14 +104,14 @@ export default function UserIndex({ users, ordering, filters, analytics, can }: 
     const showMoveColumn = can.reorderUsers && users.total > 1;
     const activeParams = typeof window === 'undefined' ? null : new URLSearchParams(window.location.search);
     const hasActiveListFilters = activeParams
-        ? ['search', 'status', 'account_type', 'from', 'to'].some((key) => Boolean(activeParams.get(key)?.trim()))
-        : Boolean(filters.search || filters.status || filters.account_type || filters.from || filters.to);
+        ? ['search', 'status', 'account_type', 'from', 'to', 'presence'].some((key) => Boolean(activeParams.get(key)?.trim()))
+        : Boolean(filters.search || filters.status || filters.account_type || filters.from || filters.to || filters.presence);
     // The list shows the newest users first; rows can only be moved in the website display order (sort=order_number).
     const activeSort = activeParams ? activeParams.get('sort') : filters.sort;
     const activeDirection = activeParams ? activeParams.get('direction') : filters.direction;
     const displayOrderView = activeSort === 'order_number' && activeDirection !== 'desc';
     const canReorder = showMoveColumn && !hasActiveListFilters && displayOrderView;
-    const displayOrderHref = `/admin/users?${new URLSearchParams({ sort: 'order_number', direction: 'asc', per_page: filters.per_page ?? '10' }).toString()}`;
+    const displayOrderHref = `${baseUrl}?${new URLSearchParams({ sort: 'order_number', direction: 'asc', per_page: filters.per_page ?? '10' }).toString()}`;
     const moveHint = displayOrderView ? 'Clear filters to move users.' : 'Open the display order to move users.';
     const persistMove = (userId: number, targetId: number, placement: 'before' | 'after') => {
         if (!canReorder || reordering || userId === targetId) return;
@@ -119,12 +123,12 @@ export default function UserIndex({ users, ordering, filters, analytics, can }: 
     };
 
 
-    return <AdminLayout><Head title="Users" /><div className="admin-users-page space-y-5">
+    return <AdminLayout><Head title={hosts ? 'Hosts' : 'Users'} /><div className="admin-users-page space-y-5">
         <div className="users-page-heading flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
             <div className="min-w-0">
                 <p className="text-xs font-semibold text-[#705caa]">Community</p>
-                <h1 className="mt-1 text-2xl font-semibold tracking-[-.025em] text-[#24134b]">Users</h1>
-                <p className="mt-1.5 text-[13px] text-slate-500">Review account status and basic profile metadata.</p>
+                <h1 className="mt-1 text-2xl font-semibold tracking-[-.025em] text-[#24134b]">{hosts ? 'Hosts' : 'Users'}</h1>
+                <p className="mt-1.5 text-[13px] text-slate-500">{hosts ? 'All girl (host) accounts with live presence and account status.' : 'Review account status and basic profile metadata.'}</p>
             </div>
             <div className="flex w-full min-w-0 flex-col items-stretch gap-2 sm:w-auto sm:flex-row sm:items-center sm:gap-3">
                 {can.export && <button type="button" onClick={() => setExportOpen(true)} className="inline-flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-violet-200 bg-white px-4 text-[13px] font-semibold text-violet-800 hover:bg-violet-50 sm:w-auto sm:flex-none sm:whitespace-nowrap"><Download className="size-4 shrink-0" />Export CSV</button>}
@@ -151,6 +155,7 @@ export default function UserIndex({ users, ordering, filters, analytics, can }: 
             <form noValidate onSubmit={apply} className="admin-table-toolbar flex flex-wrap items-end gap-3 border-b border-slate-100 p-4">
                 <label className="grid gap-1.5 text-xs font-semibold text-slate-500"><span>Search</span><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search" className="h-11 rounded-xl border border-[#e9e5f5] bg-white px-3 text-[13px] font-medium text-[#3b3156] shadow-sm placeholder:text-slate-400 focus-visible:outline-violet-300" /></label><label className="grid gap-1.5 text-xs font-semibold text-slate-500">From<AdminDatePicker ariaLabel="From date" value={from} max={to || undefined} onChange={setFrom} /></label>
                 <label className="grid gap-1.5 text-xs font-semibold text-slate-500">Joined to<AdminDatePicker ariaLabel="Joined to" value={to} min={from || undefined} max={new Date().toISOString().slice(0, 10)} onChange={setTo} /></label>
+                {hosts && <label className="grid gap-1.5 text-xs font-semibold text-slate-500"><span>Presence</span><select aria-label="Presence" value={presence} onChange={(event) => setPresence(event.target.value)} className="h-11 rounded-xl border border-[#e9e5f5] bg-white px-3 text-[13px] font-medium text-[#3b3156] shadow-sm focus-visible:outline-violet-300"><option value="">All</option><option value="online">Online</option><option value="offline">Offline</option></select></label>}
                 
                 <div className="admin-table-toolbar-actions"><button type="submit" className="h-10 rounded-xl bg-[#6c4dff] px-4 text-[13px] font-semibold text-white hover:bg-[#5438e5]">Apply</button><button type="button" onClick={clear} className="h-10 rounded-xl border border-slate-200 px-4 text-[13px] font-semibold text-slate-600 hover:bg-slate-50">Clear</button></div>
             </form>
@@ -220,7 +225,7 @@ export default function UserIndex({ users, ordering, filters, analytics, can }: 
             </form>
         </dialog>
         <dialog ref={exportDialog} aria-labelledby="export-title" className="admin-dialog admin-dialog--medium" onClose={() => setExportOpen(false)} onClick={(event) => { if (event.target === event.currentTarget) exportDialog.current?.close(); }}>
-            <div className="admin-dialog__content"><div className="flex items-start justify-between gap-4"><div className="min-w-0"><h2 id="export-title" className="text-lg font-semibold text-[#24134b]">Export user list</h2><p className="mt-1 text-sm text-slate-500">Exports at most 5,000 matching rows. Contact details are excluded. This access is recorded.</p></div><button type="button" aria-label="Close export dialog" onClick={() => exportDialog.current?.close()} className="rounded-lg p-2 text-slate-400 hover:bg-slate-100"><X className="size-4" /></button></div><form noValidate method="post" action="/admin/users/export" target="_blank" onSubmit={submitExport} className="mt-5 space-y-4"><input type="hidden" name="_token" value={document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ?? ''} />{Object.entries({ search: search.trim(), status, account_type: accountType, from, to, sort: filters.sort ?? 'created_at', direction: filters.direction ?? 'desc' }).filter(([, value]) => value).map(([key, value]) => <input key={key} type="hidden" name={key} value={value} />)}<label className="grid gap-1.5 text-sm font-medium text-slate-700">Reason for export <span className="text-xs font-normal text-slate-500">Required for the audit record; do not include sensitive user information.</span><textarea name="reason" aria-invalid={Boolean(exportReasonError)} minLength={10} maxLength={1000} value={exportReason} onChange={(event) => { setExportReason(event.target.value); setExportReasonError(''); }} className="min-h-24 rounded-xl border border-slate-200 p-3 text-sm font-normal outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-100" placeholder="Describe the operational purpose" />{exportReasonError && <p role="alert" className="text-xs text-rose-700">{exportReasonError}</p>}</label><div className="admin-dialog__actions"><button type="button" onClick={() => exportDialog.current?.close()} className="h-10 rounded-xl px-4 text-sm font-semibold text-slate-600 hover:bg-slate-50">Cancel</button><button type="submit"  className="h-10 rounded-xl bg-[#6c4dff] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">Download CSV</button></div></form></div>
+            <div className="admin-dialog__content"><div className="flex items-start justify-between gap-4"><div className="min-w-0"><h2 id="export-title" className="text-lg font-semibold text-[#24134b]">Export user list</h2><p className="mt-1 text-sm text-slate-500">Exports at most 5,000 matching rows. Contact details are excluded. This access is recorded.</p></div><button type="button" aria-label="Close export dialog" onClick={() => exportDialog.current?.close()} className="rounded-lg p-2 text-slate-400 hover:bg-slate-100"><X className="size-4" /></button></div><form noValidate method="post" action="/admin/users/export" target="_blank" onSubmit={submitExport} className="mt-5 space-y-4"><input type="hidden" name="_token" value={document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ?? ''} />{Object.entries({ search: search.trim(), status, account_type: accountType, from, to, sort: filters.sort ?? 'created_at', direction: filters.direction ?? 'desc', presence }).filter(([, value]) => value).map(([key, value]) => <input key={key} type="hidden" name={key} value={value} />)}<label className="grid gap-1.5 text-sm font-medium text-slate-700">Reason for export <span className="text-xs font-normal text-slate-500">Required for the audit record; do not include sensitive user information.</span><textarea name="reason" aria-invalid={Boolean(exportReasonError)} minLength={10} maxLength={1000} value={exportReason} onChange={(event) => { setExportReason(event.target.value); setExportReasonError(''); }} className="min-h-24 rounded-xl border border-slate-200 p-3 text-sm font-normal outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-100" placeholder="Describe the operational purpose" />{exportReasonError && <p role="alert" className="text-xs text-rose-700">{exportReasonError}</p>}</label><div className="admin-dialog__actions"><button type="button" onClick={() => exportDialog.current?.close()} className="h-10 rounded-xl px-4 text-sm font-semibold text-slate-600 hover:bg-slate-50">Cancel</button><button type="submit"  className="h-10 rounded-xl bg-[#6c4dff] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">Download CSV</button></div></form></div>
         </dialog>
     </div></AdminLayout>;
 }

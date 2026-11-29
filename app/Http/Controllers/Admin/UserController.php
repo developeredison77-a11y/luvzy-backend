@@ -47,7 +47,21 @@ final class UserController extends Controller
 {
     public function index(AdminUserIndexRequest $request): Response
     {
+        return $this->renderList($request, 'users');
+    }
+
+    /** Hosts: the same user review list, narrowed to girl accounts with live presence and account status. */
+    public function hosts(AdminUserIndexRequest $request): Response
+    {
+        return $this->renderList($request, 'hosts');
+    }
+
+    private function renderList(AdminUserIndexRequest $request, string $mode): Response
+    {
         $filters = $request->filters();
+        if ($mode === 'hosts') {
+            $filters['account_type'] = 'girl';
+        }
         $from = Carbon::parse($filters['from'] ?? now()->subDays(13)->toDateString())->startOfDay();
         $to = Carbon::parse($filters['to'] ?? now()->toDateString())->endOfDay();
 
@@ -106,9 +120,12 @@ final class UserController extends Controller
         $summaryQuery->reorder();
         $summary = [
             'matchingUsers' => (clone $summaryQuery)->count('users.id'),
-            'newUsers' => User::query()->whereBetween('created_at', [$from, $to])->count(),
+            // The Hosts list counts girl accounts only; an account with no profile record has no type, so it is not a host.
+            'newUsers' => User::query()->whereBetween('created_at', [$from, $to])
+                ->when($mode === 'hosts', fn ($builder) => $builder->whereHas('profile', fn ($profile) => $profile->where('account_type', 'girl')))
+                ->count(),
             'suspendedUsers' => (clone $summaryQuery)->where('users.status', 'suspended')->count('users.id'),
-            'profilesMissing' => User::query()->whereDoesntHave('profile')->count(),
+            'profilesMissing' => $mode === 'hosts' ? 0 : User::query()->whereDoesntHave('profile')->count(),
         ];
 
         $registrationCounts = User::query()
@@ -153,6 +170,7 @@ final class UserController extends Controller
             'users' => $users,
             'ordering' => $ordering,
             'filters' => $filters,
+            'mode' => $mode,
             'analytics' => [
                 'summary' => $summary,
                 'trend' => $trend,
@@ -164,7 +182,7 @@ final class UserController extends Controller
                 'suspend' => $request->user('admin')?->hasPermission('users.suspend') ?? false,
                 'managePresence' => $request->user('admin')?->hasPermission('users.update') ?? false,
                 'manageVerification' => $request->user('admin')?->hasPermission('users.update') ?? false,
-                'reorderUsers' => $canReorderUsers,
+                'reorderUsers' => $mode === 'users' && $canReorderUsers,
                 'viewProfileImages' => $canViewProfileImages,
                 'edit' => ($request->user('admin')?->hasPermission('users.update') ?? false)
                     && ($request->user('admin')?->hasPermission('users.profile.view') ?? false),
@@ -230,6 +248,7 @@ final class UserController extends Controller
             })
             ->when($filters['status'] ?? null, fn ($builder, string $status) => $builder->where('users.status', $status))
             ->when($filters['account_type'] ?? null, fn ($builder, string $type) => $builder->whereHas('profile', fn ($profile) => $profile->where('account_type', $type)))
+            ->when($filters['presence'] ?? null, fn ($builder, string $presence) => $presence === 'online' ? $builder->where('users.presence_status', 'online') : $builder->where(fn ($query) => $query->whereNull('users.presence_status')->orWhere('users.presence_status', '!=', 'online')))
             ->when($filters['from'] ?? null, fn ($builder) => $builder->where('users.created_at', '>=', $from))
             ->when($filters['to'] ?? null, fn ($builder) => $builder->where('users.created_at', '<=', $to));
     }

@@ -1,5 +1,5 @@
 import { Link, router, usePage } from '@inertiajs/react';
-import { BanknoteArrowDown, Bell, BellRing, Camera, ClipboardList, Coins, FileWarning, LayoutDashboard, LayoutGrid, LogOut, Menu, Moon, Search, Settings, Shield, Users, WalletCards, type LucideIcon, X, BadgeDollarSign, Sparkles, PhoneCall, ReceiptText, Mail } from 'lucide-react';
+import { BanknoteArrowDown, Bell, BellRing, Camera, ClipboardList, Coins, FileWarning, LayoutDashboard, LayoutGrid, LogOut, Menu, Moon, Search, Settings, Shield, UserRound, Users, WalletCards, type LucideIcon, X, BadgeDollarSign, Sparkles, PhoneCall, ReceiptText, Mail } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import FlashToast from '@/components/admin/FlashToast';
 import type { SharedPageProps } from '@/types/admin';
@@ -16,6 +16,7 @@ const navigationGroups: NavigationGroup[] = [
         { label: 'Story Settings', href: '/admin/stories/settings', Icon: Settings, permission: 'stories.settings.manage' },
     ] },
     { label: 'Host Management', items: [
+        { label: 'Hosts', href: '/admin/hosts', Icon: UserRound, permission: 'users.view' },
         { label: 'Host Plans', href: '/admin/host-plans', Icon: BadgeDollarSign, permission: 'host_plans.manage' },
         { label: 'Calls', href: '/admin/calls', Icon: PhoneCall, permission: 'calls.view' },
     ] },

@@ -54,6 +54,7 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
         });
         Route::middleware('admin.permission:users.view')->group(function (): void {
             Route::get('/users', [UserController::class, 'index'])->name('users.index');
+            Route::get('/hosts', [UserController::class, 'hosts'])->name('hosts.index');
             Route::post('/users/export', [UserController::class, 'export'])->middleware('admin.permission:exports.create')->name('users.export');
             Route::patch('/users/order', [UserController::class, 'reorder'])->middleware('admin.permission:users.update')->name('users.order');
             Route::get('/users/{user}', [UserController::class, 'show'])->whereNumber('user')->name('users.show');

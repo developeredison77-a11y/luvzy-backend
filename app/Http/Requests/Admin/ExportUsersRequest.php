@@ -24,6 +24,7 @@ final class ExportUsersRequest extends FormRequest
             'search' => ['sometimes', 'nullable', 'string', 'max:100'],
             'status' => ['sometimes', 'nullable', 'in:active,suspended'],
             'account_type' => ['sometimes', 'nullable', 'in:boy,girl'],
+            'presence' => ['sometimes', 'nullable', 'in:online,offline'],
             'from' => ['sometimes', 'nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
             'to' => ['sometimes', 'nullable', 'date_format:Y-m-d', 'before_or_equal:today', 'after_or_equal:from'],
             'sort' => ['sometimes', 'nullable', 'in:created_at,name,status,order_number'],
@@ -50,7 +51,7 @@ final class ExportUsersRequest extends FormRequest
     public function filters(): array
     {
         return array_filter(
-            $this->safe()->only(['search', 'status', 'account_type', 'from', 'to', 'sort', 'direction']),
+            $this->safe()->only(['search', 'status', 'account_type', 'presence', 'from', 'to', 'sort', 'direction']),
             static fn ($value): bool => $value !== null && $value !== '',
         );
     }
