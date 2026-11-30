@@ -38,7 +38,7 @@ Route::prefix('v1')->group(function (): void {
 
     Route::post('/auth/register', [CustomerAuthController::class, 'register'])->middleware('throttle:customer-auth');
     Route::post('/auth/login', [CustomerAuthController::class, 'login'])->middleware('throttle:customer-auth');
-    Route::middleware(['auth:sanctum', 'member.active', 'member.verified', 'member.page-updates'])->group(function (): void {
+    Route::middleware(['auth:sanctum', 'member.active', 'member.last-seen', 'member.verified', 'member.page-updates'])->group(function (): void {
         Route::get('/auth/me', [CustomerAuthController::class, 'current']);
         Route::post('/auth/logout', [CustomerAuthController::class, 'logout']);
         Route::get('/app/auth/me', [CustomerAuthController::class, 'current']);
@@ -52,6 +52,8 @@ Route::prefix('v1')->group(function (): void {
             Route::post('/conversations/{conversation}/messages', [ChatController::class, 'send'])->whereNumber('conversation')->middleware('throttle:30,1,chat-send')->name('messages.store');
             Route::patch('/conversations/{conversation}/read', [ChatController::class, 'read'])->whereNumber('conversation')->name('conversations.read');
             Route::post('/conversations/{conversation}/extensions', [ChatController::class, 'purchaseExtension'])->whereNumber('conversation')->middleware('throttle:6,1,chat-extension')->name('extensions.store');
+            Route::post('/conversations/{conversation}/block', [ChatController::class, 'block'])->whereNumber('conversation')->middleware('throttle:30,1,chat-block')->name('conversations.block');
+            Route::delete('/conversations/{conversation}/block', [ChatController::class, 'unblock'])->whereNumber('conversation')->middleware('throttle:30,1,chat-block')->name('conversations.unblock');
         });
         Route::prefix('support')->name('api.support.')->middleware('throttle:api')->group(function (): void {
             Route::get('/requests', [SupportChatController::class, 'index'])->name('requests.index');

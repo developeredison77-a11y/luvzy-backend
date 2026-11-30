@@ -27,6 +27,11 @@ final class UserReport extends Model
         return $this->belongsTo(AdminUser::class, 'assigned_admin_user_id');
     }
 
+    public function messages(): HasMany
+    {
+        return $this->hasMany(UserReportMessage::class)->orderBy('sent_at')->orderBy('id');
+    }
+
     public function statusHistories(): HasMany
     {
         return $this->hasMany(UserReportStatusHistory::class)->latest();

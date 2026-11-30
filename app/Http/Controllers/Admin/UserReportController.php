@@ -42,7 +42,7 @@ final class UserReportController extends Controller
         $sort = $filters['sort'] ?? 'created_at';
         $direction = $filters['direction'] ?? 'desc';
 
-        $reports = (clone $query)->orderBy($sortColumns[$sort], $direction)
+        $reports = (clone $query)->withCount('messages')->orderBy($sortColumns[$sort], $direction)
             ->paginate((int) ($filters['per_page'] ?? 10))
             ->withQueryString()
             ->through(static fn (UserReport $report): array => [
@@ -51,6 +51,7 @@ final class UserReportController extends Controller
                 'category' => $report->category,
                 'status' => $report->status,
                 'priority' => $report->priority,
+                'messageCount' => (int) $report->messages_count,
                 'createdAt' => $report->created_at?->toISOString(),
             ]);
 
@@ -90,6 +91,7 @@ final class UserReportController extends Controller
         $admin = auth('admin')->user();
         $report->load([
             'reportedUser:id,name',
+            'messages.sender:id,name',
             'statusHistories' => fn ($query) => $query->with('actor:id,name')->limit(20),
         ]);
 
@@ -103,6 +105,14 @@ final class UserReportController extends Controller
                 'status' => $report->status,
                 'priority' => $report->priority,
                 'createdAt' => $report->created_at?->toISOString(),
+                'messages' => $report->messages->map(static fn ($message): array => [
+                    'id' => $message->id,
+                    'conversationId' => $message->conversation_id,
+                    'senderId' => $message->sender_id,
+                    'senderName' => $message->sender?->name,
+                    'body' => $message->body_snapshot,
+                    'sentAt' => $message->sent_at?->toISOString(),
+                ])->values(),
                 'history' => $report->statusHistories->map(static fn ($history): array => [
                     'from' => $history->from_status,
                     'to' => $history->to_status,

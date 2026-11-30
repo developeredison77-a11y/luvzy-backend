@@ -44,6 +44,7 @@ return [
     ],
     'chat' => [
         'account_cannot_chat' => 'Your account cannot use chat right now.',
+        'cannot_message' => "You can't send messages in this chat.",
         'connection_unavailable' => 'Chat is unavailable for this connection.',
         'contact_details_blocked' => 'For your safety, sharing phone numbers, email addresses, links, or social media handles in chat is not allowed. Keep your conversation here.',
         'conversation_forbidden' => 'You cannot access this conversation.',
@@ -57,6 +58,7 @@ return [
         'not_enough_coins_to_message' => 'You need :coins coins to send more messages to this host. Your balance is :balance coins.',
         'package_price_changed' => 'The message package now costs :coins coins. Check the new price and try again.',
         'retry_key_conflict' => 'This message retry key was already used for different text.',
+        'you_blocked_messages' => 'You blocked messages from this member. Unblock to send a message.',
         'use_remaining_messages' => 'Use your remaining messages before purchasing another package.',
     ],
     'generic' => [

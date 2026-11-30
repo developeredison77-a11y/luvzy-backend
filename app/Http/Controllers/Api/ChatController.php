@@ -77,6 +77,21 @@ final class ChatController extends Controller
         return response()->json(['read_count' => $count]);
     }
 
+    public function block(ChatConversation $conversation, Request $request, ChatMessagingService $chat): JsonResponse
+    {
+        $validated = $request->validate(['scope' => ['required', 'string', 'in:chat,all']]);
+        $result = $chat->block($conversation, $request->user(), $validated['scope']);
+
+        return response()->json(isset($result['blocked']) ? $result : ['data' => $result]);
+    }
+
+    public function unblock(ChatConversation $conversation, Request $request, ChatMessagingService $chat): JsonResponse
+    {
+        $result = $chat->unblock($conversation, $request->user());
+
+        return response()->json(isset($result['blocked']) ? $result : ['data' => $result]);
+    }
+
     public function purchaseExtension(PurchaseChatExtensionRequest $request, ChatConversation $conversation, ChatMessagingService $chat): JsonResponse
     {
         return response()->json([

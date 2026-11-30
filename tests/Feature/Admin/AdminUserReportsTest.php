@@ -7,6 +7,7 @@ use App\Models\AdminRole;
 use App\Models\AdminUser;
 use App\Models\User;
 use App\Models\UserReport;
+use App\Models\UserReportMessage;
 use Database\Seeders\AdminAccessSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Hash;
@@ -131,6 +132,42 @@ class AdminUserReportsTest extends TestCase
             'status' => 'open',
             'reason' => 'Attempt to reopen a closed report without an appeal.',
         ])->assertSessionHasErrors('status');
+    }
+
+    public function test_reported_chat_messages_are_listed_on_show_and_counted_on_index(): void
+    {
+        $this->loginAs('content-moderator');
+        $sender = User::factory()->create(['name' => 'Chat Sender']);
+        $withMessages = UserReport::query()->create(['reported_user_id' => $sender->id, 'category' => 'harassment', 'priority' => 'high']);
+        $plain = UserReport::query()->create(['reported_user_id' => $sender->id, 'category' => 'spam']);
+        foreach ([[1, '<b>first</b> message'], [2, 'second message']] as [$n, $body]) {
+            UserReportMessage::query()->create([
+                'user_report_id' => $withMessages->id, 'conversation_id' => 42, 'sender_id' => $sender->id,
+                'body_snapshot' => $body, 'sent_at' => now()->subMinutes(10 - $n),
+            ]);
+        }
+
+        $this->get('/admin/reports')->assertOk()->assertInertia(fn ($page) => $page
+            ->where('reports.data', fn ($rows) => collect($rows)->pluck('messageCount', 'id')->sortKeys()->all() === [$withMessages->id => 2, $plain->id => 0]));
+
+        $this->get('/admin/reports/'.$withMessages->id)->assertOk()->assertInertia(fn ($page) => $page
+            ->component('Admin/Reports/Show')
+            ->has('report.messages', 2)
+            ->where('report.messages.0.senderName', 'Chat Sender')
+            ->where('report.messages.0.conversationId', 42)
+            ->where('report.messages.0.body', '<b>first</b> message')
+            ->where('report.messages.1.body', 'second message'));
+        $this->get('/admin/reports/'.$plain->id)->assertOk()->assertInertia(fn ($page) => $page->has('report.messages', 0));
+    }
+
+    public function test_reported_messages_require_the_reports_review_permission(): void
+    {
+        $this->loginAs('analytics-viewer');
+        $report = UserReport::query()->create(['category' => 'spam']);
+        UserReportMessage::query()->create(['user_report_id' => $report->id, 'conversation_id' => 1, 'sender_id' => 1, 'body_snapshot' => 'secret text']);
+
+        $this->get('/admin/reports')->assertForbidden();
+        $this->get('/admin/reports/'.$report->id)->assertForbidden();
     }
 
     public function test_report_permissions_and_filter_allowlists_are_enforced(): void

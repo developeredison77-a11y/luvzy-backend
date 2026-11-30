@@ -10,16 +10,21 @@ object to any response; clients must ignore keys they do not know.
 ### `GET /safety/blocked?page=1&per_page=20`
 Members I blocked, newest block first. `per_page` is optional (1-50, default 20).
 ```json
-{"data":[{"id":42,"name":"Asha","age":27,"photo":"https://api.example.com/api/v1/home/profiles/42/photo","blocked_at":"2026-11-19T06:30:00.000000Z"}],
+{"data":[{"id":42,"name":"Asha","age":27,"photo":"https://api.example.com/api/v1/home/profiles/42/photo","scope":"all","blocked_at":"2026-11-19T06:30:00.000000Z"}],
  "meta":{"current_page":1,"last_page":1,"per_page":20,"total":1}}
 ```
 `age` is `null` when no date of birth is stored. `photo` is `null` when the member has no profile image. The photo
 route is the existing authenticated, eligibility-checked route, so it can answer 404 for a blocked member who is
 no longer visible to you; show a placeholder.
 
+By default only full blocks are listed (unchanged for existing clients); each item has `scope: "all"`. Add `?include=chat`
+to also list messages-only blocks (`chat_block`, see "Chat contact info" below) with `scope: "chat"`; a member who has both
+is listed once, as `all`.
+
 ### `DELETE /safety/blocked/{user}`
 Unblock. Idempotent: always `200 {"active":false}`, whether or not a block existed (it only ever removes the
-caller's own `block` row for that member; follows and likes are untouched).
+caller's own `block` row for that member; follows and likes are untouched). Optional `?scope=chat` removes only the
+caller's `chat_block` row instead (`scope` is `chat` or `all`, default `all`; anything else is 422).
 
 ### `PUT /home/interactions/{target}` (existing) — fix
 Body `{type: like|interest|follow|block, active: bool}`. Turning an interaction **off** (`active:false`) is now
@@ -31,7 +36,7 @@ caller's profile is incomplete, 404 for inactive/ineligible targets). Targeting 
 
 ### `POST /safety/reports` — throttle 10 per hour per member (429 afterwards)
 ```json
-{"user_id": 42, "category": "harassment", "details": "optional, max 1000 chars", "block": true}
+{"user_id": 42, "category": "harassment", "details": "optional, max 1000 chars", "block": true, "block_scope": "chat", "conversation_id": 9, "message_ids": [101, 102]}
 ```
 | Field | Rules |
 |---|---|
@@ -39,6 +44,9 @@ caller's profile is incomplete, 404 for inactive/ineligible targets). Targeting 
 | `category` | required: `spam`, `harassment`, `impersonation`, `inappropriate_content`, `other` (the categories the admin Reports workflow stores/displays) |
 | `details` | optional string, max 1000; HTML tags are stripped and the text is trimmed (stored in `user_reports.description`) |
 | `block` | optional boolean; when true the member is also blocked (also applied when the report is a duplicate) |
+| `block_scope` | optional `chat` or `all`, used only when `block` is true; default `all`. `all` is the ordinary member block, `chat` blocks messages only (`chat_block`) |
+| `conversation_id` | optional (messages are optional with it); required with `message_ids`. The chat conversation must be between you and `user_id` (else 422 on `conversation_id`) |
+| `message_ids` | optional array, max 20 distinct positive integers; needs `conversation_id`. Every message must belong to that conversation and have been sent by `user_id` (else 422 on `message_ids`) |
 
 Creates a `user_reports` row: `status:"open"`, `priority:"normal"`, reporter = caller. The reporter must be an
 `active` account (403 otherwise).
@@ -46,9 +54,48 @@ Creates a `user_reports` row: `status:"open"`, `priority:"normal"`, reporter = c
 `201` new report / `200` an `open` or `under_review` report by the same reporter for the same member and category
 already exists (it is returned unchanged; `details` of the repeat are ignored):
 ```json
-{"data":{"id":17,"status":"open","created_at":"2026-11-19T06:30:00.000000Z"},"duplicate":false,"blocked":true}
+{"data":{"id":17,"status":"open","created_at":"2026-11-19T06:30:00.000000Z"},"duplicate":false,"blocked":true,"block_scope":"chat"}
 ```
 After the admin resolves or dismisses a report the member may report again.
+
+`block_scope` in the response is `null` when `block` was not requested. A body snapshot and send time of each attached
+message are stored in `user_report_messages` (the text stays even if the message is later removed). Repeating an open
+report appends only messages not yet on it. Admins see them under "Reported messages" on the report page
+(permission `reports.review`, no new permission) and as an "N messages" badge in the report list.
+
+## Chat contact info (last seen and messages-only block)
+
+### Last seen
+`users.last_seen_at` (nullable timestamp) is refreshed by any authenticated member API request, at most once per 60
+seconds per member, and when a member sets presence to offline (`PATCH /home/presence`). Conversation payloads
+(`GET /chat/conversations`, `GET /chat/conversations/{id}`, open) add to `participant`:
+`online` and `last_seen_at` (ISO 8601 or `null`). `online` is true when the member was seen within the last 5 minutes; a
+host must also have her availability switch on and have accepted the current Host Terms (an offline host is not tracked, so
+going offline hides her activity). Both are `false`/`null` when the conversation has no messages yet, and when a chat block
+exists in either direction. Only the conversation counterpart sees them.
+
+### Messaging state in the conversation payload
+`messaging` adds `can_send` (bool), `blocked` (`null` | `by_me` | `by_them`) and `block_scope` (`null` | `chat`, my own
+side only). `by_them` reveals nothing more: clients disable the composer and show "You can't send messages in this chat."
+The conversation stays listed and readable for both members. Calls, discovery and stories are not affected.
+
+### `POST /chat/conversations/{conversation}/block` — throttle 30 per minute
+Body `{"scope": "chat" | "all"}` (required; participant only, else 403).
+- `chat`: creates a `chat_block` row from me to them. `200 {"data": <conversation payload>}`.
+- `all`: the existing full block (`block` row, same as `POST /safety/reports` with `block` or the interactions endpoint),
+  so every current block rule applies and the conversation becomes unavailable (403) to both. `200 {"blocked":"all"}`.
+
+### `DELETE /chat/conversations/{conversation}/block` — throttle 30 per minute
+Removes only MY `chat_block` row (idempotent; participant only). `200 {"data": <conversation payload>}`, or
+`200 {"blocked":"all"}` when a full block still hides the conversation. A full block is removed with
+`DELETE /safety/blocked/{user}`.
+
+### Sending while blocked
+`POST /chat/conversations/{conversation}/messages` answers `403` when a `chat_block` exists in either direction, with
+`message` `errors.chat.you_blocked_messages` ("You blocked messages from this member. Unblock to send a message.") when I
+blocked, or `errors.chat.cannot_message` ("You can't send messages in this chat.") when they blocked me. A retry of a
+message that was already stored still returns the original. `POST /chat/conversations/{id}/extensions` is refused the same
+way (403, before any charge) and `messaging.extension` is `null` while blocked.
 
 ## Account closure
 

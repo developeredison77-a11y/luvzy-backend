@@ -893,7 +893,7 @@ final class HomeController extends Controller
         $request->user()->loadMissing('profile');
         $online = $request->user()->profile?->account_type === 'boy' || $request->validated('online');
         $before = $request->user()->presence_status;
-        $request->user()->forceFill(['presence_status' => $online ? 'online' : 'offline'])->save();
+        $request->user()->forceFill(['presence_status' => $online ? 'online' : 'offline', 'last_seen_at' => now()])->save();
         app(GirlOnlineAlerts::class)->presenceChanged($request->user(), $before, $online ? 'online' : 'offline');
 
         return response()->json(['online' => $online]);

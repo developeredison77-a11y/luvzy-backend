@@ -40,7 +40,7 @@ final class MemberSafetyApiTest extends TestCase
             ->assertJsonPath('meta.per_page', 1)
             ->assertJsonPath('meta.total', 2);
         $first = $response->json('data.0');
-        $this->assertSame(['age', 'blocked_at', 'id', 'name', 'photo'], collect($first)->keys()->sort()->values()->all());
+        $this->assertSame(['age', 'blocked_at', 'id', 'name', 'photo', 'scope'], collect($first)->keys()->sort()->values()->all());
 
         $page2 = $this->getJson('/api/v1/safety/blocked?per_page=1&page=2')->assertOk()->json('data.0');
         $byId = collect([$first, $page2])->keyBy('id');

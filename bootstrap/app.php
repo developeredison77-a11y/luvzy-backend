@@ -10,6 +10,7 @@ use App\Http\Middleware\EnsureVerifiedMember;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\RequireAdminPermission;
 use App\Http\Middleware\SecurityHeaders;
+use App\Http\Middleware\TouchMemberLastSeen;
 use App\Http\Middleware\TrustConfiguredProxies;
 use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -61,6 +62,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'member.active' => EnsureActiveMember::class,
             'member.verified' => EnsureVerifiedMember::class,
             'member.page-updates' => BroadcastMemberPageUpdates::class,
+            'member.last-seen' => TouchMemberLastSeen::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

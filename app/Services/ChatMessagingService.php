@@ -16,6 +16,7 @@ use App\Models\WalletAccount;
 use App\Models\WalletLedgerEntry;
 use App\Services\Legal\HostTermsService;
 use App\Services\Notifications\MemberNotificationService;
+use App\Services\Safety\UserBlockService;
 use App\Services\Wallet\EarningsHoldService;
 use App\Services\Wallet\HostEarningsCreditService;
 use App\Services\Wallet\MemberWalletService;
@@ -32,12 +33,18 @@ use Throwable;
 
 final class ChatMessagingService
 {
+    /** A member counts as online when seen on the API within this many minutes. */
+    private const ONLINE_WINDOW_MINUTES = 5;
+
+    private ?HostCallPlanSetting $callPlanSetting = null;
+
     public function __construct(
         private readonly MemberWalletService $wallets,
         private readonly HostEarningsCreditService $hostEarnings,
         private readonly RevenueShareCalculator $revenue,
         private readonly EarningsHoldService $holds,
         private readonly HostTermsService $hostTerms,
+        private readonly UserBlockService $blocks,
     ) {}
 
     public function conversations(User $viewer, string $search = '', int $perPage = 20): array
@@ -73,9 +80,12 @@ final class ChatMessagingService
 
         $page = $query->orderByDesc('updated_at')->orderByDesc('id')->paginate(min(50, max(1, $perPage)));
         $funds = $this->viewerFunds($viewer);
+        $otherIds = $page->getCollection()->map(fn (ChatConversation $conversation): int => (int) ($conversation->boy_user_id === $viewer->id ? $conversation->girl_user_id : $conversation->boy_user_id))->all();
+        $chatBlocks = $this->chatBlockStates($viewer, $otherIds);
+        $lockedHosts = $this->hostTerms->lockedAmong($otherIds);
 
         return [
-            'data' => $page->getCollection()->map(fn (ChatConversation $conversation): array => $this->conversationPayload($conversation, $viewer, $funds))->all(),
+            'data' => $page->getCollection()->map(fn (ChatConversation $conversation): array => $this->conversationPayload($conversation, $viewer, $funds, $chatBlocks, $lockedHosts))->all(),
             'current_page' => $page->currentPage(),
             'last_page' => $page->lastPage(),
             'total' => $page->total(),
@@ -195,6 +205,7 @@ final class ChatMessagingService
                 $this->authorizedConversation($lockedConversation, $sender);
                 $recipient = User::query()->with(['profile', 'hostCallPlan'])->findOrFail($sender->is($lockedConversation->boy) ? $lockedConversation->girl_user_id : $lockedConversation->boy_user_id);
                 $this->assertEligiblePair($sender, $recipient);
+                $this->assertNoChatBlock($sender, (int) $recipient->id);
 
                 if (ChatContactDetailsGuard::containsContactDetails($body)) {
                     throw ValidationException::withMessages(['body' => __('errors.chat.contact_details_blocked')]);
@@ -270,6 +281,104 @@ final class ChatMessagingService
         }
     }
 
+    /** Blocks messages only (`chat`) or everything (`all`, the ordinary member block). */
+    public function block(ChatConversation $conversation, User $viewer, string $scope): array
+    {
+        $conversation = $this->authorizedConversation($conversation, $viewer);
+        $otherId = (int) ($conversation->boy_user_id === $viewer->id ? $conversation->girl_user_id : $conversation->boy_user_id);
+
+        if ($scope === 'all') {
+            $this->blocks->add((int) $viewer->id, $otherId, UserBlockService::FULL);
+
+            return ['blocked' => 'all'];
+        }
+
+        $this->blocks->add((int) $viewer->id, $otherId, UserBlockService::CHAT);
+
+        return $this->details($conversation, $viewer);
+    }
+
+    /** Removes only my own chat block. A full block is removed through DELETE /safety/blocked/{user}. */
+    public function unblock(ChatConversation $conversation, User $viewer): array
+    {
+        $this->assertParticipant($conversation, $viewer);
+        $otherId = (int) ($conversation->boy_user_id === $viewer->id ? $conversation->girl_user_id : $conversation->boy_user_id);
+        $this->blocks->remove((int) $viewer->id, $otherId, UserBlockService::CHAT);
+
+        $fullBlock = DB::table('user_interactions')->where('type', UserBlockService::FULL)->where(function ($query) use ($viewer, $otherId): void {
+            $query->where(fn ($pair) => $pair->where('user_id', $viewer->id)->where('target_user_id', $otherId))
+                ->orWhere(fn ($pair) => $pair->where('user_id', $otherId)->where('target_user_id', $viewer->id));
+        })->exists();
+        if ($fullBlock) {
+            return ['blocked' => 'all'];
+        }
+
+        return $this->details($conversation, $viewer);
+    }
+
+    /** Refuses (403, neutral text per side) while a messages block exists in either direction. */
+    private function assertNoChatBlock(User $viewer, int $otherId): void
+    {
+        $state = $this->chatBlockStates($viewer, [$otherId])[$otherId];
+        if ($state['by_me']) {
+            throw new AccessDeniedHttpException(__('errors.chat.you_blocked_messages'));
+        }
+        if ($state['by_them']) {
+            throw new AccessDeniedHttpException(__('errors.chat.cannot_message'));
+        }
+    }
+
+    /**
+     * Online only on recent activity (and, for a host, her own availability switch); hidden for blocked or empty conversations.
+     *
+     * @param  list<int>|null  $lockedHosts  ids among the page's counterparts who must accept new Host Terms, when the caller already has them
+     */
+    private function presencePayload(ChatConversation $conversation, User $other, bool $blocked, ?array $lockedHosts = null): array
+    {
+        $hidden = ['online' => false, 'last_seen_at' => null];
+        if ($blocked || $conversation->latestMessage === null) {
+            return $hidden;
+        }
+        $seen = $other->last_seen_at;
+        $online = $seen !== null && $seen->greaterThan(now()->subMinutes(self::ONLINE_WINDOW_MINUTES));
+        if ($online && $this->role($other) === 'girl') {
+            $online = $other->presence_status === 'online' && ! in_array((int) $other->id, $lockedHosts ?? $this->hostTerms->lockedAmong([(int) $other->id]), true);
+        }
+
+        return ['online' => $online, 'last_seen_at' => $seen?->toISOString()];
+    }
+
+    /**
+     * Chat-block rows between the viewer and each counterpart, in one query.
+     *
+     * @param  list<int>  $otherIds
+     * @return array<int, array{by_me: bool, by_them: bool}>
+     */
+    private function chatBlockStates(User $viewer, array $otherIds): array
+    {
+        $states = [];
+        foreach ($otherIds as $id) {
+            $states[$id] = ['by_me' => false, 'by_them' => false];
+        }
+        if ($otherIds === []) {
+            return $states;
+        }
+
+        $rows = DB::table('user_interactions')->where('type', UserBlockService::CHAT)->where(function ($query) use ($viewer, $otherIds): void {
+            $query->where(fn ($mine) => $mine->where('user_id', $viewer->id)->whereIn('target_user_id', $otherIds))
+                ->orWhere(fn ($theirs) => $theirs->where('target_user_id', $viewer->id)->whereIn('user_id', $otherIds));
+        })->get(['user_id', 'target_user_id']);
+        foreach ($rows as $row) {
+            if ((int) $row->user_id === (int) $viewer->id) {
+                $states[(int) $row->target_user_id]['by_me'] = true;
+            } else {
+                $states[(int) $row->user_id]['by_them'] = true;
+            }
+        }
+
+        return $states;
+    }
+
     public function markRead(ChatConversation $conversation, User $viewer, ?int $throughId): int
     {
         $conversation = $this->authorizedConversation($conversation, $viewer);
@@ -334,6 +443,7 @@ final class ChatMessagingService
                 }
 
                 $this->authorizedConversation($lockedConversation, $buyer);
+                $this->assertNoChatBlock($buyer, (int) $lockedConversation->girl_user_id);
                 $remaining = (int) $lockedConversation->allowanceGrants()->selectRaw('COALESCE(SUM(messages_granted - messages_used), 0)')->value('COALESCE(SUM(messages_granted - messages_used), 0)');
                 if ($remaining > 0) {
                     throw ValidationException::withMessages(['messages' => __('errors.chat.use_remaining_messages')]);
@@ -463,8 +573,10 @@ final class ChatMessagingService
         }
     }
 
-    /** @param array{balance: int, paused: bool}|null $funds the viewer's coins, when the caller already has them */
-    private function conversationPayload(ChatConversation $conversation, User $viewer, ?array $funds = null): array
+    /** @param array{balance: int, paused: bool}|null $funds the viewer's coins, when the caller already has them
+     * @param array<int, array{by_me: bool, by_them: bool}>|null $chatBlocks chat-block state per counterpart id, when the caller already has it
+     * @param list<int>|null $lockedHosts counterpart ids locked by pending Host Terms, when the caller already has them */
+    private function conversationPayload(ChatConversation $conversation, User $viewer, ?array $funds = null, ?array $chatBlocks = null, ?array $lockedHosts = null): array
     {
         $boy = $conversation->boy;
         $girl = $conversation->girl;
@@ -472,7 +584,7 @@ final class ChatMessagingService
         $grants = $conversation->allowanceGrants ?? $conversation->allowanceGrants()->get();
         $grantRemaining = (int) $grants->sum(fn (ChatMessageAllowanceGrant $grant): int => $grant->remainingMessages());
         $isBoy = $this->role($viewer) === 'boy';
-        $setting = HostCallPlanSetting::query()->find(1);
+        $setting = $this->callPlanSetting();
         $currentPlan = $girl->hostCallPlan;
         $planIsActive = $currentPlan?->is_active === true;
         $funds ??= $this->viewerFunds($viewer);
@@ -493,7 +605,9 @@ final class ChatMessagingService
             $readThroughId = $readMessage?->id;
             $readThroughAt = $readMessage?->read_at?->toISOString();
         }
-        $extension = $isBoy && $remaining === 0 && $planIsActive ? [
+        $chatBlock = ($chatBlocks ?? $this->chatBlockStates($viewer, [(int) $other->id]))[(int) $other->id] ?? ['by_me' => false, 'by_them' => false];
+        $blockedState = $chatBlock['by_me'] ? 'by_me' : ($chatBlock['by_them'] ? 'by_them' : null);
+        $extension = $isBoy && $remaining === 0 && $planIsActive && $blockedState === null ? [
             'messages' => (int) $currentPlan->chat_message_limit,
             'coins' => (int) $currentPlan->chat_coins_per_package,
             'plan_name' => $currentPlan->name,
@@ -502,7 +616,7 @@ final class ChatMessagingService
 
         return [
             'id' => $conversation->id,
-            'participant' => $this->participantPayload($other),
+            'participant' => $this->participantPayload($other, $this->presencePayload($conversation, $other, $blockedState !== null, $lockedHosts)),
             'latest_message' => $conversation->latestMessage ? $this->messagePayload($conversation->latestMessage, $viewer) : null,
             'unread_count' => (int) ($conversation->unread_count ?? $conversation->messages()->where('recipient_id', $viewer->id)->whereNull('read_at')->count()),
             'updated_at' => $conversation->updated_at?->toISOString(),
@@ -511,6 +625,10 @@ final class ChatMessagingService
             // My messages up to this id have reached the other member (two grey ticks).
             'delivered_through_id' => $deliveredThroughId === null ? null : (int) $deliveredThroughId,
             'messaging' => [
+                'can_send' => $blockedState === null,
+                'blocked' => $blockedState,
+                // Only my own side: whether I blocked messages from this member (a full block removes the conversation).
+                'block_scope' => $chatBlock['by_me'] ? 'chat' : null,
                 'unlimited' => ! $isBoy,
                 'remaining' => $isBoy ? $remaining : null,
                 'limit_reached' => $isBoy && $remaining === 0,
@@ -526,7 +644,14 @@ final class ChatMessagingService
         ];
     }
 
-    private function participantPayload(User $user): array
+    /** The settings row is the same for every conversation of a request, so it is read once per service instance. */
+    private function callPlanSetting(): ?HostCallPlanSetting
+    {
+        return $this->callPlanSetting ??= HostCallPlanSetting::query()->find(1);
+    }
+
+    /** @param array{online: bool, last_seen_at: ?string} $presence */
+    private function participantPayload(User $user, array $presence): array
     {
         $profileKey = rtrim(strtr(base64_encode(Crypt::encryptString((string) $user->id)), '+/', '-_'), '=');
         $plan = $user->hostCallPlan;
@@ -537,6 +662,8 @@ final class ChatMessagingService
             'handle' => $user->handle(),
             'name' => $user->name,
             'role' => $this->role($user),
+            'online' => $presence['online'],
+            'last_seen_at' => $presence['last_seen_at'],
             'age' => $user->displayAge(),
             'photo' => $user->profile_image_path ? route('api.website.home.profile-photo', ['user' => $user->id]) : null,
             'audio_call_enabled' => (bool) $user->audio_call_enabled,
