@@ -199,6 +199,76 @@ final class ChatBlockAndLastSeenTest extends TestCase
         $this->assertSame([$one, $one, $one], $counts);
     }
 
+    public function test_profile_block_requires_authentication(): void
+    {
+        $this->app['auth']->forgetGuards();
+        $this->postJson('/api/v1/safety/blocked', ['user_id' => $this->girl->id, 'scope' => 'chat'])->assertUnauthorized();
+    }
+
+    public function test_profile_block_creates_the_right_row_for_each_scope_and_is_idempotent(): void
+    {
+        $other = $this->girl(true, ['chat_enabled' => true]);
+
+        foreach ([1, 2] as $_) {
+            $this->actingAs($this->boy)->postJson('/api/v1/safety/blocked', ['user_id' => $this->girl->id, 'scope' => 'chat'])
+                ->assertOk()->assertJsonPath('blocked', 'chat')->assertJsonPath('user_id', $this->girl->id);
+            $this->postJson('/api/v1/safety/blocked', ['user_id' => $other->id, 'scope' => 'all'])->assertOk()
+                ->assertJsonPath('blocked', 'all')->assertJsonPath('user_id', $other->id);
+        }
+
+        $this->assertDatabaseCount('user_interactions', 2);
+        $this->assertDatabaseHas('user_interactions', ['user_id' => $this->boy->id, 'target_user_id' => $this->girl->id, 'type' => 'chat_block']);
+        $this->assertDatabaseHas('user_interactions', ['user_id' => $this->boy->id, 'target_user_id' => $other->id, 'type' => 'block']);
+        $this->postJson('/api/v1/safety/blocked', ['user_id' => $other->id, 'scope' => 'nope'])->assertUnprocessable();
+        $this->postJson('/api/v1/safety/blocked', ['user_id' => $other->id])->assertUnprocessable();
+    }
+
+    public function test_profile_block_rejects_the_same_targets_as_the_interaction_path(): void
+    {
+        $post = fn (int $id) => $this->actingAs($this->boy)->postJson('/api/v1/safety/blocked', ['user_id' => $id, 'scope' => 'all']);
+        $suspended = $this->girl(true, ['chat_enabled' => true, 'status' => 'suspended']);
+        $sameType = $this->boy(0, ['chat_enabled' => true]);
+
+        $post($this->boy->id)->assertNotFound();
+        $post(9999999)->assertNotFound();
+        $post($suspended->id)->assertNotFound();
+        $post($sameType->id)->assertNotFound();
+        $this->assertDatabaseCount('user_interactions', 0);
+
+        // Same answer as turning block on through the existing endpoint.
+        $this->putJson("/api/v1/home/interactions/{$sameType->id}", ['type' => 'block', 'active' => true])->assertNotFound();
+    }
+
+    public function test_profile_block_all_hides_the_profile_both_ways(): void
+    {
+        $this->actingAs($this->boy)->getJson('/api/v1/home/profiles/'.$this->girl->handle())->assertOk();
+        $this->actingAs($this->girl)->getJson('/api/v1/home/profiles/'.$this->boy->handle())->assertOk();
+
+        $this->actingAs($this->boy)->postJson('/api/v1/safety/blocked', ['user_id' => $this->girl->id, 'scope' => 'all'])->assertOk();
+
+        $this->getJson('/api/v1/home/profiles/'.$this->girl->handle())->assertNotFound();
+        $this->actingAs($this->girl)->getJson('/api/v1/home/profiles/'.$this->boy->handle())->assertNotFound();
+        $this->getJson("/api/v1/chat/conversations/{$this->conversation}")->assertForbidden();
+    }
+
+    public function test_profile_chat_block_keeps_the_profile_and_stops_sending_in_a_later_opened_conversation(): void
+    {
+        $boy = $this->boy(500, ['chat_enabled' => true]);
+        $girl = $this->girl(true, ['chat_enabled' => true]);
+
+        $this->actingAs($boy)->postJson('/api/v1/safety/blocked', ['user_id' => $girl->id, 'scope' => 'chat'])->assertOk();
+
+        $this->getJson('/api/v1/home/profiles/'.$girl->handle())->assertOk();
+        $this->actingAs($girl)->getJson('/api/v1/home/profiles/'.$boy->handle())->assertOk();
+
+        $id = (int) $this->actingAs($boy)->postJson('/api/v1/chat/conversations', ['participant_id' => $girl->id])
+            ->assertOk()->assertJsonPath('data.messaging.blocked', 'by_me')->json('data.id');
+        $send = fn (User $who) => $this->actingAs($who)->postJson("/api/v1/chat/conversations/{$id}/messages", ['body' => 'Hello', 'idempotency_key' => 'later-open-key-00001']);
+        $send($boy)->assertForbidden()->assertJsonPath('message', 'You blocked messages from this member. Unblock to send a message.');
+        $send($girl)->assertForbidden()->assertJsonPath('message', "You can't send messages in this chat.");
+        $this->actingAs($boy)->postJson("/api/v1/chat/conversations/{$id}/extensions", ['idempotency_key' => 'later-open-buy-00001'])->assertForbidden();
+    }
+
     public function test_going_offline_records_last_seen(): void
     {
         $this->girl->forceFill(['last_seen_at' => now()->subHour()])->save();

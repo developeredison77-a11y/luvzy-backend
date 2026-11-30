@@ -82,6 +82,7 @@ Route::prefix('v1')->group(function (): void {
         Route::post('/host-terms/acceptance', [HostTermsController::class, 'accept'])->middleware('throttle:10,1,host-terms-accept')->name('api.host-terms.accept');
         Route::prefix('safety')->name('api.safety.')->middleware('throttle:api')->group(function (): void {
             Route::get('/blocked', [SafetyController::class, 'blocked'])->name('blocked.index');
+            Route::post('/blocked', [HomeController::class, 'blockMember'])->middleware('throttle:30,1,safety-block')->name('blocked.store');
             Route::delete('/blocked/{user}', [SafetyController::class, 'unblock'])->whereNumber('user')->name('blocked.destroy');
             Route::post('/reports', [SafetyController::class, 'report'])->middleware('throttle:10,60,safety-reports')->name('reports.store');
         });

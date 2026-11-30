@@ -22,6 +22,7 @@ use App\Services\HostCallPricingService;
 use App\Services\Legal\HostTermsService;
 use App\Services\Notifications\GirlOnlineAlerts;
 use App\Services\Notifications\MemberNotificationService;
+use App\Services\Safety\UserBlockService;
 use App\Services\Stories\StoryAccessService;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\Eloquent\Builder;
@@ -800,6 +801,28 @@ final class HomeController extends Controller
             'audio_coins_per_minute' => $plan ? (int) $plan->audio_coins_per_minute : 0,
             'host_call_plan' => $plan ? $pricing->toPublicSnapshot($plan) : null,
         ];
+    }
+
+    /**
+     * Blocks a member from their profile, where there may be no conversation yet: messages only (`chat`) or everywhere
+     * (`all`). Applies the same target rules as turning `block` on through interaction().
+     */
+    public function blockMember(Request $request, UserBlockService $blocks): JsonResponse
+    {
+        $data = $request->validate([
+            'user_id' => ['required', 'integer', 'min:1'],
+            'scope' => ['required', 'string', 'in:chat,all'],
+        ]);
+        $current = $request->user();
+        $target = User::query()->find((int) $data['user_id']);
+        abort_if($target === null || $target->id === $current->id, 404);
+        abort_unless($this->mayBrowseActiveProfiles($current), 403);
+        abort_unless($target->status === 'active', 404);
+        abort_unless($this->isEligibleCounterpart($current, $target), 404);
+
+        $blocks->add((int) $current->id, (int) $target->id, $data['scope'] === 'chat' ? UserBlockService::CHAT : UserBlockService::FULL);
+
+        return response()->json(['blocked' => $data['scope'], 'user_id' => (int) $target->id]);
     }
 
     public function interaction(UpdateInteractionRequest $request, User $target): JsonResponse

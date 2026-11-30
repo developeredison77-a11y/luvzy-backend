@@ -21,6 +21,16 @@ By default only full blocks are listed (unchanged for existing clients); each it
 to also list messages-only blocks (`chat_block`, see "Chat contact info" below) with `scope: "chat"`; a member who has both
 is listed once, as `all`.
 
+### `POST /safety/blocked` — throttle 30 per minute
+Blocks a member from their profile page, where there may be no conversation yet. Body `{"user_id": 42, "scope": "chat" | "all"}`
+(both required, else 422). `200 {"blocked":"chat"|"all","user_id":42}`. Idempotent: repeating it is fine.
+- `all` is the ordinary full block (`block` row): the profile answers 404 both ways and every existing block rule applies.
+- `chat` creates a `chat_block` row: the profile stays visible, and sending or buying a message package is refused (403,
+  neutral texts) in the conversation, whether it exists already or is opened later. See "Chat contact info" below.
+Target rules are those of turning `block` on through `PUT /home/interactions/{target}`: 404 for yourself, an unknown or
+inactive member, or a member who is not an eligible counterpart (same role, no usable city, under age, ...); 403 when
+your own profile is not eligible to browse.
+
 ### `DELETE /safety/blocked/{user}`
 Unblock. Idempotent: always `200 {"active":false}`, whether or not a block existed (it only ever removes the
 caller's own `block` row for that member; follows and likes are untouched). Optional `?scope=chat` removes only the
