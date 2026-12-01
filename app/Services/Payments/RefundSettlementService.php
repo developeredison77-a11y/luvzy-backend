@@ -84,6 +84,7 @@ final class RefundSettlementService
 
             $locked->forceFill([
                 'refunded_minor' => $refunded,
+                'last_refund_at' => now(),
                 'coins_clawed_back' => $locked->coins_clawed_back + $debit,
                 'clawback_shortfall' => $locked->clawback_shortfall + ($owedNow - $debit),
                 'applied_refund_ids' => [...$applied, $refundId],

@@ -9,6 +9,7 @@ use App\Models\CoinPackage;
 use App\Models\CoinPurchase;
 use App\Models\PaymentAlert;
 use App\Models\User;
+use App\Models\WalletLedgerEntry;
 use App\Services\Notifications\MemberNotificationService;
 use App\Services\Wallet\MemberWalletService;
 use App\Support\ClientPlatform;
@@ -32,6 +33,7 @@ final class CoinPurchaseService
         private readonly RazorpaySignature $signature,
         private readonly MemberWalletService $wallets,
         private readonly PaymentAnomalyService $monitor,
+        private readonly PaymentRestrictionService $restrictions,
     ) {}
 
     /** @return Builder<CoinPackage> */
@@ -54,6 +56,7 @@ final class CoinPurchaseService
      * @throws RazorpayGatewayException
      * @throws ValidationException
      * @throws OrderExpired A replayed order that expired, aged out or lost its package: start a new purchase.
+     * @throws PaymentsRestricted New orders are temporarily paused for this member (a replay of an existing order is not a new order).
      */
     public function createOrder(User $user, int $packageId, string $idempotencyKey, string $platform = ClientPlatform::WEBSITE, ?string $externalTransactionToken = null): CoinPurchase
     {
@@ -65,14 +68,20 @@ final class CoinPurchaseService
         if ($platform === ClientPlatform::WEBSITE && $token !== '') {
             throw ValidationException::withMessages(['external_transaction_token' => __('validation.prohibited', ['attribute' => 'external transaction token'])]);
         }
-        if ($platform === ClientPlatform::ANDROID && $token === '') {
+        if ($platform !== ClientPlatform::WEBSITE && $token === '') {
             throw ValidationException::withMessages(['external_transaction_token' => __('validation.required', ['attribute' => 'external transaction token'])]);
+        }
+
+        // Fraud pause: only for a genuinely new order. Verify, webhooks and reconciliation never come through here.
+        $isReplay = CoinPurchase::query()->where('user_id', $user->getKey())->where('idempotency_key', $idempotencyKey)->exists();
+        if (! $isReplay) {
+            $this->restrictions->assertCanCreateOrder($user);
         }
 
         $purchase = $this->findOrCreatePurchase($user, $packageId, $idempotencyKey, 'razorpay', [
             'mode' => $this->razorpay->mode(),
             'platform' => $platform,
-            'play_external_transaction_token' => $platform === ClientPlatform::ANDROID ? $token : null,
+            'play_external_transaction_token' => $platform !== ClientPlatform::WEBSITE ? $token : null,
         ], $this->razorpay->currency(), guardReplay: true);
 
         $purchase = $purchase->provider_order_id === null ? $this->attachGatewayOrder($purchase) : $purchase;
@@ -483,7 +492,7 @@ final class CoinPurchaseService
 
                 // Android purchases must be reported to Google Play (dormant reporter); queue it with the credit.
                 // Raw column check: decrypting the token here could throw and must never block a credit.
-                if ($locked->platform === ClientPlatform::ANDROID && $locked->getRawOriginal('play_external_transaction_token') !== null) {
+                if ($locked->platform !== ClientPlatform::WEBSITE && $locked->getRawOriginal('play_external_transaction_token') !== null) {
                     $locked->forceFill([
                         'play_external_transaction_id' => 'lvz_cp_'.$locked->getKey(),
                         'play_report_status' => 'pending',
@@ -510,6 +519,82 @@ final class CoinPurchaseService
         }
 
         return ['purchase' => $settled, 'outcome' => $outcome];
+    }
+
+    /**
+     * Admin repair of a purchase that is marked credited but has NO ledger credit: post the credit with the very key and
+     * parameters settleWithOutcome() uses (`coin-purchase:{id}`), so it can only ever exist once. A ledger entry that
+     * exists but differs (units, direction, wallet) is never touched: that needs a human.
+     *
+     * @return string `restored`, `already_consistent`, `manual_review` (entry differs, or the purchase has refund/dispute history), `not_credited` or `no_purchaser`
+     */
+    public function restoreMissingLedgerCredit(CoinPurchase $purchase): string
+    {
+        return DB::transaction(function () use ($purchase): string {
+            $locked = CoinPurchase::query()->lockForUpdate()->findOrFail($purchase->getKey());
+            if (! $locked->isCredited()) {
+                return 'not_credited';
+            }
+            if ($locked->user_id === null) {
+                return 'no_purchaser';
+            }
+
+            $key = 'coin-purchase:'.$locked->getKey();
+            $existing = WalletLedgerEntry::query()->where('idempotency_key', $key)->first();
+            if ($existing === null && $this->hasRefundOrDisputeHistory($locked)) {
+                // A refund, clawback (or its shortfall) or dispute touched this purchase while its credit is missing: the true
+                // balance history is unknown, so posting the original credit could hand back coins already clawed back. Only a
+                // person, through the audited wallet adjustment, can settle that.
+                return 'manual_review';
+            }
+            if ($existing !== null) {
+                $wallet = $this->wallets->coinWallet($locked->user_id);
+                $same = $existing->direction === 'credit' && (int) $existing->units === (int) $locked->total_coins
+                    && (int) $existing->wallet_account_id === (int) $wallet->getKey() && $existing->reference_type === 'coin_purchase';
+                if (! $same) {
+                    return 'manual_review';
+                }
+                if ($locked->wallet_ledger_entry_id === null) {
+                    $locked->forceFill(['wallet_ledger_entry_id' => $existing->getKey()])->save();
+                }
+
+                return 'already_consistent';
+            }
+
+            $wallet = $this->wallets->coinWallet($locked->user_id, lock: true);
+            // A wallet whose balance already differs from its ledger has an unknown history (the coins may already be in the
+            // balance): crediting again could double-count them, so a person decides through the audited wallet adjustment.
+            $net = (int) WalletLedgerEntry::query()->where('wallet_account_id', $wallet->getKey())->where('direction', 'credit')->sum('units')
+                - (int) WalletLedgerEntry::query()->where('wallet_account_id', $wallet->getKey())->where('direction', 'debit')->sum('units');
+            if ((int) $wallet->balance_units !== $net) {
+                return 'manual_review';
+            }
+
+            $entry = $this->wallets->credit(
+                $wallet,
+                $locked->total_coins,
+                $key,
+                'coin_purchase',
+                (string) $locked->getKey(),
+                'Coin purchase · '.$locked->package_name,
+            );
+            $locked->forceFill(['wallet_ledger_entry_id' => $entry->getKey()])->save();
+            $this->broadcastMemberUpdate((int) $locked->user_id, ['wallet']);
+
+            return 'restored';
+        }, 3);
+    }
+
+    /** Whether anything beyond a plain paid purchase happened to it (refund, clawback, shortfall, dispute). */
+    private function hasRefundOrDisputeHistory(CoinPurchase $purchase): bool
+    {
+        return $purchase->status !== CoinPurchase::PAID
+            || (int) $purchase->refunded_minor !== 0
+            || (int) $purchase->clawback_shortfall !== 0
+            || (int) $purchase->coins_clawed_back !== 0
+            || ! empty($purchase->applied_refund_ids)
+            || $purchase->dispute_status !== null
+            || $purchase->disputed_at !== null;
     }
 
     /**

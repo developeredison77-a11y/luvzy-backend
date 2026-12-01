@@ -39,6 +39,16 @@ final class PaymentConsistencyAuditService
      */
     public function run(): array
     {
+        return $this->summarize($this->findings());
+    }
+
+    /**
+     * Every subject id each check found (purchase ids; wallet ids for the projection check), untrimmed. Read-only.
+     *
+     * @return array<string, list<int>>
+     */
+    public function findings(): array
+    {
         $found = [
             'credited_without_ledger' => $this->creditedWithoutLedger(),
             'ledger_without_credited_purchase' => $this->ledgerWithoutCreditedPurchase(),
@@ -46,7 +56,21 @@ final class PaymentConsistencyAuditService
             'wallet_projection_mismatch' => array_map(static fn (array $mismatch): int => $mismatch['walletId'], $this->wallets->mismatches()),
             'duplicate_payments' => $this->duplicatePayments(),
         ];
+        foreach ($found as $name => $ids) {
+            $ids = array_values(array_unique($ids));
+            sort($ids);
+            $found[$name] = $ids;
+        }
 
+        return $found;
+    }
+
+    /**
+     * @param  array<string, list<int>>  $found
+     * @return array{at: string, total: int, checks: array<string, array{count: int, ids: list<int>}>}
+     */
+    public function summarize(array $found): array
+    {
         $checks = [];
         $total = 0;
         foreach ($found as $name => $ids) {

@@ -9,13 +9,25 @@ use App\Models\SupportMessage;
 use App\Models\User;
 use App\Models\UserReport;
 use App\Models\WithdrawalRequest;
+use App\Services\Admin\AdminMfaService;
+use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Inertia\Inertia;
 use Inertia\Middleware;
 
 final class HandleInertiaRequests extends Middleware
 {
     protected $rootView = 'app';
+
+    public function handle(Request $request, Closure $next)
+    {
+        // Admin pages (bank details, MFA secrets, recovery codes) are kept in the browser history encrypted; the key is dropped
+        // on logout and after each MFA check (Inertia::clearHistory()), so the back button cannot reveal them afterwards.
+        Inertia::encryptHistory($request->is('admin', 'admin/*'));
+
+        return parent::handle($request, $next);
+    }
 
     public function version(Request $request): ?string
     {
@@ -36,7 +48,9 @@ final class HandleInertiaRequests extends Middleware
             if ($admin && (! $admin->is_active || ! EnsureAdminSessionIsCurrent::sessionIsCurrent($request, $admin))) {
                 $admin = null;
             }
-            $permissions = $admin
+            // Until MFA passes the identity is shared but no permissions, so no counts or navigation reach the page.
+            $mfaPending = $admin && AdminMfaService::enforced() && ! app(AdminMfaService::class)->sessionVerified($request, $admin);
+            $permissions = $admin && ! $mfaPending
                 ? $admin->roles()->with('permissions:admin_permissions.id,slug')->get()
                     ->flatMap(static fn ($role) => $role->permissions->pluck('slug'))->unique()->values()
                 : collect();

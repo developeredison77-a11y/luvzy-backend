@@ -25,6 +25,7 @@ use App\Services\Calls\CallService;
 use App\Services\ChatMessagingService;
 use App\Services\HostWithdrawalService;
 use App\Services\Payments\CoinPurchaseService;
+use App\Services\Payments\PaymentRepairService;
 use App\Services\Payments\RazorpayReconciliationService;
 use App\Services\Payments\RazorpayWebhookProcessor;
 use App\Services\Wallet\HostEarningsCreditService;
@@ -269,6 +270,17 @@ try {
             ]);
             $attempt();
             echo 'ok:'.app(RazorpayReconciliationService::class)->reconcilePurchase($purchase);
+            break;
+        case 'rzp-admin-repair':
+            // The admin repair of a captured-but-uncredited purchase (same service the discrepancy review page calls).
+            $rzpConfigure();
+            $purchase = CoinPurchase::query()->findOrFail((int) $payload['purchase_id']);
+            Http::fake([
+                'api.razorpay.com/v1/orders/*/payments' => Http::response(['entity' => 'collection', 'count' => 1, 'items' => [$rzpPayment($payload)]]),
+                'api.razorpay.com/v1/payments/*' => Http::response($rzpPayment($payload)),
+            ]);
+            $attempt();
+            echo 'ok:'.app(PaymentRepairService::class)->repairPurchase($purchase);
             break;
         default:
             fwrite(STDERR, 'Unknown operation: '.$operation);

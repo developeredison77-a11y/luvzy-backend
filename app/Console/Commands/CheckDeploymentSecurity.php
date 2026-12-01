@@ -1,0 +1,130 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Console\Commands;
+
+use App\Services\Admin\AdminMfaService;
+use App\Services\Payments\RazorpayClient;
+use Illuminate\Console\Command;
+
+/**
+ * Read-only deployment preflight for the settings that quietly weaken payment and rate-limit security (SEC-03).
+ * Exits non-zero on any problem. Never prints a secret: only setting names and, for proxies, the (public) list entries.
+ */
+final class CheckDeploymentSecurity extends Command
+{
+    protected $signature = 'security:check-deployment {--assume-production : Judge the settings as production even when APP_ENV is not production (staging preflight)}';
+
+    protected $description = 'Check production-critical settings (debug, trusted proxies, cookies, HTTPS, Razorpay, queue) without changing anything';
+
+    /** @var list<string> */
+    private array $problems = [];
+
+    public function handle(RazorpayClient $razorpay): int
+    {
+        $production = app()->environment('production') || (bool) $this->option('assume-production');
+
+        $this->line('APP_ENV='.app()->environment().($production ? ' (checked as production)' : ' (production-only checks are informational)'));
+        $this->line('APP_DEBUG='.(config('app.debug') ? 'true' : 'false'));
+
+        if (config('app.debug')) {
+            $this->report($production, 'APP_DEBUG must be false in production');
+        }
+
+        $this->checkTrustedProxies($production);
+        $this->checkAdminMfa($production);
+
+        if (config('session.secure') !== true) {
+            $this->report($production, 'SESSION_SECURE_COOKIE must be true in production');
+        }
+        if (! str_starts_with(strtolower(trim((string) config('app.url'))), 'https://')) {
+            $this->report($production, 'APP_URL must use https in production');
+        }
+        if (config('queue.default') === 'sync') {
+            $this->report($production, 'QUEUE_CONNECTION must not be sync in production (payment and notification jobs would run inside the request)');
+        }
+
+        if ((bool) config('services.razorpay.enabled', false)) {
+            foreach ($razorpay->configurationIssues() as $issue) {
+                $this->problems[] = $issue;
+                $this->components->error($issue);
+            }
+            if (! str_starts_with(strtolower(trim((string) config('services.razorpay.base_url', 'https://api.razorpay.com/v1'))), 'https://')) {
+                $this->report($production, 'RAZORPAY_BASE_URL must use https');
+            }
+        } else {
+            $this->line('Razorpay is disabled: payment configuration not checked.');
+        }
+
+        if ($this->problems === []) {
+            $this->components->info('No deployment problems found.');
+
+            return self::SUCCESS;
+        }
+
+        $this->components->error(count($this->problems).' deployment problem(s) found. Nothing was changed.');
+
+        return self::FAILURE;
+    }
+
+    /** MFA can only be switched off in local and testing; a deployment judged as production must not run that way. */
+    private function checkAdminMfa(bool $production): void
+    {
+        $flagOn = (bool) config('admin.mfa.enforced', true);
+        $mfaEnforced = AdminMfaService::enforced();
+
+        if (! $mfaEnforced) {
+            $this->report($production, 'Admin MFA is not enforced (ADMIN_MFA_ENFORCED=false with APP_ENV='.app()->environment().'); it must be on for every deployment');
+        } elseif (! $flagOn) {
+            $this->components->warn('ADMIN_MFA_ENFORCED=false is ignored: MFA is enforced because APP_ENV is not local or testing. Remove the setting.');
+        }
+    }
+
+    private function checkTrustedProxies(bool $production): void
+    {
+        $entries = array_values(array_filter(array_map('trim', array_map('strval', (array) config('app.trusted_proxies', []))), static fn (string $entry): bool => $entry !== ''));
+
+        foreach ($entries as $entry) {
+            if (in_array($entry, ['*', '**', 'REMOTE_ADDR'], true) || preg_match('#/0+$#', $entry)) {
+                $this->report($production, 'TRUSTED_PROXIES contains a wildcard or /0 entry ('.$entry.'); the app ignores it. List exact proxy IPs or CIDRs');
+            } elseif (! self::validProxy($entry)) {
+                $this->problems[] = 'TRUSTED_PROXIES contains an invalid IP or CIDR ('.$entry.')';
+                $this->components->error('TRUSTED_PROXIES contains an invalid IP or CIDR ('.$entry.')');
+            }
+        }
+
+        if ((bool) config('app.trusted_proxies_allow_all', false)) {
+            $this->components->warn('TRUSTED_PROXIES_ALLOW_ALL is on: any directly connected peer may set X-Forwarded-For. Only acceptable when the app is reachable solely through the platform edge.');
+        }
+        if ($entries === [] && ! (bool) config('app.trusted_proxies_allow_all', false)) {
+            $this->line('TRUSTED_PROXIES is empty: no proxy is trusted (correct only when the app is not behind a proxy or load balancer).');
+        }
+    }
+
+    private static function validProxy(string $entry): bool
+    {
+        [$ip, $prefix] = array_pad(explode('/', $entry, 2), 2, null);
+        if (! filter_var($ip, FILTER_VALIDATE_IP)) {
+            return false;
+        }
+        if ($prefix === null) {
+            return true;
+        }
+        $max = filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) ? 128 : 32;
+
+        return ctype_digit($prefix) && (int) $prefix <= $max;
+    }
+
+    /** A problem in production; informational elsewhere. */
+    private function report(bool $production, string $message): void
+    {
+        if ($production) {
+            $this->problems[] = $message;
+            $this->components->error($message);
+
+            return;
+        }
+        $this->components->warn($message.' (not production: informational)');
+    }
+}

@@ -6,8 +6,11 @@ namespace App\Services\Admin;
 
 use App\Models\CoinPurchase;
 use App\Models\PaymentAlert;
+use App\Models\PaymentDiscrepancy;
+use App\Models\PaymentRestriction;
 use App\Models\PaymentWebhookEvent;
 use App\Services\Payments\PaymentConsistencyAuditService;
+use App\Services\Payments\PaymentRepairService;
 use App\Services\Payments\RazorpayClient;
 use App\Services\Payments\RazorpayWebhookProcessor;
 use Illuminate\Database\Eloquent\Builder;
@@ -117,39 +120,56 @@ final class RazorpayOpsReportService
     /** Money received for an order that had already expired: shown in its own list so noisy rate rules never push it out. */
     public const PINNED_RULE = 'captured_after_expiry';
 
+    private const ALERT_LIMIT = 50;
+
     /**
-     * Recent payment anomaly alerts (the pinned rule excluded, see pinnedAlerts()): user id, rule, count and window only.
+     * Every open or acknowledged payment anomaly alert (the pinned rule excluded, see pinnedAlerts()), however old: an
+     * unreviewed alert never ages off the page. Most recently seen first; alertsMore() counts those beyond the limit.
      *
      * @return list<array<string, mixed>>
      */
     public function alerts(): array
     {
-        return $this->alertRows(PaymentAlert::query()->where('rule', '!=', self::PINNED_RULE)->where('last_seen_at', '>=', now()->subDays(7)));
+        return $this->alertRows($this->unresolved()->where('rule', '!=', self::PINNED_RULE));
     }
 
     /**
-     * `captured_after_expiry` alerts, newest first, kept for the whole 30-day alert retention.
+     * `captured_after_expiry` alerts still needing review, most recently seen first, however old.
      *
      * @return list<array<string, mixed>>
      */
     public function pinnedAlerts(): array
     {
-        return $this->alertRows(PaymentAlert::query()->where('rule', self::PINNED_RULE)->where('last_seen_at', '>=', now()->subDays(30)));
+        return $this->alertRows($this->unresolved()->where('rule', self::PINNED_RULE));
+    }
+
+    /** Alerts beyond the rows alerts() lists. */
+    public function alertsMore(): int
+    {
+        return max(0, $this->unresolved()->where('rule', '!=', self::PINNED_RULE)->count() - self::ALERT_LIMIT);
+    }
+
+    /** Alerts beyond the rows pinnedAlerts() lists. */
+    public function pinnedAlertsMore(): int
+    {
+        return max(0, $this->unresolved()->where('rule', self::PINNED_RULE)->count() - self::ALERT_LIMIT);
     }
 
     /**
-     * Alerts per rule (7 days; 30 days for the pinned rule), so a rule that fired a lot cannot hide behind the 50-row lists.
+     * Unresolved alerts per rule, so a rule that fired a lot cannot hide behind the 50-row lists.
      *
      * @return array<string, int>
      */
     public function alertCounts(): array
     {
-        return PaymentAlert::query()
-            ->where(fn (Builder $window) => $window
-                ->where(fn (Builder $rate) => $rate->where('rule', '!=', self::PINNED_RULE)->where('last_seen_at', '>=', now()->subDays(7)))
-                ->orWhere(fn (Builder $pinned) => $pinned->where('rule', self::PINNED_RULE)->where('last_seen_at', '>=', now()->subDays(30))))
-            ->selectRaw('rule, COUNT(*) as total')->groupBy('rule')->orderBy('rule')->pluck('total', 'rule')
+        return $this->unresolved()->selectRaw('rule, COUNT(*) as total')->groupBy('rule')->orderBy('rule')->pluck('total', 'rule')
             ->map(static fn ($total): int => (int) $total)->all();
+    }
+
+    /** @return Builder<PaymentAlert> */
+    private function unresolved(): Builder
+    {
+        return PaymentAlert::query()->where('status', '!=', PaymentAlert::RESOLVED);
     }
 
     /**
@@ -158,15 +178,59 @@ final class RazorpayOpsReportService
      */
     private function alertRows(Builder $query): array
     {
-        return $query->orderByDesc('last_seen_at')->orderByDesc('id')->limit(50)->get()
+        return $query->orderByDesc('last_seen_at')->orderByDesc('id')->limit(self::ALERT_LIMIT)->get()
             ->map(static fn (PaymentAlert $alert): array => [
                 'id' => (int) $alert->id,
-                'userId' => (int) $alert->user_id,
+                'userId' => $alert->user_id === null ? null : (int) $alert->user_id,
+                'adminUserId' => $alert->admin_user_id === null ? null : (int) $alert->admin_user_id,
+                'status' => (string) $alert->status,
                 'purchaseId' => $alert->coin_purchase_id === null ? null : (int) $alert->coin_purchase_id,
                 'rule' => (string) $alert->rule,
                 'count' => (int) $alert->count,
                 'windowMinutes' => (int) $alert->window_minutes,
                 'lastSeenAt' => $alert->last_seen_at?->toISOString(),
+            ])->values()->all();
+    }
+
+    /**
+     * Restrictions in force right now (temporary pauses on new coin orders), newest first.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function activeRestrictions(): array
+    {
+        return PaymentRestriction::query()->active()->orderByDesc('starts_at')->orderByDesc('id')->limit(50)->get()
+            ->map(static fn (PaymentRestriction $restriction): array => [
+                'id' => (int) $restriction->id,
+                'userId' => (int) $restriction->user_id,
+                'rule' => (string) $restriction->rule,
+                'reason' => (string) $restriction->reason,
+                'startsAt' => $restriction->starts_at?->toISOString(),
+                'endsAt' => $restriction->ends_at?->toISOString(),
+                'alertId' => $restriction->payment_alert_id === null ? null : (int) $restriction->payment_alert_id,
+            ])->values()->all();
+    }
+
+    /**
+     * Audit findings still needing a decision (open or acknowledged), newest first. Ids and amounts only.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function discrepancies(): array
+    {
+        return PaymentDiscrepancy::query()->whereIn('status', [PaymentDiscrepancy::OPEN, PaymentDiscrepancy::ACKNOWLEDGED])
+            ->orderByDesc('last_seen_at')->orderByDesc('id')->limit(50)->get()
+            ->map(static fn (PaymentDiscrepancy $row): array => [
+                'id' => (int) $row->id,
+                'type' => (string) $row->type,
+                'purchaseId' => $row->coin_purchase_id === null ? null : (int) $row->coin_purchase_id,
+                'walletId' => $row->wallet_account_id === null ? null : (int) $row->wallet_account_id,
+                'details' => $row->details ?? [],
+                'status' => (string) $row->status,
+                'informational' => in_array($row->type, PaymentConsistencyAuditService::INFORMATIONAL, true),
+                'repairable' => PaymentRepairService::canRepair($row),
+                'detectedAt' => $row->detected_at?->toISOString(),
+                'lastSeenAt' => $row->last_seen_at?->toISOString(),
             ])->values()->all();
     }
 

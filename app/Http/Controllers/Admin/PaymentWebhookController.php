@@ -37,8 +37,12 @@ final class PaymentWebhookController extends Controller
             'alerts' => $ops->alerts(),
             'pinnedAlerts' => $ops->pinnedAlerts(),
             'alertCounts' => $ops->alertCounts(),
+            'alertsMore' => $ops->alertsMore(),
+            'pinnedAlertsMore' => $ops->pinnedAlertsMore(),
+            'restrictions' => $ops->activeRestrictions(),
+            'discrepancies' => $ops->discrepancies(),
             'configuration' => $ops->configuration(),
-            'can' => ['replay' => $request->user('admin')->hasPermission('payments.reconcile')],
+            'can' => ['replay' => $request->user('admin')->hasPermission('payments.reconcile'), 'review' => $request->user('admin')->hasPermission('payments.reconcile')],
         ]);
     }
 

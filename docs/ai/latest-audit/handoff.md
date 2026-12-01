@@ -1,3 +1,25 @@
+# READ FIRST — Razorpay final hardening round, 2026-12-01 (docs only)
+
+- Start with `razorpay-checkpoint.md`, section "Final hardening round (2026-12-01)". Then `razorpay-security-issues.md` section 4.
+- Commits: NOTHING IS COMMITTED in this round. Commit hashes are `<COMMIT_PENDING>` and are filled by the lead after the owner
+  approves. Baseline already pushed: backend `d8df96d`, `e16e8dc`, `d1702c8`; website `9ee4c6b`; app `544fe07`.
+- SEC-02 admin MFA (TOTP, step-up, lockouts, reset hierarchy, CLI reset and unlock): FIXED AND VERIFIED in code. Owner must accept
+  the rollout (`razorpay-production-checklist.md` section 20.1).
+- SEC-03 trusted proxies and payment limiters: FIXED IN CODE. PRODUCTION VERIFICATION PENDING (real edge test, section 20.3).
+- SEC-04 client platform: FIXED (single app channel; mobile Razorpay stays disabled).
+- Fraud controls, review workflow and payment discrepancies with controlled repair: in code, tested (see verification matrix section 16).
+- REAL provider-originated webhook delivery: PASS on Test Mode (`razorpay-test-mode-verification.md`, section 7). Includes an
+  unsigned-delivery failure (no secret in the Dashboard), a signed delivery, a refund clawback once, and a provider redelivery
+  credited once. The 2xx delivery-log entries and the event ids for orders #33 to #35 are still to be recorded.
+- INCIDENT (2026-12-01): a tester ran a migration rollback and migrate against the dev database `luvzy_db` by mistake. No data
+  loss. Impact and backup are in `razorpay-security-issues.md` (INC-1). Tester briefs must now name the synthetic DB explicitly.
+- SO-1 second model review: BLOCKED (OpenCode timeouts, Codex not installed). Codex handoff prepared:
+  `docs/ai/latest-audit/codex-review-handoff.md`.
+- Verdicts: Test Mode website payments conditionally ready (unchanged; the real webhook condition is now met, owner decisions
+  remain). Live payments: NOT READY. Mobile billing: NOT READY (disabled by design). Overall LUVZY release: NOT READY (unrelated
+  blockers: Agora staging, release signing, legal text, phone testing). Final ratings: lead, after the final judge (round 4).
+- Nothing committed, pushed, deployed or switched to Live Mode. No `.env` opened, no secret written in any doc.
+
 # READ FIRST — Razorpay security audit, 2026-12-01 (docs only)
 
 - Payment audit records: `razorpay-security-audit.md` (start here), `razorpay-security-issues.md`, `razorpay-verification-matrix.md`, `razorpay-financial-concurrency.md`, `razorpay-test-mode-verification.md`, `razorpay-production-checklist.md` in `docs/ai/latest-audit/`.

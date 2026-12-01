@@ -1,7 +1,7 @@
 import AdminLayout from '@/components/admin/AdminLayout';
 import AdminConfirmDialog from '@/components/admin/AdminConfirmDialog';
 import { AdminDetailPage } from '@/components/admin/AdminDetailPage';
-import { Head, useForm } from '@inertiajs/react';
+import { Head, router, useForm } from '@inertiajs/react';
 import { Check, X } from 'lucide-react';
 import { useRef, useState, type FormEvent } from 'react';
 
@@ -51,7 +51,14 @@ export default function WithdrawalShow({ withdrawal, filters, can }: Props) {
                 headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
                 signal: controller.signal,
             });
-            const payload = await response.json() as { payoutDetails?: PayoutDetails };
+            const payload = await response.json() as { payoutDetails?: PayoutDetails; redirect?: string };
+
+            // Bank details need a recent two-factor check: go to the step-up page, which returns here afterwards.
+            if (response.status === 423 && payload.redirect) {
+                router.visit(payload.redirect);
+
+                return;
+            }
 
             if (!response.ok || !payload.payoutDetails) {
                 setPayoutDetailsError(response.status === 404

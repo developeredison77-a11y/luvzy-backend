@@ -1,14 +1,17 @@
 <?php
 
 use App\Console\Commands\ReportLegacyHostPricing;
+use App\Http\Middleware\AdminNoStore;
 use App\Http\Middleware\AttachApiActionToast;
 use App\Http\Middleware\BroadcastMemberPageUpdates;
 use App\Http\Middleware\EnsureActiveMember;
+use App\Http\Middleware\EnsureAdminMfa;
 use App\Http\Middleware\EnsureAdminSessionIsCurrent;
 use App\Http\Middleware\EnsurePrivateHostFinancialResponses;
 use App\Http\Middleware\EnsureVerifiedMember;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\RequireAdminPermission;
+use App\Http\Middleware\RequireRecentAdminMfa;
 use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\TouchMemberLastSeen;
 use App\Http\Middleware\TrustConfiguredProxies;
@@ -61,9 +64,17 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->convertEmptyStringsToNull([$razorpayWebhook]);
         // Reject stale admin sessions before route model binding so a stale session cannot probe which IDs exist.
         $middleware->appendToPriorityList(AuthenticatesRequests::class, EnsureAdminSessionIsCurrent::class);
+        // The MFA check follows the session check and, like it, runs before route model binding.
+        $middleware->appendToPriorityList(EnsureAdminSessionIsCurrent::class, EnsureAdminMfa::class);
+        // The permission check comes before step-up, so an admin who lacks the permission gets 403 instead of a code prompt.
+        $middleware->appendToPriorityList(EnsureAdminMfa::class, RequireAdminPermission::class);
+        $middleware->appendToPriorityList(RequireAdminPermission::class, RequireRecentAdminMfa::class);
         $middleware->redirectGuestsTo(fn () => route('admin.login'));
         $middleware->alias([
             'admin.permission' => RequireAdminPermission::class,
+            'admin.no-store' => AdminNoStore::class,
+            'admin.mfa' => EnsureAdminMfa::class,
+            'admin.mfa.recent' => RequireRecentAdminMfa::class,
             'member.active' => EnsureActiveMember::class,
             'member.verified' => EnsureVerifiedMember::class,
             'member.page-updates' => BroadcastMemberPageUpdates::class,

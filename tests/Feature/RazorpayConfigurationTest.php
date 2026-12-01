@@ -89,12 +89,20 @@ final class RazorpayConfigurationTest extends TestCase
         $this->assertSame('platform_disabled', $client->unavailableReason('ios'));
         $this->assertSame('platform_disabled', $client->unavailableReason('android'));
 
+        // SEC-04: android and ios are one app channel; either closed gate refuses both labels.
         config(['services.razorpay.platforms.android' => true]);
+        $this->assertSame('platform_disabled', $client->unavailableReason('android'));
+        $this->assertSame('platform_disabled', $client->unavailableReason('ios'));
+        $this->assertSame('platform_disabled', $client->unavailableReason('unknown'));
+
+        config(['services.razorpay.platforms.ios' => true]);
         $this->assertSame('billing_not_enrolled', $client->unavailableReason('android'));
+        $this->assertSame('billing_not_enrolled', $client->unavailableReason('ios'));
         $this->assertFalse($client->acceptsNewPayments('android'));
 
         config(['services.google_play.alternative_billing_enrolled' => true]);
         $this->assertTrue($client->acceptsNewPayments('android'));
+        $this->assertTrue($client->acceptsNewPayments('ios'));
 
         config(['services.razorpay.key_id' => '']);
         $this->assertSame('not_configured', $client->unavailableReason('website'));
@@ -143,21 +151,33 @@ final class RazorpayConfigurationTest extends TestCase
         $this->assertDatabaseCount('coin_purchases', 0);
     }
 
-    public function test_the_ios_header_selects_the_ios_flag(): void
+    public function test_the_platform_header_cannot_widen_access_and_both_mobile_gates_are_required(): void
     {
         $package = $this->package();
         $token = $this->member()->createToken('luvzy-mobile')->plainTextToken;
         Http::fake(['api.razorpay.com/v1/orders' => Http::response(['id' => 'order_IOS1', 'amount' => 2000, 'currency' => 'INR'])]);
 
-        // Android flag on and enrolled, iOS flag off: an iOS header must still be refused.
+        // Android flag on and enrolled, iOS flag off: no header value may open the app channel.
         config(['services.razorpay.platforms.android' => true, 'services.google_play.alternative_billing_enrolled' => true]);
-        $this->withToken($token)->withHeader('X-Client-Platform', 'IOS')->postJson('/api/v1/wallet/orders', ['package_id' => $package->id, 'idempotency_key' => 'cfg-order-key-0004'])
-            ->assertForbidden()->assertJsonPath('reason', 'platform_disabled');
+        foreach (['IOS', 'ios', 'android', ''] as $n => $header) {
+            $this->withToken($token)->withHeader('X-Client-Platform', $header)->postJson('/api/v1/wallet/orders', ['package_id' => $package->id, 'idempotency_key' => 'cfg-order-key-010'.$n])
+                ->assertForbidden()->assertJsonPath('reason', 'platform_disabled');
+        }
 
-        config(['services.razorpay.platforms.ios' => true]);
+        // iOS flag on, Android flag off: same.
+        config(['services.razorpay.platforms.android' => false, 'services.razorpay.platforms.ios' => true]);
+        $this->withToken($token)->withHeader('X-Client-Platform', 'ios')->postJson('/api/v1/wallet/orders', ['package_id' => $package->id, 'idempotency_key' => 'cfg-order-key-0104'])
+            ->assertForbidden()->assertJsonPath('reason', 'platform_disabled');
+        $this->assertDatabaseCount('coin_purchases', 0);
+
+        // Both gates open: the Play external transaction token rule applies to every app request, whatever the header says.
+        config(['services.razorpay.platforms.android' => true]);
         $this->withToken($token)->withHeader('X-Client-Platform', 'ios')->postJson('/api/v1/wallet/orders', ['package_id' => $package->id, 'idempotency_key' => 'cfg-order-key-0004'])
+            ->assertUnprocessable()->assertJsonValidationErrors('external_transaction_token');
+        $this->withToken($token)->withHeader('X-Client-Platform', 'ios')->postJson('/api/v1/wallet/orders', ['package_id' => $package->id, 'idempotency_key' => 'cfg-order-key-0004', 'external_transaction_token' => 'play-token-ios'])
             ->assertCreated();
-        $this->assertDatabaseHas('coin_purchases', ['platform' => 'ios', 'play_external_transaction_token' => null]);
+        // The reported platform is informational only.
+        $this->assertDatabaseHas('coin_purchases', ['platform' => 'ios']);
     }
 
     public function test_android_enabled_but_not_enrolled_reports_billing_not_enrolled(): void
@@ -166,6 +186,11 @@ final class RazorpayConfigurationTest extends TestCase
         $package = $this->package();
         $token = $this->member()->createToken('luvzy-mobile')->plainTextToken;
 
+        $this->withToken($token)->postJson('/api/v1/wallet/orders', ['package_id' => $package->id, 'idempotency_key' => 'cfg-order-key-0005'])
+            ->assertForbidden()->assertJsonPath('reason', 'platform_disabled');
+
+        // With the iOS gate open too, the remaining blocker is Play billing enrolment.
+        config(['services.razorpay.platforms.ios' => true]);
         $this->withToken($token)->postJson('/api/v1/wallet/orders', ['package_id' => $package->id, 'idempotency_key' => 'cfg-order-key-0005'])
             ->assertForbidden()->assertJsonPath('reason', 'billing_not_enrolled');
 
@@ -178,7 +203,7 @@ final class RazorpayConfigurationTest extends TestCase
 
     public function test_android_order_requires_the_play_token_stores_it_and_queues_the_report_on_credit(): void
     {
-        config(['services.razorpay.platforms.android' => true, 'services.google_play.alternative_billing_enrolled' => true]);
+        config(['services.razorpay.platforms.android' => true, 'services.razorpay.platforms.ios' => true, 'services.google_play.alternative_billing_enrolled' => true]);
         $user = $this->member();
         $package = $this->package();
         $token = $user->createToken('luvzy-mobile')->plainTextToken;

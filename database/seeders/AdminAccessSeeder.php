@@ -50,6 +50,7 @@ class AdminAccessSeeder extends Seeder
             'support.manage' => ['Manage contact requests', 'support'],
             'notifications.templates.manage' => ['Manage in-app notification drafts', 'notifications'],
             'admins.manage' => ['Manage administrators and roles', 'administration'],
+            'admins.mfa.reset' => ["Reset another administrator's two-factor authentication", 'administration'],
             'audit_logs.view' => ['View audit logs', 'audit'],
             'exports.create' => ['Export authorized data', 'exports'],
         ];

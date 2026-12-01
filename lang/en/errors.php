@@ -88,6 +88,7 @@ return [
         'order_expired' => 'This order has expired. Start a new purchase.',
         'order_mismatch' => 'This payment does not belong to this order.',
         'package_unavailable' => 'This coin package is not available.',
+        'paused' => 'Coin purchases are temporarily paused on your account. Please try again later.',
         'payment_mismatch' => 'This payment does not match the order.',
         'platform_unavailable' => 'Coin purchases are not available on this platform yet.',
         'purchaser_missing' => 'The purchasing account no longer exists.',

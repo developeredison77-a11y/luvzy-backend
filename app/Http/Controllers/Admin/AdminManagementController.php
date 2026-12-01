@@ -42,6 +42,7 @@ final class AdminManagementController extends Controller
                 'name' => $admin->name,
                 'email' => $admin->email,
                 'isActive' => $admin->is_active,
+                'mfaEnrolled' => $admin->hasConfirmedTwoFactor(),
                 'roles' => $admin->roles->map(static fn (AdminRole $role): array => ['id' => $role->id, 'name' => $role->name, 'slug' => $role->slug]),
             ]);
 
@@ -51,6 +52,7 @@ final class AdminManagementController extends Controller
             'permissionGroups' => $permissionGroups,
             'editableRoles' => $editableRoles,
             'canEditRoles' => $isSuperAdmin,
+            'canResetMfa' => $actor->hasPermission('admins.mfa.reset'),
             'actorId' => $actor->id,
         ]);
     }

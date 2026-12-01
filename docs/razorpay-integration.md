@@ -63,6 +63,7 @@ Set these in the server `.env`. The defaults come from `config/services.php` and
 | `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` | Service account credentials (path or content) for the Play Developer API. | empty | `<PATH_TO_SERVICE_ACCOUNT_JSON>` |
 | `COIN_PURCHASES_DUMMY_ENABLED` | Free demo checkout that bypasses Razorpay. Not a payment. | `true` only when `APP_ENV` is `local` or `testing` | `false` or unset in production |
 | `TRUSTED_PROXIES` | Proxy IPs/CIDRs whose `X-Forwarded-*` headers are trusted. Matters for the webhook throttle (see section 7). | empty | `<LOAD_BALANCER_IP_OR_CIDR>` (never `*`) |
+| `TRUSTED_PROXIES_ALLOW_ALL` | Explicit opt-in to trust `X-Forwarded-For` from whichever peer connects, for platforms with dynamic edge IPs. Unsafe if the app is reachable directly (section 12.1). | `false` | `false` |
 
 Rules the code enforces:
 
@@ -99,7 +100,7 @@ choose platform rules, but it is not a security boundary (see section 12).
 |---|---|---|
 | `GET /api/v1/wallet` | Balance plus a `payments` block: `enabled`, `provider`, `mode`, `platform`, `dummy_enabled`, `unavailable_reason`. `mode` is `null` when the server is not configured. | `200` |
 | `GET /api/v1/wallet/packages` | Active packages in their availability window. | `200` |
-| `POST /api/v1/wallet/orders` | Create an order. Body: `package_id`, `idempotency_key` (UUID). Same key returns the same order. Throttled 10/min. | `201`, `403` platform disabled or Android not enrolled, `422` invalid package, `502` Razorpay refused or unreachable (no order saved), `503` not configured or disabled |
+| `POST /api/v1/wallet/orders` | Create an order. Body: `package_id`, `idempotency_key` (UUID). Same key returns the same order. Throttled 10/min. | `201`, `403` platform disabled or Android not enrolled, `422` invalid package, `429` coin purchases temporarily paused for this member (fraud control, section 6.5; `{message, reason: payments_paused, retry_after}` plus a `Retry-After` header), `502` Razorpay refused or unreachable (no order saved), `503` not configured or disabled |
 | `POST /api/v1/wallet/orders/{id}/verify` | Verify and finalize after Checkout. Body: `razorpay_order_id`, `razorpay_payment_id`, `razorpay_signature`. Throttled 20/min. | `200` paid and credited, `202` not captured yet (keep polling), `422` signature mismatch, `404` order not owned by the caller, `503` not configured |
 | `POST /api/v1/wallet/orders/{id}/failure` | Record a client-side failure or dismissal. Body: `reason` (`cancelled` or `failed`), optional `code`, `description`, `razorpay_payment_id`. Shown to admins as a member report, not a gateway failure. | `200`, `404` |
 | `GET /api/v1/wallet/orders` | Purchase history (paginated). | `200` |
@@ -292,11 +293,19 @@ Admin **Reconcile now** on a credited purchase also sweeps that purchase's refun
   the exit code. The webhook monitor shows the latest total as "Ledger discrepancies". It never changes data.
 - `payments:detect-anomalies` (hourly) raises per-member alerts when the `RAZORPAY_ALERT_*` thresholds are reached
   (failed or cancelled orders, orders per hour, credited amount, checkout signature failures). Alerts are listed under
-  "Payment alerts" on the webhook monitor (member id, rule, count, window, plus a count per rule). Monitoring only:
-  nothing is blocked. Signature failures are bounded: after a member reaches the threshold within the hour, further
+  "Payment alerts" on the webhook monitor (member id, rule, count, window, plus a count per rule). Every open or
+  acknowledged alert is listed however old it is (only resolved alerts age out, after the 30-day prune), most recently seen
+  first, up to 50 rows per list with an "and N more" note beyond that. Monitoring only:
+  nothing is blocked by an alert itself (temporary order pauses are separate, section 6.5). Signature failures are bounded: after a member reaches the threshold within the hour, further
   failures write no rows and no log lines. `captured_after_expiry` alerts (written after the credit commits, with a
   link to the purchase; "after expiry" is judged from the Razorpay payment's own `created_at`) have their own pinned
-  list for 30 days. Column added: `payment_alerts.coin_purchase_id`.
+  list, kept until resolved. Column added: `payment_alerts.coin_purchase_id`.
+- The `refunds_disputes_90d` rule counts a purchase when it had a processed local refund row, a dispute, a refund
+  clawback debit (`coin_purchase_refund` ledger entry) or a `last_refund_at` in the window. `coin_purchases.last_refund_at`
+  is set when `RefundSettlementService` applies a processed refund, so a refund made in the Razorpay Dashboard (no local
+  refund row, possibly no debit when the coins were already spent) is counted too.
+- `payments:audit-consistency` also keeps what it finds as reviewable rows (`payment_discrepancies`, section 6.7). It still never
+  changes money.
 - The scheduled reconcile also looks at `expired` purchases created in the last 30 days: a payment captured on the
   gateway side after the order expired is credited once. An authorized payment is still never captured.
 - Changing a package's price, coins, bonus coins or currency, or disabling it, closes that package's open uncredited
@@ -307,6 +316,115 @@ Admin **Reconcile now** on a credited purchase also sweeps that purchase's refun
   never payloads, contact details or secrets.
 - Money-moving transactions without a gateway call (crediting, recording a failure, refund clawback) retry up to 3
   times on a MySQL deadlock.
+
+### 6.5 Fraud controls: temporary order pauses
+
+Three high-confidence rules can pause **new coin orders** for one member for a short cooldown. A pause is temporary,
+configurable, reversible by an admin and enforced in one place only: `POST /api/v1/wallet/orders` (`CoinPurchaseService::createOrder`).
+It answers `429` with `{"message": "Coin purchases are temporarily paused on your account. Please try again later.", "reason": "payments_paused", "retry_after": <seconds>}`
+and a `Retry-After` header. The member never sees a rule, a threshold or an alert. A pause never blocks checkout verify, webhooks,
+reconciliation or the crediting of an order that already exists, never touches a balance or spending, and an idempotent replay of
+an order created earlier is not a new order, so it is not blocked. Nothing here confiscates coins, reverses a legitimate
+transaction or suspends an account.
+
+Rules are evaluated when the member tries to create an order. Once a pause ends or is lifted, only events after that moment count
+**for every rule** (the baseline is the end or lift time of the member's latest pause under any rule), so the same history cannot
+restrict the member again, neither under the same rule nor under another one. Every pause raises (or reuses) the matching monitoring alert and is stored in
+`payment_restrictions` (`user_id`, `rule`, `reason`, `starts_at`, `ends_at`, `lifted_at`, `lifted_by_admin_id`, `lift_reason`,
+`payment_alert_id`). An admin lifts it from the webhook monitor page (section 6.6).
+
+| Rule | Trips when | Default | Cooldown default |
+|---|---|---|---|
+| `signature_failures` | at least `threshold` checkout signature failures in 1 hour | on, 5 | 60 min |
+| `failed_payments` | at least `threshold` gateway-failed or member-cancelled orders in 24 hours | off, 8 (legitimate bank declines make it noisy; enable after reviewing alert volume) | 30 min |
+| `order_burst` | at least `threshold` orders created in 1 hour | on, 15 | 30 min |
+
+### 6.6 Review workflow on the webhook monitor page
+
+`/admin/payments/webhooks` lists open and acknowledged alerts (resolved ones leave the list), the restrictions in force and the open
+audit findings. Actions need the `payments.reconcile` permission and a recent MFA check (`admin.mfa.recent`), and each one is written to
+the admin audit log (`admin_audit_logs`) with the acting admin, the reason or note and, where it changes something, before and after values:
+
+| Action | Input | Audit action |
+|---|---|---|
+| Acknowledge alert | none | `payments.alert_acknowledge` |
+| Resolve alert | note, 10 to 1000 characters | `payments.alert_resolve` |
+| Lift restriction | reason, 10 to 1000 characters | `payments.restriction_lift` |
+| Acknowledge finding | none | `payments.discrepancy_acknowledge` |
+| Resolve finding | note, 10 to 1000 characters | `payments.discrepancy_resolve` |
+| Repair finding | reason, 10 to 1000 characters | `payments.discrepancy_repair` |
+
+A resolved alert stays resolved: the same situation does not raise a new alert, but a worse count (or the window passing) does.
+`spend_after_large_credit` alerts are keyed to the purchase credit (`payment_alerts.coin_purchase_id`): one credit raises at most one
+alert however many hourly scans see it, and a resolved one stays resolved for that credit. Housekeeping deletes only **resolved**
+alerts older than the longer of 30 days and the alert's own window; open and acknowledged alerts (including the pinned
+`captured_after_expiry` ones) are never pruned. The 500-row scans (spend after credit, large admin adjustments) read the newest rows first.
+
+Further monitoring alerts (no restriction; alerts only; each rule has its own switch):
+
+| Alert rule | Raised when |
+|---|---|
+| `recharge_frequency_24h` | at least `threshold` credited purchases in 24 hours |
+| `spend_after_large_credit` | at least `spend_percent` of a purchase credit of `large_credit_coins` or more is spent within `window_minutes` of it (refund clawbacks and admin adjustments are not spending); one alert per credit |
+| `refunds_disputes_90d` | at least `threshold` purchases with a processed refund (by the refund row's `coin_purchase_refunds.created_at`) or a dispute (by `disputed_at`) in 90 days; a later touch of the purchase row does not count |
+| `admin_adjustment_volume` | one admin posted at least `threshold` wallet adjustments in 24 hours (records the admin id) |
+| `admin_adjustment_large` | one wallet adjustment of at least `threshold_units` coins in 24 hours (records the admin id and the member) |
+
+`payment_alerts` gained `status` (open, acknowledged, resolved), `acknowledged_by_admin_id`, `acknowledged_at`, `resolved_by_admin_id`,
+`resolved_at`, `resolution_note` and `admin_user_id`; `user_id` is now optional (an admin-volume alert spans several members).
+
+### 6.7 Recoverable discrepancies
+
+`payments:audit-consistency` upserts each finding into `payment_discrepancies` (`type` = the check name, `coin_purchase_id` or
+`wallet_account_id`, `details` json with ids and amounts only, `detected_at`, `last_seen_at`, `status` open, acknowledged or resolved,
+`resolution`, `resolved_by_admin_id`, `resolved_at`). Each row has a non-null `subject_key` (`p:{purchase id}` or `w:{wallet id}`) with a
+unique index on (`type`, `subject_key`), so a finding exists once even for wallet findings (NULLs are distinct in the older unique
+index); the audit also tolerates losing an insert race. A finding the next run no longer sees is marked resolved with the resolution
+`cleared_by_audit` (never deleted), and one that comes back after that reopens. A finding a **person** resolved (or repaired) stays
+resolved while its facts are unchanged (`details_hash`; for a wallet it is the owner and the size of the gap between balance and
+ledger, so ordinary activity on a still-mismatched wallet is not news). When the facts change it reopens (`reopened_at`) and what was
+decided before is appended to `resolution_history` (json, never rewritten). Informational types (duplicate payments) are listed but
+never counted in the exit code, and follow the same resolved-while-unchanged rule. `payments:audit-consistency` takes a cache lock
+(`payments:audit-consistency`, 30 minutes), so a manual run and the scheduled run cannot overlap: the second is skipped with a message.
+
+An admin can acknowledge a finding or resolve it with a note. There is exactly one controlled repair, for the two classes that can be fixed
+through the existing idempotent paths:
+
+1. A purchase marked credited that has **no ledger credit**: the credit is posted with the normal ledger key `coin-purchase:{id}`, so it can
+   exist once only. It is refused (outcome `manual_review`) when a ledger entry with that key exists but differs, when the member's
+   coin wallet balance already differs from its ledger sum (the coins may already be in the balance), or when the purchase has any
+   refund or dispute history (status other than `paid`, `refunded_minor`, `coins_clawed_back` or `clawback_shortfall` above 0,
+   applied refund ids, a dispute status or `disputed_at`): the true balance history is unknown and a person decides through the
+   audited wallet adjustment.
+2. A purchase that is **not credited** but Razorpay shows as captured: the normal gateway-verified reconcile and settle path runs, under the
+   same purchase and wallet locks as a webhook, so a concurrent webhook and repair credit once (covered by a MySQL concurrency test).
+
+The audit entry records the purchase status, the number of ledger credits and the wallet balance before and after, plus the outcome. A second
+run of the repair is a no-op (`already_consistent`). A **wallet projection mismatch (balance differs from the ledger) is never
+repaired in the app**: a wallet adjustment (`wallets.adjust`) moves the balance and the ledger together, so it cannot close the gap.
+Acknowledge it, investigate outside the app, then resolve the finding with a note. A repair that cannot finish (Razorpay unreachable,
+`manual_review`, mode mismatch) credits nothing and leaves the finding open; the failed attempt is audited. An unexpected exception
+during a repair is reported, audited as `failed` (outcome `exception`, with the exception class only) and shown as an error message;
+the repair runs in its own transactions, so nothing is left half done.
+
+### 6.8 Fraud control configuration
+
+Set in `config/services.php` under `services.razorpay.fraud.*` (environment defaults below; the code falls back to the same defaults when a key is missing).
+Run `php artisan config:clear` (or `config:cache`) after a change.
+
+| Setting | Env | Default |
+|---|---|---|
+| `signature_failures.enabled` / `.threshold` / `.cooldown_minutes` | `RAZORPAY_FRAUD_SIGNATURE_ENABLED` / `_THRESHOLD` / `_COOLDOWN_MINUTES` | `true` / `5` / `60` |
+| `failed_payments.enabled` / `.threshold` / `.cooldown_minutes` | `RAZORPAY_FRAUD_FAILED_PAYMENTS_ENABLED` / `_THRESHOLD` / `_COOLDOWN_MINUTES` | `false` / `8` / `30` |
+| `order_burst.enabled` / `.threshold` / `.cooldown_minutes` | `RAZORPAY_FRAUD_ORDER_BURST_ENABLED` / `_THRESHOLD` / `_COOLDOWN_MINUTES` | `true` / `15` / `30` |
+| `recharge_frequency_24h.enabled` / `.threshold` | `RAZORPAY_FRAUD_RECHARGE_ENABLED` / `_THRESHOLD` | `true` / `6` |
+| `spend_after_large_credit.enabled` / `.large_credit_coins` / `.window_minutes` / `.spend_percent` | `RAZORPAY_FRAUD_SPEND_ENABLED` / `_LARGE_CREDIT_COINS` / `_WINDOW_MINUTES` / `_PERCENT` | `true` / `5000` / `15` / `80` |
+| `refunds_disputes_90d.enabled` / `.threshold` | `RAZORPAY_FRAUD_REFUNDS_ENABLED` / `_THRESHOLD` | `true` / `3` |
+| `admin_adjustment_volume.enabled` / `.threshold` | `RAZORPAY_FRAUD_ADMIN_VOLUME_ENABLED` / `_THRESHOLD` | `true` / `10` |
+| `admin_adjustment_large.enabled` / `.threshold_units` | `RAZORPAY_FRAUD_ADMIN_LARGE_ENABLED` / `_UNITS` | `true` / `10000` |
+
+The first four alert rules (failed orders, orders per hour, credited amount, signature failures) keep their `RAZORPAY_ALERT_*` thresholds.
+The signature rule keeps up to its threshold of failure rows per member per hour (the larger of the alert and the pause threshold).
 
 ## 7. Webhook behaviour and troubleshooting
 
@@ -353,6 +471,7 @@ back twice.
 | Events stay `pending` | Queue worker is down or not reading the same queue. | Start or restart the worker. Check `QUEUE_CONNECTION`. |
 | Events `failed`, purchases not credited | Job exception (for example a Razorpay outage or a config error). | Read `last_error`, fix the cause, then replay. |
 | `mode_mismatch` | Keys or `RAZORPAY_MODE` changed after orders were created in the other mode. | Restore the old mode for those orders, or handle them manually. Do not mix modes. |
+| `429` with `reason: payments_paused` on `POST /wallet/orders` | A fraud rule paused new orders for this member (section 6.5). Existing orders still verify and credit. | Wait for `retry_after`, or lift the pause on the webhook monitor (needs `payments.reconcile` and a recent MFA check). |
 | `429 Too Many Requests` on the webhook | More than 600 requests a minute from one IP. Behind a load balancer without `TRUSTED_PROXIES`, all traffic shares the proxy IP. | Set `TRUSTED_PROXIES` to the proxy's IP or CIDR. Never use `*`. |
 | Webhook `404` | Wrong path or missing `/api/v1`. | Use `/api/v1/payments/razorpay/webhook`. |
 | Razorpay shows the webhook as disabled | Razorpay retries non-2xx responses for 24 hours, then disables the webhook. | Fix the cause, then re-enable the webhook in the Dashboard. Reconciliation covers the gap. |
@@ -470,12 +589,14 @@ Live Mode verdict: **NOT READY** until every box below is checked and the owner 
 
 ## 12. Known limitations / owner decisions
 
-- **No admin MFA (SEC-02).** Admin sign-in is password only. Finance roles can refund and reconcile, so enable MFA and
-  require re-authentication for those roles before going live.
-- **TRUSTED_PROXIES is required (SEC-03).** The per-IP webhook throttle keys on the client IP. Behind a load balancer
-  or CDN without `TRUSTED_PROXIES`, every delivery shares the proxy's IP.
-- **`X-Client-Platform` is client-declared (SEC-04).** It selects platform rules but is not a security boundary. Bind
-  the platform to the token at issuance before enabling iOS separately from Android.
+- **Admin MFA (SEC-02, resolved 2026-12-01).** Admin sign-in requires mandatory TOTP MFA, and refunds, withdrawals,
+  wallet adjustments, payment configuration, exports and role changes require a recent re-check. See `docs/admin-mfa.md`.
+- **TRUSTED_PROXIES is required behind a proxy (SEC-03).** Payment rate limits key on `$request->ip()` plus the member
+  id; the webhook throttle keys on IP only. Behind a load balancer or CDN without `TRUSTED_PROXIES`, every request
+  shares the proxy's IP. Exact settings and the verification command are in section 12.1. Production verification is
+  PENDING until real infrastructure exists.
+- **`X-Client-Platform` is not a security boundary (SEC-04).** Every bearer-token request is one "mobile app" channel.
+  See section 12.2.
 - **Authorized payments on closed orders (N-05 residual).** The server never captures a payment on an expired order,
   but Razorpay keeps it authorized until its own auto-refund window. Use manual capture in the Razorpay Dashboard, or
   a short `RAZORPAY_ORDER_EXPIRY_MINUTES`, so a customer is not left with a hold.
@@ -484,3 +605,55 @@ Live Mode verdict: **NOT READY** until every box below is checked and the owner 
   webhook location.
 - **Reconcile cost.** Expired orders from the last 30 days are polled by `payments:reconcile-razorpay` (oldest
   reconciled first, bounded by `--limit` and `--budget`).
+
+### 12.1 Trusted proxies and client IP (SEC-03)
+
+Laravel resolves the client IP (`$request->ip()`) after `TrustConfiguredProxies`. Only peers listed in `TRUSTED_PROXIES`
+(exact IPs or CIDRs, comma-separated) may set `X-Forwarded-For`, `X-Forwarded-Proto` and `X-Forwarded-Port`.
+`X-Forwarded-Host` is never trusted. An `X-Forwarded-For` from any other peer is ignored, so a caller cannot dodge a
+rate limit by rotating that header. The payment limiters (`wallet-order`, shared by orders and demo purchases, `wallet-verify`,
+`wallet-failure`) each apply two limits: one per member and one per member plus that IP, so rotating IPs cannot raise the per-member cap. The webhook stays IP-only at 600 a minute because Razorpay may deliver
+from several addresses and the request is unauthenticated until the signature check.
+
+`*`, `**`, `REMOTE_ADDR` and any `/0` range are ignored on purpose, and in production the app logs a critical entry
+once per process. An empty `TRUSTED_PROXIES` trusts nothing.
+
+Exact production settings:
+
+| Topology | Setting |
+|---|---|
+| nginx and php-fpm on the same host, nginx is the public edge | Leave `TRUSTED_PROXIES` empty. php-fpm receives the real client address as `REMOTE_ADDR` through `fastcgi_params`, so there is no proxy to trust. Do not forward a client-supplied `X-Forwarded-For`. |
+| nginx on the same host in front of a separate app server that proxies back (reverse proxy to php over HTTP, or an app container) | `TRUSTED_PROXIES=127.0.0.1` (or the nginx container address) and nginx sets `proxy_set_header X-Forwarded-For $remote_addr;` (overwrite, not `$proxy_add_x_forwarded_for`) plus `X-Forwarded-Proto $scheme`. |
+| Load balancer with fixed addresses | `TRUSTED_PROXIES=<LB_IP_OR_CIDR>[,<LB_IP_OR_CIDR>...]`, the exact private addresses the app sees as `REMOTE_ADDR`. The LB must overwrite `X-Forwarded-For`. The firewall must block direct access to the app. |
+| Cloudflare or another CDN in front of the load balancer | List the CDN's published IPv4 and IPv6 ranges explicitly (and the load balancer in between, if any). Refresh them when the provider changes them. Laravel reads `X-Forwarded-For` only; `CF-Connecting-IP` is not used, so make sure the edge forwards the real client as the last untrusted hop in `X-Forwarded-For`. Block direct-to-origin traffic at the firewall. |
+| Platform with dynamic, unpublished edge IPs | Last resort: `TRUSTED_PROXIES_ALLOW_ALL=true`. It trusts whichever peer connects (`REMOTE_ADDR`). It is only safe when the app is unreachable except through that edge. It is off by default and logs a warning. Never set it on a host that is reachable directly. |
+
+Verify the configuration without changing anything:
+
+```
+php artisan security:check-deployment
+php artisan security:check-deployment --assume-production   # staging preflight
+```
+
+It reports `APP_ENV` and `APP_DEBUG`, wildcard, `/0` or malformed `TRUSTED_PROXIES` entries, an enabled
+`TRUSTED_PROXIES_ALLOW_ALL`, `SESSION_SECURE_COOKIE`, an `https` `APP_URL`, a non-`sync` queue, and (when Razorpay is
+enabled) `RazorpayClient::configurationIssues()` plus an `https` `RAZORPAY_BASE_URL`. It prints setting names only,
+never a secret value, and exits non-zero on any problem. Run it after every deploy.
+
+Production verification is PENDING until real infrastructure exists: the settings above are tested in code, but no
+proxy or load balancer has been exercised against them. After deploy, send a request through the real edge with a
+forged `X-Forwarded-For` and confirm the limiter still counts the real client.
+
+### 12.2 Client platform is not a security boundary (SEC-04)
+
+The `X-Client-Platform` header is declared by the caller, so it cannot gate payments. Token versus session decides the
+channel: a session request is the website; every bearer-token request is the single mobile app channel. A new
+mobile purchase therefore needs the Android gate (`RAZORPAY_ANDROID_ENABLED` and
+`GOOGLE_PLAY_ALTERNATIVE_BILLING_ENROLLED`) and the iOS gate (`RAZORPAY_IOS_ENABLED`) both open, whatever the header
+says. The Play `external_transaction_token` is required for every app order. The header is still read for display and
+analytics, and `coin_purchases.platform` stores what the app reported; it never widens access. Both mobile gates stay
+closed by default, and mobile Razorpay stays disabled.
+
+Enabling Android and iOS separately needs a signal the client cannot forge: Play Integrity (Android) and App Attest
+(iOS) attestation bound to the token at issuance. That is a separate future workstream, together with the Google Play
+billing work in section 10.

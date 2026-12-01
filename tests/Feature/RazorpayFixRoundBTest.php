@@ -176,7 +176,8 @@ final class RazorpayFixRoundBTest extends TestCase
 
     public function test_a_hundred_signature_failures_write_a_bounded_number_of_rows_and_log_lines(): void
     {
-        config(['services.razorpay.alerts.signature_failures_1h' => 3]);
+        // The order-pause rule would keep up to its own threshold of rows; this test is about the alert rule's bound alone.
+        config(['services.razorpay.alerts.signature_failures_1h' => 3, 'services.razorpay.fraud.signature_failures.enabled' => false]);
         [, , $purchase] = $this->orderedPurchase();
         $monitor = app(PaymentAnomalyService::class);
 
@@ -188,6 +189,35 @@ final class RazorpayFixRoundBTest extends TestCase
         $this->assertSame(3, substr_count((string) file_get_contents($this->paymentsLog), 'Checkout signature verification failed'));
         // The rule still fires at its threshold.
         $this->assertCount(1, $monitor->detect());
+    }
+
+    public function test_unresolved_alerts_are_listed_however_old_and_resolved_ones_are_not(): void
+    {
+        $make = fn (string $rule, string $status, int $daysAgo) => PaymentAlert::query()->create([
+            'user_id' => null, 'rule' => $rule, 'count' => 1, 'window_minutes' => 60, 'status' => $status,
+            'first_seen_at' => now()->subDays($daysAgo), 'last_seen_at' => now()->subDays($daysAgo),
+        ]);
+        $recent = $make('orders_1h', PaymentAlert::OPEN, 1);
+        $ancientOpen = $make('orders_1h', PaymentAlert::OPEN, 200);
+        $ancientAcknowledged = $make('failed_payments', PaymentAlert::ACKNOWLEDGED, 90);
+        $ancientResolved = $make('orders_1h', PaymentAlert::RESOLVED, 3);
+        $ancientPinned = $make('captured_after_expiry', PaymentAlert::OPEN, 100);
+        $this->loginAs('super-admin');
+        $ops = app(RazorpayOpsReportService::class);
+
+        $this->assertSame([$recent->id, $ancientAcknowledged->id, $ancientOpen->id], array_column($ops->alerts(), 'id'), 'Open and acknowledged, newest first, whatever their age.');
+        $this->assertSame([$ancientPinned->id], array_column($ops->pinnedAlerts(), 'id'));
+        $this->assertSame(['captured_after_expiry' => 1, 'failed_payments' => 1, 'orders_1h' => 2], $ops->alertCounts());
+        $this->assertSame(0, $ops->alertsMore());
+
+        // Past the 50 row limit the page says how many more there are, and the newest stay on top.
+        for ($i = 0; $i < 55; $i++) {
+            $make('orders_1h', PaymentAlert::OPEN, 0);
+        }
+        $this->assertCount(50, $ops->alerts());
+        $this->assertSame(8, $ops->alertsMore());
+        $this->assertSame(0, $ops->pinnedAlertsMore());
+        $this->get('/admin/payments/webhooks')->assertInertia(fn (Assert $page) => $page->has('alerts', 50)->where('alertsMore', 8)->where('pinnedAlertsMore', 0));
     }
 
     // ------------------------------------------------------------------ N-04

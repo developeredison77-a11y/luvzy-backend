@@ -130,6 +130,21 @@ final class FinancialMySqlRazorpayConcurrencyTest extends TestCase
         $this->assertCreditedOnce($user, $purchase, $paymentId);
     }
 
+    public function test_admin_repair_racing_a_webhook_credits_an_uncredited_captured_purchase_once(): void
+    {
+        [$user, $purchase, $paymentId] = $this->orderedPurchase();
+
+        $results = $this->race([
+            ['rzp-admin-repair', $this->gateway($purchase, $paymentId)],
+            ['rzp-webhook', $this->gateway($purchase, $paymentId) + ['event_id' => $this->eventId(), 'body' => $this->capturedBody($purchase, $paymentId)]],
+        ]);
+
+        // Whichever process wins credits it; the other sees the credit under the row lock (the repair reports the ledger as already consistent or credited).
+        $this->assertContains($results[0], ['ok:credited', 'ok:already_consistent', 'ok:duplicate_payment']);
+        $this->assertSame('ok:credited', $results[1]);
+        $this->assertCreditedOnce($user, $purchase, $paymentId);
+    }
+
     public function test_two_refund_processed_deliveries_of_the_same_refund_claw_back_once(): void
     {
         [$user, $purchase, $paymentId] = $this->orderedPurchase();

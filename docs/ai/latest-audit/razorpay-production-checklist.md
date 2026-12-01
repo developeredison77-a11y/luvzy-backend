@@ -63,7 +63,7 @@ This file is the gate list. Placeholders such as `<YOUR_...>` must be replaced o
 
 - [ ] Application DB user has least privilege (no `GRANT`, no `DROP`, no schema changes at runtime)
 - [ ] Migrations run by a separate deployment user, not the app user
-- [ ] Migrations applied in this order: `2026_11_30_000003`, `2026_11_30_000004`, `2026_12_01_000001`, `2026_12_01_000002`
+- [ ] Migrations applied in this order: `2026_11_30_000003`, `2026_11_30_000004`, `2026_12_01_000001`, `2026_12_01_000002`, then the final-round migrations `2026_12_02_000001` to `2026_12_02_000005`, `2026_12_03_000001`, `2026_12_04_000001` (section 20)
 - [ ] Production MySQL isolation level checked against the MySQL concurrency record (`razorpay-financial-concurrency.md`)
 - [ ] MySQL version recorded
 
@@ -194,3 +194,63 @@ Scheduler checks:
 - [ ] `SEC-04` `X-Client-Platform` client-declared; platforms kept off, or bound to token first
 - [ ] N-05 Razorpay-side authorization hold on expired orders accepted or mitigated by manual capture
 - [ ] Synthetic-database concurrency results accepted as evidence, or production-like MySQL test run
+
+## 20. Final hardening round additions (2026-12-01)
+
+Nothing below is checked. Each box needs evidence from the production host, or the owner's written approval where stated.
+
+### 20.1 Admin MFA rollout (SEC-02)
+
+- [ ] Owner approves the MFA rollout in writing. The code is FIXED AND VERIFIED, but the rollout date and the decision to accept residual risk are the owner's.
+- [ ] `ADMIN_MFA_ENFORCED` is unset or `true` in production. A `false` value is ignored outside `local` and `testing`, but do not set it anywhere else, so the config matches what happens.
+- [ ] `ADMIN_MFA_ISSUER` set to the name shown in authenticator apps.
+- [ ] Every administrator is told: at the next sign in they scan the QR code (or type the key), enter the first 6-digit code, and save the 10 recovery codes shown once.
+- [ ] Each administrator has 10 unused recovery codes under Security (check the count only). The stored values are hashes; never copy or print them.
+- [ ] Unlock runbook tested on staging: `php artisan admin:mfa-unlock <EMAIL>` lifts an attempt lock without a reset. It is audited as `admin.mfa.unlocked`.
+- [ ] Reset runbook tested on staging, both paths: the panel reset (needs `admins.mfa.reset`, a recent MFA check and a written reason) and `php artisan admin:mfa-reset <EMAIL>` for break-glass.
+- [ ] Before any reset, the person is identified out of band, and they enrol at once. A reset is trust on first use (`docs/admin-mfa.md`).
+- [ ] Log alerting points at three lines: `Admin MFA lockout` (warning), `Admin MFA reset` (warning) and `Admin MFA enrolment completed` (notice). There is no email channel for these.
+- [ ] `APP_KEY` rotation plan includes "every administrator regenerates recovery codes the same day" (`docs/admin-mfa.md`).
+
+### 20.2 Deployment security check
+
+- [ ] `php artisan security:check-deployment` runs on the production host after every deploy and exits 0.
+- [ ] `php artisan security:check-deployment --assume-production` runs on staging before go-live. Its output shows setting names only; no secret value is printed.
+
+### 20.3 Trusted proxies (SEC-03)
+
+Set `TRUSTED_PROXIES` to the exact value for the hosting option. The table is in `docs/razorpay-integration.md` section 12.1.
+
+- [ ] nginx and php-fpm on one host, nginx is the public edge: leave `TRUSTED_PROXIES` empty.
+- [ ] nginx in front of a separate app server or container: `TRUSTED_PROXIES=127.0.0.1` (or the nginx container address). nginx sets `X-Forwarded-For $remote_addr` (overwrite, not append).
+- [ ] Load balancer with fixed addresses: `TRUSTED_PROXIES=<LB_IP_OR_CIDR>` with the exact addresses the app sees as `REMOTE_ADDR`. The load balancer overwrites `X-Forwarded-For`, and the firewall blocks direct access to the app.
+- [ ] Cloudflare or another CDN: list the CDN's published IPv4 and IPv6 ranges explicitly, refresh them when the provider changes them, and block direct-to-origin traffic.
+- [ ] Dynamic edge IPs only: `TRUSTED_PROXIES_ALLOW_ALL=true` as a last resort, and only if the app is unreachable except through that edge.
+- [ ] Never `*`, `**`, `REMOTE_ADDR` or a `/0` range. The app ignores them and logs a critical entry in production.
+- [ ] Verified through the real edge: a request with a forged `X-Forwarded-For` does not reset the payment limiter. Until this box is checked, SEC-03 stays open.
+
+### 20.4 Fraud controls (`RAZORPAY_FRAUD_*`)
+
+- [ ] Owner reviews the thresholds under `services.razorpay.fraud` in `config/services.php` before go-live. Any `RAZORPAY_FRAUD_*` override is set on purpose and recorded.
+- [ ] Order pauses: `signature_failures` (ON, threshold 5, cooldown 60 min) and `order_burst` (ON, threshold 15, cooldown 30 min) are reviewed as they stand.
+- [ ] `failed_payments` stays OFF unless the owner signs off on `RAZORPAY_FRAUD_FAILED_PAYMENTS_ENABLED=true`.
+- [ ] Alerts (recharge frequency, spend after a large credit, refunds and disputes in 90 days, admin adjustments) are reviewed daily on the payments monitoring pages.
+- [ ] A named owner for the review workflow: acknowledge and resolve alerts, lift restrictions, acknowledge, resolve and repair discrepancies. Every action needs recent MFA and writes an audit entry.
+- [ ] Repair is used only for the two classes it covers. A wallet balance mismatch is investigated and resolved with a note, never auto-repaired.
+
+### 20.5 Razorpay Dashboard webhook
+
+- [ ] The webhook secret is set in the Dashboard webhook entry. Observed failure: an entry saved with "Secret: Not provided" sent UNSIGNED deliveries. They were rejected with `400` and not stored, as designed. Fix the entry, then run `php artisan payments:reconcile-razorpay` to recover credits (`docs/razorpay-integration.md` section 8.1).
+- [ ] The Dashboard secret equals `RAZORPAY_WEBHOOK_SECRET` on the server. Never print either value.
+- [ ] Live Mode has its own webhook entry and secret, separate from Test Mode.
+- [ ] A Dashboard test delivery returns 2xx, and the delivery log shows it.
+- [ ] The Test Mode zrok webhook entry is deleted or disabled after testing. The zrok share is stopped and the isolated webhook gateway on port 8020 is no longer running.
+
+### 20.6 How the other boxes change
+
+- Section 1, SEC-02 owner decision: open until 20.1 is accepted in writing.
+- Section 16, "Admin login protected by MFA (SEC-02)": code side done. Tick only after 20.1.
+- Section 16, step-up for finance roles: done in code (`admin.mfa.recent`). Tick after 20.1 on staging.
+- Section 18, "Real Razorpay webhook delivery verified": Test Mode PASS (REAL), see `razorpay-test-mode-verification.md` section 7. Live Mode still needs its own delivery check after go-live approval.
+- Section 19, SEC-03: stays unchecked until 20.3 is verified through the real edge.
+- Section 19, SEC-04: accepted only while mobile Razorpay is disabled. Mobile enablement needs device attestation first.

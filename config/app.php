@@ -106,6 +106,13 @@ return [
     'trusted_proxies' => array_values(array_filter(array_map('trim', explode(',', (string) env('TRUSTED_PROXIES', ''))))),
 
     /*
+    | Explicit opt-in (TRUSTED_PROXIES_ALLOW_ALL=true) to trust X-Forwarded-For from whichever peer connects, for a platform whose
+    | edge IPs are dynamic. Unsafe if the app is reachable directly. Off by default; see docs/razorpay-integration.md.
+    */
+
+    'trusted_proxies_allow_all' => (bool) env('TRUSTED_PROXIES_ALLOW_ALL', false),
+
+    /*
     | Extra hosts accepted in the Host header (staging/production only), comma-separated in TRUSTED_HOSTS, in addition to the APP_URL host.
     */
 

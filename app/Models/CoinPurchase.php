@@ -49,6 +49,7 @@ final class CoinPurchase extends Model
             'duplicate_payment_ids' => 'array',
             'paid_at' => 'immutable_datetime',
             'disputed_at' => 'immutable_datetime',
+            'last_refund_at' => 'immutable_datetime',
             'play_external_transaction_token' => 'encrypted',
             'play_reported_at' => 'immutable_datetime',
             'reconciled_at' => 'immutable_datetime',

@@ -122,3 +122,22 @@
 - Open for lead: final judge verdict and "Ratings and verdict" section; round-B items marked "Pending final review"; confirm round labels (checkpoint says SEC-01/SEC-05/HARD-1 are round A, test names say round B); reconcile registry totals ("medium 7, low ~13") with the row count (medium 6, low 14, high 1).
 - Matrix rows that cite only a test class were not re-read in test source; check before judge.
 - Nothing committed or pushed. Live Mode not approved. Real Razorpay webhook delivery still BLOCKED (owner: zrok + Dashboard).
+
+## 2026-12-01 Razorpay final hardening round (docs only)
+
+- Records updated: `razorpay-security-issues.md` (new section 4, final hardening register: SEC-02, SEC-03, SEC-04, fraud controls,
+  discrepancy workflow, INC-1, SO-1), `razorpay-test-mode-verification.md` (new section 7: REAL provider-originated webhook
+  delivery; section 4 marked superseded), `razorpay-verification-matrix.md` (new section 16), `razorpay-production-checklist.md`
+  (section 20, and the migration list in section 7), `razorpay-security-audit.md` (new section 10, rating methodology; section 9
+  marked as the round 3 record).
+- New: `codex-review-handoff.md` (independent Codex review brief for SO-1, with 10 functions, questions and test commands).
+- Status: SEC-02 FIXED AND VERIFIED; SEC-03 FIXED IN CODE, PRODUCTION VERIFICATION PENDING; SEC-04 FIXED (single app channel);
+  real webhook delivery PASS (REAL, Test Mode); SO-1 BLOCKED (Codex handoff ready); overall release NOT READY.
+- Code checked by grep before writing: config keys in `config/admin.php`, `config/services.php`, `config/app.php`; routes in
+  `routes/web.php`, `routes/api_wallet.php`, `routes/console.php`; commands in `app/Console/Commands/`; test classes under
+  `tests/Feature` and `tests/Feature/Admin`.
+- Open for lead: commit hashes (`<COMMIT_PENDING>` placeholders in security-issues section 4 and codex-review-handoff); final
+  ratings (round 4); Dashboard delivery-log entries and event ids for orders #33 to #35 (not recorded in the checkpoint);
+  operator guide `docs/razorpay-integration.md` still says "No admin MFA (SEC-02)" (section 12) and lists a `wallet-demo-purchase`
+  limiter that the code does not define (routes use `wallet-order`); not edited in this round.
+- Nothing committed or pushed. No `.env` opened. No secret values written.

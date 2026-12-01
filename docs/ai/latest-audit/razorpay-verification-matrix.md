@@ -6,6 +6,8 @@ Status: `PASS`, `FIXED AND VERIFIED`, `FAIL`, `BLOCKED`, `NOT TESTED`, `OUT OF S
 Evidence names are test classes that exist under `luvzy-backend/tests/Feature`, or command results from the registry.
 Citations verified by grep on 2026-12-01.
 
+Section 16 (final hardening round) supersedes the SEC-02, SEC-03, SEC-04 and real-webhook rows in sections 5, 8, 9 and 14.
+
 ## Section 3: amount integrity
 
 | Requirement | Status | Evidence |
@@ -161,3 +163,80 @@ Citations verified by grep on 2026-12-01.
 | Flutter analyze | PASS | Only the pre-existing `assets/video` warning (ENV-1). |
 | Flutter tests | PASS | 277 passed; one `chat_test` polling flake passes alone. |
 | Flutter Play token kept out of the credit transaction and hidden from serialization | FIXED AND VERIFIED | RZP-S3 (decrypt moved out of credit transaction, `$hidden`): `RazorpayReviewFixesTest`. |
+
+## Section 16: final hardening round (2026-12-01)
+
+Test classes are under `luvzy-backend/tests/Feature` (`Admin/` for the admin ones). Checked by grep on 2026-12-01.
+Status values as in the register. `PASS` rows cite a real run or a code check; see the evidence column.
+
+### 16.1 Admin MFA and step-up (SEC-02)
+
+| Requirement | Status | Evidence |
+|---|---|---|
+| Every administrator needs TOTP after the password; no password-only panel access | FIXED AND VERIFIED | `Admin/AdminMfaTest` (`test_unenrolled_admin_is_forced_to_setup_and_blocked_everywhere_else`, `test_challenge_is_required_after_login_and_success_regenerates_the_session`, `test_remember_me_does_not_bypass_mfa`) |
+| Enrolment secret bound to the browser session; first confirmed enrolment wins | FIXED AND VERIFIED | `Admin/AdminMfaTest` (`test_every_session_enrolling_gets_its_own_secret_and_every_setup_view_is_audited`, `test_the_enrolment_that_confirms_first_wins_and_the_other_session_cannot_overwrite_it`; review fix N1) |
+| Recovery codes hashed, single use, shown once | FIXED AND VERIFIED | `Admin/AdminMfaTest` (`test_setup_confirmation_enables_mfa_and_shows_recovery_codes_once`, `test_recovery_code_works_exactly_once`, `test_step_up_accepts_a_recovery_code_once_and_audits_it`) |
+| TOTP replay prevented | FIXED AND VERIFIED | `Admin/AdminMfaTest` (`test_replay_of_the_same_or_an_older_time_step_is_rejected`) |
+| Attempt limits per administrator and IP, and IP-independent, with escalating lockout (24 h cap) | FIXED AND VERIFIED | `Admin/AdminMfaTest` (`test_failures_spread_over_many_ips_still_lock_the_account_and_raise_an_alert`, `test_lockouts_escalate_and_a_success_resets_them`, `test_slow_guessing_over_a_day_raises_an_alert_and_then_locks_the_account`; review fix M1) |
+| Step-up `admin.mfa.recent` (10 min) on money, config, export, role, MFA-reset and payout-details routes | FIXED AND VERIFIED | `Admin/AdminStepUpCompletenessTest`, `Admin/AdminMfaTest` (`test_sensitive_actions_need_recent_mfa_and_the_window_expires`, `test_payout_details_need_a_recent_check`; review fix M2) |
+| A new `admin.*` route without the MFA check, or a sensitive route without step-up, fails the build | FIXED AND VERIFIED | `Admin/AdminStepUpCompletenessTest`, `Admin/AdminMfaTest` (`test_every_admin_route_is_behind_mfa_and_the_sensitive_ones_need_step_up`) |
+| Permission check runs before the step-up (403, not a code prompt) | FIXED AND VERIFIED | `Admin/AdminMfaTest` (`test_admins_without_the_permission_get_403_before_any_code_prompt`) |
+| Enforcement switch ignored outside `local` and `testing` | FIXED AND VERIFIED | `Admin/AdminMfaTest` (`test_only_local_and_testing_can_switch_mfa_off`, `test_production_enforces_mfa_even_when_the_flag_is_off`); `DeploymentSecurityCheckTest` (`test_the_mfa_flag_is_ignored_with_a_warning_outside_local_and_testing`) |
+| Deployment check fails when MFA would not be enforced | FIXED AND VERIFIED | `DeploymentSecurityCheckTest` (`test_a_deployment_where_admin_mfa_would_not_be_enforced_fails`) |
+| Lost MFA: reset hierarchy (no self reset; only a super admin resets a super admin); CLI reset and unlock | FIXED AND VERIFIED | `Admin/AdminMfaTest` (`test_admin_cannot_reset_their_own_mfa`, `test_only_a_super_admin_can_reset_a_super_admins_mfa`, `test_super_admin_reset_needs_permission_step_up_reason_and_ends_target_sessions`, `test_cli_break_glass_reset`, `test_cli_unlock_lifts_the_attempt_lock_confirms_and_is_audited`) |
+| Responses for MFA, recovery codes and bank details sent `no-store`; history encrypted and cleared | FIXED AND VERIFIED | `Admin/AdminMfaTest` (`test_pages_with_secrets_are_not_cacheable_and_history_is_encrypted_then_cleared`); `docs/admin-mfa.md` |
+| Real browser: forced setup, recovery codes, second session to challenge | PASS | Browser run, `razorpay-test-mode-verification.md` section 7 |
+
+### 16.2 Proxies, client IP and client platform (SEC-03, SEC-04)
+
+| Requirement | Status | Evidence |
+|---|---|---|
+| `TRUSTED_PROXIES` accepts exact IPs or CIDRs; wildcard and `/0` refused | FIXED IN CODE | `PaymentProxyThrottleTest` (`test_allow_all_is_an_explicit_opt_in_and_a_wildcard_alone_is_never_trusted`) |
+| Forwarded headers from an untrusted peer ignored (no limit dodge) | FIXED IN CODE | `PaymentProxyThrottleTest` (`test_forwarded_for_from_an_untrusted_peer_cannot_dodge_the_order_throttle`) |
+| Payment limiters per member and per member plus resolved IP | FIXED IN CODE | `PaymentProxyThrottleTest` (`test_payment_limiters_have_a_per_member_limit_and_a_per_member_and_resolved_ip_limit`) |
+| Webhook throttle IP-only, 600 a minute | FIXED IN CODE | `PaymentProxyThrottleTest` (`test_the_webhook_throttle_is_ip_only_and_600_a_minute`) |
+| Production deployment settings checked, no secret printed | FIXED AND VERIFIED | `DeploymentSecurityCheckTest` (`test_good_production_settings_pass_and_no_secret_is_printed`) |
+| Production verification through a real edge | BLOCKED (deployment) | Needs the production proxy or load balancer. Not done. |
+| `X-Client-Platform` cannot widen access (every header variant) | FIXED | `RazorpayMatrixTest` (`test_app_tokens_cannot_pose_as_the_website_or_a_disabled_platform_through_the_header`, `test_no_header_variant_opens_the_app_channel_while_either_mobile_gate_is_closed`) |
+| Mobile Razorpay stays disabled | PASS | `services.razorpay.android` and `ios` default `false`; `RazorpayClient::unavailableReason` |
+
+### 16.3 Fraud controls and review workflow (FRAUD-1 to FRAUD-3)
+
+| Requirement | Status | Evidence |
+|---|---|---|
+| Signature-failure pause at threshold, not below | FIXED AND VERIFIED | `PaymentFraudControlsTest` (`test_signature_failures_pause_new_orders_at_the_threshold_and_not_below`) |
+| `failed_payments` rule off by default | FIXED AND VERIFIED | `PaymentFraudControlsTest` (`test_failed_payments_rule_is_off_by_default_and_pauses_at_its_threshold_when_enabled`) |
+| Order burst pause, cooldown end, no recount of old orders | FIXED AND VERIFIED | `PaymentFraudControlsTest` (`test_order_burst_pauses_at_the_threshold_ends_after_the_cooldown_and_does_not_recount_old_orders`) |
+| A pause never blocks verify, webhook credit, spending or replays | FIXED AND VERIFIED | `PaymentFraudControlsTest` (`test_a_restriction_never_blocks_verify_or_webhook_crediting_or_spending_and_replays_are_not_new_orders`) |
+| Lifting a restriction needs the permission and recent MFA | FIXED AND VERIFIED | `PaymentFraudControlsTest` (`test_an_admin_can_lift_a_restriction_only_with_the_permission_and_a_recent_mfa_check`) |
+| Every review action route needs recent MFA | FIXED AND VERIFIED | `PaymentFraudControlsTest` (`test_every_review_action_route_needs_a_recent_mfa_check`) |
+| Recharge-frequency alert at threshold | FIXED AND VERIFIED | `PaymentFraudControlsTest` (`test_abnormal_recharge_frequency_raises_an_alert_at_the_threshold_only`) |
+| Spend right after a large credit alerts; one alert per credit | FIXED AND VERIFIED | `PaymentFraudControlsTest` (`test_spending_right_after_a_large_credit_raises_an_alert_but_not_when_slow_or_small`, `test_one_large_credit_raises_at_most_one_spend_alert_across_hourly_runs_and_a_resolved_one_stays_resolved`) |
+| Refunds and disputes in 90 days alert, including Dashboard refunds | FIXED AND VERIFIED | `PaymentFraudControlsTest` (`test_repeated_refunds_or_disputes_in_ninety_days_raise_an_alert`, `test_refunds_made_in_the_razorpay_dashboard_without_a_local_refund_row_are_counted`) |
+| Admin adjustment volume and single large adjustment alert, with the acting admin | FIXED AND VERIFIED | `PaymentFraudControlsTest` (`test_unusual_admin_adjustments_alert_with_the_acting_admin_for_volume_and_for_a_single_large_one`) |
+| Alerts acknowledged and resolved, audited; resolved alert does not return unless worse | FIXED AND VERIFIED | `PaymentFraudControlsTest` (`test_acknowledging_and_resolving_an_alert_is_audited_and_a_resolved_alert_does_not_come_back_unless_it_gets_worse`) |
+| Members see no alert detail | FIXED AND VERIFIED | `PaymentFraudControlsTest` (`test_the_monitor_page_lists_alerts_and_active_restrictions_for_admins_only_and_members_see_no_alert_detail`) |
+| Monitoring only: nothing blocked except the order pause | PASS | Design; `PaymentRestrictionService` |
+
+### 16.4 Discrepancies and controlled repair (DISC-1, DISC-2)
+
+| Requirement | Status | Evidence |
+|---|---|---|
+| Audit upserts findings, marks gone ones `cleared_by_audit`, reopens without touching money | FIXED AND VERIFIED | `PaymentDiscrepancyWorkflowTest` (`test_the_audit_upserts_findings_marks_gone_ones_cleared_by_audit_and_reopens_them_without_touching_money`) |
+| One finding per type and subject; two audits cannot overlap | FIXED AND VERIFIED | `PaymentDiscrepancyWorkflowTest` (`test_findings_are_unique_per_type_and_subject_and_two_audits_cannot_overlap`) |
+| Wallet balance mismatch never auto-repaired; acknowledge and resolve with a note | FIXED AND VERIFIED | `PaymentDiscrepancyWorkflowTest` (`test_a_wallet_balance_mismatch_is_never_auto_repaired_and_can_be_acknowledged_and_resolved_with_a_note`) |
+| Repair never credits a refunded or disputed purchase (`manual_review`) | FIXED AND VERIFIED | `PaymentDiscrepancyWorkflowTest` (`test_repair_never_credits_a_refunded_or_disputed_purchase_whose_ledger_credit_is_missing`) |
+| Missing ledger credit restored exactly once, audited before and after | FIXED AND VERIFIED | `PaymentDiscrepancyWorkflowTest` (`test_repair_restores_a_missing_ledger_credit_exactly_once_and_audits_before_and_after`) |
+| Captured-but-uncredited purchase credited once through normal settlement | FIXED AND VERIFIED | `PaymentDiscrepancyWorkflowTest` (`test_repair_credits_a_captured_but_uncredited_purchase_exactly_once_through_the_normal_settlement`) |
+| Gateway outage during repair credits nothing | FIXED AND VERIFIED | `PaymentDiscrepancyWorkflowTest` (`test_a_gateway_outage_during_repair_credits_nothing_and_leaves_the_finding_open`) |
+| Unexpected failure during repair audited, no partial state | FIXED AND VERIFIED | `PaymentDiscrepancyWorkflowTest` (`test_an_unexpected_failure_during_repair_is_audited_as_failed_and_leaves_no_partial_state`) |
+| Resolving needs the permission | FIXED AND VERIFIED | `PaymentDiscrepancyWorkflowTest` (`test_resolving_needs_the_permission`) |
+
+### 16.5 Real webhook delivery
+
+| Requirement | Status | Evidence |
+|---|---|---|
+| Provider-originated webhook reaches the local stack and is processed | PASS (REAL) | `razorpay-test-mode-verification.md` section 7: orders #33, #34, #35, refund on #33, provider redelivery on #36, scheduler run |
+| Unsigned provider delivery rejected | PASS (REAL) | Same section: first deliveries with no Dashboard secret, `400`, nothing stored |
+| Provider redelivery of the same event id stored and credited once | PASS (REAL) | Same section: event id `U6fYJKjJ1DmKuj`, order #36 |
+| Physical Android device | BLOCKED | Owner phone unavailable. Android Razorpay disabled by design. |

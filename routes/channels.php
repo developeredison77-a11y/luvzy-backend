@@ -1,8 +1,10 @@
 <?php
 
 use App\Events\AdminContactRequestsUpdated;
+use App\Http\Middleware\EnsureAdminSessionIsCurrent;
 use App\Models\AdminUser;
 use App\Models\User;
+use App\Services\Admin\AdminMfaService;
 use App\Services\Legal\HostTermsService;
 use Illuminate\Support\Facades\Broadcast;
 
@@ -23,6 +25,15 @@ Broadcast::channel('App.Members.{role}', function ($user, $role) {
 });
 
 // Admin panel: only active admins who manage contact requests (admin session guard, see routes/web.php).
+// A password-only session is not enough: it must have passed MFA (when enforced) and still match the admin's password.
 Broadcast::channel(AdminContactRequestsUpdated::CHANNEL, function ($admin) {
-    return $admin instanceof AdminUser && $admin->hasPermission('support.manage');
+    if (! $admin instanceof AdminUser || ! $admin->hasPermission('support.manage')) {
+        return false;
+    }
+    $request = request();
+    if (! EnsureAdminSessionIsCurrent::sessionIsCurrent($request, $admin)) {
+        return false;
+    }
+
+    return ! AdminMfaService::enforced() || app(AdminMfaService::class)->sessionVerified($request, $admin);
 }, ['guards' => ['admin']]);

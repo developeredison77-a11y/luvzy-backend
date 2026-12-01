@@ -16,7 +16,7 @@ final class ClientPlatform
 
     public const IOS = 'ios';
 
-    /** A session request is the website. A token request is the app: `ios` only when `X-Client-Platform: ios`, else `android`. */
+    /** Informational only (analytics, UI, stored purchase.platform): never a security boundary, the header is client-declared. Token vs session decides the channel; for payment eligibility every token request is the one "mobile app" channel (see RazorpayClient::unavailableReason). A session request is the website. A token request reports `ios` only when `X-Client-Platform: ios`, else `android`. */
     public static function fromRequest(Request $request): string
     {
         if (! $request->user()?->currentAccessToken() instanceof PersonalAccessToken) {

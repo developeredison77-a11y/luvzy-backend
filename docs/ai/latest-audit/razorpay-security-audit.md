@@ -158,6 +158,8 @@ network controls, third-party services and unreviewed code paths are not covered
 
 ## 9. Ratings and verdict
 
+> Superseded for the final hardening round by section 10. The table below is the round 3 record and is kept unchanged.
+
 Final judge round 3 (2026-12-01): **PASS** for the payment-audit deliverable (rounds 1 and 2 were NEEDS-FIX; all items fixed).
 
 | Area | /10 | Evidence (summary) |
@@ -180,3 +182,29 @@ Verdicts:
 - Payment integration, Live Mode: **NOT READY**.
 - Overall LUVZY release: **NOT READY** (unrelated blockers: Agora staging, release signing, legal text, phone testing; plus Live payments).
 - The 9.5/10 target is **not met**: ratings are capped by owner decisions (SEC-02 MFA), blocked external verification (real webhook delivery, device, cross-model review) and disabled mobile payments. No PCI DSS compliance is claimed.
+
+## 10. Rating methodology (2026-12-01)
+
+The final hardening round rates three things separately. One combined score hides the difference between a Test Mode website
+and a mobile billing path that is switched off.
+
+**(a) Website Razorpay payment security.** Scope: the website Standard Checkout on `/wallet`, the wallet API it calls, the
+Razorpay webhook, the payments monitoring and admin review workflow, and the scheduled reconciliation. Mobile billing is
+OUT OF SCOPE for this rating, because mobile Razorpay is intentionally disabled on Android and iOS (both gates closed by
+default, SEC-04). Evidence: sections 4 to 9 of this audit, the final hardening register
+(`razorpay-security-issues.md`, section 4), the verification matrix (section 16) and the Test Mode record (section 7).
+
+**(b) Mobile billing readiness.** Scope: the Android and iOS Razorpay paths. Status: NOT READY. Razorpay is off on both
+platforms by design. Google Play alternative billing enrolment and the external transaction reporter are not done
+(`payments:report-play-external-transactions` is not scheduled and not implemented), no physical device run has happened,
+and the Flutter clean APK build fails on the missing `assets/video/` path (ENV-1).
+
+**(c) Overall production readiness.** Scope: everything needed to take payments live and run the platform. Status: NOT READY.
+Live Mode is not configured. The production checklist (`razorpay-production-checklist.md`, sections 1 to 20) is unchecked.
+SEC-03 needs production verification through the real edge. SEC-02 needs the owner's rollout approval. The overall LUVZY
+release also has unrelated blockers (Agora staging, release signing, legal text, phone testing; see `handoff.md`).
+
+What changed from round 3: real provider-originated webhook delivery is PASS on Test Mode (REAL), admin MFA and step-up are in
+code, and the fraud controls and discrepancy workflow are in code. The mobile billing status is unchanged: still disabled and NOT READY.
+
+Final ratings: filled by the lead after the final judge (round 4).

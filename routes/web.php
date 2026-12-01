@@ -3,6 +3,7 @@
 use App\Http\Controllers\Admin\AdminAuditController;
 use App\Http\Controllers\Admin\AdminAuthController;
 use App\Http\Controllers\Admin\AdminManagementController;
+use App\Http\Controllers\Admin\AdminMfaController;
 use App\Http\Controllers\Admin\AdminPasswordResetController;
 use App\Http\Controllers\Admin\CallSessionController;
 use App\Http\Controllers\Admin\CoinPackageController;
@@ -13,6 +14,7 @@ use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\HostCallPlanController;
 use App\Http\Controllers\Admin\NotificationCampaignController;
 use App\Http\Controllers\Admin\NotificationTemplateController;
+use App\Http\Controllers\Admin\PaymentReviewController;
 use App\Http\Controllers\Admin\PaymentWebhookController;
 use App\Http\Controllers\Admin\ProfileImageReviewController;
 use App\Http\Controllers\Admin\SpotlightController;
@@ -38,8 +40,27 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
     Route::post('/password/email', [AdminPasswordResetController::class, 'sendLink'])->middleware('throttle:admin-login')->name('password.email');
     Route::get('/password/reset/{token}', [AdminPasswordResetController::class, 'edit'])->name('password.reset');
     Route::post('/password/reset', [AdminPasswordResetController::class, 'reset'])->middleware('throttle:admin-login')->name('password.update');
-    Route::middleware(['auth:admin', EnsureAdminSessionIsCurrent::class])->group(function (): void {
+    // Signed in with a password: logout and the MFA enrolment/challenge pages, which must stay reachable before MFA passes.
+    // The MFA POST routes share the named throttle `admin-mfa`, so other admin traffic cannot use up their budget (or the reverse).
+    Route::middleware(['auth:admin', EnsureAdminSessionIsCurrent::class, 'admin.mfa:session'])->group(function (): void {
         Route::post('/logout', [AdminAuthController::class, 'destroy'])->name('logout');
+        Route::middleware('admin.no-store')->group(function (): void {
+            Route::get('/mfa/setup', [AdminMfaController::class, 'setup'])->name('mfa.setup');
+            Route::post('/mfa/setup', [AdminMfaController::class, 'confirmSetup'])->middleware('throttle:30,1,admin-mfa')->name('mfa.setup.confirm');
+            Route::get('/mfa/challenge', [AdminMfaController::class, 'challenge'])->name('mfa.challenge');
+            Route::post('/mfa/challenge', [AdminMfaController::class, 'verifyChallenge'])->middleware('throttle:30,1,admin-mfa')->name('mfa.challenge.verify');
+        });
+    });
+    // Every other admin page needs a passed MFA check (admin.mfa); `admin.mfa.recent` adds step-up on sensitive actions.
+    Route::middleware(['auth:admin', EnsureAdminSessionIsCurrent::class, 'admin.mfa'])->group(function (): void {
+        Route::middleware('admin.no-store')->group(function (): void {
+            Route::get('/mfa/confirm', [AdminMfaController::class, 'confirm'])->name('mfa.confirm');
+            Route::post('/mfa/confirm', [AdminMfaController::class, 'verifyConfirm'])->middleware('throttle:30,1,admin-mfa')->name('mfa.confirm.verify');
+            Route::get('/mfa/recovery-codes', [AdminMfaController::class, 'recoveryCodes'])->name('mfa.recovery-codes');
+            Route::post('/mfa/recovery-codes', [AdminMfaController::class, 'acknowledgeRecoveryCodes'])->name('mfa.recovery-codes.acknowledge');
+            Route::get('/security', [AdminMfaController::class, 'security'])->name('security');
+            Route::post('/security/recovery-codes', [AdminMfaController::class, 'regenerateRecoveryCodes'])->middleware('admin.mfa.recent')->name('security.recovery-codes');
+        });
         // Private channel auth for the admin panel's realtime updates (members use /api/broadcasting/auth).
         Route::post('/broadcasting/auth', fn (Request $request) => str_starts_with((string) $request->input('channel_name'), 'private-Admin.') ? Broadcast::auth($request) : abort(403))->middleware('throttle:60,1')->name('broadcasting.auth');
         Route::get('/', fn () => redirect()->route('admin.dashboard'))->name('home');
@@ -56,7 +77,7 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
         Route::middleware('admin.permission:users.view')->group(function (): void {
             Route::get('/users', [UserController::class, 'index'])->name('users.index');
             Route::get('/hosts', [UserController::class, 'hosts'])->name('hosts.index');
-            Route::post('/users/export', [UserController::class, 'export'])->middleware('admin.permission:exports.create')->name('users.export');
+            Route::post('/users/export', [UserController::class, 'export'])->middleware(['admin.permission:exports.create', 'admin.mfa.recent'])->name('users.export');
             Route::patch('/users/order', [UserController::class, 'reorder'])->middleware('admin.permission:users.update')->name('users.order');
             Route::get('/users/{user}', [UserController::class, 'show'])->whereNumber('user')->name('users.show');
             Route::get('/users/{user}/profile-image', [UserController::class, 'profileImage'])
@@ -69,10 +90,10 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
             Route::get('/bookings/{booking}', [SpotlightController::class, 'show'])->whereNumber('booking')->name('bookings.show');
             Route::get('/girls', [SpotlightController::class, 'searchGirls'])->middleware(['admin.permission:spotlight.calendar.manage', 'throttle:30,1'])->name('girls.search');
             Route::post('/featured-girls', [SpotlightController::class, 'featureGirl'])->middleware('admin.permission:spotlight.calendar.manage')->name('featured-girls.store');
-            Route::post('/settings', [SpotlightController::class, 'updateSettings'])->middleware('admin.permission:spotlight.settings.manage')->name('settings');
+            Route::post('/settings', [SpotlightController::class, 'updateSettings'])->middleware(['admin.permission:spotlight.settings.manage', 'admin.mfa.recent'])->name('settings');
             Route::post('/calendar/blocks', [SpotlightController::class, 'block'])->middleware('admin.permission:spotlight.calendar.manage')->name('calendar.block');
             Route::delete('/calendar/blocks/{date}/{gender}', [SpotlightController::class, 'unblock'])->where('gender', 'boy|girl')->middleware('admin.permission:spotlight.calendar.manage')->name('calendar.unblock');
-            Route::patch('/bookings/{booking}/cancel', [SpotlightController::class, 'cancel'])->middleware(['admin.permission:spotlight.cancel', 'admin.permission:spotlight.refund'])->name('bookings.cancel');
+            Route::patch('/bookings/{booking}/cancel', [SpotlightController::class, 'cancel'])->middleware(['admin.permission:spotlight.cancel', 'admin.permission:spotlight.refund', 'admin.mfa.recent'])->name('bookings.cancel');
         });
         Route::middleware(['admin.permission:users.view', 'admin.permission:users.update', 'admin.permission:users.profile.view'])->group(function (): void {
             Route::get('/users/{user}/edit', [UserController::class, 'edit'])->whereNumber('user')->name('users.edit');
@@ -103,8 +124,8 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
         Route::patch('/users/{user}/presence', [UserController::class, 'updatePresence'])->whereNumber('user')->middleware('admin.permission:users.update')->name('users.presence');
         Route::patch('/users/{user}/verification', [UserController::class, 'updateVerification'])->whereNumber('user')->middleware('admin.permission:users.update')->name('users.verification');
         Route::patch('/users/{user}/notifications', [UserController::class, 'updateNotifications'])->whereNumber('user')->middleware('admin.permission:users.update')->name('users.notifications');
-        Route::patch('/users/{user}/coin-spending', [UserController::class, 'updateCoinSpending'])->whereNumber('user')->middleware('admin.permission:wallets.adjust')->name('users.coin-spending');
-        Route::patch('/users/{user}/earnings-hold', [UserController::class, 'updateEarningsHold'])->whereNumber('user')->middleware('admin.permission:withdrawals.approve')->name('users.earnings-hold');
+        Route::patch('/users/{user}/coin-spending', [UserController::class, 'updateCoinSpending'])->whereNumber('user')->middleware(['admin.permission:wallets.adjust', 'admin.mfa.recent'])->name('users.coin-spending');
+        Route::patch('/users/{user}/earnings-hold', [UserController::class, 'updateEarningsHold'])->whereNumber('user')->middleware(['admin.permission:withdrawals.approve', 'admin.mfa.recent'])->name('users.earnings-hold');
         Route::patch('/users/{user}/explore-visibility', [UserController::class, 'updateExploreVisibility'])->whereNumber('user')->middleware('admin.permission:users.update')->name('users.explore-visibility');
         Route::middleware('admin.permission:reports.review')->group(function (): void {
             Route::get('/reports', [UserReportController::class, 'index'])->name('reports.index');
@@ -117,48 +138,56 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
             Route::post('/{contactRequest}/messages', [ContactRequestController::class, 'reply'])->where('contactRequest', '[0-9]{1,18}')->middleware('throttle:60,1')->name('reply');
             Route::patch('/{contactRequest}/status', [ContactRequestController::class, 'updateStatus'])->where('contactRequest', '[0-9]{1,18}')->name('status');
         });
-        Route::patch('/users/{user}/host-plan', [UserHostPlanController::class, 'update'])->whereNumber('user')->middleware(['admin.permission:users.update', 'throttle:30,1'])->name('users.host-plan');
+        Route::patch('/users/{user}/host-plan', [UserHostPlanController::class, 'update'])->whereNumber('user')->middleware(['admin.permission:users.update', 'throttle:30,1', 'admin.mfa.recent'])->name('users.host-plan');
         Route::patch('/users/{user}/host-plan-wait', [UserHostPlanController::class, 'resetWait'])->whereNumber('user')->middleware(['admin.permission:users.update', 'throttle:30,1'])->name('users.host-plan-wait');
         Route::middleware('admin.permission:coin_packages.manage')->group(function (): void {
             Route::get('/coin-packages', [CoinPackageController::class, 'index'])->name('coin-packages.index');
             Route::get('/coin-packages/{package}', [CoinPackageController::class, 'show'])->whereNumber('package')->name('coin-packages.show');
-            Route::post('/coin-packages', [CoinPackageController::class, 'store'])->name('coin-packages.store');
-            Route::patch('/coin-packages/order', [CoinPackageController::class, 'reorder'])->name('coin-packages.reorder');
-            Route::patch('/coin-packages/{package}', [CoinPackageController::class, 'update'])->whereNumber('package')->name('coin-packages.update');
+            Route::post('/coin-packages', [CoinPackageController::class, 'store'])->middleware('admin.mfa.recent')->name('coin-packages.store');
+            Route::patch('/coin-packages/order', [CoinPackageController::class, 'reorder'])->middleware('admin.mfa.recent')->name('coin-packages.reorder');
+            Route::patch('/coin-packages/{package}', [CoinPackageController::class, 'update'])->whereNumber('package')->middleware('admin.mfa.recent')->name('coin-packages.update');
         });
         Route::middleware('admin.permission:coin_revenue.manage')->prefix('coin-economy')->name('coin-economy.')->group(function (): void {
             Route::get('/', [CoinRevenueController::class, 'index'])->name('index');
-            Route::patch('/settings', [CoinRevenueController::class, 'update'])->name('settings');
+            Route::patch('/settings', [CoinRevenueController::class, 'update'])->middleware('admin.mfa.recent')->name('settings');
             Route::post('/preview', [CoinRevenueController::class, 'preview'])->middleware('throttle:30,1')->name('preview');
-            Route::post('/expenses', [CoinRevenueController::class, 'storeExpense'])->name('expenses.store');
-            Route::patch('/expenses/{expense}/status', [CoinRevenueController::class, 'updateExpenseStatus'])->whereNumber('expense')->name('expenses.status');
+            Route::post('/expenses', [CoinRevenueController::class, 'storeExpense'])->middleware('admin.mfa.recent')->name('expenses.store');
+            Route::patch('/expenses/{expense}/status', [CoinRevenueController::class, 'updateExpenseStatus'])->whereNumber('expense')->middleware('admin.mfa.recent')->name('expenses.status');
         });
         Route::middleware('admin.permission:host_plans.manage')->prefix('host-plans')->name('host-plans.')->group(function (): void {
             Route::get('/', [HostCallPlanController::class, 'index'])->name('index');
-            Route::post('/', [HostCallPlanController::class, 'store'])->name('store');
-            Route::patch('/settings', [HostCallPlanController::class, 'updateSettings'])->name('settings');
-            Route::patch('/{plan}', [HostCallPlanController::class, 'update'])->whereNumber('plan')->name('update');
-            Route::delete('/{plan}', [HostCallPlanController::class, 'destroy'])->whereNumber('plan')->name('destroy');
+            Route::post('/', [HostCallPlanController::class, 'store'])->middleware('admin.mfa.recent')->name('store');
+            Route::patch('/settings', [HostCallPlanController::class, 'updateSettings'])->middleware('admin.mfa.recent')->name('settings');
+            Route::patch('/{plan}', [HostCallPlanController::class, 'update'])->whereNumber('plan')->middleware('admin.mfa.recent')->name('update');
+            Route::delete('/{plan}', [HostCallPlanController::class, 'destroy'])->whereNumber('plan')->middleware('admin.mfa.recent')->name('destroy');
         });
         Route::middleware('admin.permission:wallets.view')->group(function (): void {
             Route::get('/wallets', [WalletController::class, 'index'])->name('wallets.index');
             Route::get('/wallets/{wallet}', [WalletController::class, 'show'])->whereNumber('wallet')->name('wallets.show');
-            Route::patch('/wallets/{wallet}/adjustments', [WalletController::class, 'adjust'])->whereNumber('wallet')->middleware('admin.permission:wallets.adjust')->name('wallets.adjust');
+            Route::patch('/wallets/{wallet}/adjustments', [WalletController::class, 'adjust'])->whereNumber('wallet')->middleware(['admin.permission:wallets.adjust', 'admin.mfa.recent'])->name('wallets.adjust');
         });
         Route::middleware('admin.permission:withdrawals.review')->group(function (): void {
             Route::get('/withdrawals', [WithdrawalController::class, 'index'])->name('withdrawals.index');
             Route::get('/withdrawals/{withdrawal}', [WithdrawalController::class, 'show'])->whereNumber('withdrawal')->name('withdrawals.show');
-            Route::get('/withdrawals/{withdrawal}/payout-details', [WithdrawalController::class, 'payoutDetails'])->whereNumber('withdrawal')->middleware('admin.permission:withdrawals.approve')->name('withdrawals.payout-details');
-            Route::patch('/withdrawals/{withdrawal}/status', [WithdrawalController::class, 'updateStatus'])->whereNumber('withdrawal')->name('withdrawals.status');
+            Route::get('/withdrawals/{withdrawal}/payout-details', [WithdrawalController::class, 'payoutDetails'])->whereNumber('withdrawal')->middleware(['admin.permission:withdrawals.approve', 'admin.mfa.recent', 'admin.no-store'])->name('withdrawals.payout-details');
+            Route::patch('/withdrawals/{withdrawal}/status', [WithdrawalController::class, 'updateStatus'])->whereNumber('withdrawal')->middleware('admin.mfa.recent')->name('withdrawals.status');
         });
         Route::middleware('admin.permission:payments.view')->prefix('payments')->name('payments.')->group(function (): void {
             Route::get('/', [CoinPurchaseController::class, 'index'])->name('index');
-            Route::post('/export', [CoinPurchaseController::class, 'export'])->middleware(['admin.permission:exports.create', 'throttle:10,1'])->name('export');
+            Route::post('/export', [CoinPurchaseController::class, 'export'])->middleware(['admin.permission:exports.create', 'throttle:10,1', 'admin.mfa.recent'])->name('export');
             Route::get('/webhooks', [PaymentWebhookController::class, 'index'])->name('webhooks.index');
-            Route::post('/webhooks/{event}/replay', [PaymentWebhookController::class, 'replay'])->whereNumber('event')->middleware(['admin.permission:payments.reconcile', 'throttle:30,1'])->name('webhooks.replay');
+            Route::post('/webhooks/{event}/replay', [PaymentWebhookController::class, 'replay'])->whereNumber('event')->middleware(['admin.permission:payments.reconcile', 'throttle:30,1', 'admin.mfa.recent'])->name('webhooks.replay');
+            Route::middleware(['admin.permission:payments.reconcile', 'throttle:60,1', 'admin.mfa.recent'])->prefix('monitoring')->name('monitoring.')->group(function (): void {
+                Route::post('/alerts/{alert}/acknowledge', [PaymentReviewController::class, 'acknowledgeAlert'])->whereNumber('alert')->name('alerts.acknowledge');
+                Route::post('/alerts/{alert}/resolve', [PaymentReviewController::class, 'resolveAlert'])->whereNumber('alert')->name('alerts.resolve');
+                Route::post('/restrictions/{restriction}/lift', [PaymentReviewController::class, 'liftRestriction'])->whereNumber('restriction')->name('restrictions.lift');
+                Route::post('/discrepancies/{discrepancy}/acknowledge', [PaymentReviewController::class, 'acknowledgeDiscrepancy'])->whereNumber('discrepancy')->name('discrepancies.acknowledge');
+                Route::post('/discrepancies/{discrepancy}/resolve', [PaymentReviewController::class, 'resolveDiscrepancy'])->whereNumber('discrepancy')->name('discrepancies.resolve');
+                Route::post('/discrepancies/{discrepancy}/repair', [PaymentReviewController::class, 'repairDiscrepancy'])->whereNumber('discrepancy')->name('discrepancies.repair');
+            });
             Route::get('/{purchase}', [CoinPurchaseController::class, 'show'])->whereNumber('purchase')->name('show');
-            Route::post('/{purchase}/refunds', [CoinPurchaseController::class, 'refund'])->whereNumber('purchase')->middleware(['admin.permission:payments.refund', 'throttle:20,1'])->name('refund');
-            Route::post('/{purchase}/reconcile', [CoinPurchaseController::class, 'reconcile'])->whereNumber('purchase')->middleware(['admin.permission:payments.reconcile', 'throttle:20,1'])->name('reconcile');
+            Route::post('/{purchase}/refunds', [CoinPurchaseController::class, 'refund'])->whereNumber('purchase')->middleware(['admin.permission:payments.refund', 'throttle:20,1', 'admin.mfa.recent'])->name('refund');
+            Route::post('/{purchase}/reconcile', [CoinPurchaseController::class, 'reconcile'])->whereNumber('purchase')->middleware(['admin.permission:payments.reconcile', 'throttle:20,1', 'admin.mfa.recent'])->name('reconcile');
         });
         Route::middleware('admin.permission:calls.view')->prefix('calls')->name('calls.')->group(function (): void {
             Route::get('/', [CallSessionController::class, 'index'])->name('index');
@@ -166,8 +195,9 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
         });
         Route::middleware('admin.permission:admins.manage')->group(function (): void {
             Route::get('/administrators', [AdminManagementController::class, 'index'])->name('administrators.index');
-            Route::patch('/administrators/{admin}/role', [AdminManagementController::class, 'assignRole'])->whereNumber('admin')->name('administrators.role');
-            Route::patch('/administrators/roles/{role}/permissions', [AdminManagementController::class, 'updateRolePermissions'])->whereNumber('role')->name('administrators.roles.permissions');
+            Route::patch('/administrators/{admin}/role', [AdminManagementController::class, 'assignRole'])->whereNumber('admin')->middleware('admin.mfa.recent')->name('administrators.role');
+            Route::post('/administrators/{admin}/mfa-reset', [AdminMfaController::class, 'reset'])->whereNumber('admin')->middleware(['admin.permission:admins.mfa.reset', 'admin.mfa.recent'])->name('administrators.mfa-reset');
+            Route::patch('/administrators/roles/{role}/permissions', [AdminManagementController::class, 'updateRolePermissions'])->whereNumber('role')->middleware('admin.mfa.recent')->name('administrators.roles.permissions');
         });
         Route::get('/audit-logs', [AdminAuditController::class, 'index'])->middleware('admin.permission:audit_logs.view')->name('audit.index');
     });

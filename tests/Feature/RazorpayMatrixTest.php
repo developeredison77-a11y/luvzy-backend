@@ -14,6 +14,7 @@ use App\Services\Payments\RazorpayWebhookProcessor;
 use App\Services\Wallet\MemberWalletService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
@@ -234,6 +235,30 @@ final class RazorpayMatrixTest extends TestCase
             $this->withToken($token)->withHeader('X-Client-Platform', $header)
                 ->postJson('/api/v1/wallet/orders', ['package_id' => $package->id, 'idempotency_key' => 'matrix-spoof-key-'.str_pad((string) $n, 4, '0', STR_PAD_LEFT)])
                 ->assertForbidden()->assertJsonPath('reason', 'platform_disabled');
+        }
+
+        Http::assertNothingSent();
+        $this->assertDatabaseCount('coin_purchases', 0);
+    }
+
+    public function test_no_header_variant_opens_the_app_channel_while_either_mobile_gate_is_closed(): void
+    {
+        Http::fake();
+        $package = $this->package();
+        $token = $this->member()->createToken('luvzy-mobile')->plainTextToken;
+
+        $n = 0;
+        foreach ([
+            ['android' => true, 'ios' => false],
+            ['android' => false, 'ios' => true],
+        ] as $platforms) {
+            Cache::flush(); // 8 attempts per gate set stay under the 10-a-minute order throttle
+            config(['services.razorpay.platforms' => ['website' => true] + $platforms, 'services.google_play.alternative_billing_enrolled' => true]);
+            foreach (['website', 'ios', 'IOS', ' ios ', 'android', 'web', '', 'ios,android'] as $header) {
+                $this->withToken($token)->withHeader('X-Client-Platform', $header)
+                    ->postJson('/api/v1/wallet/orders', ['package_id' => $package->id, 'idempotency_key' => 'matrix-gate-key-'.str_pad((string) $n++, 4, '0', STR_PAD_LEFT), 'external_transaction_token' => 'play-token'])
+                    ->assertForbidden()->assertJsonPath('reason', 'platform_disabled');
+            }
         }
 
         Http::assertNothingSent();

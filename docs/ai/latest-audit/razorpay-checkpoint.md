@@ -85,3 +85,21 @@ the owner must approve any commit, push, deploy or Live Mode switch.
 - Note: DemoMembersSeederTest fails intermittently on Windows (fake-disk path differs per run); seeder/test untouched; environment flake.
 - [x] Fix rounds A, B, C, D (+ J5 real-API collection fix, C1) applied; final judge round 3 PASS (2026-12-01). Ratings and verdict: razorpay-security-audit.md section 9. Nothing committed.
 - Next (owner): approve commits; real webhook delivery via zrok + Dashboard; SEC-02 MFA decision; Live Mode prerequisites (razorpay-production-checklist.md).
+
+## Final hardening round (2026-12-01) — checkpoint
+
+- [x] Baseline committed + pushed: backend d8df96d, e16e8dc, d1702c8; website 9ee4c6b; app 544fe07.
+- [x] SEC-03/SEC-04 implemented (trusted-proxy opt-in + logging, payment limiters, security:check-deployment, single app channel). Uncommitted.
+- [x] SEC-02 admin TOTP MFA + step-up implemented (pragmarx/google2fa 9.1, bacon-qr-code 3.1). Uncommitted. Reviews: security PASS (M1, M2 + lows), correctness FAIL on 4 mediums -> fix round pending.
+- [~] Fraud controls + discrepancy workflow (implementer running).
+- [x] REAL Razorpay webhook delivery VERIFIED (provider-originated, Razorpay-Webhook/v1, signed) through zrok v2 (zrok2 2.0.11, checksum verified) -> isolated webhook-only gateway (php -S 127.0.0.1:8020, router allows only POST /api/v1/payments/razorpay/webhook; everything else 404 publicly) -> isolated stack (scratch SQLite, database queue + worker):
+  - First deliveries arrived UNSIGNED (Dashboard webhook saved without a secret: "Secret: Not provided") -> correctly rejected 400, nothing stored. Owner then saved the secret.
+  - Order #33: payment.authorized + payment.captured + order.paid signed, 200, processed by queue (attempts=1), 1 ledger credit alongside the checkout callback.
+  - Order #34: checkout callback BLOCKED (simulated lost callback) -> real webhooks alone credited once (+100).
+  - Order #35: real payment.failed signed -> failure_recorded, no credit.
+  - Order #33 refund Rs10 via admin (after real MFA enrolment in browser): real refund.created (refund_linked) + refund.processed (refunded) -> 50 coins clawed back once; reconcile + audit-consistency afterwards: 0 changes, 0 discrepancies.
+  - Order #36: gateway held one payment.captured response 8 s (> Razorpay 5 s timeout) -> Razorpay redelivered the same event id U6fYJKjJ1DmKuj -> stored once, credited once (real provider duplicate).
+  - Scheduler: `php artisan schedule:run` executed payments:reconcile-razorpay (DONE).
+- [x] Browser MFA: forced setup (QR + manual key) -> recovery codes -> dashboard; second session with password only -> /admin/mfa/challenge.
+- INCIDENT (2026-12-01): the independent tester ran `migrate:rollback --step=12` + `migrate` against the dev DB `luvzy_db` (env-var mapping mistake) despite instructions. Impact assessed by lead: rollback dropped only `call_minute_reversals`, which was empty (backup taken at 11:12 before any change also has 0 rows; its down() refuses to drop non-empty data); the 12 pending migrations are now applied in batch 2 (planned anyway after the backup). No data loss. Backup: C:\Users\user\.luvzy\backups\luvzy_db-before-razorpay-mfa-20261201-111225.sql (67 tables, --set-gtid-purged=OFF). Lesson: tester briefs must pass the synthetic DB as explicit DB_* overrides and abort when the resolved database name is not luvzy_financial_test_*.
+- [x] Verification round: tester (full 1460 / only AUD-023; MySQL 52 x3; tsc/build/pint/composer audit pass; added AdminStepUpCompletenessTest), security re-review PASS (N1 medium, N2/N3 low), correctness re-review PASS (2 medium, 3 low), browser PASS (MFA challenge/step-up/no-store/security/admins/wallet; review dialogs + payout-details NOT TESTED for lack of data).

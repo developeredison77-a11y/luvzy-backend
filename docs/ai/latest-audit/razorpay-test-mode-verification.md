@@ -50,10 +50,13 @@ Queue used: `QUEUE_CONNECTION=database`, `php artisan queue:work`.
 One note: a `MemberPageUpdated` broadcast job failed once with SQLite `database is locked` on the scratch database.
 The credit was not affected. This is a scratch SQLite artifact, not a production finding.
 
-## 4. BLOCKED: real Razorpay webhook delivery
+## 4. SUPERSEDED on 2026-12-01: real Razorpay webhook delivery is PASS (see section 7)
 
-Not done. Razorpay has not delivered any webhook to the local stack. Reason: no public HTTPS tunnel and no Dashboard
-webhook entry. Owner action required.
+The text below is the 2026-11-30 record, kept for history. The delivery itself was done on 2026-12-01 and is recorded in
+section 7 (REAL).
+
+Originally not done. Razorpay had not delivered any webhook to the local stack. Reason: no public HTTPS tunnel and no
+Dashboard webhook entry.
 
 Steps for the owner (run on the developer machine, with placeholders replaced):
 
@@ -108,3 +111,59 @@ run was empty.
 - No real money moved.
 - No Live Mode key was used.
 - No production host was used.
+
+## 7. REAL provider-originated webhook delivery (2026-12-01)
+
+Result: **actual webhook delivery PASS (REAL).** Razorpay sent the webhooks itself (`Razorpay-Webhook/v1`, signed) to the
+local stack through a public tunnel. Nothing in this section is simulated, except where a row says so.
+
+Setup used (isolated, Test Mode only):
+
+- Tunnel: zrok v2 (zrok2 2.0.11, checksum verified) to an isolated webhook-only gateway: `php -S 127.0.0.1:8020` with a
+  router that allows only `POST /api/v1/payments/razorpay/webhook`. Every other path returns 404 publicly.
+- Backend: isolated stack on scratch SQLite, `QUEUE_CONNECTION=database`, `php artisan queue:work`.
+- Razorpay Dashboard: Test Mode webhook entry. The first entry was saved WITHOUT a secret (Dashboard showed "Secret: Not
+  provided"). The owner then saved the secret, which must differ from the key secret.
+
+Evidence (all REAL unless marked):
+
+| Order | Event(s) from Razorpay | Result | Coins and ledger |
+|---|---|---|---|
+| (none) | First deliveries, unsigned | `400`, nothing stored. Correct: the secret was missing in the Dashboard. | None. |
+| #33 | `payment.authorized`, `payment.captured`, `order.paid` (signed) | `200`. Processed by the queue (attempts = 1). The checkout callback also ran. | One credit, one ledger entry. |
+| #34 | Real webhooks only (checkout callback BLOCKED on purpose, to simulate a lost callback) | Webhooks alone credited the order. | Credited once (+100). |
+| #35 | `payment.failed` (signed) | `failure_recorded`. | No credit. |
+| #33 refund | Admin refund Rs 10 through the admin UI. Razorpay sent `refund.created` (`refund_linked`) and `refund.processed` (`refunded`). | Settled once. | 50 coins clawed back once. Reconcile and `payments:audit-consistency` run afterwards: 0 changes, 0 discrepancies. |
+| #36 | Gateway held one `payment.captured` response for 8 s (longer than Razorpay's 5 s timeout). Razorpay redelivered the SAME event id `U6fYJKjJ1DmKuj`. | Stored once, credited once. (Provider duplicate, REAL.) | One credit. |
+| Scheduler | `php artisan schedule:run` | Ran `payments:reconcile-razorpay`. DONE. | No change. |
+
+Browser MFA (REAL, not a webhook): forced admin setup (QR and manual key), recovery codes shown once, dashboard reached. A
+second session with the password only was sent to `/admin/mfa/challenge`.
+
+What this proves: Razorpay can reach the public endpoint, signed deliveries are accepted, unsigned or tampered deliveries are
+rejected, the queue processes them, duplicates from the provider are stored and credited once, and the refund clawback runs
+once.
+
+Not proven or not recorded:
+
+- The Dashboard delivery log entries (2xx status) and event ids for #33, #34, #35 are not written here. Only the #36 event
+  id is recorded. Add them from the Dashboard before release.
+- No production host, no Live Mode key, no real money moved.
+- The zrok test webhook entry must be deleted or disabled after testing (see the production checklist, section 20).
+
+### 7.x Razorpay event ids observed (gateway access log, provider-originated, UA `Razorpay-Webhook/v1`, signed, HTTP 200)
+
+| Order | Event | Razorpay event id | Result |
+|---|---|---|---|
+| #33 | payment.authorized | U6fPRlTzkiFH3T | credited (no second credit) |
+| #33 | payment.captured | U6fPSYYCB6Lk9E | credited (no second credit) |
+| #33 | order.paid | U6fPSvdjGLBmMO | credited (no second credit) |
+| #34 (callback blocked) | payment.authorized | U6fRi6nArx0xZx | credited once by webhook |
+| #34 | payment.captured | U6fRiouSlMRVdB | credited |
+| #34 | order.paid | U6fRjDUWZbKGU5 | credited |
+| #35 | payment.failed | U6fTJq70JuXY7o | failure_recorded, no credit |
+| #33 refund | refund.created | U6fVpZj18jEhlo | refund_linked |
+| #33 refund | refund.processed | U6fVvZrvyyJW7R | refunded (50 coins clawed back once) |
+| #36 | payment.captured (delivered twice by Razorpay after a forced 8 s response) | U6fYJKjJ1DmKuj | stored once, credited once |
+
+Unsigned deliveries before the Dashboard secret was saved (e.g. U6f64beLUEibFT, U6f65Q5UYKZMUI, U6f65mT1DUP275 for order_U6f5ahu8NB8kQZ) were rejected with 400 and not stored, as designed. Razorpay kept retrying them; they remain rejected.

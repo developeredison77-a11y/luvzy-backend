@@ -74,6 +74,22 @@ class AppServiceProvider extends ServiceProvider
                 ->by((string) ($request->user()?->getAuthIdentifier() ?? $request->ip())));
         }
 
+        // Payment limiters (SEC-03). Two limits each: one per member (the cap, whatever IPs the member uses, so rotating IPs
+        // cannot raise it) and one per member and IP, where the IP is the one Laravel resolved after trusted-proxy handling
+        // ($request->ip(), so an X-Forwarded-For from an untrusted peer is ignored). Orders and demo purchases share one budget
+        // (the `wallet-order` limiter), as they always did. The Razorpay webhook stays a plain IP-only throttle
+        // (`throttle:600,1,razorpay-webhook`) because it is unauthenticated until the signature check.
+        foreach (['wallet-order' => 10, 'wallet-verify' => 20, 'wallet-failure' => 20] as $name => $perMinute) {
+            RateLimiter::for($name, static function ($request) use ($perMinute): array {
+                $member = 'user:'.($request->user()?->getAuthIdentifier() ?? 'guest');
+
+                return [
+                    Limit::perMinute($perMinute)->by($member),
+                    Limit::perMinute($perMinute)->by($member.'|ip:'.self::ipKey($request)),
+                ];
+            });
+        }
+
         ResetPassword::createUrlUsing(static fn ($user, string $token): string => route('admin.password.reset', [
             'token' => $token,
             'email' => $user->getEmailForPasswordReset(),

@@ -5,19 +5,41 @@ declare(strict_types=1);
 namespace App\Console\Commands;
 
 use App\Services\Payments\PaymentConsistencyAuditService;
+use App\Services\Payments\PaymentDiscrepancyService;
 use App\Support\PaymentSecurityLog;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Cache;
 
 final class AuditPaymentConsistency extends Command
 {
     protected $signature = 'payments:audit-consistency';
 
-    protected $description = 'Report coin purchase, ledger and wallet inconsistencies (read-only, ids and counts only)';
+    protected $description = 'Report coin purchase, ledger and wallet inconsistencies and keep them as reviewable findings (never changes money; ids and counts only)';
 
-    public function handle(PaymentConsistencyAuditService $audit): int
+    public function handle(PaymentConsistencyAuditService $audit, PaymentDiscrepancyService $discrepancies): int
     {
-        $result = $audit->run();
+        // The schedule and a manual run must never overlap: both write the same findings.
+        $lock = Cache::lock('payments:audit-consistency', 1800);
+        if (! $lock->get()) {
+            $this->components->warn('Another payment consistency audit is already running; this run was skipped.');
+
+            return self::SUCCESS;
+        }
+
+        try {
+            return $this->audit($audit, $discrepancies);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    private function audit(PaymentConsistencyAuditService $audit, PaymentDiscrepancyService $discrepancies): int
+    {
+        $findings = $audit->findings();
+        $result = $audit->summarize($findings);
         $audit->remember($result);
+        // Bookkeeping for the admin review page only: upsert findings, mark the ones no longer found as cleared_by_audit.
+        $sync = $discrepancies->sync($findings);
 
         foreach ($result['checks'] as $name => $check) {
             $line = sprintf('%s: %d%s', PaymentConsistencyAuditService::CHECKS[$name], $check['count'], $check['ids'] === [] ? '' : ' (ids '.implode(',', $check['ids']).($check['count'] > count($check['ids']) ? ',...' : '').')');
@@ -27,14 +49,15 @@ final class AuditPaymentConsistency extends Command
                 PaymentSecurityLog::warning('Payment consistency discrepancy found.', ['check' => $name, 'discrepancies' => $check['count']]);
             }
         }
+        $this->components->info(sprintf('Findings: %d new, %d reopened, %d cleared by this audit.', $sync['opened'], $sync['reopened'], $sync['cleared']));
 
         if ($result['total'] > 0) {
-            $this->components->warn($result['total'].' discrepancy(ies) found; no data was changed.');
+            $this->components->warn($result['total'].' discrepancy(ies) found; no money was changed.');
 
             return self::FAILURE;
         }
 
-        $this->components->info('No discrepancies. No data was changed.');
+        $this->components->info('No discrepancies. No money was changed.');
 
         return self::SUCCESS;
     }

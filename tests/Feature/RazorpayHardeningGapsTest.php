@@ -427,7 +427,9 @@ final class RazorpayHardeningGapsTest extends TestCase
         $response = $this->get('/admin/payments/webhooks');
 
         $response->assertInertia(fn (Assert $page) => $page
-            ->has('alerts', 1)
+            // Open alerts are listed whatever their age (the 9 day old one too), most recently seen first.
+            ->has('alerts', 2)
+            ->where('alerts.1.count', 3)
             ->where('alerts.0.userId', $member->id)
             ->where('alerts.0.rule', 'orders_1h')
             ->where('alerts.0.count', 12)

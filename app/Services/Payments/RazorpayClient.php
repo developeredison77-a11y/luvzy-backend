@@ -74,13 +74,24 @@ final class RazorpayClient
         return $issues;
     }
 
-    /** Whether a new coin purchase may start on this platform (`website`, `android` or `ios`). */
+    /**
+     * Whether a new coin purchase may start on this channel. `website` is a session request; `android` and `ios`
+     * both mean "the mobile app" (a bearer-token request): see unavailableReason().
+     */
     public function acceptsNewPayments(string $platform): bool
     {
         return $this->unavailableReason($platform) === null;
     }
 
-    /** @return 'disabled'|'not_configured'|'platform_disabled'|'billing_not_enrolled'|null */
+    /**
+     * Why a new purchase cannot start on this channel (SEC-04). The `X-Client-Platform` header is client-declared and
+     * never a security boundary, so every app (token) request is ONE channel: it needs the Android gate (enabled and
+     * Play alternative billing enrolled) AND the iOS gate open, whatever the header says. Changing the header can
+     * never widen access. Only per-platform enablement with a non-spoofable signal (Play Integrity / App Attest
+     * bound to the token) could split them, which is a separate future workstream.
+     *
+     * @return 'disabled'|'not_configured'|'platform_disabled'|'billing_not_enrolled'|null
+     */
     public function unavailableReason(string $platform): ?string
     {
         if (! (bool) config('services.razorpay.enabled', false)) {
@@ -89,10 +100,17 @@ final class RazorpayClient
         if (! $this->isConfigured()) {
             return 'not_configured';
         }
-        if (config('services.razorpay.platforms.'.$platform) !== true) {
+
+        if ($platform === 'website') {
+            return config('services.razorpay.platforms.website') === true ? null : 'platform_disabled';
+        }
+        if (! in_array($platform, ['android', 'ios'], true)) {
             return 'platform_disabled';
         }
-        if ($platform === 'android' && config('services.google_play.alternative_billing_enrolled') !== true) {
+        if (config('services.razorpay.platforms.android') !== true || config('services.razorpay.platforms.ios') !== true) {
+            return 'platform_disabled';
+        }
+        if (config('services.google_play.alternative_billing_enrolled') !== true) {
             return 'billing_not_enrolled';
         }
 

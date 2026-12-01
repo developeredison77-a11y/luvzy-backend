@@ -71,6 +71,47 @@ return [
             'amount_24h_minor' => (int) env('RAZORPAY_ALERT_AMOUNT_24H_MINOR', 1000000),
             'signature_failures_1h' => (int) env('RAZORPAY_ALERT_SIGNATURE_FAILURES_1H', 3),
         ],
+        // Fraud controls. Restriction rules pause NEW coin orders for a member for a cooldown (reversible by an admin, never touching
+        // balances, spending or an existing order). Only the high-confidence rules are on by default. The other rules are alerts only.
+        'fraud' => [
+            'signature_failures' => [
+                'enabled' => (bool) env('RAZORPAY_FRAUD_SIGNATURE_ENABLED', true),
+                'threshold' => (int) env('RAZORPAY_FRAUD_SIGNATURE_THRESHOLD', 5),
+                'cooldown_minutes' => (int) env('RAZORPAY_FRAUD_SIGNATURE_COOLDOWN_MINUTES', 60),
+            ],
+            'failed_payments' => [
+                'enabled' => (bool) env('RAZORPAY_FRAUD_FAILED_PAYMENTS_ENABLED', false),
+                'threshold' => (int) env('RAZORPAY_FRAUD_FAILED_PAYMENTS_THRESHOLD', 8),
+                'cooldown_minutes' => (int) env('RAZORPAY_FRAUD_FAILED_PAYMENTS_COOLDOWN_MINUTES', 30),
+            ],
+            'order_burst' => [
+                'enabled' => (bool) env('RAZORPAY_FRAUD_ORDER_BURST_ENABLED', true),
+                'threshold' => (int) env('RAZORPAY_FRAUD_ORDER_BURST_THRESHOLD', 15),
+                'cooldown_minutes' => (int) env('RAZORPAY_FRAUD_ORDER_BURST_COOLDOWN_MINUTES', 30),
+            ],
+            'recharge_frequency_24h' => [
+                'enabled' => (bool) env('RAZORPAY_FRAUD_RECHARGE_ENABLED', true),
+                'threshold' => (int) env('RAZORPAY_FRAUD_RECHARGE_THRESHOLD', 6),
+            ],
+            'spend_after_large_credit' => [
+                'enabled' => (bool) env('RAZORPAY_FRAUD_SPEND_ENABLED', true),
+                'large_credit_coins' => (int) env('RAZORPAY_FRAUD_SPEND_LARGE_CREDIT_COINS', 5000),
+                'window_minutes' => (int) env('RAZORPAY_FRAUD_SPEND_WINDOW_MINUTES', 15),
+                'spend_percent' => (int) env('RAZORPAY_FRAUD_SPEND_PERCENT', 80),
+            ],
+            'refunds_disputes_90d' => [
+                'enabled' => (bool) env('RAZORPAY_FRAUD_REFUNDS_ENABLED', true),
+                'threshold' => (int) env('RAZORPAY_FRAUD_REFUNDS_THRESHOLD', 3),
+            ],
+            'admin_adjustment_volume' => [
+                'enabled' => (bool) env('RAZORPAY_FRAUD_ADMIN_VOLUME_ENABLED', true),
+                'threshold' => (int) env('RAZORPAY_FRAUD_ADMIN_VOLUME_THRESHOLD', 10),
+            ],
+            'admin_adjustment_large' => [
+                'enabled' => (bool) env('RAZORPAY_FRAUD_ADMIN_LARGE_ENABLED', true),
+                'threshold_units' => (int) env('RAZORPAY_FRAUD_ADMIN_LARGE_UNITS', 10000),
+            ],
+        ],
     ],
 
     'google_play' => [

@@ -1,5 +1,5 @@
 import { Link, router, usePage } from '@inertiajs/react';
-import { BanknoteArrowDown, Bell, BellRing, Camera, ClipboardList, Coins, FileWarning, LayoutDashboard, LayoutGrid, LogOut, Menu, Moon, Search, Settings, Shield, UserRound, Users, WalletCards, type LucideIcon, X, BadgeDollarSign, Sparkles, PhoneCall, ReceiptText, Mail, Webhook } from 'lucide-react';
+import { BanknoteArrowDown, Bell, BellRing, Camera, ClipboardList, Coins, FileWarning, LayoutDashboard, LayoutGrid, KeyRound, LogOut, Menu, Moon, Search, Settings, Shield, UserRound, Users, WalletCards, type LucideIcon, X, BadgeDollarSign, Sparkles, PhoneCall, ReceiptText, Mail, Webhook } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import FlashToast from '@/components/admin/FlashToast';
 import type { SharedPageProps } from '@/types/admin';
@@ -292,6 +292,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                                     <div className="min-w-0"><p className="truncate text-sm font-semibold">{name}</p><p className="truncate text-xs text-slate-500">{auth.admin?.email}</p><p className="mt-1 text-xs text-slate-500">Administrator</p></div>
                                 </div>
                                 <div className="border-t border-violet-100 pt-2">
+                                    <Link href="/admin/security" role="menuitem" onClick={() => setProfileMenuOpen(false)} className="flex min-h-10 w-full cursor-pointer items-center gap-3 rounded-lg px-2.5 text-left text-sm font-medium text-slate-700 transition-colors hover:bg-violet-50 hover:text-violet-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-500"><KeyRound aria-hidden="true" className="size-4" />Security</Link>
                                     <button type="button" role="menuitem" onClick={() => { setProfileMenuOpen(false); router.post('/admin/logout'); }} className="flex min-h-10 w-full cursor-pointer items-center gap-3 rounded-lg px-2.5 text-left text-sm font-medium text-slate-700 transition-colors hover:bg-violet-50 hover:text-violet-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-500"><LogOut aria-hidden="true" className="size-4" />Log out</button>
                                 </div>
                             </div>}

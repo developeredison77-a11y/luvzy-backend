@@ -15,6 +15,7 @@ use App\Models\WalletLedgerEntry;
 use App\Services\Payments\CoinPurchaseService;
 use App\Services\Payments\OrderExpired;
 use App\Services\Payments\PaymentsNotConfigured;
+use App\Services\Payments\PaymentsRestricted;
 use App\Services\Payments\RazorpayClient;
 use App\Services\Payments\RazorpayGatewayException;
 use App\Services\Wallet\MemberWalletService;
@@ -125,6 +126,10 @@ final class WalletController extends Controller
             );
         } catch (PaymentsNotConfigured) {
             return $this->notConfigured();
+        } catch (PaymentsRestricted $restricted) {
+            // Neutral on purpose: no rule, threshold or alert detail reaches the member.
+            return response()->json(['message' => __('errors.payments.paused'), 'reason' => 'payments_paused', 'retry_after' => $restricted->retryAfter], 429)
+                ->header('Retry-After', (string) $restricted->retryAfter);
         } catch (OrderExpired) {
             return response()->json(['message' => __('errors.payments.order_expired'), 'reason' => 'order_expired'], 409);
         } catch (RazorpayGatewayException) {

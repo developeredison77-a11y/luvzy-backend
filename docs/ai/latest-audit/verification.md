@@ -86,3 +86,18 @@ Environment: Windows 10, Laravel Herd PHP 8.5.13 (`C:\Users\user\.config\herd\bi
 - Real Test Mode: orders #10, #13, #27, #28 credited once; #11 failure; #26 cancelled; refund on #10 settled by reconcile without webhook (840 to 790).
 - Simulated (not Razorpay-delivered): webhook cases. BLOCKED: real Razorpay webhook delivery.
 - Matrix citations verified by grep (2026-12-01). Final judge round 3: PASS; ratings in `razorpay-security-audit.md` section 9.
+
+## 2026-12-01 Razorpay final hardening round evidence index (docs only)
+
+- Test classes named in the matrix (section 16) were located by grep under `tests/Feature` and `tests/Feature/Admin`. Test names
+  cited were read from the files. The tests were NOT re-run for this docs update; the run results come from the checkpoint.
+- Migrations present: `2026_12_01_000001`, `000002`, `2026_12_02_000001` to `000005`, `2026_12_03_000001`, `2026_12_04_000001`.
+- Schedules in `routes/console.php`: reconcile every 5 minutes, sweep daily 03:10, audit daily 02:40, anomalies hourly.
+- Real Test Mode webhook delivery (REAL, Razorpay-originated, signed): orders #33, #34, #35, refund on #33, provider redelivery on
+  #36, scheduler run. Details: `razorpay-test-mode-verification.md` section 7. Dashboard delivery-log 2xx entries not recorded.
+- Browser: admin forced setup, recovery codes, password-only session to challenge (checkpoint, 2026-12-01).
+- Checkpoint fix-round results (from `razorpay-checkpoint.md`): the verification round passed the tester (full suite 1460 tests,
+  only AUD-023 failing; MySQL suite 52 across three runs; tsc, build, pint and composer audit pass) and the re-reviews (security
+  PASS; correctness PASS with 2 medium and 3 low, fixed).
+- Incident INC-1 (tester migrate rollback on `luvzy_db`): impact checked by lead, no data loss. Backup path in `razorpay-security-issues.md`.
+- Not run in this docs task: no test, lint or build was run. Final command output is not claimed here.
