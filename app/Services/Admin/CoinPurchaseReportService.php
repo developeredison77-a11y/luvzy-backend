@@ -10,6 +10,8 @@ use App\Models\CoinPurchaseRefund;
 use App\Models\PaymentWebhookEvent;
 use App\Models\WalletLedgerEntry;
 use App\Services\Payments\CoinPurchaseRefundService;
+use App\Services\Payments\RazorpayClient;
+use App\Services\Payments\RazorpayWebhookProcessor;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -28,6 +30,15 @@ final class CoinPurchaseReportService
         'payment.dispute.won' => 'Dispute won',
     ];
 
+    private const DISPUTE_LABELS = [
+        'open' => 'Open',
+        'under_review' => 'Under review',
+        'action_required' => 'Action required',
+        'won' => 'Won',
+        'lost' => 'Lost',
+        'closed' => 'Closed',
+    ];
+
     private const REFUND_STATE_LABELS = [
         'failed' => 'Refund rejected by Razorpay',
         'processing' => 'Refund request in flight',
@@ -36,7 +47,23 @@ final class CoinPurchaseReportService
         'processed' => 'Refund processed',
     ];
 
-    public function __construct(private readonly CoinPurchaseRefundService $refunds) {}
+    public function __construct(
+        private readonly CoinPurchaseRefundService $refunds,
+        private readonly RazorpayClient $razorpay,
+    ) {}
+
+    /** Delivery state of a stored webhook event: processed, failed, deferred (waiting on its payment) or pending. */
+    public static function webhookState(PaymentWebhookEvent $event): string
+    {
+        if ($event->processed_at !== null) {
+            return 'processed';
+        }
+        if ($event->failed_at !== null) {
+            return 'failed';
+        }
+
+        return $event->result === RazorpayWebhookProcessor::DEFERRED ? 'deferred' : 'pending';
+    }
 
     /**
      * @param  array<string, mixed>  $filters
@@ -49,6 +76,8 @@ final class CoinPurchaseReportService
         return CoinPurchase::query()
             ->with('user:id,name,phone_number')
             ->when($filters['status'] ?? null, fn (Builder $builder, string $status) => $builder->where('status', $status))
+            ->when($filters['mode'] ?? null, fn (Builder $builder, string $mode) => $builder->where('mode', $mode))
+            ->when($filters['platform'] ?? null, fn (Builder $builder, string $platform) => $builder->where('platform', $platform))
             ->when($filters['search'] ?? null, function (Builder $builder, string $search) use ($canSearchPhone): void {
                 $builder->where(function (Builder $nested) use ($search, $canSearchPhone): void {
                     LikeSearch::where($nested, 'provider_order_id', $search);
@@ -107,6 +136,8 @@ final class CoinPurchaseReportService
             'currency' => $purchase->currency,
             'refundedMinor' => $purchase->refunded_minor,
             'status' => $purchase->status,
+            'mode' => $purchase->mode,
+            'platform' => $purchase->platform,
             'orderId' => $purchase->provider_order_id,
             'paymentId' => $purchase->provider_payment_id,
             'createdAt' => $purchase->created_at?->toISOString(),
@@ -142,6 +173,10 @@ final class CoinPurchaseReportService
                 'duplicatePaymentIds' => $purchase->duplicate_payment_ids ?? [],
                 'disputeId' => $purchase->dispute_id,
                 'disputeStatus' => $purchase->dispute_status,
+                'disputeLabel' => $purchase->dispute_status === null ? null : (self::DISPUTE_LABELS[$purchase->dispute_status] ?? $purchase->dispute_status),
+                'reconciledAt' => $purchase->reconciled_at?->toISOString(),
+                'reconcileAttempts' => (int) $purchase->reconcile_attempts,
+                'playReportStatus' => $purchase->play_report_status,
                 'disputedAt' => $purchase->disputed_at?->toISOString(),
                 'coinsClawedBack' => $purchase->coins_clawed_back,
                 'clawbackShortfall' => $purchase->clawback_shortfall,
@@ -159,6 +194,14 @@ final class CoinPurchaseReportService
                 'admin' => $refund->admin?->name ?? 'Removed administrator',
                 'createdAt' => $refund->created_at?->toISOString(),
             ])->values(),
+            'webhookEvents' => $events->map(static fn (PaymentWebhookEvent $event): array => [
+                'id' => $event->id,
+                'type' => $event->event_type,
+                'receivedAt' => $event->created_at?->toISOString(),
+                'result' => $event->result,
+                'attempts' => (int) $event->attempts,
+                'state' => self::webhookState($event),
+            ])->values(),
             'timeline' => $this->timeline($purchase, $refunds, $events),
             'ledger' => $ledger->map(static fn (WalletLedgerEntry $entry): array => [
                 'id' => $entry->id,
@@ -174,6 +217,8 @@ final class CoinPurchaseReportService
                 'refund' => $admin->hasPermission('payments.refund'),
                 'viewUser' => $admin->hasPermission('users.view'),
                 'gatewayConfigured' => $this->refunds->isConfigured(),
+                'reconcile' => $admin->hasPermission('payments.reconcile'),
+                'reconcileAvailable' => $this->razorpay->isConfigured() && ($purchase->mode === null || $purchase->mode === $this->razorpay->mode()),
             ],
         ];
     }
@@ -181,14 +226,18 @@ final class CoinPurchaseReportService
     /** @return Collection<int, PaymentWebhookEvent> */
     private function webhookEvents(CoinPurchase $purchase): Collection
     {
+        // Rows stored since queued processing carry lookup columns and a nested payload; older rows use the flat paths.
         $conditions = [
+            'coin_purchase_id' => $purchase->getKey(),
+            'order_id' => $purchase->provider_order_id,
+            'payment_id' => $purchase->provider_payment_id,
             'payload->payment->order_id' => $purchase->provider_order_id,
             'payload->order->id' => $purchase->provider_order_id,
             'payload->payment->id' => $purchase->provider_payment_id,
             'payload->refund->payment_id' => $purchase->provider_payment_id,
             'payload->dispute->payment_id' => $purchase->provider_payment_id,
         ];
-        $conditions = array_filter($conditions, static fn (?string $value): bool => $value !== null && $value !== '');
+        $conditions = array_filter($conditions, static fn (string|int|null $value): bool => $value !== null && $value !== '');
         if ($conditions === []) {
             return collect();
         }
@@ -217,7 +266,8 @@ final class CoinPurchaseReportService
         ]];
 
         foreach ($events as $event) {
-            $refund = is_array($event->payload['refund'] ?? null) ? $event->payload['refund'] : [];
+            $refund = $event->payload['payload']['refund']['entity'] ?? $event->payload['refund'] ?? null;
+            $refund = is_array($refund) ? $refund : [];
             $detail = 'Result: '.($event->result ?? 'not processed yet');
             if ($refund !== []) {
                 $detail .= ' · refund '.($refund['id'] ?? '—').' · '.(int) ($refund['amount'] ?? 0).' paise';

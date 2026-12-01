@@ -31,6 +31,7 @@ class AdminAccessSeeder extends Seeder
             'calls.view' => ['View calls', 'calls'],
             'payments.view' => ['View coin purchases and payment records', 'finance'],
             'payments.refund' => ['Refund coin purchases through Razorpay', 'finance'],
+            'payments.reconcile' => ['Reconcile payments and replay Razorpay webhooks', 'finance'],
             'wallets.view' => ['View wallets', 'finance'],
             'wallets.adjust' => ['Adjust wallets', 'finance'],
             'coin_packages.manage' => ['Manage coin packages', 'finance'],
@@ -63,7 +64,7 @@ class AdminAccessSeeder extends Seeder
         $roles = [
             'super-admin' => ['Super Admin', array_keys($definitions)],
             'operations-admin' => ['Operations Admin', ['dashboard.view', 'users.view', 'users.profile.view', 'users.update', 'users.suspend', 'reports.review', 'conversations.view', 'calls.view', 'spotlight.view', 'spotlight.calendar.manage', 'spotlight.cancel']],
-            'finance-manager' => ['Finance Manager', ['dashboard.view', 'payments.view', 'payments.refund', 'calls.view', 'wallets.view', 'wallets.adjust', 'coin_packages.manage', 'host_plans.manage', 'coin_revenue.manage', 'withdrawals.review', 'withdrawals.approve', 'withdrawals.execute', 'audit_logs.view', 'spotlight.view', 'spotlight.analytics.view', 'spotlight.settings.manage', 'spotlight.calendar.manage', 'spotlight.cancel', 'spotlight.refund']],
+            'finance-manager' => ['Finance Manager', ['dashboard.view', 'payments.view', 'payments.refund', 'payments.reconcile', 'calls.view', 'wallets.view', 'wallets.adjust', 'coin_packages.manage', 'host_plans.manage', 'coin_revenue.manage', 'withdrawals.review', 'withdrawals.approve', 'withdrawals.execute', 'audit_logs.view', 'spotlight.view', 'spotlight.analytics.view', 'spotlight.settings.manage', 'spotlight.calendar.manage', 'spotlight.cancel', 'spotlight.refund']],
             'customer-support' => ['Customer Support', ['dashboard.view', 'users.view', 'users.contact.view', 'conversations.view', 'support.manage']],
             'content-moderator' => ['Content Moderator', ['dashboard.view', 'users.view', 'users.suspend', 'users.profile.moderate', 'stories.view', 'stories.approve', 'stories.reject', 'stories.remove', 'stories.moderate', 'reports.review', 'audit_logs.view', 'conversations.view']],
             'analytics-viewer' => ['Analytics Viewer', ['dashboard.view']],

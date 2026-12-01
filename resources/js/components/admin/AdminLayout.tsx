@@ -1,10 +1,10 @@
 import { Link, router, usePage } from '@inertiajs/react';
-import { BanknoteArrowDown, Bell, BellRing, Camera, ClipboardList, Coins, FileWarning, LayoutDashboard, LayoutGrid, LogOut, Menu, Moon, Search, Settings, Shield, UserRound, Users, WalletCards, type LucideIcon, X, BadgeDollarSign, Sparkles, PhoneCall, ReceiptText, Mail } from 'lucide-react';
+import { BanknoteArrowDown, Bell, BellRing, Camera, ClipboardList, Coins, FileWarning, LayoutDashboard, LayoutGrid, LogOut, Menu, Moon, Search, Settings, Shield, UserRound, Users, WalletCards, type LucideIcon, X, BadgeDollarSign, Sparkles, PhoneCall, ReceiptText, Mail, Webhook } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import FlashToast from '@/components/admin/FlashToast';
 import type { SharedPageProps } from '@/types/admin';
 
-type NavigationItem = { label: string; href: string; Icon: LucideIcon; permission?: string; badge?: keyof SharedPageProps['navigationCounts']; /** Other URL prefixes that belong to this item, so it stays highlighted on its sub-pages. */ alsoActiveOn?: string[] };
+type NavigationItem = { label: string; href: string; Icon: LucideIcon; permission?: string; badge?: keyof SharedPageProps['navigationCounts']; /** Other URL prefixes that belong to this item, so it stays highlighted on its sub-pages. */ alsoActiveOn?: string[]; /** URL prefixes that never highlight this item, because a sibling item owns them. */ notActiveOn?: string[] };
 type NavigationGroup = { label: string; items: NavigationItem[] };
 
 const navigationGroups: NavigationGroup[] = [
@@ -27,7 +27,8 @@ const navigationGroups: NavigationGroup[] = [
     ] },
     { label: 'Finance', items: [
         { label: 'Featured Spotlight', href: '/admin/spotlight?tab=bookings', Icon: Sparkles, permission: 'spotlight.view' },
-        { label: 'Coin Purchases', href: '/admin/payments', Icon: ReceiptText, permission: 'payments.view' },
+        { label: 'Coin Purchases', href: '/admin/payments', Icon: ReceiptText, permission: 'payments.view', notActiveOn: ['/admin/payments/webhooks'] },
+        { label: 'Payment Webhooks', href: '/admin/payments/webhooks', Icon: Webhook, permission: 'payments.view' },
         { label: 'Withdrawals', href: '/admin/withdrawals', Icon: BanknoteArrowDown, permission: 'withdrawals.review', badge: 'withdrawals' },
         { label: 'Wallet Ledger', href: '/admin/wallets', Icon: WalletCards, permission: 'wallets.view' },
         { label: 'Coin Packages', href: '/admin/coin-packages', Icon: Coins, permission: 'coin_packages.manage' },
@@ -210,8 +211,8 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         <nav aria-label="Administration" className="space-y-5 px-3">
             {visibleNavigationGroups.map((group) => <section key={group.label}>
                 {!compact && <p className="px-3 pb-2 text-[10px] font-bold uppercase tracking-[.18em] text-white/40">{group.label}</p>}
-                <div className="space-y-1">{group.items.map(({ label, href, Icon, badge, alsoActiveOn }) => {
-                    const active = [href, ...(alsoActiveOn ?? [])].some((prefix) => url.startsWith(prefix));
+                <div className="space-y-1">{group.items.map(({ label, href, Icon, badge, alsoActiveOn, notActiveOn }) => {
+                    const active = [href, ...(alsoActiveOn ?? [])].some((prefix) => url.startsWith(prefix)) && !(notActiveOn ?? []).some((prefix) => url.startsWith(prefix));
                     const count = badge ? navigationCounts?.[badge] ?? 0 : 0;
                     const showBadge = count > 0;
                     const tooltip = showBadge ? `${label} · ${count} pending` : label;

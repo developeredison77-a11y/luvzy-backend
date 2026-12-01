@@ -9,6 +9,7 @@ use App\Http\Requests\Admin\AdminCoinPackageIndexRequest;
 use App\Http\Requests\Admin\ReorderCoinPackageRequest;
 use App\Http\Requests\Admin\SaveCoinPackageRequest;
 use App\Models\CoinPackage;
+use App\Models\CoinPurchase;
 use App\Services\Admin\AdminAuditService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Carbon;
@@ -224,10 +225,49 @@ final class CoinPackageController extends Controller
             $locked = CoinPackage::query()->lockForUpdate()->findOrFail($package->getKey());
             $before = $this->safeValues($locked);
             $locked->fill($data)->save();
-            $audit->record($request, 'coin_packages.updated', 'succeeded', $request->user('admin'), CoinPackage::class, $locked->id, $request->string('reason')->trim()->toString(), $before, $this->safeValues($locked));
+            $reason = $request->string('reason')->trim()->toString();
+            $audit->record($request, 'coin_packages.updated', 'succeeded', $request->user('admin'), CoinPackage::class, $locked->id, $reason, $before, $this->safeValues($locked));
+
+            // Orders already created for the old terms must not be paid under the new ones: close the open, uncredited
+            // ones (no money moves; an authorized payment on a closed order is never captured, a captured one still credits).
+            if ($this->changesOpenOrderTerms($before, $locked)) {
+                $expired = $this->expireOpenOrders($locked);
+                if ($expired > 0) {
+                    $audit->record($request, 'coin_packages.open_orders_expired', 'succeeded', $request->user('admin'), CoinPackage::class, $locked->id, $reason, null, ['orders_expired' => $expired]);
+                }
+            }
         });
 
         return back()->with('success', 'Coin package updated for future purchases.');
+    }
+
+    /** @param array<string, mixed> $before */
+    private function changesOpenOrderTerms(array $before, CoinPackage $package): bool
+    {
+        if ($before['is_active'] && ! $package->is_active) {
+            return true;
+        }
+        foreach (['price_minor', 'coin_amount', 'bonus_coins', 'currency_code'] as $field) {
+            if ($before[$field] !== $package->{$field}) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** Must run inside a transaction holding the package lock. Returns how many orders were closed. */
+    private function expireOpenOrders(CoinPackage $package): int
+    {
+        $open = [CoinPurchase::CREATED, CoinPurchase::PROCESSING, CoinPurchase::FAILED];
+        $ids = CoinPurchase::query()->where('coin_package_id', $package->getKey())->where('provider', 'razorpay')
+            ->whereIn('status', $open)->orderBy('id')->lockForUpdate()->pluck('id');
+        if ($ids->isEmpty()) {
+            return 0;
+        }
+
+        // Status re-checked in the UPDATE itself, on rows locked above.
+        return CoinPurchase::query()->whereIn('id', $ids->all())->whereIn('status', $open)->update(['status' => CoinPurchase::EXPIRED, 'updated_at' => now()]);
     }
 
     private function safeValues(CoinPackage $package): array

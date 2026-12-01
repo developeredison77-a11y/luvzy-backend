@@ -13,6 +13,7 @@ use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\HostCallPlanController;
 use App\Http\Controllers\Admin\NotificationCampaignController;
 use App\Http\Controllers\Admin\NotificationTemplateController;
+use App\Http\Controllers\Admin\PaymentWebhookController;
 use App\Http\Controllers\Admin\ProfileImageReviewController;
 use App\Http\Controllers\Admin\SpotlightController;
 use App\Http\Controllers\Admin\StoryController;
@@ -152,8 +153,12 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
         });
         Route::middleware('admin.permission:payments.view')->prefix('payments')->name('payments.')->group(function (): void {
             Route::get('/', [CoinPurchaseController::class, 'index'])->name('index');
+            Route::post('/export', [CoinPurchaseController::class, 'export'])->middleware(['admin.permission:exports.create', 'throttle:10,1'])->name('export');
+            Route::get('/webhooks', [PaymentWebhookController::class, 'index'])->name('webhooks.index');
+            Route::post('/webhooks/{event}/replay', [PaymentWebhookController::class, 'replay'])->whereNumber('event')->middleware(['admin.permission:payments.reconcile', 'throttle:30,1'])->name('webhooks.replay');
             Route::get('/{purchase}', [CoinPurchaseController::class, 'show'])->whereNumber('purchase')->name('show');
             Route::post('/{purchase}/refunds', [CoinPurchaseController::class, 'refund'])->whereNumber('purchase')->middleware(['admin.permission:payments.refund', 'throttle:20,1'])->name('refund');
+            Route::post('/{purchase}/reconcile', [CoinPurchaseController::class, 'reconcile'])->whereNumber('purchase')->middleware(['admin.permission:payments.reconcile', 'throttle:20,1'])->name('reconcile');
         });
         Route::middleware('admin.permission:calls.view')->prefix('calls')->name('calls.')->group(function (): void {
             Route::get('/', [CallSessionController::class, 'index'])->name('index');

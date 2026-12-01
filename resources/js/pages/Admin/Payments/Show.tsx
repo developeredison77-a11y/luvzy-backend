@@ -3,7 +3,7 @@ import AdminLayout from '@/components/admin/AdminLayout';
 import AdminTableStatus from '@/components/admin/AdminTableStatus';
 import { AdminDetailPage } from '@/components/admin/AdminDetailPage';
 import { Head, Link, useForm } from '@inertiajs/react';
-import { Check, X } from 'lucide-react';
+import { Check, RefreshCw, X } from 'lucide-react';
 import { useRef, useState, type FormEvent } from 'react';
 
 type TimelineItem = { at: string | null; label: string; detail: string | null; tone: string };
@@ -14,11 +14,13 @@ type Purchase = {
     amountMinor: number; currency: string; refundedMinor: number; refundableMinor: number; status: string; orderId: string | null; paymentId: string | null;
     provider: string; failureCode: string | null; failureReason: string | null; coinsClawedBack: number; clawbackShortfall: number;
     createdAt: string | null; paidAt: string | null; updatedAt: string | null;
+    mode: string | null; platform: string | null; reconciledAt: string | null; reconcileAttempts: number; playReportStatus: string | null; disputeStatus: string | null; disputeLabel: string | null;
     package: { id: number | null; code: string; name: string; coins: number; bonusCoins: number; totalCoins: number };
 };
+type WebhookEvent = { id: number; type: string; receivedAt: string | null; result: string | null; attempts: number; state: string };
 type Props = {
-    purchase: Purchase; refunds: Refund[]; timeline: TimelineItem[]; ledger: LedgerEntry[]; refundPendingWebhook: boolean;
-    filters: Record<string, string>; can: { refund: boolean; viewUser: boolean; gatewayConfigured: boolean };
+    webhookEvents: WebhookEvent[]; purchase: Purchase; refunds: Refund[]; timeline: TimelineItem[]; ledger: LedgerEntry[]; refundPendingWebhook: boolean;
+    filters: Record<string, string>; can: { refund: boolean; viewUser: boolean; gatewayConfigured: boolean; reconcile: boolean; reconcileAvailable: boolean };
 };
 
 const number = (value: number) => new Intl.NumberFormat('en-IN').format(value);
@@ -34,10 +36,12 @@ const toMinor = (value: string): number | null => {
     return match ? Number(match[1]) * 100 + Number((match[2] ?? '').padEnd(2, '0')) : null;
 };
 
-export default function PaymentShow({ purchase, refunds, timeline, ledger, refundPendingWebhook, filters, can }: Props) {
+export default function PaymentShow({ purchase, refunds, timeline, ledger, webhookEvents, refundPendingWebhook, filters, can }: Props) {
     const dialog = useRef<HTMLDialogElement>(null);
     const form = useForm({ amount: '', rupees: '', reason: '', idempotency_key: '' });
     const [confirming, setConfirming] = useState(false);
+    const reconcileForm = useForm({});
+    const reconcile = () => reconcileForm.post(`/admin/payments/${purchase.id}/reconcile`, { preserveScroll: true });
     const back = new URLSearchParams(filters).toString();
     const canRefund = can.refund && purchase.refundableMinor > 0;
     const minor = toMinor(form.data.rupees);
@@ -66,6 +70,7 @@ export default function PaymentShow({ purchase, refunds, timeline, ledger, refun
 
     return <AdminLayout><Head title={`Purchase ${purchase.id}`} /><AdminDetailPage backHref={`/admin/payments${back ? `?${back}` : ''}`} backLabel="Back to purchases" eyebrow={`Coin purchase · #${purchase.id}`} title={`${purchase.packageName} · ${amount(purchase.amountMinor, purchase.currency)}`} description={`${purchase.userId ? `${purchase.userName} (user #${purchase.userId})` : 'Account removed'} · Created ${date(purchase.createdAt)}`} actions={<>
             <AdminTableStatus status={purchase.status} />
+            {can.reconcile && <button type="button" onClick={reconcile} disabled={reconcileForm.processing || !can.reconcileAvailable} title={can.reconcileAvailable ? 'Ask Razorpay what happened to this order' : 'Razorpay is not configured or is in a different mode than this purchase'} className="inline-flex h-10 items-center gap-2 rounded-xl border border-violet-200 bg-white px-3 text-sm font-semibold text-violet-800 hover:bg-violet-50 disabled:cursor-not-allowed disabled:opacity-60"><RefreshCw aria-hidden="true" className={`size-4 ${reconcileForm.processing ? 'animate-spin' : ''}`} />{reconcileForm.processing ? 'Reconciling...' : 'Reconcile now'}</button>}
             {canRefund && <button type="button" onClick={openRefund} disabled={!can.gatewayConfigured} title={can.gatewayConfigured ? undefined : 'Razorpay is not configured'} className="h-10 rounded-xl bg-[#6c4dff] px-3 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60">Refund</button>}
         </>}>
         {refundPendingWebhook && <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-900">A refund was accepted by Razorpay and is waiting for the refund.processed webhook. Coins are clawed back when it arrives; the amounts below update then.</p>}
@@ -79,6 +84,11 @@ export default function PaymentShow({ purchase, refunds, timeline, ledger, refun
             <div className="admin-detail-field"><dt>Provider</dt><dd className="capitalize">{purchase.provider}</dd></div>
             <div className="admin-detail-field"><dt>Razorpay order id</dt><dd className="font-mono">{purchase.orderId ?? '—'}</dd></div>
             <div className="admin-detail-field"><dt>Razorpay payment id</dt><dd className="font-mono">{purchase.paymentId ?? '—'}</dd></div>
+            <div className="admin-detail-field"><dt>Mode</dt><dd className="capitalize">{purchase.mode ?? 'Not recorded'}</dd></div>
+            <div className="admin-detail-field"><dt>Platform</dt><dd className="capitalize">{purchase.platform ?? 'Not recorded'}</dd></div>
+            <div className="admin-detail-field"><dt>Last reconciled</dt><dd>{purchase.reconciledAt ? `${date(purchase.reconciledAt)} · ${purchase.reconcileAttempts} ${purchase.reconcileAttempts === 1 ? 'attempt' : 'attempts'}` : 'Never'}</dd></div>
+            {purchase.playReportStatus && <div className="admin-detail-field"><dt>Google Play report</dt><dd className="capitalize">{purchase.playReportStatus.replace(/_/g, ' ')}</dd></div>}
+            {purchase.disputeLabel && <div className="admin-detail-field"><dt>Dispute</dt><dd>{purchase.disputeLabel}</dd></div>}
         </dl>{purchase.failureReason && <p className="mt-4 rounded-xl border border-slate-100 bg-slate-50 p-4 text-sm leading-6 text-slate-600"><strong className="text-slate-800">Failure{purchase.failureCode ? ` (${purchase.failureCode})` : ''}:</strong> {purchase.failureReason}</p>}</div></section>
         <section className="admin-detail-section"><div className="admin-detail-section__header"><div><h2 className="admin-detail-section__title">Refunds and clawback</h2><p className="admin-detail-section__description">Settled amounts come from Razorpay webhooks.</p></div></div><div className="admin-detail-section__body"><dl className="admin-detail-fields">
             <div className="admin-detail-field"><dt>Refunded</dt><dd>{amount(purchase.refundedMinor, purchase.currency)}</dd></div>
@@ -88,6 +98,7 @@ export default function PaymentShow({ purchase, refunds, timeline, ledger, refun
         </dl>
             <div className="mt-5 divide-y divide-slate-100">{refunds.map((refund) => <article key={refund.id} className="py-4 first:pt-0 last:pb-0"><div className="flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-semibold text-slate-700">{amount(refund.amountMinor, purchase.currency)} · {refundStateLabel[refund.state] ?? refund.state}</p><time className="text-xs text-slate-400">{date(refund.createdAt)}</time></div><p className="mt-1 text-xs text-slate-500">{refund.admin}{refund.providerRefundId ? ` · ${refund.providerRefundId}` : ''}</p><p className="mt-2 text-sm leading-6 text-slate-600">{refund.reason}</p>{refund.failureMessage && <p className="mt-1 text-xs text-rose-700">{refund.failureMessage}</p>}</article>)}{!refunds.length && <p className="py-4 text-center text-sm text-slate-400">No admin refunds requested.</p>}</div></div></section>
         <section className="admin-detail-section"><div className="admin-detail-section__header"><div><h2 className="admin-detail-section__title">Status timeline</h2><p className="admin-detail-section__description">Order, webhook, failure and refund events.</p></div></div><div className="admin-detail-section__body"><div className="divide-y divide-slate-100">{timeline.map((item, index) => <article key={`${item.at}-${index}`} className="py-4 first:pt-0 last:pb-0"><div className="flex flex-wrap items-center justify-between gap-2"><p className={`text-sm font-semibold ${toneClass[item.tone] ?? toneClass.neutral}`}>{item.label}</p><time className="text-xs text-slate-400">{date(item.at)}</time></div>{item.detail && <p className="mt-1 text-xs leading-5 text-slate-500">{item.detail}</p>}</article>)}</div></div></section>
+        <section className="admin-detail-section"><div className="admin-detail-section__header"><div><h2 className="admin-detail-section__title">Webhook events</h2><p className="admin-detail-section__description">Razorpay events stored for this purchase. Replay failed events from the webhook monitor.</p></div><Link href="/admin/payments/webhooks" className="text-xs font-semibold text-violet-700 underline">Open monitor</Link></div><div className="admin-detail-section__body"><div className="overflow-x-auto"><table className="w-full min-w-[520px] text-left text-xs"><thead><tr className="border-y border-slate-100 bg-violet-50/50 text-[10px] uppercase tracking-wide text-slate-500"><th className="px-3 py-3 font-semibold">Event</th><th className="px-3 py-3 font-semibold">Received</th><th className="px-3 py-3 font-semibold">Result</th><th className="px-3 py-3 text-right font-semibold">Attempts</th><th className="px-3 py-3 font-semibold">State</th></tr></thead><tbody>{webhookEvents.map((event) => <tr key={event.id} className="border-b border-slate-100 last:border-0"><td className="px-3 py-3 font-mono text-slate-700">{event.type}</td><td className="px-3 py-3 text-slate-500">{date(event.receivedAt)}</td><td className="px-3 py-3 text-slate-500">{event.result ?? '—'}</td><td className="px-3 py-3 text-right tabular-nums text-slate-500">{event.attempts}</td><td className="px-3 py-3"><AdminTableStatus status={event.state} /></td></tr>)}{!webhookEvents.length && <tr><td colSpan={5} className="px-3 py-8 text-center text-slate-400">No webhook events received for this purchase.</td></tr>}</tbody></table></div></div></section>
         <section className="admin-detail-section"><div className="admin-detail-section__header"><div><h2 className="admin-detail-section__title">Ledger entries</h2><p className="admin-detail-section__description">Wallet postings for this purchase.</p></div></div><div className="admin-detail-section__body"><div className="overflow-x-auto"><table className="w-full min-w-[520px] text-left text-xs"><thead><tr className="border-y border-slate-100 bg-violet-50/50 text-[10px] uppercase tracking-wide text-slate-500"><th className="px-3 py-3 font-semibold">Entry</th><th className="px-3 py-3 font-semibold">Direction</th><th className="px-3 py-3 text-right font-semibold">Coins</th><th className="px-3 py-3 text-right font-semibold">Balance after</th><th className="px-3 py-3 font-semibold">Type</th><th className="px-3 py-3 font-semibold">Posted</th></tr></thead><tbody>{ledger.map((entry) => <tr key={entry.id} className="border-b border-slate-100 last:border-0"><td className="px-3 py-3 font-semibold text-slate-700">#{entry.id}</td><td className="px-3 py-3"><AdminTableStatus status={entry.direction} /></td><td className="px-3 py-3 text-right tabular-nums text-slate-700">{number(entry.units)}</td><td className="px-3 py-3 text-right tabular-nums text-slate-500">{number(entry.balanceAfter)}</td><td className="px-3 py-3 text-slate-500">{entry.referenceType ?? '—'}</td><td className="px-3 py-3 text-slate-500">{date(entry.createdAt)}</td></tr>)}{!ledger.length && <tr><td colSpan={6} className="px-3 py-5 text-center text-slate-400">No wallet entries for this purchase.</td></tr>}</tbody></table></div></div></section>
         <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs leading-5 text-amber-900">Submitting a refund asks Razorpay to return money to the customer. Coins are removed from the member wallet only when the refund.processed webhook arrives, and only up to the coins still in the wallet.</p>
     </AdminDetailPage>
