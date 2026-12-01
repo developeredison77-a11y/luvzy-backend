@@ -1,5 +1,7 @@
 # Wallet, Razorpay coin purchases and Agora calls — API contract
 
+> Operator guide (setup, env vars, Dashboard, webhooks, refunds, Play readiness): [razorpay-integration.md](razorpay-integration.md)
+
 Status: contract for the 2026-11-19 implementation. All routes are under `/api/v1`, require
 `auth:sanctum` (website: Sanctum session cookie + `X-XSRF-TOKEN`; app: `Authorization: Bearer`),
 and return JSON. Validation errors use Laravel's `{message, errors:{field:[...]}}` shape.
@@ -45,7 +47,7 @@ hosts (`users.is_paid_host`) accrue earnings.
 
 ### `GET /wallet`
 ```json
-{"data":{"balance":610,"unit":"COIN","payments":{"enabled":true,"provider":"razorpay","mode":"test"}}}
+{"data":{"balance":610,"unit":"COIN","payments":{"enabled":true,"provider":"razorpay","mode":"test","dummy_enabled":false,"platform":"website","unavailable_reason":null}}}
 ```
 `mode` is `test` when the key id starts with `rzp_test_`, `live` for `rzp_live_`, `null` when disabled.
 A coin wallet is created on first access if the member has none.
@@ -61,9 +63,10 @@ Active packages inside their availability window, ordered by `display_order`, `i
 ```json
 {"data":[{"id":"55","direction":"credit","coins":110,"balance_after":610,"type":"purchase",
   "description":"Coin purchase · Starter","created_at":"2026-11-19T10:00:00+00:00"}],
- "meta":{"current_page":1,"last_page":1,"per_page":20,"total":1}}
+ "meta":{"current_page":1,"last_page":1,"per_page":20,"total":1},
+ "summary":{"total_added":110,"total_spent":0,"transactions":1}}
 ```
-`type` is one of `purchase|refund|call|chat|spotlight|adjustment|other`.
+`summary` covers the whole wallet, not just the page. `type` is one of `purchase|refund|call|chat|spotlight|adjustment|other`.
 
 ### `POST /wallet/orders` (throttled)
 Body: `{"package_id":1,"idempotency_key":"<uuid>"}`. Replaying the same key returns the same order.
@@ -102,10 +105,12 @@ Order `status`: `created` → `processing` → `paid` | `failed` → `refunded` 
 
 ### `POST /payments/razorpay/webhook` (no auth)
 Verifies `X-Razorpay-Signature` = `HMAC_SHA256(raw body, webhook_secret)`; deduplicates by
-`X-Razorpay-Event-Id`. Handles `payment.captured`, `order.paid` (credit), `payment.failed`
-(record), `refund.processed` (clawback up to available balance; shortfall recorded), `refund.failed` and the
+`X-Razorpay-Event-Id` and a hash of the raw body, stores a minimal copy of the event, answers at once and applies it in the
+queued `ProcessRazorpayWebhookEvent` job (see `docs/razorpay-integration.md`). Handles `payment.authorized` (server capture),
+`payment.captured`, `order.paid` (credit), `payment.failed`
+(record), `refund.created` (links the admin refund row), `refund.processed` (clawback up to available balance; shortfall recorded), `refund.failed` and the
 `payment.dispute.*` events below. Always `200` for valid, already-processed or ignored events; `400` for a bad
-signature; `409` only when an event must be redelivered (see `deferred_not_credited`).
+signature or body. `200 {"status":"accepted"}` for a newly stored event, `200 {"status":"duplicate"}` for one already processed.
 
 Event `result` values worth knowing (stored on `payment_webhook_events.result`, shown in the admin timeline):
 
@@ -115,7 +120,7 @@ Event `result` values worth knowing (stored on `payment_webhook_events.result`, 
 | `duplicate_payment` | the purchase was already credited by another payment; the extra id is recorded, nothing credited |
 | `mismatch` | amount/currency/order differs, or the payment id is already attached to another purchase |
 | `refund_of_other_payment` | the refunded payment is not the one that credited the purchase (failed, late-authorized or duplicate payment); no clawback, logged without personal data |
-| `deferred_not_credited` | a `refund.processed` arrived before its payment was credited; the event stays unprocessed and the webhook answers `409`, so Razorpay redelivers it |
+| `deferred_not_credited` | a `refund.processed` arrived before its payment was credited; the event stays unprocessed and the queued job retries it with backoff (reconciliation also re-dispatches stuck events) |
 | `refunded` / `refunded_with_shortfall` / `duplicate_refund` | clawback applied / applied with an uncollectable remainder / refund id already applied |
 | `refund_failed` | `refund.failed`: the admin's local refund is marked failed and its reserved amount released; coins untouched |
 | `dispute_recorded` | a `payment.dispute.*` event was stored on the purchase |

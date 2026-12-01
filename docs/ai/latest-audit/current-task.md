@@ -115,3 +115,10 @@
 - Full backend first completed run: 1025 passed, two stale profile eligibility test assumptions failed. Affected tests were corrected to match the documented adulthood rule and city requirement and passed 38/38. Full rerun is in progress.
 - Android release build initially failed because Flutter 3.32.8 generated a Java registrant referencing dev-only `integration_test` while release Gradle omitted its class. `tool/build_android_release.sh` now filters only dev-plugin registrations; the script built a 309.3 MB APK and the compiled registrant retains production plugins. Device installation and production signing remain blocked.
 - A second isolated browser pass loaded all 19 admin primary navigation pages plus coin-package detail, and exercised load/redirect states for all 31 nonblocked website routes. Four public legal/deletion routes remain blocked for content/workflow. Mobile/tablet CSS widths showed no overflow on selected admin/website pages. The fast initial website sweep hit the expected 120/minute API throttle; affected views were revisited after reset. Screenshots, route statuses and limits are in the final report and inventory. Audit browser tabs and local servers were closed/stopped.
+
+## 2026-12-01 Razorpay security audit records (docs only)
+
+- Wrote six records in this folder: `razorpay-security-audit.md`, `razorpay-security-issues.md`, `razorpay-verification-matrix.md`, `razorpay-financial-concurrency.md`, `razorpay-test-mode-verification.md`, `razorpay-production-checklist.md`. Operator guide stays at `../../razorpay-integration.md`.
+- Open for lead: final judge verdict and "Ratings and verdict" section; round-B items marked "Pending final review"; confirm round labels (checkpoint says SEC-01/SEC-05/HARD-1 are round A, test names say round B); reconcile registry totals ("medium 7, low ~13") with the row count (medium 6, low 14, high 1).
+- Matrix rows that cite only a test class were not re-read in test source; check before judge.
+- Nothing committed or pushed. Live Mode not approved. Real Razorpay webhook delivery still BLOCKED (owner: zrok + Dashboard).

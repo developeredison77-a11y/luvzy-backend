@@ -78,3 +78,11 @@ Environment: Windows 10, Laravel Herd PHP 8.5.13 (`C:\Users\user\.config\herd\bi
   - Matrix in `api-coverage-matrix.md`: 118/118 routes have test or browser evidence (member story-comment DELETE test added in StoryDynamicTest).
 - Inventory admin rows updated: 12 rows PASS (10 from the 2026-11-29 browser workflow, password request/reset from AUD-025); calls/payments/withdrawal detail pages NOT TESTABLE without data; `admin.home` still NOT TESTED.
 - Website chat run-again (2026-11-29): `loadConversations`/`reconcileThread` rerun once when a chat event arrives mid-flight, never after unmount (reviewer medium finding fixed). Two new Vitest cases fail on the old code and pass on the new. tsc and eslint clean; Vitest 445/445. Known remaining low race, existing before this change: after switching conversations, a rerun can use the previous conversation's `lastMessageIdRef`. The thread load overwrites it; a gap is possible only with more than 100 new messages.
+
+## 2026-12-01 Razorpay security audit evidence index (docs only)
+
+- Evidence comes from the registry (`scratchpad/razorpay-audit-registry.md`) and checked source: schedules in `routes/console.php`, command signatures, `payments` log channel (daily driver, warning level, 30 days), migrations `2026_11_30_000003`, `000004`, `2026_12_01_000001`, `000002`, and test classes under `tests/Feature`.
+- Backend full suite last run: 1381 tests, only failure AUD-023 (unmodified). Payment filter 297 tests (32 MySQL-skipped) OK. FinancialMySql 51 passed (whole suite, 26 Razorpay), 3 of 3 runs.
+- Real Test Mode: orders #10, #13, #27, #28 credited once; #11 failure; #26 cancelled; refund on #10 settled by reconcile without webhook (840 to 790).
+- Simulated (not Razorpay-delivered): webhook cases. BLOCKED: real Razorpay webhook delivery.
+- Matrix citations verified by grep (2026-12-01). Final judge round 3: PASS; ratings in `razorpay-security-audit.md` section 9.

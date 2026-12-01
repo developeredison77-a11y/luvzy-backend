@@ -1,3 +1,21 @@
+# READ FIRST — Razorpay security audit, 2026-12-01 (docs only)
+
+- Payment audit records: `razorpay-security-audit.md` (start here), `razorpay-security-issues.md`, `razorpay-verification-matrix.md`, `razorpay-financial-concurrency.md`, `razorpay-test-mode-verification.md`, `razorpay-production-checklist.md` in `docs/ai/latest-audit/`.
+- Operator guide (setup, env, endpoints, runbooks): `docs/razorpay-integration.md`.
+- Nothing committed or pushed in any repo; owner approves every commit, push, deploy and Live Mode switch.
+- Payment audit verdict: final judge round 3 PASS (deliverable); Test Mode website CONDITIONALLY READY; Live NOT READY. Real Razorpay webhook delivery still BLOCKED (owner: zrok + Dashboard).
+- Overall LUVZY release: NOT READY, due to unrelated blockers (Agora staging, release signing, legal text, phone testing).
+
+# Razorpay integration handoff — 2026-11-30 (Claude lead) — READ FIRST
+
+- Checkpoint with full progress log, results and next task: `docs/ai/latest-audit/razorpay-checkpoint.md`.
+- Operator guide: `docs/razorpay-integration.md` (env, endpoints, Dashboard, webhook, zrok, queue, scheduler, rotation, Play).
+- All work is UNCOMMITTED in luvzy-backend, luvzy-website and luvzy-app; the owner must approve any commit/push/deploy/Live Mode.
+- Verdicts: code gate PASS (judge). Test Mode: checkout + verify verified against real Razorpay TEST API on the isolated stack;
+  real Razorpay->webhook delivery NOT yet verified (no tunnel). Live Mode: NOT READY.
+- Android/iOS Razorpay OFF (server flags + Play enrolment flag + app compile-time `LUVZY_RAZORPAY_CHECKOUT`).
+- AUD-023 QaStoriesVisibilityTest finfo failure unchanged; AGORA_PAID_ENFORCEMENT_VERIFIED unchanged (false).
+
 # Windows round 3 handoff — 2026-11-29 (Claude lead) — READ FIRST
 
 Commits (main, no force): backend `7858f77` AUD-029 chat limiter/broadcast scope, then the docs commit containing this file; website `5244fb1` AUD-029 post-send refresh, `24e2fdb` chat refresh run-again. Verdict unchanged: **NOT READY**.
