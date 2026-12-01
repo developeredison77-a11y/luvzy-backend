@@ -165,28 +165,37 @@ and KYC for the business.
 
 ## 5. Local webhook testing with a tunnel
 
-Razorpay cannot call `localhost`. Razorpay's documentation lists `ngrok.io` and `loca.lt` as unsupported
-hosts, so this guide uses **zrok**.
+Razorpay cannot call `localhost`. Use zrok2 for a temporary **Test Mode** webhook tunnel. The previous isolated Test Mode
+run already proved provider-originated delivery; its event IDs and results are in
+`docs/ai/latest-audit/razorpay-test-mode-verification.md` section 7. Repeat only when a changed gateway, webhook, queue or
+environment needs a new end-to-end check.
 
-1. Install zrok from its official site and create an account there.
-2. Enable your machine with your account token (placeholder shown):
+1. Install [zrok2 for macOS](https://docs.zrok.io/docs/guides/install/macos/) and enable this machine with the existing
+   account token through a private terminal. Do not put that token in this repository, shell history or a shared log.
+2. Start the **isolated synthetic** Laravel Test Mode stack on `127.0.0.1:8010`, with a dedicated database and
+   `QUEUE_CONNECTION=database`. Confirm `RAZORPAY_MODE=test`, the Test Mode key pair, and a distinct Test Mode webhook
+   secret through private environment management. Never point this stack at the owner database.
+3. Start the allowlisted gateway from the backend repository root:
 
    ```bash
-   zrok enable <ZROK_ACCOUNT_TOKEN>
+   php -S 127.0.0.1:8020 tool/razorpay-webhook-gateway.php
    ```
 
-3. Start the local backend (for example `php artisan serve --port=8010`) and share it:
+   It accepts only `POST /api/v1/payments/razorpay/webhook` and forwards that request to the isolated backend. Every
+   other path returns 404, including `/admin`, `/up` and source files. Check a forbidden path locally before opening a
+   tunnel. Do not share port 8010 or expose the whole Laravel application.
+4. In another terminal, share **only the gateway**:
 
    ```bash
-   zrok share public http://127.0.0.1:8010
+   zrok2 share public http://127.0.0.1:8020
    ```
 
-   zrok prints a public `https://` URL. Keep the command running.
-4. In the **Test Mode** webhook entry, set the URL to the zrok URL plus the path:
+   zrok2 prints a temporary public `https://` URL. Keep it running only for the test.
+5. In the **Test Mode** webhook entry, set the URL to the zrok2 URL plus the path:
    `https://<ZROK_SHARE_HOST>/api/v1/payments/razorpay/webhook`.
-5. Start the queue worker (section 6). Without it, webhook events stay pending.
-6. Make a test payment on the website with a Razorpay test card from Razorpay's test-card page. Use Test Mode only.
-7. Open the admin **webhooks** monitor (`/admin/payments/webhooks`). The event should appear and move to `processed`.
+6. Start the queue worker (section 6). Without it, webhook events stay pending.
+7. Make a test payment on the website with a Razorpay test card from Razorpay's test-card page. Use Test Mode only.
+8. Open the admin **webhooks** monitor (`/admin/payments/webhooks`). The event should appear and move to `processed`.
    The purchase should move to `paid`.
 
 Real delivery from Razorpay is different from the automated tests. The test suite posts bodies that it signs itself
