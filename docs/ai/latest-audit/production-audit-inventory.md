@@ -1,5 +1,7 @@
 # Production audit inventory — 2026-11-27 (admin rows updated 2026-11-29)
 
+> 2026-12-01 payment continuation: scoped browser checks verified admin MFA setup/challenge, payment alert and discrepancy Resolve dialogs, and payout-details viewing with unauthenticated 401. These checks do **not** upgrade the 41 admin route rows or 35 website path rows to complete workflow PASS. No Android screen or Agora media scenario was verified on this Mac. The separate Razorpay Test Mode and MySQL financial results are in `razorpay-verification-matrix.md` sections 16.5–16.6. Overall release status remains NOT READY.
+
 > 2026-11-28 continuation: route and screen statuses below have **not** been promoted by source review or focused unit/feature tests. An isolated MySQL wallet race pass and Agora REST request-shape fix are recorded in `production-audit-final.md`; no new browser page/control, Android device or live Agora media scenario has earned a runtime PASS. A high-severity admin password-reset session defect was reproduced and is under independent fix review.
 
 Generated from active source and `php artisan route:list --json`. Presence is discovery only. Runtime status records only evidence obtained during this audit. PASS for a browser page means its stated loading or interaction scenario was exercised, not that every control on the page passed. BLOCKED legal pages render but remain draft; the delete-account page has an unfinished signed-out recovery path. All unmarked rows remain NOT TESTED for complete runtime behavior.

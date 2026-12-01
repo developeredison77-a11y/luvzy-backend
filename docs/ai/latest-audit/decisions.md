@@ -1,4 +1,9 @@
 # English-only removal decisions
 
+- 2026-12-01 macOS Razorpay continuation: Keep the existing Razorpay Test Mode provider webhook PASS from the earlier isolated Windows stack as real evidence. Do not initiate a redundant payment solely because zrok is not enabled on this Mac. Any new tunnel must expose only the exact webhook POST through `tool/razorpay-webhook-gateway.php`; never share the Laravel/admin port.
+- 2026-12-01 financial integrity: Use only the restricted synthetic MySQL database `luvzy_financial_test_3a5ce365084b` for migrations and independent-process concurrency tests. Keep the owner's database untouched. Resolve the five confirmed medium financial findings with scoped row locks, current pause reads and atomic settlement; preserve purchased chat allowances and idempotent replay.
+- 2026-12-01 verification: Do not promote a website or admin route to complete PASS from page loading, a focused feature test, or code inspection. Record default website parallel and one-worker failures as open until root cause is confirmed; payment wallet focus passing does not certify the complete website suite. Keep the overall release NOT READY despite bounded Test Mode financial fixes.
+- 2026-12-01 independent MySQL gate: Respect the tester role's prohibition on reading private credential files. Do not disguise a credential-file read through a wrapper. A lead-provisioned interactive session could not be shared across agents (`Unknown process id`), so record independent MySQL as BLOCKED; keep lead-run MySQL PASS separate. The tester's focused SQLite run passed 56/373 with eight MySQL-only skips.
+
 - 2026-11-27: Keep Laravel and Flutter framework-native English localization for validation, Material/Cupertino widgets, and formatting. Remove Luvzy's language selection, published translation workflow and related data.
 - 2026-11-27: Preserve historical legal consent evidence until the acceptance storage and hash dependencies are fully traced.

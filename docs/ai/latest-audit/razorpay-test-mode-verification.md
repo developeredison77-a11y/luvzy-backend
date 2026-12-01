@@ -146,8 +146,8 @@ once.
 
 Not proven or not recorded:
 
-- The Dashboard delivery log entries (2xx status) and event ids for #33, #34, #35 are not written here. Only the #36 event
-  id is recorded. Add them from the Dashboard before release.
+- Razorpay Dashboard delivery-log entries (the Dashboard's own 2xx records) are not copied here. The gateway access-log event
+  IDs for #33–#36 and the refund are recorded below; cross-check them against the Dashboard before release.
 - No production host, no Live Mode key, no real money moved.
 - The zrok test webhook entry must be deleted or disabled after testing (see the production checklist, section 20).
 

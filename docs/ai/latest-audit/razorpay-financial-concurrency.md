@@ -1,5 +1,7 @@
 # Razorpay financial concurrency suite (MySQL)
 
+**macOS continuation, 2026-12-01:** The older 51-test count below is historical. The complete isolated synthetic MySQL suite passes **60 tests / 1,336 assertions on the combined backend tree** (an earlier race outcome yielded 1,337 assertions) on MySQL 8.0.33, with two PHPUnit deprecations. Added two independent-process call/dispute commit-order cases and six independent-process chat/Spotlight dispute cases (three after establishing a `REPEATABLE READ` snapshot). `FinancialMySqlContention` now checks a continuously observed blocked SQL statement through MySQL `PROCESSLIST`, including a deadlock-aborted query that a success-only query listener missed. The first macOS run's timing-assertion failure was harness-only; the corrected 18-case contention class passed 719 assertions, followed by the final 60-case suite. The synthetic database `luvzy_financial_test_3a5ce365084b` was migrated through `2026_12_04_000001`; no owner database was touched. These runs were executed by the lead using independent database connections; an independent specialist runtime rerun remains open. This is not production MySQL deployment verification.
+
 Companion to [razorpay-security-audit.md](razorpay-security-audit.md). Tests run on a **synthetic MySQL test database**,
 never on a real environment.
 

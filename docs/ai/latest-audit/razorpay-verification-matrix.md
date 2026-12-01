@@ -38,7 +38,7 @@ Section 16 (final hardening round) supersedes the SEC-02, SEC-03, SEC-04 and rea
 | Fast 200 ack, work in queued job | PASS | `RazorpayWebhookQueueTest`; `ProcessRazorpayWebhookEvent` (`uniqueFor` 28800). |
 | Stored fields minimal (no card, bank, contact, wallet, notes data) | PASS | Operator guide 7.1; `RazorpayWebhookQueueTest`. |
 | Throttle does not 429 Razorpay bursts | FIXED AND VERIFIED | G3: 600/min. |
-| Real Razorpay delivery reaches the server | BLOCKED | Needs zrok tunnel and Dashboard webhook (see test-mode record). |
+| Real Razorpay delivery reaches the server | PASS (REAL) | Supersedes the pre-tunnel status: `razorpay-test-mode-verification.md` section 7 records signed Test Mode deliveries, queue processing and provider redelivery. |
 | Mode mismatch not silently finalized | FIXED AND VERIFIED | RZP-R1: `RazorpayReviewFixesTest`. |
 
 ## Section 6: duplicates and replay
@@ -146,8 +146,22 @@ Section 16 (final hardening round) supersedes the SEC-02, SEC-03, SEC-04 and rea
 | Checkout failure records no credit | PASS | Order #11 (mock bank Failure). |
 | Checkout cancelled, retryable, no credit | PASS | Order #26. |
 | Admin partial refund settled by reconciliation, clawback once | PASS | Order #10, Rs10 refund; 840 to 790; rerun idempotent; audit 0 discrepancies. |
-| Real Razorpay webhook delivery | BLOCKED | Needs zrok tunnel and Dashboard webhook entry (owner). |
+| Real Razorpay webhook delivery | PASS (REAL) | Supersedes the pre-tunnel status: `razorpay-test-mode-verification.md` section 7. Live Mode remains NOT READY. |
 | Physical Android device | BLOCKED | Owner phone unavailable. Android Razorpay disabled by design. |
+
+### 16.6 macOS Codex financial continuation (2026-12-01)
+
+| Requirement | Status | Evidence |
+|---|---|---|
+| Refund/dispute protection commits atomically with settlement state | FIXED AND VERIFIED | CR-1; `RazorpayHostProtectionAtomicityTest`, former RED fault-injection cases now green. |
+| Host attribution uses billed call minutes after recharge, including calls started earlier | FIXED AND VERIFIED | CR-2; two attribution cases in `RazorpayHostProtectionAtomicityTest`. |
+| Concurrent dispute blocks newly chargeable call minutes | FIXED AND VERIFIED | CR-3; `FinancialMySqlDisputeCallPauseTest`, two independent-process commit orders. |
+| Concurrent dispute blocks new chargeable chat and Spotlight spending, including old RR snapshots | FIXED AND VERIFIED | CR-4; `FinancialMySqlDisputeSpendingTest`, six independent-process cases; existing purchased chat allowance remains usable in `ChatPayPerUseTest`. |
+| Duplicate noncrediting payment disputes cannot overwrite a credited payment's canonical dispute | FIXED AND VERIFIED | CR-5; `RazorpayDuplicatePaymentDisputeTest`, 24 direct settlement matrix cases. Real provider callback for this exact scenario NOT TESTED. |
+| Complete isolated MySQL financial regression suite | PASS | 60 tests, 1,337 assertions; synthetic `luvzy_financial_test_3a5ce365084b`, two PHPUnit deprecations. No owner DB writes. |
+| Independent diff security and correctness review | PASS (bounded) | No new confirmed high/critical finding; source review did not exercise provider delivery. Judge found no new code defect but returned NEEDS-FIX for the independent MySQL runtime gate. |
+| macOS provider callback via temporary zrok gateway | BLOCKED | Gateway local allowlist and forwarding tests pass. This Mac's zrok account is not enabled, so no public URL or new provider delivery. Prior real provider Test Mode callbacks remain PASS in 16.5. |
+| Combined tree after owner-confirmed concurrent API refactor | PASS (lead run) | Full SQLite backend 1,532/25,508; isolated MySQL financial 60/1,336. The changed MySQL assertion count reflects one of two valid race-outcome branches. Tester independently passed focused SQLite 56/373 with eight MySQL-only skips; independent MySQL remains BLOCKED because the tester role cannot read the private synthetic DB credential file and unified exec sessions are agent-local. |
 
 ## Section 15: web and Flutter
 
