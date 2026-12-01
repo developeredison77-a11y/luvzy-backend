@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Jobs\ProcessRazorpayWebhookEvent;
 use App\Models\CoinPackage;
 use App\Models\CoinPurchase;
 use App\Models\CoinPurchaseRefund;
@@ -40,6 +41,7 @@ final class PaymentWebhookHardeningTest extends TestCase
         config(['services.razorpay' => [
             'key_id' => 'rzp_test_publicid', 'key_secret' => self::KEY_SECRET, 'webhook_secret' => self::WEBHOOK_SECRET,
             'business_name' => 'Luvzy', 'base_url' => 'https://api.razorpay.com/v1', 'timeout' => 5,
+            'enabled' => true, 'mode' => 'test', 'currency' => 'INR', 'platforms' => ['website' => true, 'android' => false, 'ios' => false],
         ]]);
     }
 
@@ -141,7 +143,7 @@ final class PaymentWebhookHardeningTest extends TestCase
         $other = $this->buyer();
         $second = $this->purchaseRow($other, 'order_P2Y');
 
-        $this->webhook($this->capturedBody('order_P2Y', 'pay_TAKEN'), 'evt_p2_taken')->assertOk()->assertJsonPath('status', 'ok');
+        $this->webhook($this->capturedBody('order_P2Y', 'pay_TAKEN'), 'evt_p2_taken')->assertOk()->assertJsonPath('status', 'accepted');
 
         $this->assertSame('mismatch', PaymentWebhookEvent::query()->where('event_id', 'evt_p2_taken')->value('result'));
         $this->assertSame('created', $second->fresh()->status);
@@ -172,8 +174,8 @@ final class PaymentWebhookHardeningTest extends TestCase
 
         // The stored event payload keeps the local id but no other notes.
         $payload = PaymentWebhookEvent::query()->where('event_id', 'evt_p3')->firstOrFail()->payload;
-        $this->assertSame($local->id, $payload['refund']['local_refund_id']);
-        $this->assertArrayNotHasKey('notes', $payload['refund']);
+        $this->assertSame($local->id, $payload['payload']['refund']['entity']['local_refund_id']);
+        $this->assertArrayNotHasKey('notes', $payload['payload']['refund']['entity']);
     }
 
     public function test_p3_refund_processed_also_settles_a_requested_row_found_by_the_provider_refund_id(): void
@@ -233,7 +235,7 @@ final class PaymentWebhookHardeningTest extends TestCase
         $purchase = $this->purchaseRow($user, 'order_P4');
         $refund = $this->refundBody('rfnd_P4', 'pay_P4', 'order_P4', 2000);
 
-        $this->webhook($refund, 'evt_p4')->assertStatus(409);
+        $this->webhook($refund, 'evt_p4')->assertOk()->assertJsonPath('status', 'accepted');
 
         $event = PaymentWebhookEvent::query()->where('event_id', 'evt_p4')->firstOrFail();
         $this->assertNull($event->processed_at);
@@ -241,10 +243,10 @@ final class PaymentWebhookHardeningTest extends TestCase
         $this->assertSame('created', $purchase->fresh()->status);
         $this->assertSame(0, $this->balance($user));
 
-        // The payment is credited, then Razorpay redelivers the same refund event.
+        // The payment is credited, then the released job comes back (a redelivery meanwhile is dropped: the job is still pending).
         $this->webhook($this->capturedBody('order_P4', 'pay_P4'), 'evt_p4_paid')->assertOk();
         $this->assertSame(110, $this->balance($user));
-        $this->webhook($refund, 'evt_p4')->assertOk();
+        app()->call([new ProcessRazorpayWebhookEvent($event->id), 'handle']);
 
         $this->assertNotNull($event->fresh()->processed_at);
         $this->assertSame('refunded', $event->fresh()->result);

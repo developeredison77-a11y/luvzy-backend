@@ -73,6 +73,15 @@ return [
             'replace_placeholders' => true,
         ],
 
+        // Payment security warnings only (signature failures, mismatches, anomalies, ledger discrepancies). Ids and counts, never payloads.
+        'payments' => [
+            'driver' => 'daily',
+            'path' => storage_path('logs/payments.log'),
+            'level' => 'warning',
+            'days' => 30,
+            'replace_placeholders' => true,
+        ],
+
         'slack' => [
             'driver' => 'slack',
             'url' => env('LOG_SLACK_WEBHOOK_URL'),

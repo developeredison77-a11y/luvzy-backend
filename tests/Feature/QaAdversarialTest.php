@@ -112,7 +112,7 @@ final class QaAdversarialTest extends TestCase
         $this->purchaseRow($user, 'qa-key-known', 'order_KNOWN');
 
         $body = json_encode(['event' => 'order.paid', 'payload' => ['payment' => ['entity' => ['id' => 'pay_Z', 'order_id' => 'order_NOPE', 'amount' => 2000, 'currency' => 'INR', 'status' => 'captured']]]], JSON_THROW_ON_ERROR);
-        $this->webhook($body, 'evt_unknown')->assertOk()->assertJsonPath('status', 'ok');
+        $this->webhook($body, 'evt_unknown')->assertOk()->assertJsonPath('status', 'accepted');
 
         $this->assertSame(0, WalletLedgerEntry::query()->count());
         $this->assertSame('unknown_order', PaymentWebhookEvent::query()->where('event_id', 'evt_unknown')->value('result'));
@@ -163,7 +163,8 @@ final class QaAdversarialTest extends TestCase
         $afterFirst = $this->balance($user);
         $this->assertSame(55, $afterFirst);
 
-        $this->webhook($this->refundBody('rfnd_1', 1000), 'evt_r1_again_new_id')->assertOk();
+        // A byte-identical body under a new id is deduplicated at record time; a different body for the same refund id reaches the handler.
+        $this->webhook($this->refundBody('rfnd_1', 1001), 'evt_r1_again_new_id')->assertOk();
         $this->webhook($this->refundBody('rfnd_1', 1000), 'evt_r1')->assertOk(); // same event id as well
 
         $this->assertSame(55, $this->balance($user));
@@ -528,6 +529,7 @@ final class QaAdversarialTest extends TestCase
         config(['services.razorpay' => [
             'key_id' => 'rzp_test_publicid', 'key_secret' => self::KEY_SECRET, 'webhook_secret' => self::WEBHOOK_SECRET,
             'business_name' => 'Luvzy', 'base_url' => 'https://api.razorpay.com/v1', 'timeout' => 5,
+            'enabled' => true, 'mode' => 'test', 'currency' => 'INR', 'platforms' => ['website' => true, 'android' => false, 'ios' => false],
         ]]);
     }
 

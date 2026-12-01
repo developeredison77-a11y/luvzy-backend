@@ -20,3 +20,11 @@ Schedule::command('website:prune-expired-stories')->hourly()->withoutOverlapping
 Schedule::command('calls:sweep')->everyMinute()->withoutOverlapping(5);
 // Members' inbox keeps the last 15 days: every night, notifications older than that are deleted.
 Schedule::command('notifications:prune --days=15')->dailyAt('03:40')->withoutOverlapping();
+// Settles Razorpay orders whose webhook never arrived, expires stale unpaid orders and re-queues stuck webhook events.
+Schedule::command('payments:reconcile-razorpay')->everyFiveMinutes()->withoutOverlapping(15)->onOneServer();
+// Daily provider sweep for Dashboard refunds and chargebacks whose webhook was lost (applied via the webhook's own services).
+Schedule::command('payments:sweep-razorpay-refunds-disputes')->dailyAt('03:10')->withoutOverlapping(30)->onOneServer();
+// Read-only ledger/purchase/wallet consistency audit; a non-zero exit and a payments-log warning mean someone must look.
+Schedule::command('payments:audit-consistency')->dailyAt('02:40')->withoutOverlapping()->onOneServer();
+// Per-user payment anomaly alerts (monitoring only).
+Schedule::command('payments:detect-anomalies')->hourly()->withoutOverlapping()->onOneServer();

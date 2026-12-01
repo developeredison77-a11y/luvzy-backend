@@ -21,6 +21,6 @@ Route::prefix('v1')->group(function (): void {
 
     // Server-to-server: no session or CSRF (the api group is not session-stateful without a browser Origin), signature-verified.
     Route::post('/payments/razorpay/webhook', RazorpayWebhookController::class)
-        ->middleware('throttle:120,1,razorpay-webhook')
+        ->middleware('throttle:600,1,razorpay-webhook')
         ->name('api.payments.razorpay.webhook');
 });

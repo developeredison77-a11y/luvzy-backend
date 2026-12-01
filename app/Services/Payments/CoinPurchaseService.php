@@ -4,11 +4,15 @@ declare(strict_types=1);
 
 namespace App\Services\Payments;
 
+use App\Events\MemberPageUpdated;
 use App\Models\CoinPackage;
 use App\Models\CoinPurchase;
+use App\Models\PaymentAlert;
 use App\Models\User;
 use App\Services\Notifications\MemberNotificationService;
 use App\Services\Wallet\MemberWalletService;
+use App\Support\ClientPlatform;
+use App\Support\PaymentSecurityLog;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
@@ -27,6 +31,7 @@ final class CoinPurchaseService
         private readonly RazorpayClient $razorpay,
         private readonly RazorpaySignature $signature,
         private readonly MemberWalletService $wallets,
+        private readonly PaymentAnomalyService $monitor,
     ) {}
 
     /** @return Builder<CoinPackage> */
@@ -48,16 +53,35 @@ final class CoinPurchaseService
      * @throws PaymentsNotConfigured
      * @throws RazorpayGatewayException
      * @throws ValidationException
+     * @throws OrderExpired A replayed order that expired, aged out or lost its package: start a new purchase.
      */
-    public function createOrder(User $user, int $packageId, string $idempotencyKey): CoinPurchase
+    public function createOrder(User $user, int $packageId, string $idempotencyKey, string $platform = ClientPlatform::WEBSITE, ?string $externalTransactionToken = null): CoinPurchase
     {
-        if (! $this->razorpay->isConfigured()) {
+        if (! $this->razorpay->acceptsNewPayments($platform)) {
             throw new PaymentsNotConfigured;
         }
 
-        $purchase = $this->findOrCreatePurchase($user, $packageId, $idempotencyKey, 'razorpay');
+        $token = trim((string) $externalTransactionToken);
+        if ($platform === ClientPlatform::WEBSITE && $token !== '') {
+            throw ValidationException::withMessages(['external_transaction_token' => __('validation.prohibited', ['attribute' => 'external transaction token'])]);
+        }
+        if ($platform === ClientPlatform::ANDROID && $token === '') {
+            throw ValidationException::withMessages(['external_transaction_token' => __('validation.required', ['attribute' => 'external transaction token'])]);
+        }
 
-        return $purchase->provider_order_id === null ? $this->attachGatewayOrder($purchase) : $purchase;
+        $purchase = $this->findOrCreatePurchase($user, $packageId, $idempotencyKey, 'razorpay', [
+            'mode' => $this->razorpay->mode(),
+            'platform' => $platform,
+            'play_external_transaction_token' => $platform === ClientPlatform::ANDROID ? $token : null,
+        ], $this->razorpay->currency(), guardReplay: true);
+
+        $purchase = $purchase->provider_order_id === null ? $this->attachGatewayOrder($purchase) : $purchase;
+        // Expired while the gateway order was being created (e.g. the package was changed): no checkout for it.
+        if ($purchase->status === CoinPurchase::EXPIRED) {
+            throw new OrderExpired;
+        }
+
+        return $purchase;
     }
 
     /**
@@ -94,44 +118,152 @@ final class CoinPurchaseService
             throw new PaymentsNotConfigured;
         }
         if (! $this->signature->verifyPayment($orderId, $paymentId, $signature, $this->razorpay->keySecret())) {
+            $this->monitor->signatureFailed($purchase);
+
             throw ValidationException::withMessages(['razorpay_signature' => __('errors.payments.signature_invalid')]);
         }
         if ($purchase->provider_order_id === null || ! hash_equals($purchase->provider_order_id, $orderId)) {
+            PaymentSecurityLog::warning('Checkout order id did not match the coin purchase.', ['user_id' => $purchase->user_id, 'purchase_id' => $purchase->getKey()]);
+
             throw ValidationException::withMessages(['razorpay_order_id' => __('errors.payments.order_mismatch')]);
-        }
-        if ($purchase->isCredited()) {
-            return $this->noteDuplicatePayment($purchase, $paymentId);
         }
 
         try {
-            $payment = $this->razorpay->fetchPayment($paymentId);
-            $this->assertPaymentMatches($purchase, $payment, $paymentId);
-
-            if (($payment['status'] ?? null) === 'authorized') {
-                $payment = $this->captureWhileUncredited($purchase, $paymentId);
-                if ($payment === null) {
-                    // Credited by another payment (or the webhook) while we were checking: never capture a second payment.
-                    return $this->noteDuplicatePayment($purchase->fresh() ?? $purchase, $paymentId);
-                }
-                $this->assertPaymentMatches($purchase, $payment, $paymentId);
-            }
+            return $this->finalize($purchase, $paymentId, null, true)['purchase'];
         } catch (RazorpayGatewayException) {
             // The webhook can still settle it; the client polls the order.
             return $this->markProcessing($purchase);
         }
+    }
+
+    /**
+     * The one finalization path once a payment id is trusted (verified checkout signature, signed webhook or our own
+     * server-side fetch). Fetches the payment unless a trusted copy is given, captures an authorized one while the
+     * purchase is uncredited, then credits, records the failure or marks the order processing.
+     *
+     * `outcome`: `credited`, `duplicate_payment`, `expired_not_captured` (an authorized payment on an expired order is
+     * left uncaptured, so Razorpay refunds it), `mismatch` (payment does not belong to the order, or its id is attached
+     * elsewhere), `mode_mismatch`, `failed` or `processing`.
+     *
+     * @param  array<string, mixed>|null  $knownPayment  A payment entity from a signed webhook or a gateway list call.
+     * @return array{purchase: CoinPurchase, outcome: string}
+     *
+     * @throws PaymentsNotConfigured
+     * @throws RazorpayGatewayException
+     */
+    public function finalizePayment(CoinPurchase $purchase, string $paymentId, ?array $knownPayment = null): array
+    {
+        return $this->finalize($purchase, $paymentId, $knownPayment, false);
+    }
+
+    /**
+     * Whether the purchase was created under another Razorpay account mode than the one this server uses now.
+     * While the keys are unusable the current mode is unknown, so nothing can be said: that is a retryable
+     * configuration problem, never a mismatch (the event must not be finalized as one).
+     *
+     * @throws PaymentsNotConfigured
+     */
+    public function modeMismatch(CoinPurchase $purchase): bool
+    {
+        if ($purchase->mode === null) {
+            return false;
+        }
+        $current = $this->razorpay->mode();
+        if ($current === null) {
+            throw new PaymentsNotConfigured;
+        }
+
+        return $purchase->mode !== $current;
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $knownPayment
+     * @return array{purchase: CoinPurchase, outcome: string}
+     *
+     * @throws ValidationException When $strict and the payment does not match the order (the member's verify call).
+     */
+    private function finalize(CoinPurchase $purchase, string $paymentId, ?array $knownPayment, bool $strict): array
+    {
+        if (! $this->razorpay->isConfigured()) {
+            throw new PaymentsNotConfigured;
+        }
+        if ($this->modeMismatch($purchase)) {
+            return ['purchase' => $purchase, 'outcome' => 'mode_mismatch'];
+        }
+        if ($purchase->isCredited()) {
+            return $this->creditedResult($purchase, $paymentId);
+        }
+
+        $payment = $knownPayment ?? $this->razorpay->fetchPayment($paymentId);
+        if (! $this->paymentIsFor($purchase, $payment, $paymentId)) {
+            return $this->mismatch($purchase, $strict);
+        }
+
+        if (($payment['status'] ?? null) === 'authorized') {
+            // A lost capture answer is re-checked inside captureWhileUncredited, under the purchase lock.
+            $capture = $this->captureWhileUncredited($purchase, $paymentId);
+            if ($capture === null) {
+                // Credited by another payment (or the webhook) while we were checking: never capture a second payment.
+                return $this->creditedResult($purchase->fresh() ?? $purchase, $paymentId);
+            }
+            if ($capture['expired']) {
+                return $this->expiredNotCaptured($purchase, $capture['newly_expired']);
+            }
+            ['payment' => $payment, 'credited' => $credited] = $capture;
+            if (! $this->paymentIsFor($purchase, $payment, $paymentId)) {
+                return $this->mismatch($purchase, $strict);
+            }
+            if ($credited !== null) {
+                return $credited;
+            }
+        }
 
         return match ($payment['status'] ?? null) {
-            'captured' => $this->settle($purchase, $paymentId),
-            'failed' => $this->recordFailure($purchase, (string) ($payment['error_code'] ?? 'payment_failed'), (string) ($payment['error_description'] ?? 'The payment failed.')),
-            default => $this->markProcessing($purchase),
+            'captured' => $this->settleWithOutcome($purchase, $paymentId, $this->paymentCreatedAt($payment)),
+            'failed' => [
+                'purchase' => $this->recordFailure($purchase, (string) ($payment['error_code'] ?? 'payment_failed'), (string) ($payment['error_description'] ?? 'The payment failed.')),
+                'outcome' => 'failed',
+            ],
+            default => ['purchase' => $this->markProcessing($purchase), 'outcome' => 'processing'],
         };
+    }
+
+    /** @return array{purchase: CoinPurchase, outcome: string} */
+    private function creditedResult(CoinPurchase $purchase, string $paymentId): array
+    {
+        $noted = $this->noteDuplicatePayment($purchase, $paymentId);
+        $other = $noted->provider_payment_id !== null && $noted->provider_payment_id !== $paymentId;
+
+        return ['purchase' => $noted, 'outcome' => $other ? 'duplicate_payment' : 'credited'];
+    }
+
+    /** @return array{purchase: CoinPurchase, outcome: string} */
+    private function mismatch(CoinPurchase $purchase, bool $strict): array
+    {
+        if ($strict) {
+            PaymentSecurityLog::warning('Checkout payment did not match the coin purchase.', ['user_id' => $purchase->user_id, 'purchase_id' => $purchase->getKey()]);
+
+            throw ValidationException::withMessages(['razorpay_payment_id' => __('errors.payments.payment_mismatch')]);
+        }
+        Log::warning('A Razorpay payment did not match its coin purchase.', ['purchase_id' => $purchase->getKey()]);
+        PaymentSecurityLog::warning('A Razorpay payment did not match its coin purchase.', ['user_id' => $purchase->user_id, 'purchase_id' => $purchase->getKey()]);
+
+        return ['purchase' => $purchase, 'outcome' => 'mismatch'];
+    }
+
+    /** @param array<string, mixed> $payment */
+    private function paymentIsFor(CoinPurchase $purchase, array $payment, string $paymentId): bool
+    {
+        return ($payment['id'] ?? null) === $paymentId && $this->paymentMatchesPurchase($purchase, $payment);
     }
 
     /**
      * Capture an authorized payment only while the purchase is still uncredited, re-checked under the row lock so a
-     * concurrent credit (webhook or another payment) can never be followed by a second capture.
+     * concurrent credit (webhook or another payment) can never be followed by a second capture. A successful capture
+     * is credited inside the same locked transaction, so a second payment waiting on the lock finds the purchase credited.
      *
-     * @return array<string, mixed>|null The captured payment, or null when the purchase is already credited.
+     * @return array{payment: array<string, mixed>, credited: array{purchase: CoinPurchase, outcome: string}|null, expired: bool}|null
+     *                                                                                                                                 Null when the purchase is already credited; `credited` is null when the captured payment does not belong to the order; `expired` when the order expired and nothing was captured.
      *
      * @throws RazorpayGatewayException
      */
@@ -142,9 +274,108 @@ final class CoinPurchaseService
             if ($locked->isCredited()) {
                 return null;
             }
+            // Never capture money for an order that can no longer be paid.
+            if ($this->isStale($locked)) {
+                $newlyExpired = $locked->status !== CoinPurchase::EXPIRED;
+                $this->expireLocked($locked);
 
-            return $this->razorpay->capturePayment($paymentId, $locked->amount_minor, $locked->currency);
+                return ['payment' => [], 'credited' => null, 'expired' => true, 'newly_expired' => $newlyExpired];
+            }
+
+            try {
+                $payment = $this->razorpay->capturePayment($paymentId, $locked->amount_minor, $locked->currency);
+            } catch (RazorpayGatewayException $exception) {
+                // The capture may have gone through while the answer got lost. Look again while still holding the lock,
+                // so no other authorized payment of this order can be captured in the gap.
+                $payment = $this->razorpay->fetchPayment($paymentId);
+                if (($payment['status'] ?? null) !== 'captured') {
+                    throw $exception;
+                }
+            }
+            $credited = ($payment['status'] ?? null) === 'captured' && $this->paymentIsFor($locked, $payment, $paymentId)
+                ? $this->settleWithOutcome($locked, $paymentId, $this->paymentCreatedAt($payment))
+                : null;
+
+            return ['payment' => $payment, 'credited' => $credited, 'expired' => false, 'newly_expired' => false];
         });
+    }
+
+    /** Past the order expiry age (or already EXPIRED) while uncredited. Razorpay orders carry no expiry of their own. */
+    private function isStale(CoinPurchase $purchase): bool
+    {
+        if ($purchase->isCredited()) {
+            return false;
+        }
+        if ($purchase->status === CoinPurchase::EXPIRED) {
+            return true;
+        }
+        $expiryMinutes = max(1, (int) config('services.razorpay.order_expiry_minutes', 1440));
+
+        return $purchase->created_at !== null && $purchase->created_at->lte(now()->subMinutes($expiryMinutes));
+    }
+
+    /** Must run inside a transaction holding the purchase lock. */
+    private function expireLocked(CoinPurchase $locked): void
+    {
+        if (! $locked->isCredited() && in_array($locked->status, [CoinPurchase::CREATED, CoinPurchase::PROCESSING, CoinPurchase::FAILED], true)) {
+            $locked->forceFill(['status' => CoinPurchase::EXPIRED])->save();
+            $this->broadcastMemberUpdate((int) $locked->user_id, ['wallet']);
+        }
+    }
+
+    /** @return array{purchase: CoinPurchase, outcome: string} */
+    private function expiredNotCaptured(CoinPurchase $purchase, bool $log): array
+    {
+        // Logged once, on the pass that expires the order: the 5-minute reconcile revisits it until Razorpay refunds.
+        if ($log) {
+            Log::warning('An authorized payment on an expired coin purchase was left uncaptured.', ['purchase_id' => $purchase->getKey()]);
+            PaymentSecurityLog::warning('An authorized payment on an expired coin purchase was left uncaptured.', ['user_id' => $purchase->user_id, 'purchase_id' => $purchase->getKey(), 'rule' => 'expired_not_captured']);
+        }
+
+        return ['purchase' => $purchase->fresh() ?? $purchase, 'outcome' => 'expired_not_captured'];
+    }
+
+    /** The Razorpay payment entity's `created_at` (unix seconds), when present and sane. @param array<string, mixed> $payment */
+    private function paymentCreatedAt(array $payment): ?int
+    {
+        $at = $payment['created_at'] ?? null;
+
+        return is_numeric($at) && (int) $at > 0 ? (int) $at : null;
+    }
+
+    /**
+     * Whether money arrived for an order that could no longer be paid: the payment was created after the order's expiry
+     * age (the payment entity's own timestamp; now() only when Razorpay gave none), or after the order was closed early
+     * (for example by an admin package change). A payment created while the order was open and only settled late is normal.
+     */
+    private function paidAfterExpiry(CoinPurchase $locked, ?int $paymentCreatedAt): bool
+    {
+        if ($locked->created_at === null) {
+            return false;
+        }
+        $at = $paymentCreatedAt ?? now()->getTimestamp();
+        $expiryMinutes = max(1, (int) config('services.razorpay.order_expiry_minutes', 1440));
+        if ($at > $locked->created_at->copy()->addMinutes($expiryMinutes)->getTimestamp()) {
+            return true;
+        }
+
+        return $locked->status === CoinPurchase::EXPIRED && $locked->updated_at !== null && $at >= $locked->updated_at->getTimestamp();
+    }
+
+    /** Admin review signal: money was received for an order that had already expired. Coins are still credited, nothing is refunded. Runs after commit; failures are only reported. */
+    private function flagCapturedAfterExpiry(int $userId, int $purchaseId): void
+    {
+        try {
+            PaymentAlert::query()->create([
+                'user_id' => $userId, 'coin_purchase_id' => $purchaseId, 'rule' => 'captured_after_expiry', 'count' => 1,
+                'window_minutes' => max(1, (int) config('services.razorpay.order_expiry_minutes', 1440)),
+                'first_seen_at' => now(), 'last_seen_at' => now(),
+            ]);
+            Log::warning('A payment was captured for an expired coin purchase.', ['purchase_id' => $purchaseId]);
+            PaymentSecurityLog::warning('A payment was captured for an expired coin purchase.', ['user_id' => $userId, 'purchase_id' => $purchaseId, 'rule' => 'captured_after_expiry']);
+        } catch (Throwable $exception) {
+            report($exception);
+        }
     }
 
     /** The purchase is already credited: remember a different incoming payment id for admins, never credit again. */
@@ -196,12 +427,12 @@ final class CoinPurchaseService
      *
      * @return array{purchase: CoinPurchase, outcome: string}
      */
-    public function settleWithOutcome(CoinPurchase $purchase, string $paymentId): array
+    public function settleWithOutcome(CoinPurchase $purchase, string $paymentId, ?int $paymentCreatedAt = null): array
     {
         $outcome = 'credited';
 
         try {
-            $settled = DB::transaction(function () use ($purchase, $paymentId, &$outcome): CoinPurchase {
+            $settled = DB::transaction(function () use ($purchase, $paymentId, $paymentCreatedAt, &$outcome): CoinPurchase {
                 $outcome = 'credited';
                 $locked = CoinPurchase::query()->lockForUpdate()->findOrFail($purchase->getKey());
                 if ($locked->isCredited()) {
@@ -222,6 +453,8 @@ final class CoinPurchaseService
                     return $locked;
                 }
 
+                $afterExpiry = $locked->provider === 'razorpay' && $this->paidAfterExpiry($locked, $paymentCreatedAt);
+
                 $entry = $this->wallets->credit(
                     $this->wallets->coinWallet($locked->user_id, lock: true),
                     $locked->total_coins,
@@ -241,12 +474,31 @@ final class CoinPurchaseService
                     'failure_source' => null,
                 ])->save();
 
+                if ($afterExpiry) {
+                    // After commit and never fatal: an alert problem must not roll back or delay a credit.
+                    $userId = (int) $locked->user_id;
+                    $purchaseId = (int) $locked->getKey();
+                    DB::afterCommit(fn () => $this->flagCapturedAfterExpiry($userId, $purchaseId));
+                }
+
+                // Android purchases must be reported to Google Play (dormant reporter); queue it with the credit.
+                // Raw column check: decrypting the token here could throw and must never block a credit.
+                if ($locked->platform === ClientPlatform::ANDROID && $locked->getRawOriginal('play_external_transaction_token') !== null) {
+                    $locked->forceFill([
+                        'play_external_transaction_id' => 'lvz_cp_'.$locked->getKey(),
+                        'play_report_status' => 'pending',
+                    ])->save();
+                }
+
                 // After commit (and after any outer webhook transaction): a notification problem must never undo or
                 // delay a credit, and a rolled-back credit must never notify. The dedupe key keeps it once-only.
                 DB::afterCommit(fn () => $this->notifyCredited($locked));
+                $this->broadcastMemberUpdate((int) $locked->user_id, ['wallet', 'notifications']);
 
                 return $locked;
-            });
+                // A deadlock rolls the transaction back before anything is written, so a retry is safe. When this runs nested
+                // inside captureWhileUncredited (which calls Razorpay) Laravel rethrows instead of retrying.
+            }, 3);
         } catch (QueryException $exception) {
             // Lost a race on the unique provider_payment_id index: the payment belongs to another purchase.
             if (! $this->paymentIdTaken($purchase, $paymentId)) {
@@ -258,6 +510,27 @@ final class CoinPurchaseService
         }
 
         return ['purchase' => $settled, 'outcome' => $outcome];
+    }
+
+    /**
+     * Tell the member's open pages to refresh, once the surrounding transaction has committed. A broadcast problem
+     * must never affect money, so it is only reported.
+     *
+     * @param  list<string>  $resources
+     */
+    public function broadcastMemberUpdate(int $userId, array $resources): void
+    {
+        if ($userId < 1) {
+            return;
+        }
+
+        DB::afterCommit(function () use ($userId, $resources): void {
+            try {
+                event(new MemberPageUpdated($userId, $resources));
+            } catch (Throwable $exception) {
+                report($exception);
+            }
+        });
     }
 
     private function notifyCredited(CoinPurchase $purchase): void
@@ -282,7 +555,8 @@ final class CoinPurchaseService
     {
         return DB::transaction(function () use ($purchase, $code, $description): CoinPurchase {
             $locked = CoinPurchase::query()->lockForUpdate()->findOrFail($purchase->getKey());
-            if ($locked->isCredited()) {
+            // An expired order stays expired: a late capture must still be able to credit it.
+            if ($locked->isCredited() || $locked->status === CoinPurchase::EXPIRED) {
                 return $locked;
             }
 
@@ -292,9 +566,10 @@ final class CoinPurchaseService
                 'failure_reason' => $this->clean($description, 500) ?? 'The payment failed.',
                 'failure_source' => 'gateway',
             ])->save();
+            $this->broadcastMemberUpdate((int) $locked->user_id, ['wallet']);
 
             return $locked;
-        });
+        }, 3);
     }
 
     /** Record the client-side failure or dismissal. The order stays retryable unless already credited. */
@@ -302,7 +577,7 @@ final class CoinPurchaseService
     {
         return DB::transaction(function () use ($purchase, $reason, $code, $description): CoinPurchase {
             $locked = CoinPurchase::query()->lockForUpdate()->findOrFail($purchase->getKey());
-            if ($locked->isCredited()) {
+            if ($locked->isCredited() || $locked->status === CoinPurchase::EXPIRED) {
                 return $locked;
             }
 
@@ -336,6 +611,7 @@ final class CoinPurchaseService
             'package_name' => $purchase->package_name,
             'coins' => $purchase->total_coins,
             'amount_minor' => $purchase->amount_minor,
+            'refunded_minor' => (int) $purchase->refunded_minor,
             'price' => $this->formatPrice($purchase->amount_minor),
             'currency' => $purchase->currency,
             'created_at' => $purchase->created_at?->toIso8601String(),
@@ -347,7 +623,7 @@ final class CoinPurchaseService
     /** @return array<string, mixed>|null Null when the order can no longer be paid. */
     public function checkoutPayload(CoinPurchase $purchase, User $user): ?array
     {
-        if ($purchase->provider_order_id === null || $purchase->isCredited()) {
+        if ($purchase->provider_order_id === null || $purchase->isCredited() || $this->isStale($purchase)) {
             return null;
         }
 
@@ -391,23 +667,29 @@ final class CoinPurchaseService
         return intdiv($minor, 100).'.'.str_pad((string) ($minor % 100), 2, '0', STR_PAD_LEFT);
     }
 
-    private function findOrCreatePurchase(User $user, int $packageId, string $idempotencyKey, string $provider): CoinPurchase
+    /**
+     * @param  array<string, mixed>  $attributes  Extra columns for a new purchase (mode, platform, Play token).
+     * @param  string|null  $requiredCurrency  When set, a package in another currency is unavailable.
+     */
+    private function findOrCreatePurchase(User $user, int $packageId, string $idempotencyKey, string $provider, array $attributes = [], ?string $requiredCurrency = null, bool $guardReplay = false): CoinPurchase
     {
         $existing = fn (): ?CoinPurchase => CoinPurchase::query()
             ->where('user_id', $user->getKey())->where('idempotency_key', $idempotencyKey)->first();
 
         if ($replay = $existing()) {
-            return $this->assertReplay($replay, $packageId, $provider);
+            return $this->assertReplay($replay, $packageId, $provider, $guardReplay);
         }
 
         try {
-            return DB::transaction(function () use ($user, $packageId, $idempotencyKey, $provider): CoinPurchase {
+            return DB::transaction(function () use ($user, $packageId, $idempotencyKey, $provider, $attributes, $requiredCurrency): CoinPurchase {
                 $package = $this->availablePackagesQuery()->whereKey($packageId)->first();
-                if (! $package || $package->price_minor < 1 || ($package->coin_amount + $package->bonus_coins) < 1) {
+                if (! $package || $package->price_minor < 1 || ($package->coin_amount + $package->bonus_coins) < 1
+                    || ($requiredCurrency !== null && strtoupper($package->currency_code) !== $requiredCurrency)) {
                     throw ValidationException::withMessages(['package_id' => __('errors.payments.package_unavailable')]);
                 }
 
                 return CoinPurchase::query()->create([
+                    ...$attributes,
                     'user_id' => $user->getKey(),
                     'coin_package_id' => $package->getKey(),
                     'package_name' => $package->name,
@@ -428,14 +710,22 @@ final class CoinPurchaseService
                 throw $exception;
             }
 
-            return $this->assertReplay($replay, $packageId, $provider);
+            return $this->assertReplay($replay, $packageId, $provider, $guardReplay);
         }
     }
 
-    private function assertReplay(CoinPurchase $purchase, int $packageId, string $provider): CoinPurchase
+    private function assertReplay(CoinPurchase $purchase, int $packageId, string $provider, bool $guard): CoinPurchase
     {
         if ((int) $purchase->coin_package_id !== $packageId || $purchase->provider !== $provider) {
             throw ValidationException::withMessages(['idempotency_key' => __('errors.payments.idempotency_key_reused')]);
+        }
+        if ($guard && ! $purchase->isCredited()
+            && ($this->isStale($purchase) || ! $this->availablePackagesQuery()->whereKey($packageId)->exists())) {
+            DB::transaction(function () use ($purchase): void {
+                $this->expireLocked(CoinPurchase::query()->lockForUpdate()->findOrFail($purchase->getKey()));
+            });
+
+            throw new OrderExpired;
         }
 
         return $purchase;
@@ -475,25 +765,16 @@ final class CoinPurchaseService
             $locked = CoinPurchase::query()->lockForUpdate()->findOrFail($purchase->getKey());
             // A concurrent replay may already have attached an order; keep the first one.
             if ($locked->provider_order_id === null) {
-                $locked->forceFill([
-                    'provider_order_id' => $orderId,
-                    'status' => CoinPurchase::CREATED,
-                    'failure_code' => null,
-                    'failure_reason' => null,
-                    'failure_source' => null,
-                ])->save();
+                $attributes = ['provider_order_id' => $orderId];
+                // Only an open row goes back to CREATED; one that expired meanwhile keeps EXPIRED.
+                if (in_array($locked->status, [CoinPurchase::CREATED, CoinPurchase::FAILED], true)) {
+                    $attributes += ['status' => CoinPurchase::CREATED, 'failure_code' => null, 'failure_reason' => null, 'failure_source' => null];
+                }
+                $locked->forceFill($attributes)->save();
             }
 
             return $locked;
         });
-    }
-
-    /** @param array<string, mixed> $payment */
-    private function assertPaymentMatches(CoinPurchase $purchase, array $payment, string $paymentId): void
-    {
-        if (($payment['id'] ?? null) !== $paymentId || ! $this->paymentMatchesPurchase($purchase, $payment)) {
-            throw ValidationException::withMessages(['razorpay_payment_id' => __('errors.payments.payment_mismatch')]);
-        }
     }
 
     private function markProcessing(CoinPurchase $purchase): CoinPurchase

@@ -45,6 +45,7 @@ final class MoneyHardeningTest extends TestCase
         config(['services.razorpay' => [
             'key_id' => 'rzp_test_publicid', 'key_secret' => 'money_hardening_key_secret', 'webhook_secret' => self::WEBHOOK_SECRET,
             'business_name' => 'Luvzy', 'base_url' => 'https://api.razorpay.com/v1', 'timeout' => 5,
+            'enabled' => true, 'mode' => 'test', 'currency' => 'INR', 'platforms' => ['website' => true, 'android' => false, 'ios' => false],
         ]]);
         $this->seed([HostCallPlanSeeder::class, AdminAccessSeeder::class]);
         HostCallPlan::query()->where('slug', 'friendly')->update(['chat_message_limit' => 2, 'chat_coins_per_package' => 10, 'commission_percentage' => '30.00']);

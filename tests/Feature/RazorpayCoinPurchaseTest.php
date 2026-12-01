@@ -12,6 +12,7 @@ use App\Models\WalletAccount;
 use App\Models\WalletLedgerEntry;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
+use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
@@ -151,6 +152,29 @@ final class RazorpayCoinPurchaseTest extends TestCase
         }
         $this->actingAs($user)->postJson('/api/v1/wallet/orders', ['package_id' => $inactive->id])->assertUnprocessable()->assertJsonValidationErrors('idempotency_key');
         $this->actingAs($user)->postJson('/api/v1/wallet/orders', ['package_id' => $inactive->id, 'idempotency_key' => 'client-price-00001', 'amount' => 1])->assertUnprocessable()->assertJsonValidationErrors('amount');
+
+        Http::assertNothingSent();
+        $this->assertDatabaseCount('coin_purchases', 0);
+    }
+
+    public function test_zero_negative_huge_and_malformed_package_ids_and_idempotency_keys_are_rejected_before_any_gateway_call(): void
+    {
+        Http::fake();
+        // Validation is under test here, not the order throttle (22 requests would reach it).
+        $this->withoutMiddleware(ThrottleRequests::class);
+        $user = $this->member();
+        $package = $this->package();
+
+        foreach ([0, -1, -9999, PHP_INT_MAX, '99999999999999999999', 'abc', '1; DROP TABLE coin_packages', 1.5, [1], ['id' => 1], null, ''] as $index => $packageId) {
+            $this->actingAs($user)->postJson('/api/v1/wallet/orders', ['package_id' => $packageId, 'idempotency_key' => 'bad-package-0000'.$index])
+                ->assertUnprocessable()->assertJsonValidationErrors('package_id');
+        }
+
+        $badKeys = ['', 'short', str_repeat('k', 15), str_repeat('k', 65), 'has spaces in the key', 'semi;colon-key-0001', "new\nline-key-000001", 'quote\'key-00000001', ['array-key-00000001'], 123456789012345678];
+        foreach ($badKeys as $key) {
+            $this->actingAs($user)->postJson('/api/v1/wallet/orders', ['package_id' => $package->id, 'idempotency_key' => $key])
+                ->assertUnprocessable()->assertJsonValidationErrors('idempotency_key');
+        }
 
         Http::assertNothingSent();
         $this->assertDatabaseCount('coin_purchases', 0);
@@ -308,7 +332,8 @@ final class RazorpayCoinPurchaseTest extends TestCase
 
         $this->assertSame(110, $this->balance($user));
         $this->assertSame(1, WalletLedgerEntry::query()->where('reference_type', 'coin_purchase')->count());
-        $this->assertSame(2, PaymentWebhookEvent::query()->count());
+        // evt_capture_2 carries the identical signed body: it is the same event, so only one row exists.
+        $this->assertSame(1, PaymentWebhookEvent::query()->count());
         $this->assertNotNull(PaymentWebhookEvent::query()->where('event_id', 'evt_capture_1')->value('processed_at'));
     }
 
@@ -428,7 +453,7 @@ final class RazorpayCoinPurchaseTest extends TestCase
         $middleware = app('router')->getRoutes()->getByName('api.payments.razorpay.webhook')->gatherMiddleware();
         $this->assertNotContains('auth:sanctum', $middleware);
         $this->assertNotContains('web', $middleware);
-        $this->assertContains('throttle:120,1,razorpay-webhook', $middleware);
+        $this->assertContains('throttle:600,1,razorpay-webhook', $middleware);
     }
 
     public function test_order_history_is_paginated_newest_first_and_scoped_to_the_member(): void
@@ -483,6 +508,7 @@ final class RazorpayCoinPurchaseTest extends TestCase
         config(['services.razorpay' => [
             'key_id' => 'rzp_test_publicid', 'key_secret' => self::KEY_SECRET, 'webhook_secret' => self::WEBHOOK_SECRET,
             'business_name' => 'Luvzy', 'base_url' => 'https://api.razorpay.com/v1', 'timeout' => 5,
+            'enabled' => true, 'mode' => 'test', 'currency' => 'INR', 'platforms' => ['website' => true, 'android' => false, 'ios' => false],
         ]]);
     }
 

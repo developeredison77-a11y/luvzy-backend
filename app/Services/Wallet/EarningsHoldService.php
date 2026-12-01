@@ -78,7 +78,7 @@ final class EarningsHoldService
         if ($purchase->user_id === null) {
             return;
         }
-        $stillDisputed = CoinPurchase::query()->where('user_id', $purchase->user_id)->whereIn('dispute_status', ['open', 'lost'])->exists();
+        $stillDisputed = CoinPurchase::query()->where('user_id', $purchase->user_id)->whereIn('dispute_status', ['open', 'under_review', 'action_required', 'lost'])->exists();
         if (! $stillDisputed) {
             // A pause an administrator set by hand (any other reason) stays until an administrator lifts it.
             User::query()->whereKey($purchase->user_id)->where('coin_spending_pause_reason', self::CHARGEBACK_PAUSE_REASON)

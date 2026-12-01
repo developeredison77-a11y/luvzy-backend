@@ -13,12 +13,95 @@ use Illuminate\Support\Facades\Log;
 /**
  * Thin Razorpay REST client (orders and payments only). Amounts are integer minor units (paise).
  * Credentials are read from config at call time and are never logged.
+ * Stays on Laravel Http (not the razorpay/razorpay SDK) so calls are Http::fake-testable and share timeouts and logging.
  */
 final class RazorpayClient
 {
+    /**
+     * The server may talk to Razorpay: keys present, mode valid, key prefix matching the mode, live mode only in
+     * production and test mode never in production (unless explicitly allowed). It does not check `enabled`, so an order paid while purchases were switched off still verifies.
+     */
     public function isConfigured(): bool
     {
-        return $this->keyId() !== '' && $this->keySecret() !== '';
+        return $this->configurationIssues() === [];
+    }
+
+    /** Configured mode (`test` or `live`) when the server may talk to Razorpay, otherwise null. */
+    public function mode(): ?string
+    {
+        return $this->isConfigured() ? $this->configuredMode() : null;
+    }
+
+    public function currency(): string
+    {
+        return strtoupper(trim((string) config('services.razorpay.currency', 'INR')));
+    }
+
+    /**
+     * Human-readable configuration problems. Never contains key values.
+     *
+     * @return list<string>
+     */
+    public function configurationIssues(): array
+    {
+        $issues = [];
+        if ($this->keyId() === '') {
+            $issues[] = 'RAZORPAY_KEY_ID is missing';
+        }
+        if ($this->keySecret() === '') {
+            $issues[] = 'RAZORPAY_KEY_SECRET is missing';
+        }
+
+        $mode = $this->configuredMode();
+        if (! in_array($mode, ['test', 'live'], true)) {
+            $issues[] = 'RAZORPAY_MODE must be test or live';
+
+            return $issues;
+        }
+        if ($this->keyId() !== '' && ! str_starts_with($this->keyId(), 'rzp_'.$mode.'_')) {
+            $issues[] = 'RAZORPAY_KEY_ID does not match RAZORPAY_MODE';
+        }
+        if (app()->environment('production') && ! str_starts_with(strtolower(trim((string) config('services.razorpay.base_url', 'https://api.razorpay.com/v1'))), 'https://')) {
+            $issues[] = 'RAZORPAY_BASE_URL must use https in production';
+        }
+        if ($mode === 'live' && ! app()->environment('production')) {
+            $issues[] = 'Live mode is refused outside production';
+        }
+        if ($mode === 'test' && app()->environment('production') && ! (bool) config('services.razorpay.allow_test_in_production', false)) {
+            $issues[] = 'Test mode is refused in production (set RAZORPAY_ALLOW_TEST_IN_PRODUCTION=true to allow it)';
+        }
+
+        return $issues;
+    }
+
+    /** Whether a new coin purchase may start on this platform (`website`, `android` or `ios`). */
+    public function acceptsNewPayments(string $platform): bool
+    {
+        return $this->unavailableReason($platform) === null;
+    }
+
+    /** @return 'disabled'|'not_configured'|'platform_disabled'|'billing_not_enrolled'|null */
+    public function unavailableReason(string $platform): ?string
+    {
+        if (! (bool) config('services.razorpay.enabled', false)) {
+            return 'disabled';
+        }
+        if (! $this->isConfigured()) {
+            return 'not_configured';
+        }
+        if (config('services.razorpay.platforms.'.$platform) !== true) {
+            return 'platform_disabled';
+        }
+        if ($platform === 'android' && config('services.google_play.alternative_billing_enrolled') !== true) {
+            return 'billing_not_enrolled';
+        }
+
+        return null;
+    }
+
+    private function configuredMode(): string
+    {
+        return strtolower(trim((string) config('services.razorpay.mode', 'test')));
     }
 
     public function keyId(): string
@@ -41,20 +124,6 @@ final class RazorpayClient
         return (string) config('services.razorpay.business_name', 'Luvzy');
     }
 
-    /** `test` or `live` from the key id prefix; null when payments are not configured. */
-    public function mode(): ?string
-    {
-        if (! $this->isConfigured()) {
-            return null;
-        }
-
-        return match (true) {
-            str_starts_with($this->keyId(), 'rzp_test_') => 'test',
-            str_starts_with($this->keyId(), 'rzp_live_') => 'live',
-            default => null,
-        };
-    }
-
     /**
      * @param  array<string, string>  $notes
      * @return array<string, mixed>
@@ -73,6 +142,72 @@ final class RazorpayClient
     public function fetchPayment(string $paymentId): array
     {
         return $this->send('fetch payment', fn (PendingRequest $http): Response => $http->get('/payments/'.rawurlencode($paymentId)));
+    }
+
+    /**
+     * All payment attempts of an order (GET /orders/{id}/payments, a `collection` with `items`).
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function fetchOrderPayments(string $orderId): array
+    {
+        $collection = $this->send('fetch order payments', fn (PendingRequest $http): Response => $http->get('/orders/'.rawurlencode($orderId).'/payments'));
+
+        return $this->collectionItems($collection, 'payment');
+    }
+
+    /** @return array<string, mixed> */
+    public function fetchRefund(string $paymentId, string $refundId): array
+    {
+        return $this->send('fetch refund', fn (PendingRequest $http): Response => $http->get('/payments/'.rawurlencode($paymentId).'/refunds/'.rawurlencode($refundId)));
+    }
+
+    /**
+     * All refunds of a payment (GET /payments/{id}/refunds, a `collection` with `items`).
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function fetchPaymentRefunds(string $paymentId): array
+    {
+        $collection = $this->send('fetch payment refunds', fn (PendingRequest $http): Response => $http->get('/payments/'.rawurlencode($paymentId).'/refunds', ['count' => 100]));
+
+        return $this->collectionItems($collection, 'refund');
+    }
+
+    /**
+     * One page of disputes created in a time window (GET /disputes?from&to&count&skip, a `collection` with `items`;
+     * `from` / `to` are unix seconds on the dispute's creation time, `count` is at most 100).
+     *
+     * @return list<array<string, mixed>>
+     */
+    public function fetchDisputes(int $fromUnix, int $toUnix, int $count = 100, int $skip = 0): array
+    {
+        $query = ['from' => max(0, $fromUnix), 'to' => max(0, $toUnix), 'count' => min(100, max(1, $count)), 'skip' => max(0, $skip)];
+        $collection = $this->send('fetch disputes', fn (PendingRequest $http): Response => $http->get('/disputes', $query));
+
+        return $this->collectionItems($collection, 'dispute');
+    }
+
+    /**
+     * The `items` of a Razorpay `collection`. An empty collection can omit `items` entirely (seen on GET /disputes in
+     * test mode: `{"entity":"collection","has_more":false}`), which is an empty list, not an error.
+     *
+     * @param  array<string, mixed>  $collection
+     * @return list<array<string, mixed>>
+     *
+     * @throws RazorpayGatewayException When the response is not a collection.
+     */
+    private function collectionItems(array $collection, string $what): array
+    {
+        $items = $collection['items'] ?? null;
+        if ($items === null && ($collection['entity'] ?? null) === 'collection') {
+            return [];
+        }
+        if (! is_array($items)) {
+            throw new RazorpayGatewayException('Razorpay returned an unexpected '.$what.' list.');
+        }
+
+        return array_values(array_filter($items, 'is_array'));
     }
 
     /** @return array<string, mixed> */

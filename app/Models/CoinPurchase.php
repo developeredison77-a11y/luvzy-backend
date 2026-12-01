@@ -17,6 +17,9 @@ final class CoinPurchase extends Model
 
     public const FAILED = 'failed';
 
+    /** Unpaid order closed by reconciliation. Never credited. */
+    public const EXPIRED = 'expired';
+
     public const REFUNDED = 'refunded';
 
     public const PARTIALLY_REFUNDED = 'partially_refunded';
@@ -24,9 +27,12 @@ final class CoinPurchase extends Model
     /** Statuses in which the coins were credited to the member. */
     public const CREDITED_STATUSES = [self::PAID, self::REFUNDED, self::PARTIALLY_REFUNDED];
 
+    /** Never serialise the (encrypted) Google Play external transaction token. */
+    protected $hidden = ['play_external_transaction_token'];
+
     protected $fillable = [
         'user_id', 'coin_package_id', 'package_name', 'package_code', 'coin_amount', 'bonus_coins', 'total_coins',
-        'amount_minor', 'currency', 'idempotency_key', 'provider', 'status',
+        'amount_minor', 'currency', 'idempotency_key', 'provider', 'status', 'mode', 'platform', 'play_external_transaction_token',
     ];
 
     protected function casts(): array
@@ -43,6 +49,11 @@ final class CoinPurchase extends Model
             'duplicate_payment_ids' => 'array',
             'paid_at' => 'immutable_datetime',
             'disputed_at' => 'immutable_datetime',
+            'play_external_transaction_token' => 'encrypted',
+            'play_reported_at' => 'immutable_datetime',
+            'reconciled_at' => 'immutable_datetime',
+            'play_report_attempts' => 'integer',
+            'reconcile_attempts' => 'integer',
         ];
     }
 

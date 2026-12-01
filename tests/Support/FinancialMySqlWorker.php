@@ -15,6 +15,7 @@ declare(strict_types=1);
 use App\Models\AdminUser;
 use App\Models\CallSession;
 use App\Models\ChatConversation;
+use App\Models\CoinPurchase;
 use App\Models\User;
 use App\Models\WalletAccount;
 use App\Models\WithdrawalRequest;
@@ -23,14 +24,21 @@ use App\Services\Calls\CallBillingService;
 use App\Services\Calls\CallService;
 use App\Services\ChatMessagingService;
 use App\Services\HostWithdrawalService;
+use App\Services\Payments\CoinPurchaseService;
+use App\Services\Payments\RazorpayReconciliationService;
+use App\Services\Payments\RazorpayWebhookProcessor;
 use App\Services\Wallet\HostEarningsCreditService;
 use App\Services\Wallet\InsufficientWalletBalance;
 use App\Services\Wallet\MemberWalletService;
 use Carbon\CarbonImmutable;
 use Illuminate\Contracts\Console\Kernel;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Validation\ValidationException;
+use Laravel\Sanctum\Sanctum;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 require __DIR__.'/../../vendor/autoload.php';
@@ -60,7 +68,85 @@ while (! is_file($barrier.'/start')) {
     usleep(10000);
 }
 
-$attempt = static fn () => file_put_contents($barrier.'/attempt-'.$worker, 'attempt');
+// Optional deterministic contention hooks (payload keys, used by FinancialMySqlContention; absent for every older test):
+//   gate   MySQL advisory lock name. The worker parks on GET_LOCK(gate) right before the service call (after attempt-<worker>)
+//          until the coordinator releases it, so all workers are provably at the critical call together.
+//   fault  {mode: throw|exit}. When the coin purchase is marked paid AFTER the wallet row was updated (inside the open
+//          settle transaction), write midtx-<worker>, wait for proceed-<worker>, then throw (rollback) or exit(99) (hard crash).
+// The slowest statement time (gate wait excluded) is written to lockms-<worker> so a lock wait is measurable without PROCESS rights.
+$gate = isset($payload['gate']) ? preg_replace('/[^A-Za-z0-9_]/', '', (string) $payload['gate']) : null;
+$lockMs = 0.0;
+if ($gate !== null || isset($payload['fault'])) {
+    DB::listen(static function (QueryExecuted $query) use (&$lockMs): void {
+        // Any statement except the gate wait itself: a lock wait can hit a locking read, an UPDATE or an INSERT (foreign key check).
+        if (stripos($query->sql, 'get_lock') === false) {
+            $lockMs = max($lockMs, (float) $query->time);
+        }
+    });
+    register_shutdown_function(static function () use (&$lockMs, $barrier, $worker): void {
+        @file_put_contents($barrier.'/lockms-'.$worker, (string) round($lockMs, 1));
+    });
+}
+if (isset($payload['fault'])) {
+    $walletUpdated = false;
+    $faultFired = false;
+    $faultMode = (string) ($payload['fault']['mode'] ?? 'throw');
+    DB::listen(static function (QueryExecuted $query) use (&$walletUpdated, &$faultFired, $faultMode, $barrier, $worker): void {
+        $sql = strtolower($query->sql);
+        if (str_starts_with($sql, 'update `wallet_accounts`')) {
+            $walletUpdated = true;
+        }
+        if ($faultFired || ! $walletUpdated || ! str_starts_with($sql, 'update `coin_purchases`') || ! in_array(CoinPurchase::PAID, $query->bindings, true)) {
+            return;
+        }
+        $faultFired = true;
+        file_put_contents($barrier.'/midtx-'.$worker, 'midtx');
+        $deadline = microtime(true) + 20;
+        while (! is_file($barrier.'/proceed-'.$worker)) {
+            if (microtime(true) > $deadline) {
+                exit(5);
+            }
+            usleep(10000);
+        }
+        if ($faultMode === 'exit') {
+            exit(99);
+        }
+
+        throw new RzpInjectedFault('Injected failure after the wallet update, before commit.');
+    });
+}
+
+final class RzpInjectedFault extends RuntimeException {}
+
+$attempt = static function () use ($barrier, $worker, $gate): void {
+    file_put_contents($barrier.'/attempt-'.$worker, 'attempt');
+    if ($gate === null) {
+        return;
+    }
+    // Publish this connection id so the coordinator only ever counts ITS workers as blocked (other sessions may share the database).
+    file_put_contents($barrier.'/connid-'.$worker, (string) (int) DB::selectOne('SELECT CONNECTION_ID() AS id')->id);
+    // The gate name is a sanitized random token, inlined so the parked statement is identifiable in the processlist.
+    if ((int) (DB::selectOne("SELECT GET_LOCK('{$gate}', 20) AS got")->got ?? 0) !== 1) {
+        throw new RuntimeException('Gate lock timeout.');
+    }
+    DB::selectOne("SELECT RELEASE_LOCK('{$gate}') AS released");
+};
+
+// Razorpay operations: synthetic test-mode credentials, and Http::fake instead of the network (never real Razorpay).
+$rzpKeySecret = 'mysql_race_key_secret';
+$rzpConfigure = static function () use ($rzpKeySecret): void {
+    config(['services.razorpay' => [
+        'key_id' => 'rzp_test_publicid', 'key_secret' => $rzpKeySecret, 'webhook_secret' => 'mysql_race_webhook_secret',
+        'business_name' => 'Luvzy', 'base_url' => 'https://api.razorpay.com/v1', 'timeout' => 5,
+        'enabled' => true, 'mode' => 'test', 'currency' => 'INR', 'platforms' => ['website' => true, 'android' => false, 'ios' => false],
+        'order_expiry_minutes' => 1440,
+    ]]);
+};
+/** The Razorpay payment entity the faked gateway answers with. */
+$rzpPayment = static fn (array $payload): array => [
+    'id' => (string) $payload['payment_id'], 'order_id' => (string) $payload['order_id'], 'amount' => (int) $payload['amount'],
+    'currency' => 'INR', 'status' => (string) ($payload['payment_status'] ?? 'captured'),
+];
 
 try {
     switch ($operation) {
@@ -115,10 +201,81 @@ try {
             app(WithdrawalReviewService::class)->transition(Request::create('/admin/withdrawals/x', 'PATCH'), $admin, $withdrawal, (string) $payload['to'], (string) $payload['reason']);
             echo 'ok';
             break;
+        case 'rzp-create-order':
+            $rzpConfigure();
+            $user = User::query()->findOrFail((int) $payload['user_id']);
+            Http::fake(['api.razorpay.com/v1/orders' => Http::response(['id' => (string) $payload['order_id'], 'amount' => (int) $payload['amount'], 'currency' => 'INR'])]);
+            $attempt();
+            $purchase = app(CoinPurchaseService::class)->createOrder($user, (int) $payload['package_id'], (string) $payload['key']);
+            echo 'ok:'.$purchase->getKey().':'.$purchase->provider_order_id;
+            break;
+        case 'rzp-verify':
+            $rzpConfigure();
+            $purchase = CoinPurchase::query()->findOrFail((int) $payload['purchase_id']);
+            Http::fake(['api.razorpay.com/v1/payments/*' => Http::response($rzpPayment($payload))]);
+            $orderId = (string) $purchase->provider_order_id;
+            $signature = hash_hmac('sha256', $orderId.'|'.$payload['payment_id'], $rzpKeySecret);
+            $attempt();
+            $verified = app(CoinPurchaseService::class)->verify($purchase, $orderId, (string) $payload['payment_id'], $signature);
+            echo 'ok:'.$verified->status;
+            break;
+        case 'rzp-http-verify':
+            // The member's checkout verify endpoint through the real HTTP kernel (routes, middleware, validation, controller).
+            $rzpConfigure();
+            $user = User::query()->findOrFail((int) $payload['user_id']);
+            $purchase = CoinPurchase::query()->findOrFail((int) $payload['purchase_id']);
+            Http::fake(['api.razorpay.com/v1/payments/*' => Http::response($rzpPayment($payload))]);
+            $orderId = (string) $purchase->provider_order_id;
+            $signature = hash_hmac('sha256', $orderId.'|'.$payload['payment_id'], $rzpKeySecret);
+            Sanctum::actingAs($user, ['*']);
+            $request = Request::create('/api/v1/wallet/orders/'.$purchase->getKey().'/verify', 'POST', [
+                'razorpay_order_id' => $orderId, 'razorpay_payment_id' => (string) $payload['payment_id'], 'razorpay_signature' => $signature,
+            ], [], [], ['HTTP_ACCEPT' => 'application/json', 'REMOTE_ADDR' => '203.0.113.'.random_int(1, 250)]);
+            $attempt();
+            $response = $app->handle($request);
+            $body = json_decode((string) $response->getContent(), true);
+            echo 'http-verify:'.$response->getStatusCode().':'.($body['data']['order']['status'] ?? 'none');
+            break;
+        case 'rzp-webhook':
+            $rzpConfigure();
+            Http::fake(['api.razorpay.com/v1/payments/*' => Http::response($rzpPayment($payload))]);
+            $attempt();
+            echo 'ok:'.app(RazorpayWebhookProcessor::class)->process((string) $payload['event_id'], $payload['body']);
+            break;
+        case 'rzp-finalize':
+            // Two authorized payments on one order: the gateway fake records every capture call in a shared file.
+            $rzpConfigure();
+            $purchase = CoinPurchase::query()->findOrFail((int) $payload['purchase_id']);
+            $captureLog = (string) $payload['capture_log'];
+            Http::fake(function (Illuminate\Http\Client\Request $request) use ($payload, $rzpPayment, $captureLog) {
+                if (str_ends_with($request->url(), '/capture')) {
+                    file_put_contents($captureLog, $payload['payment_id'].PHP_EOL, FILE_APPEND | LOCK_EX);
+                    usleep(400000); // keep the row lock held long enough for the other process to queue behind it
+
+                    return Http::response($rzpPayment([...$payload, 'payment_status' => 'captured']));
+                }
+
+                return Http::response($rzpPayment([...$payload, 'payment_status' => 'authorized']));
+            });
+            $attempt();
+            echo 'ok:'.app(CoinPurchaseService::class)->finalizePayment($purchase, (string) $payload['payment_id'])['outcome'];
+            break;
+        case 'rzp-reconcile':
+            $rzpConfigure();
+            $purchase = CoinPurchase::query()->findOrFail((int) $payload['purchase_id']);
+            Http::fake([
+                'api.razorpay.com/v1/orders/*/payments' => Http::response(['entity' => 'collection', 'count' => 1, 'items' => [$rzpPayment($payload)]]),
+                'api.razorpay.com/v1/payments/*' => Http::response($rzpPayment($payload)),
+            ]);
+            $attempt();
+            echo 'ok:'.app(RazorpayReconciliationService::class)->reconcilePurchase($purchase);
+            break;
         default:
             fwrite(STDERR, 'Unknown operation: '.$operation);
             exit(4);
     }
+} catch (RzpInjectedFault) {
+    echo 'injected-fault';
 } catch (InsufficientWalletBalance) {
     echo 'insufficient';
 } catch (ValidationException $exception) {

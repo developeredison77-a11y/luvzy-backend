@@ -37,7 +37,7 @@ final class WalletApiTest extends TestCase
         $this->assertDatabaseCount('wallet_accounts', 0);
 
         $this->actingAs($user)->getJson('/api/v1/wallet')->assertOk()
-            ->assertExactJson(['data' => ['balance' => 0, 'unit' => 'COIN', 'payments' => ['enabled' => false, 'provider' => 'razorpay', 'mode' => null, 'dummy_enabled' => false]]]);
+            ->assertExactJson(['data' => ['balance' => 0, 'unit' => 'COIN', 'payments' => ['enabled' => false, 'provider' => null, 'mode' => null, 'dummy_enabled' => false, 'platform' => 'website', 'unavailable_reason' => 'disabled']]]);
 
         $this->assertDatabaseHas('wallet_accounts', ['user_id' => $user->id, 'asset_type' => 'coins', 'unit_code' => 'COIN', 'balance_units' => 0, 'is_active' => true]);
         $this->getJson('/api/v1/wallet')->assertOk();
@@ -85,7 +85,7 @@ final class WalletApiTest extends TestCase
 
     public function test_wallet_reports_the_payment_mode_from_the_key_prefix_and_never_leaks_secrets(): void
     {
-        config(['services.razorpay.key_id' => 'rzp_test_abc', 'services.razorpay.key_secret' => 'super_secret_value']);
+        config(['services.razorpay.key_id' => 'rzp_test_abc', 'services.razorpay.key_secret' => 'super_secret_value', 'services.razorpay.enabled' => true]);
         $user = $this->member();
         WalletAccount::query()->forceCreate(['user_id' => $user->id, 'asset_type' => 'coins', 'unit_code' => 'COIN', 'balance_units' => 610, 'is_active' => true]);
 
@@ -95,7 +95,8 @@ final class WalletApiTest extends TestCase
             ->assertJsonPath('data.payments.mode', 'test');
         $this->assertStringNotContainsString('super_secret_value', $response->getContent());
 
-        config(['services.razorpay.key_id' => 'rzp_live_abc']);
+        config(['services.razorpay.key_id' => 'rzp_live_abc', 'services.razorpay.mode' => 'live']);
+        $this->app['env'] = 'production';
         $this->getJson('/api/v1/wallet')->assertJsonPath('data.payments.mode', 'live');
     }
 

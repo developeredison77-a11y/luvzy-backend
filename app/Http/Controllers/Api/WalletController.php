@@ -13,10 +13,12 @@ use App\Models\CoinPurchase;
 use App\Models\User;
 use App\Models\WalletLedgerEntry;
 use App\Services\Payments\CoinPurchaseService;
+use App\Services\Payments\OrderExpired;
 use App\Services\Payments\PaymentsNotConfigured;
 use App\Services\Payments\RazorpayClient;
 use App\Services\Payments\RazorpayGatewayException;
 use App\Services\Wallet\MemberWalletService;
+use App\Support\ClientPlatform;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -58,12 +60,7 @@ final class WalletController extends Controller
         return response()->json(['data' => [
             'balance' => (int) $wallet->balance_units,
             'unit' => 'COIN',
-            'payments' => [
-                'enabled' => $this->razorpay->isConfigured() || CoinPurchaseService::demoPurchasesEnabled(),
-                'provider' => CoinPurchaseService::demoPurchasesEnabled() ? 'demo' : 'razorpay',
-                'mode' => $this->razorpay->mode(),
-                'dummy_enabled' => CoinPurchaseService::demoPurchasesEnabled(),
-            ],
+            'payments' => $this->paymentsPayload(ClientPlatform::fromRequest($request)),
         ]]);
     }
 
@@ -108,11 +105,28 @@ final class WalletController extends Controller
     public function createOrder(CreateWalletOrderRequest $request): JsonResponse
     {
         $user = $this->member($request);
+        $platform = ClientPlatform::fromRequest($request);
+
+        $reason = $this->razorpay->unavailableReason($platform);
+        if ($reason === 'platform_disabled' || $reason === 'billing_not_enrolled') {
+            return response()->json(['message' => __('errors.payments.platform_unavailable'), 'reason' => $reason], 403);
+        }
+        if ($reason !== null) {
+            return $this->notConfigured();
+        }
 
         try {
-            $purchase = $this->purchases->createOrder($user, (int) $request->validated('package_id'), (string) $request->validated('idempotency_key'));
+            $purchase = $this->purchases->createOrder(
+                $user,
+                (int) $request->validated('package_id'),
+                (string) $request->validated('idempotency_key'),
+                $platform,
+                $request->validated('external_transaction_token'),
+            );
         } catch (PaymentsNotConfigured) {
             return $this->notConfigured();
+        } catch (OrderExpired) {
+            return response()->json(['message' => __('errors.payments.order_expired'), 'reason' => 'order_expired'], 409);
         } catch (RazorpayGatewayException) {
             return response()->json(['message' => __('errors.payments.start_failed')], 502);
         }
@@ -125,7 +139,7 @@ final class WalletController extends Controller
 
     public function createDemoPurchase(CreateWalletOrderRequest $request): JsonResponse
     {
-        if (! CoinPurchaseService::demoPurchasesEnabled()) {
+        if (! $this->demoAllowed(ClientPlatform::fromRequest($request))) {
             return response()->json(['message' => __('errors.payments.demo_unavailable')], 503);
         }
 
@@ -198,6 +212,29 @@ final class WalletController extends Controller
     public function showOrder(Request $request, int $order): JsonResponse
     {
         return response()->json(['data' => ['order' => $this->purchases->orderPayload($this->ownedPurchase($this->member($request), $order))]]);
+    }
+
+    /** Demo checkout: website only, and only while Razorpay is not accepting purchases there. */
+    private function demoAllowed(string $platform): bool
+    {
+        return CoinPurchaseService::demoPurchasesEnabled()
+            && $platform === ClientPlatform::WEBSITE
+            && ! $this->razorpay->acceptsNewPayments(ClientPlatform::WEBSITE);
+    }
+
+    /** @return array<string, mixed> */
+    private function paymentsPayload(string $platform): array
+    {
+        $base = ['mode' => $this->razorpay->mode(), 'platform' => $platform];
+
+        if ($this->razorpay->acceptsNewPayments($platform)) {
+            return ['enabled' => true, 'provider' => 'razorpay', 'dummy_enabled' => false, 'unavailable_reason' => null] + $base;
+        }
+        if ($this->demoAllowed($platform)) {
+            return ['enabled' => true, 'provider' => 'demo', 'dummy_enabled' => true, 'unavailable_reason' => null] + $base;
+        }
+
+        return ['enabled' => false, 'provider' => null, 'dummy_enabled' => false, 'unavailable_reason' => $this->razorpay->unavailableReason($platform)] + $base;
     }
 
     private function member(Request $request): User

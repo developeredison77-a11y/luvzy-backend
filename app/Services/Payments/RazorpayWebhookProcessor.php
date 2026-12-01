@@ -4,19 +4,23 @@ declare(strict_types=1);
 
 namespace App\Services\Payments;
 
+use App\Jobs\ProcessRazorpayWebhookEvent;
 use App\Models\CoinPurchase;
 use App\Models\CoinPurchaseRefund;
 use App\Models\PaymentWebhookEvent;
-use App\Services\Wallet\EarningsHoldService;
-use App\Services\Wallet\MemberWalletService;
+use Illuminate\Bus\UniqueLock;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
+use Throwable;
 
 /**
- * Applies verified Razorpay webhook events. Each event id is processed once; credits and clawbacks
- * are additionally idempotent on their own ledger keys, so replays and verify/webhook races are safe.
+ * Stores verified Razorpay webhook events (`record`) and applies them from a queued job (`apply`). Each event id is
+ * applied once; credits and clawbacks are additionally idempotent on their own ledger keys, so redeliveries, replays
+ * and verify/webhook/reconciliation races are safe. Handlers read the STORED minimal payload, never the raw request.
  */
 final class RazorpayWebhookProcessor
 {
@@ -24,58 +28,216 @@ final class RazorpayWebhookProcessor
 
     /**
      * Result of an event that cannot be applied yet (a refund that arrived before its payment was credited).
-     * The event stays unprocessed and the controller answers non-2xx so Razorpay delivers it again later.
+     * The event stays unprocessed and the job releases itself to try again later.
      */
-    public const DEFERRED = 'deferred_not_credited';
+    public const DEFERRED = RefundSettlementService::DEFERRED;
+
+    /**
+     * Result of an event for a purchase made under the other Razorpay mode. Like DEFERRED it leaves the event
+     * unprocessed so an admin can replay it after fixing the configuration, but nothing retries it automatically.
+     */
+    public const MODE_MISMATCH = RefundSettlementService::MODE_MISMATCH;
 
     private const ENTITY_FIELDS = [
-        'payment' => ['id', 'order_id', 'amount', 'currency', 'status', 'captured', 'error_code', 'error_description', 'error_reason', 'error_source', 'error_step'],
-        'refund' => ['id', 'payment_id', 'amount', 'currency', 'status'],
-        'dispute' => ['id', 'payment_id', 'amount', 'currency', 'status', 'phase', 'reason_code'],
+        'payment' => ['id', 'order_id', 'amount', 'currency', 'status', 'captured', 'created_at', 'error_code', 'error_description', 'error_reason', 'error_source', 'error_step'],
+        'refund' => ['id', 'payment_id', 'amount', 'currency', 'status', 'created_at'],
+        'dispute' => ['id', 'payment_id', 'amount', 'currency', 'status', 'phase', 'reason_code', 'created_at'],
         'order' => ['id', 'amount', 'amount_paid', 'currency', 'status', 'receipt'],
     ];
 
     public function __construct(
         private readonly CoinPurchaseService $purchases,
-        private readonly MemberWalletService $wallets,
-        private readonly EarningsHoldService $holds,
+        private readonly RefundSettlementService $settlement,
+        private readonly DisputeSettlementService $disputes,
     ) {}
 
     /**
+     * Persist the event (once per event id) with its minimal payload and lookup columns. Nothing is applied here.
+     *
+     * An event whose signed body (`$bodySha256`) was already stored under another event id is the same delivery with a
+     * fresh id header: the stored event is returned instead of a second row.
+     *
      * @param  array<string, mixed>  $payload
-     * @return string The processing result (`duplicate` when the event id was already handled, DEFERRED when it must be retried).
+     */
+    public function record(string $eventId, array $payload, ?string $bodySha256 = null): PaymentWebhookEvent
+    {
+        if ($bodySha256 !== null) {
+            $same = $this->byBody($bodySha256);
+            if ($same !== null) {
+                return $same;
+            }
+        }
+        $type = mb_substr((string) ($payload['event'] ?? ''), 0, 80);
+        $minimal = $this->minimalPayload($type, $payload);
+        $attributes = ['provider' => self::PROVIDER, 'event_id' => $eventId];
+
+        $payment = $this->entity($minimal, 'payment');
+        $refund = $this->entity($minimal, 'refund');
+        $dispute = $this->entity($minimal, 'dispute');
+        $order = $this->entity($minimal, 'order');
+        $orderId = $this->idOrNull($payment['order_id'] ?? ($order['id'] ?? null));
+        $paymentId = $this->idOrNull($payment['id'] ?? ($refund['payment_id'] ?? ($dispute['payment_id'] ?? null)));
+
+        $purchase = $orderId !== null ? CoinPurchase::query()->where('provider_order_id', $orderId)->first() : null;
+        if ($purchase === null && $paymentId !== null) {
+            $purchase = CoinPurchase::query()->where('provider_payment_id', $paymentId)->first();
+        }
+
+        try {
+            return PaymentWebhookEvent::query()->firstOrCreate($attributes, [
+                'event_type' => $type,
+                'body_sha256' => $bodySha256,
+                'payload' => $minimal,
+                'coin_purchase_id' => $purchase?->getKey(),
+                'order_id' => $orderId,
+                'payment_id' => $paymentId,
+                'refund_id' => $this->idOrNull($refund['id'] ?? null),
+            ]);
+        } catch (QueryException $exception) {
+            // Lost a race on the event id or on the unique body hash: return the row that won.
+            return PaymentWebhookEvent::query()->where($attributes)->first()
+                ?? ($bodySha256 !== null ? $this->byBody($bodySha256) : null)
+                ?? throw $exception;
+        }
+    }
+
+    private function byBody(string $bodySha256): ?PaymentWebhookEvent
+    {
+        return PaymentWebhookEvent::query()->where('provider', self::PROVIDER)->where('body_sha256', $bodySha256)->orderBy('id')->first();
+    }
+
+    /**
+     * Record and apply in one synchronous step (no queue): for scripts and tests. The webhook controller uses
+     * record() + the queued job instead.
+     *
+     * @param  array<string, mixed>  $payload
+     * @return string The result (`duplicate` when the event id was already handled, DEFERRED when it must be retried).
      */
     public function process(string $eventId, array $payload): string
     {
-        $type = mb_substr((string) ($payload['event'] ?? ''), 0, 80);
-        $event = $this->recordEvent($eventId, $type, $payload);
+        $event = $this->record($eventId, $payload);
 
-        return DB::transaction(function () use ($event, $type, $payload): string {
+        return $event->processed_at !== null ? 'duplicate' : ($this->apply($event->getKey()) ?? 'duplicate');
+    }
+
+    /** Queue the stored event for processing. */
+    public function dispatch(PaymentWebhookEvent $event): void
+    {
+        ProcessRazorpayWebhookEvent::dispatch($event->getKey());
+    }
+
+    /**
+     * Admin replay of an event that failed or got stuck. An event that already applied successfully is never applied
+     * again (the replay is then a harmless no-op), so a replay can never credit or claw back twice.
+     */
+    public function replay(PaymentWebhookEvent $event): void
+    {
+        DB::transaction(function () use ($event): void {
             $locked = PaymentWebhookEvent::query()->lockForUpdate()->findOrFail($event->getKey());
-            if ($locked->processed_at !== null) {
-                return 'duplicate';
-            }
+            // processed_at is left alone: an event that never applied is still null, a processed one stays processed.
+            $locked->forceFill(['failed_at' => null, 'attempts' => 0, 'last_error' => null])->save();
+        });
 
+        // The job is unique per event and its lock outlives the retry backoff: release it so this replay is queued
+        // instead of silently dropped. A stale job may still run alongside it: that is harmless because apply() and
+        // every handler are idempotent (purchase row lock, ledger keys, applied refund ids, processed_at), not exclusive.
+        $this->redispatch($event);
+    }
+
+    /**
+     * Queue the event even if its unique job lock is still held: the lock outlives the retry backoff (8 h), so a lock left
+     * behind by a lost job would otherwise swallow every re-queue. Only call it for an event no live job can still own
+     * (replay, or idle for longer than the longest backoff plus the job timeout); a stale job running alongside is
+     * harmless because apply() and every handler are idempotent.
+     */
+    public function redispatch(PaymentWebhookEvent $event): void
+    {
+        (new UniqueLock(Cache::driver()))->release(new ProcessRazorpayWebhookEvent($event->getKey()));
+        // Mark the event as recently handled so the 5-minute re-queue does not dispatch it again on every run while
+        // the worker is down (the idle > 2 h rule keys on updated_at). Base builder: no model events, attempts unchanged.
+        PaymentWebhookEvent::query()->whereKey($event->getKey())->toBase()->update(['updated_at' => now()]);
+        $this->dispatch($event);
+    }
+
+    /**
+     * Apply a stored event. Returns the result, or null when the event is gone or was already processed.
+     * A DEFERRED result is saved but leaves the event unprocessed. Exceptions are recorded on the event and rethrown so
+     * the queue retries.
+     */
+    public function apply(int $eventId): ?string
+    {
+        $claimed = DB::transaction(function () use ($eventId): ?PaymentWebhookEvent {
+            $locked = PaymentWebhookEvent::query()->lockForUpdate()->find($eventId);
+            if ($locked === null || $locked->processed_at !== null) {
+                return null;
+            }
+            $locked->forceFill(['attempts' => (int) $locked->attempts + 1])->save();
+
+            return $locked;
+        });
+        if ($claimed === null) {
+            return null;
+        }
+
+        $payload = is_array($claimed->payload) ? $claimed->payload : [];
+        $type = (string) $claimed->event_type;
+
+        try {
             $result = match ($type) {
-                'payment.captured' => $this->paymentCaptured($payload),
-                'order.paid' => $this->paymentCaptured($payload),
+                'payment.authorized' => $this->paymentAuthorized($payload),
+                'payment.captured', 'order.paid' => $this->paymentCaptured($payload),
                 'payment.failed' => $this->paymentFailed($payload),
+                'refund.created' => $this->refundCreated($payload),
                 'refund.processed' => $this->refundProcessed($payload),
                 'refund.failed' => $this->refundFailed($payload),
-                'payment.dispute.created', 'payment.dispute.lost', 'payment.dispute.won' => $this->disputeEvent($type, $payload),
+                'payment.dispute.created', 'payment.dispute.under_review', 'payment.dispute.action_required',
+                'payment.dispute.won', 'payment.dispute.lost', 'payment.dispute.closed' => $this->disputeEvent($type, $payload),
                 default => 'ignored',
             };
+        } catch (Throwable $exception) {
+            PaymentWebhookEvent::query()->whereKey($eventId)->update([
+                'last_error' => Str::limit($exception::class.': '.$exception->getMessage(), 200, ''),
+            ]);
 
-            if ($result === self::DEFERRED) {
-                $locked->forceFill(['result' => $result])->save();
+            throw $exception;
+        }
 
-                return $result;
+        DB::transaction(function () use ($eventId, $result): void {
+            $locked = PaymentWebhookEvent::query()->lockForUpdate()->findOrFail($eventId);
+            if ($locked->processed_at !== null) {
+                return;
             }
-
-            $locked->forceFill(['processed_at' => now(), 'result' => $result])->save();
-
-            return $result;
+            // Deferred and mode-mismatch events stay unprocessed (replayable); only DEFERRED is retried automatically.
+            $attributes = in_array($result, [self::DEFERRED, self::MODE_MISMATCH], true)
+                ? ['result' => $result]
+                : ['processed_at' => now(), 'result' => $result, 'last_error' => null, 'failed_at' => null];
+            $locked->forceFill($attributes)->save();
         });
+
+        return $result;
+    }
+
+    /** @param array<string, mixed> $payload */
+    private function paymentAuthorized(array $payload): string
+    {
+        $payment = $this->entity($payload, 'payment');
+        $paymentId = $payment['id'] ?? null;
+        $orderId = $payment['order_id'] ?? null;
+        if (! is_string($paymentId) || ! is_string($orderId)) {
+            return 'ignored_missing_payment';
+        }
+
+        $purchase = CoinPurchase::query()->where('provider_order_id', $orderId)->first();
+        if (! $purchase) {
+            return 'unknown_order';
+        }
+        if ($this->purchases->modeMismatch($purchase)) {
+            return self::MODE_MISMATCH;
+        }
+
+        // The fetch runs outside the event claim; the capture and its credit run together under the purchase row lock,
+        // so a credited purchase is never captured again.
+        return $this->purchases->finalizePayment($purchase, $paymentId, null)['outcome'];
     }
 
     /** @param array<string, mixed> $payload */
@@ -92,14 +254,15 @@ final class RazorpayWebhookProcessor
         if (! $purchase) {
             return 'unknown_order';
         }
-        if (! $this->purchases->paymentMatchesPurchase($purchase, $payment)) {
-            Log::warning('Razorpay webhook payment did not match the purchase.', ['purchase_id' => $purchase->getKey()]);
-
-            return 'mismatch';
+        if ($this->purchases->modeMismatch($purchase)) {
+            return self::MODE_MISMATCH;
         }
 
-        // `credited`, `duplicate_payment` (purchase already credited by another payment) or `mismatch` (payment id taken).
-        return $this->purchases->settleWithOutcome($purchase, $paymentId)['outcome'];
+        // The signed entity is trusted, so no extra fetch; the event type says the payment was captured when it was sent.
+        $payment['status'] = 'captured';
+
+        // `credited`, `duplicate_payment` (purchase already credited by another payment) or `mismatch`.
+        return $this->purchases->finalizePayment($purchase, $paymentId, $payment)['outcome'];
     }
 
     /** @param array<string, mixed> $payload */
@@ -110,6 +273,9 @@ final class RazorpayWebhookProcessor
         $purchase = is_string($orderId) ? CoinPurchase::query()->where('provider_order_id', $orderId)->first() : null;
         if (! $purchase) {
             return 'unknown_order';
+        }
+        if ($this->purchases->modeMismatch($purchase)) {
+            return self::MODE_MISMATCH;
         }
         if ($purchase->isCredited()) {
             return 'ignored_already_paid';
@@ -122,6 +288,51 @@ final class RazorpayWebhookProcessor
         );
 
         return 'failure_recorded';
+    }
+
+    /**
+     * Link our local refund row to Razorpay's refund id as soon as Razorpay confirms the refund exists. No coin
+     * movement (that is `refund.processed`), and a row that already moved on is never regressed.
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    private function refundCreated(array $payload): string
+    {
+        $refund = $this->entity($payload, 'refund');
+        $payment = $this->entity($payload, 'payment');
+        $refundId = $refund['id'] ?? null;
+        $paymentId = $refund['payment_id'] ?? ($payment['id'] ?? null);
+        if (! is_string($refundId) || $refundId === '' || ! is_string($paymentId)) {
+            return 'ignored_invalid_refund';
+        }
+
+        $purchase = CoinPurchase::query()->where('provider_payment_id', $paymentId)->first();
+        if (! $purchase) {
+            return 'unknown_payment';
+        }
+        if ($this->purchases->modeMismatch($purchase)) {
+            return self::MODE_MISMATCH;
+        }
+
+        $localRefundId = $this->localRefundId($refund);
+
+        return DB::transaction(function () use ($purchase, $refundId, $localRefundId): string {
+            $locked = CoinPurchase::query()->lockForUpdate()->findOrFail($purchase->getKey());
+            $local = $this->settlement->resolveLocalRefund($locked, $refundId, $localRefundId);
+            if ($local === null) {
+                return 'unknown_refund';
+            }
+            if (! in_array($local->status, [CoinPurchaseRefund::CREATING, CoinPurchaseRefund::UNKNOWN, CoinPurchaseRefund::REQUESTED], true)) {
+                return 'ignored_refund_already_final';
+            }
+
+            $local->forceFill([
+                'provider_refund_id' => $local->provider_refund_id ?? $refundId,
+                'provider_status' => 'created',
+            ])->save();
+
+            return 'refund_linked';
+        });
     }
 
     /** @param array<string, mixed> $payload */
@@ -144,6 +355,9 @@ final class RazorpayWebhookProcessor
             if (! $byOrder) {
                 return 'unknown_payment';
             }
+            if ($this->purchases->modeMismatch($byOrder)) {
+                return self::MODE_MISMATCH;
+            }
             if (! $byOrder->isCredited()) {
                 // The refund outran the payment.captured event: retry later instead of dropping it for good.
                 return self::DEFERRED;
@@ -154,67 +368,11 @@ final class RazorpayWebhookProcessor
 
             return 'refund_of_other_payment';
         }
-
-        $localRefundId = $this->localRefundId($refund);
-
-        $result = DB::transaction(function () use ($purchase, $refundId, $refundAmount, $localRefundId): string {
-            $locked = CoinPurchase::query()->lockForUpdate()->findOrFail($purchase->getKey());
-            if (! $locked->isCredited()) {
-                return self::DEFERRED;
-            }
-
-            // Settle the admin's refund request so its reserved amount is not counted on top of this refund.
-            $local = $this->resolveLocalRefund($locked, $refundId, $localRefundId);
-            $local?->forceFill([
-                'status' => CoinPurchaseRefund::PROCESSED,
-                'provider_refund_id' => $local->provider_refund_id ?? $refundId,
-                'provider_status' => 'processed',
-                'failure_message' => null,
-            ])->save();
-
-            $applied = $locked->applied_refund_ids ?? [];
-            if (in_array($refundId, $applied, true)) {
-                return 'duplicate_refund';
-            }
-
-            $refunded = min($locked->amount_minor, $locked->refunded_minor + $refundAmount);
-            // Cumulative floor so a full refund claws back exactly the purchased coins.
-            $owedTotal = intdiv($locked->total_coins * $refunded, max(1, $locked->amount_minor));
-            $owedNow = max(0, $owedTotal - $locked->coins_clawed_back - $locked->clawback_shortfall);
-
-            $debit = 0;
-            if ($owedNow > 0 && $locked->user_id !== null) {
-                $wallet = $this->wallets->coinWallet($locked->user_id, lock: true);
-                $debit = min($owedNow, (int) $wallet->balance_units);
-                if ($debit > 0) {
-                    $this->wallets->debit(
-                        $wallet,
-                        $debit,
-                        'coin-purchase:'.$locked->getKey().':refund:'.$refundId,
-                        'coin_purchase_refund',
-                        (string) $locked->getKey(),
-                        'Refund clawback · '.$locked->package_name,
-                    );
-                }
-            }
-
-            $locked->forceFill([
-                'refunded_minor' => $refunded,
-                'coins_clawed_back' => $locked->coins_clawed_back + $debit,
-                'clawback_shortfall' => $locked->clawback_shortfall + ($owedNow - $debit),
-                'applied_refund_ids' => [...$applied, $refundId],
-                'status' => $refunded >= $locked->amount_minor ? CoinPurchase::REFUNDED : CoinPurchase::PARTIALLY_REFUNDED,
-            ])->save();
-
-            return $owedNow > $debit ? 'refunded_with_shortfall' : 'refunded';
-        });
-
-        // Coins from this purchase were already spent: hosts paid with them cannot withdraw until reviewed.
-        if ($result === 'refunded_with_shortfall') {
-            $this->holds->holdHostsPaidBy($purchase->fresh() ?? $purchase, 'A coin purchase that paid you was refunded after the coins were spent.');
+        if ($this->purchases->modeMismatch($purchase)) {
+            return self::MODE_MISMATCH;
         }
 
-        return $result;
+        return $this->settlement->applyProcessedRefund($purchase, $refundId, $refundAmount, $this->localRefundId($refund));
     }
 
     /**
@@ -238,31 +396,14 @@ final class RazorpayWebhookProcessor
             return 'unknown_refund';
         }
 
-        return DB::transaction(function () use ($candidate, $refund, $refundId): string {
-            $purchase = CoinPurchase::query()->lockForUpdate()->findOrFail($candidate->coin_purchase_id);
-            $local = CoinPurchaseRefund::query()->lockForUpdate()->findOrFail($candidate->getKey());
+        $paymentId = $refund['payment_id'] ?? null;
 
-            $paymentId = $refund['payment_id'] ?? null;
-            if (is_string($paymentId) && $purchase->provider_payment_id !== $paymentId) {
-                return 'refund_of_other_payment';
-            }
-            if ($local->status === CoinPurchaseRefund::PROCESSED || $local->isApplied($purchase)) {
-                return 'ignored_refund_already_applied';
-            }
-
-            $local->forceFill([
-                'status' => CoinPurchaseRefund::FAILED,
-                'provider_refund_id' => $local->provider_refund_id ?? $refundId,
-                'provider_status' => 'failed',
-                'failure_message' => 'Razorpay reported that the refund failed.',
-            ])->save();
-
-            return 'refund_failed';
-        });
+        return $this->settlement->applyFailedRefund($candidate, $refundId, is_string($paymentId) ? $paymentId : null);
     }
 
     /**
-     * Record a chargeback state against the purchase for admins. Informational only: no coin or earnings movement.
+     * Record a chargeback state against the purchase for admins. Open states pause the buyer's spending and hold the
+     * hosts he paid; `won` resumes; `lost` keeps the holds; `closed` changes nothing automatically (admin review).
      *
      * @param  array<string, mixed>  $payload
      */
@@ -276,110 +417,63 @@ final class RazorpayWebhookProcessor
             return 'ignored_invalid_dispute';
         }
 
-        $purchase = CoinPurchase::query()->where('provider_payment_id', $paymentId)->first()
-            ?? CoinPurchase::query()->whereJsonContains('duplicate_payment_ids', $paymentId)->first();
-        if (! $purchase) {
-            return 'unknown_payment';
-        }
-
         $status = match ($type) {
             'payment.dispute.lost' => 'lost',
             'payment.dispute.won' => 'won',
+            'payment.dispute.closed' => 'closed',
+            'payment.dispute.under_review' => 'under_review',
+            'payment.dispute.action_required' => 'action_required',
             default => 'open',
         };
 
-        DB::transaction(function () use ($purchase, $disputeId, $status): void {
-            $locked = CoinPurchase::query()->lockForUpdate()->findOrFail($purchase->getKey());
-            // Events can arrive out of order: a final outcome is never reopened by a late `created`.
-            $final = in_array($locked->dispute_status, ['lost', 'won'], true) && $locked->dispute_id === $disputeId;
-            $locked->forceFill([
-                'dispute_id' => $disputeId,
-                'dispute_status' => $final && $status === 'open' ? $locked->dispute_status : $status,
-                'disputed_at' => $locked->disputed_at ?? now(),
-            ])->save();
-        });
-        Log::warning('Razorpay payment dispute recorded.', ['purchase_id' => $purchase->getKey(), 'dispute_status' => $status]);
-        // A chargeback: the buyer cannot spend further, and hosts paid with his coins cannot withdraw until reviewed.
-        // A dispute matched only as a duplicate charge never credited coins, so nothing was spent from it.
-        $creditingPayment = $purchase->provider_payment_id === $paymentId;
-        if ($status !== 'won' && $creditingPayment) {
-            $this->holds->pauseBuyerSpending($purchase);
-            $this->holds->holdHostsPaidBy($purchase, 'A payment that funded your earnings is under a chargeback.');
-        } elseif ($status === 'won') {
-            $this->holds->resumeBuyerSpendingIfClear($purchase->fresh() ?? $purchase);
-        }
-
-        return 'dispute_recorded';
+        return $this->disputes->apply($disputeId, $paymentId, $status);
     }
 
-    /**
-     * The local refund row: matched by Razorpay's refund id first, then by the id we sent in `notes.local_refund_id`.
-     * Must run inside a transaction holding the purchase lock.
-     */
-    private function resolveLocalRefund(CoinPurchase $purchase, string $refundId, ?int $localRefundId): ?CoinPurchaseRefund
-    {
-        $local = CoinPurchaseRefund::query()->lockForUpdate()->where('provider_refund_id', $refundId)->first()
-            ?? ($localRefundId !== null ? CoinPurchaseRefund::query()->lockForUpdate()->find($localRefundId) : null);
-
-        if ($local !== null && (int) $local->coin_purchase_id !== (int) $purchase->getKey()) {
-            Log::warning('Razorpay refund matched a local refund of another purchase.', ['purchase_id' => $purchase->getKey()]);
-
-            return null;
-        }
-
-        return $local;
-    }
-
-    /** @param array<string, mixed> $refund */
+    /** The local refund id: stored as `local_refund_id`, or still in `notes.local_refund_id` on a raw entity. */
     private function localRefundId(array $refund): ?int
     {
-        $value = is_array($refund['notes'] ?? null) ? ($refund['notes']['local_refund_id'] ?? null) : null;
+        $value = $refund['local_refund_id'] ?? (is_array($refund['notes'] ?? null) ? ($refund['notes']['local_refund_id'] ?? null) : null);
 
         return (is_string($value) || is_int($value)) && ctype_digit((string) $value) && strlen((string) $value) <= 18 ? (int) $value : null;
     }
 
     /**
+     * Reads the nested `payload.{name}.entity` shape (a raw webhook body and every stored row since queued processing)
+     * and the flat `{name}` shape of older stored rows.
+     *
      * @param  array<string, mixed>  $payload
      * @return array<string, mixed>
      */
     private function entity(array $payload, string $name): array
     {
-        $entity = data_get($payload, "payload.{$name}.entity");
+        $entity = data_get($payload, "payload.{$name}.entity") ?? ($payload[$name] ?? null);
 
         return is_array($entity) ? $entity : [];
     }
 
-    /** @param array<string, mixed> $payload */
-    private function recordEvent(string $eventId, string $type, array $payload): PaymentWebhookEvent
+    private function idOrNull(mixed $value): ?string
     {
-        $attributes = ['provider' => self::PROVIDER, 'event_id' => $eventId];
-
-        try {
-            return PaymentWebhookEvent::query()->firstOrCreate($attributes, [
-                'event_type' => $type,
-                'payload' => $this->minimalPayload($type, $payload),
-            ]);
-        } catch (QueryException $exception) {
-            return PaymentWebhookEvent::query()->where($attributes)->firstOr(fn () => throw $exception);
-        }
+        return is_string($value) && $value !== '' ? Str::limit($value, 64, '') : null;
     }
 
     /**
-     * Keep only identifiers, amounts and statuses; never notes, card, bank, wallet or contact data.
+     * Keep only identifiers, amounts and statuses; never notes, card, bank, wallet or contact data. The result has the
+     * same nested shape as the webhook body, so a stored row can be replayed through the same handlers.
      *
      * @param  array<string, mixed>  $payload
      * @return array<string, mixed>
      */
     private function minimalPayload(string $type, array $payload): array
     {
-        $minimal = ['event' => $type];
+        $minimal = ['event' => $type, 'payload' => []];
         foreach (self::ENTITY_FIELDS as $name => $fields) {
             $entity = $this->entity($payload, $name);
             if ($entity !== []) {
-                $minimal[$name] = Arr::only($entity, $fields);
+                $kept = Arr::only($entity, $fields);
                 if ($name === 'refund' && ($localRefundId = $this->localRefundId($entity)) !== null) {
-                    $minimal[$name]['local_refund_id'] = $localRefundId;
+                    $kept['local_refund_id'] = $localRefundId;
                 }
+                $minimal['payload'][$name] = ['entity' => $kept];
             }
         }
 

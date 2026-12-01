@@ -1,0 +1,89 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Payments;
+
+use App\Models\CoinPurchase;
+use App\Services\Wallet\EarningsHoldService;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+
+/**
+ * The one place where a Razorpay chargeback state is applied to a purchase. Used by the `payment.dispute.*` webhooks and
+ * by the daily provider sweep (GET /disputes), so both paths pause and hold exactly the same way.
+ *
+ * Open states pause the buyer's spending and hold the hosts he paid; `won` resumes; `lost` keeps the holds; `closed`
+ * changes nothing automatically (admin review). A final state of a dispute is never reopened by a late open state.
+ */
+final class DisputeSettlementService
+{
+    /** Dispute states in which the chargeback is still being fought: spending and host payouts stay paused. */
+    public const OPEN_STATUSES = ['open', 'under_review', 'action_required'];
+
+    /** Dispute states that a late open event must never overwrite. */
+    public const FINAL_STATUSES = ['won', 'lost', 'closed'];
+
+    public const UNCHANGED = 'dispute_unchanged';
+
+    public function __construct(
+        private readonly CoinPurchaseService $purchases,
+        private readonly EarningsHoldService $holds,
+    ) {}
+
+    /** Whether `$status` is a dispute state this service understands. */
+    public static function knownStatus(?string $status): bool
+    {
+        return in_array($status, [...self::OPEN_STATUSES, ...self::FINAL_STATUSES], true);
+    }
+
+    /**
+     * @param  string  $status  One of OPEN_STATUSES or FINAL_STATUSES.
+     * @param  bool  $onlyIfChanged  Sweep mode: a dispute whose stored state already equals the effective one does nothing
+     *                               (no re-pause after an admin lifted it, no repeated holds).
+     * @return string `dispute_recorded`, `dispute_unchanged`, `unknown_payment` or MODE_MISMATCH
+     */
+    public function apply(string $disputeId, string $paymentId, string $status, bool $onlyIfChanged = false): string
+    {
+        $purchase = CoinPurchase::query()->where('provider_payment_id', $paymentId)->first()
+            ?? CoinPurchase::query()->whereJsonContains('duplicate_payment_ids', $paymentId)->first();
+        if (! $purchase) {
+            return 'unknown_payment';
+        }
+        if ($this->purchases->modeMismatch($purchase)) {
+            return RefundSettlementService::MODE_MISMATCH;
+        }
+
+        $applied = DB::transaction(function () use ($purchase, $disputeId, $status, $onlyIfChanged): ?string {
+            $locked = CoinPurchase::query()->lockForUpdate()->findOrFail($purchase->getKey());
+            // Events arrive out of order: a final outcome of the same dispute is never reopened by a late open event.
+            $final = in_array($locked->dispute_status, self::FINAL_STATUSES, true) && $locked->dispute_id === $disputeId;
+            $effective = $final && in_array($status, self::OPEN_STATUSES, true) ? (string) $locked->dispute_status : $status;
+            if ($onlyIfChanged && $locked->dispute_id === $disputeId && $locked->dispute_status === $effective) {
+                return null;
+            }
+            $locked->forceFill([
+                'dispute_id' => $disputeId,
+                'dispute_status' => $effective,
+                'disputed_at' => $locked->disputed_at ?? now(),
+            ])->save();
+
+            return $effective;
+        });
+        if ($applied === null) {
+            return self::UNCHANGED;
+        }
+        Log::warning('Razorpay payment dispute recorded.', ['purchase_id' => $purchase->getKey(), 'dispute_status' => $applied]);
+
+        // A dispute matched only as a duplicate charge never credited coins, so nothing was spent from it.
+        $creditingPayment = $purchase->provider_payment_id === $paymentId;
+        if ($creditingPayment && ($applied === 'lost' || in_array($applied, self::OPEN_STATUSES, true))) {
+            $this->holds->pauseBuyerSpending($purchase);
+            $this->holds->holdHostsPaidBy($purchase, 'A payment that funded your earnings is under a chargeback.');
+        } elseif ($applied === 'won') {
+            $this->holds->resumeBuyerSpendingIfClear($purchase->fresh() ?? $purchase);
+        }
+
+        return 'dispute_recorded';
+    }
+}

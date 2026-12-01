@@ -54,6 +54,11 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->web(append: [HandleInertiaRequests::class]);
         $middleware->api(append: [EnsurePrivateHostFinancialResponses::class, AttachApiActionToast::class]);
         $middleware->statefulApi();
+        // The Razorpay webhook must reach its controller untouched: both middleware decode the JSON body, and the controller
+        // refuses oversized bodies (413) and verifies the signature over the raw bytes before anything is decoded. Only this path.
+        $razorpayWebhook = static fn (Request $request): bool => $request->is('api/v1/payments/razorpay/webhook');
+        $middleware->trimStrings([$razorpayWebhook]);
+        $middleware->convertEmptyStringsToNull([$razorpayWebhook]);
         // Reject stale admin sessions before route model binding so a stale session cannot probe which IDs exist.
         $middleware->appendToPriorityList(AuthenticatesRequests::class, EnsureAdminSessionIsCurrent::class);
         $middleware->redirectGuestsTo(fn () => route('admin.login'));

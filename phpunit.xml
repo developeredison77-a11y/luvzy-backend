@@ -34,5 +34,11 @@
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
+        <env name="RAZORPAY_ENABLED" value="false"/>
+        <env name="RAZORPAY_KEY_ID" value=""/>
+        <env name="RAZORPAY_KEY_SECRET" value=""/>
+        <env name="RAZORPAY_WEBHOOK_SECRET" value=""/>
+        <env name="RAZORPAY_MODE" value="test"/>
+        <env name="GOOGLE_PLAY_ALTERNATIVE_BILLING_ENROLLED" value="false"/>
     </php>
 </phpunit>
