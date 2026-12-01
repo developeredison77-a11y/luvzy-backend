@@ -28,6 +28,7 @@ use App\Services\Payments\CoinPurchaseService;
 use App\Services\Payments\PaymentRepairService;
 use App\Services\Payments\RazorpayReconciliationService;
 use App\Services\Payments\RazorpayWebhookProcessor;
+use App\Services\Spotlight\SpotlightBookingService;
 use App\Services\Wallet\HostEarningsCreditService;
 use App\Services\Wallet\InsufficientWalletBalance;
 use App\Services\Wallet\MemberWalletService;
@@ -119,7 +120,16 @@ if (isset($payload['fault'])) {
 
 final class RzpInjectedFault extends RuntimeException {}
 
-$attempt = static function () use ($barrier, $worker, $gate): void {
+$attempt = static function () use ($barrier, $worker, $gate, $payload): void {
+    if (($payload['outer_snapshot'] ?? false) === true) {
+        $userId = (int) ($payload['sender_id'] ?? $payload['buyer_id'] ?? 0);
+        if ($userId <= 0) {
+            throw new InvalidArgumentException('An outer snapshot needs a synthetic buyer id.');
+        }
+        DB::beginTransaction();
+        // A consistent read before the service call establishes an older MySQL REPEATABLE READ snapshot.
+        DB::table('users')->where('id', $userId)->value('id');
+    }
     file_put_contents($barrier.'/attempt-'.$worker, 'attempt');
     if ($gate === null) {
         return;
@@ -162,6 +172,9 @@ try {
             $sender = User::query()->findOrFail((int) $payload['sender_id']);
             $attempt();
             app(ChatMessagingService::class)->send($conversation, $sender, (string) $payload['body'], (string) $payload['key']);
+            if (($payload['outer_snapshot'] ?? false) === true) {
+                DB::commit();
+            }
             echo 'ok';
             break;
         case 'chat-buy':
@@ -169,6 +182,18 @@ try {
             $buyer = User::query()->findOrFail((int) $payload['buyer_id']);
             $attempt();
             app(ChatMessagingService::class)->purchaseExtension($conversation, $buyer, (string) $payload['key'], isset($payload['expected_coins']) ? (int) $payload['expected_coins'] : null);
+            if (($payload['outer_snapshot'] ?? false) === true) {
+                DB::commit();
+            }
+            echo 'ok';
+            break;
+        case 'spotlight-book':
+            $buyer = User::query()->findOrFail((int) $payload['buyer_id']);
+            $attempt();
+            app(SpotlightBookingService::class)->book($buyer, [(string) $payload['date']], (string) $payload['key']);
+            if (($payload['outer_snapshot'] ?? false) === true) {
+                DB::commit();
+            }
             echo 'ok';
             break;
         case 'call-settle':
@@ -291,6 +316,9 @@ try {
 } catch (InsufficientWalletBalance) {
     echo 'insufficient';
 } catch (ValidationException $exception) {
+    if (($payload['outer_snapshot'] ?? false) === true && DB::transactionLevel() > 0) {
+        DB::rollBack();
+    }
     $keys = array_keys($exception->errors());
     sort($keys);
     echo 'validation:'.implode(',', $keys);

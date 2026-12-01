@@ -40,8 +40,7 @@ final class RefundSettlementService
     public function applyProcessedRefund(CoinPurchase $purchase, string $refundId, int $amountMinor, ?int $localRefundId = null): string
     {
         // A deadlock rolls the whole transaction back (nothing was written), so retrying it is safe. No HTTP inside.
-        $result = DB::transaction(function () use ($purchase, $refundId, $amountMinor, $localRefundId): string {
-            $locked = CoinPurchase::query()->lockForUpdate()->findOrFail($purchase->getKey());
+        return $this->holds->withProtectedPurchase($purchase, function (CoinPurchase $locked) use ($refundId, $amountMinor, $localRefundId): string {
             if (! $locked->isCredited()) {
                 return self::DEFERRED;
             }
@@ -91,15 +90,14 @@ final class RefundSettlementService
                 'status' => $refunded >= $locked->amount_minor ? CoinPurchase::REFUNDED : CoinPurchase::PARTIALLY_REFUNDED,
             ])->save();
 
-            return $owedNow > $debit ? 'refunded_with_shortfall' : 'refunded';
-        }, 3);
+            if ($owedNow > $debit) {
+                $this->holds->holdHostsPaidBy($locked, 'A coin purchase that paid you was refunded after the coins were spent.');
 
-        // Coins from this purchase were already spent: hosts paid with them cannot withdraw until reviewed.
-        if ($result === 'refunded_with_shortfall') {
-            $this->holds->holdHostsPaidBy($purchase->fresh() ?? $purchase, 'A coin purchase that paid you was refunded after the coins were spent.');
-        }
+                return 'refunded_with_shortfall';
+            }
 
-        return $result;
+            return 'refunded';
+        });
     }
 
     /**

@@ -8,6 +8,7 @@ use App\Models\CoinPurchase;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use RuntimeException;
 
 /**
  * Protects host earnings from refund / chargeback fraud (one person paying with a boy account, cashing out with a girl
@@ -25,8 +26,8 @@ final class EarningsHoldService
     /** Reason stored when a chargeback pauses spending; only such pauses lift automatically when the dispute is won. */
     public const CHARGEBACK_PAUSE_REASON = 'A chargeback on one of your coin purchases is being reviewed.';
 
-    /** @return list<int> hosts newly put on hold */
-    public function holdHostsPaidBy(CoinPurchase $purchase, string $reason): array
+    /** @return list<int> */
+    public function hostsPaidBy(CoinPurchase $purchase): array
     {
         $buyerId = $purchase->user_id === null ? null : (int) $purchase->user_id;
         if ($buyerId === null) {
@@ -44,8 +45,88 @@ final class EarningsHoldService
             ->where('caller_id', $buyerId)
             ->where('coins_charged', '>', 0)
             ->when($since !== null, fn ($query) => $query->where('created_at', '>=', $since))
+            // Preserve legacy calls recorded without minute ledger entries. Once minute entries exist, use their
+            // actual posting and reversal state instead of the aggregate call amount.
+            ->whereNotExists(function ($query) use ($buyerId): void {
+                $query->selectRaw('1')->from('wallet_ledger_entries as legacy_debit')
+                    ->join('wallet_accounts as legacy_wallet', 'legacy_wallet.id', '=', 'legacy_debit.wallet_account_id')
+                    ->where('legacy_wallet.user_id', $buyerId)->where('legacy_wallet.asset_type', 'coins')
+                    ->where('legacy_debit.direction', 'debit')->where('legacy_debit.reference_type', 'call_minute')
+                    ->whereColumn('legacy_debit.reference_id', 'call_sessions.id');
+            })
             ->pluck('callee_id');
-        $hostIds = $chatHosts->merge($callHosts)->filter()->map(fn ($id): int => (int) $id)->unique()->values()->all();
+        // Calls can begin before the purchase and consume the new coins in a later minute. Match debit ledger entries
+        // to the caller's own calls, excluding minutes which were subsequently reversed.
+        $callIds = [];
+        DB::table('wallet_ledger_entries as debit')
+            ->join('wallet_accounts as wallet', 'wallet.id', '=', 'debit.wallet_account_id')
+            ->where('wallet.user_id', $buyerId)->where('wallet.asset_type', 'coins')
+            ->where('debit.direction', 'debit')->where('debit.reference_type', 'call_minute')->where('debit.units', '>', 0)
+            ->when($since !== null, fn ($query) => $query->where('debit.created_at', '>=', $since))
+            ->select('debit.id', 'debit.reference_id', 'debit.idempotency_key')->orderBy('debit.id')
+            ->chunkById(500, function ($minutes) use (&$callIds): void {
+                $reversals = DB::table('wallet_ledger_entries')->whereIn('idempotency_key', $minutes->map(fn ($entry) => $entry->idempotency_key.':reversal')->all())
+                    ->pluck('idempotency_key')->flip();
+                foreach ($minutes as $entry) {
+                    if (! $reversals->has($entry->idempotency_key.':reversal') && is_string($entry->reference_id) && ctype_digit($entry->reference_id)) {
+                        $callIds[$entry->reference_id] = $entry->reference_id;
+                    }
+                }
+            }, 'debit.id', 'id');
+        $minuteHosts = collect();
+        foreach (array_chunk(array_values($callIds), 500) as $chunk) {
+            $minuteHosts = $minuteHosts->merge(DB::table('call_sessions')->where('caller_id', $buyerId)->whereIn('id', $chunk)->pluck('callee_id'));
+        }
+
+        return $chatHosts->merge($callHosts)->merge($minuteHosts)->filter()->map(fn ($id): int => (int) $id)->unique()->sort()->values()->all();
+    }
+
+    /**
+     * Stabilize recipients before taking a buyer wallet lock. A concurrent spend can add a host while we wait;
+     * retry without writes so users are always locked before wallets. Caller supplies a locking purchase callback.
+     *
+     * @template T
+     *
+     * @param  callable(CoinPurchase): T  $settle
+     * @return T
+     */
+    public function withProtectedPurchase(CoinPurchase $purchase, callable $settle): mixed
+    {
+        $known = $this->hostsPaidBy($purchase);
+        for ($attempt = 0; $attempt < 5; $attempt++) {
+            $missing = [];
+            $result = DB::transaction(function () use ($purchase, $settle, $known, &$missing): mixed {
+                $locked = CoinPurchase::query()->lockForUpdate()->findOrFail($purchase->getKey());
+                $ids = $known;
+                if ($locked->user_id !== null) {
+                    $ids[] = (int) $locked->user_id;
+                }
+                $ids = array_values(array_unique($ids));
+                sort($ids, SORT_NUMERIC);
+                User::query()->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get(['id']);
+                if ($locked->user_id !== null) {
+                    app(MemberWalletService::class)->coinWallet((int) $locked->user_id, lock: true);
+                }
+                $missing = array_values(array_diff($this->hostsPaidBy($locked), $known));
+                if ($missing !== []) {
+                    return null;
+                }
+
+                return $settle($locked);
+            }, 3);
+            if ($missing === []) {
+                return $result;
+            }
+            $known = array_values(array_unique([...$known, ...$missing]));
+        }
+
+        throw new RuntimeException('Could not stabilize payment protection recipients; retry the event.');
+    }
+
+    /** @return list<int> hosts newly put on hold */
+    public function holdHostsPaidBy(CoinPurchase $purchase, string $reason): array
+    {
+        $hostIds = $this->hostsPaidBy($purchase);
         if ($hostIds === []) {
             return [];
         }
@@ -92,6 +173,15 @@ final class EarningsHoldService
         $id = $user instanceof User ? (int) $user->getKey() : $user;
 
         return User::query()->whereKey($id)->whereNotNull('coin_spending_paused_at')->exists();
+    }
+
+    /** Current MySQL read for a charge path that already locked this user before its wallet or other financial rows. */
+    public function spendingPausedAfterUserLock(User|int $user): bool
+    {
+        $id = $user instanceof User ? (int) $user->getKey() : $user;
+        $current = User::query()->whereKey($id)->lockForUpdate()->first(['coin_spending_paused_at']);
+
+        return $current === null || $current->coin_spending_paused_at !== null;
     }
 
     public function isHeld(User $host): bool

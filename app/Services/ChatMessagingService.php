@@ -110,6 +110,9 @@ final class ChatMessagingService
 
         try {
             $conversation = DB::transaction(function () use ($viewer, $participant, $boy, $girl): ChatConversation {
+                $ids = [(int) $boy->id, (int) $girl->id];
+                sort($ids, SORT_NUMERIC);
+                User::query()->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get(['id']);
                 $existing = ChatConversation::query()
                     ->where('boy_user_id', $boy->id)
                     ->where('girl_user_id', $girl->id)
@@ -127,7 +130,7 @@ final class ChatMessagingService
 
                 // No free messages: a boy's messages are paid from his coins as he sends them (see send()).
                 return ChatConversation::query()->create(['boy_user_id' => $lockedBoy->id, 'girl_user_id' => $lockedGirl->id]);
-            });
+            }, 3);
         } catch (QueryException $exception) {
             $conversation = ChatConversation::query()->where('boy_user_id', $boy->id)->where('girl_user_id', $girl->id)->first();
             if (! $conversation) {
@@ -188,7 +191,8 @@ final class ChatMessagingService
         $charge = null;
         try {
             $message = DB::transaction(function () use ($conversation, $sender, $body, $idempotencyKey, $expectedPackageCoins, &$charge): ChatMessage {
-                $lockedConversation = ChatConversation::query()->lockForUpdate()->findOrFail($conversation->id);
+                $charge = null;
+                $lockedConversation = $this->lockConversationParticipants($conversation);
                 $this->assertParticipant($lockedConversation, $sender);
 
                 // A retry of a message that was already sent gets the original back, even if the other member has
@@ -236,7 +240,7 @@ final class ChatMessagingService
                 $lockedConversation->touch();
 
                 return $message;
-            });
+            }, 3);
         } catch (QueryException $exception) {
             $charge = null; // the transaction rolled back, so nothing was charged by this attempt
             $message = ChatMessage::query()->where('conversation_id', $conversation->id)->where('sender_id', $sender->id)->where('idempotency_key', $idempotencyKey)->first();
@@ -429,7 +433,8 @@ final class ChatMessagingService
         $replayed = false;
         try {
             $grant = DB::transaction(function () use ($conversation, $buyer, $idempotencyKey, $expectedCoins, &$replayed): ChatMessageAllowanceGrant {
-                $lockedConversation = ChatConversation::query()->lockForUpdate()->findOrFail($conversation->id);
+                $replayed = false;
+                $lockedConversation = $this->lockConversationParticipants($conversation);
                 $this->assertParticipant($lockedConversation, $buyer);
                 abort_unless($buyer->is($lockedConversation->boy), 403);
 
@@ -452,7 +457,7 @@ final class ChatMessagingService
                 $grant = $this->chargePackage($lockedConversation, $buyer, $idempotencyKey, $expectedCoins, automatic: false)['grant'];
 
                 return $grant;
-            });
+            }, 3);
         } catch (QueryException $exception) {
             $grant = ChatMessageAllowanceGrant::query()->where('conversation_id', $conversation->id)->where('idempotency_key', $idempotencyKey)->first();
             if (! $grant) {
@@ -492,7 +497,7 @@ final class ChatMessagingService
             throw new ConflictHttpException(__('errors.chat.package_price_changed', ['coins' => $coins]));
         }
         $wallet = $this->wallets->coinWallet($buyer, lock: true);
-        if ($this->holds->spendingPaused($buyer)) {
+        if ($this->holds->spendingPausedAfterUserLock($buyer)) {
             throw ValidationException::withMessages(['coins' => __('errors.wallet.spending_paused')]);
         }
         if (! $wallet->is_active) {
@@ -704,6 +709,21 @@ final class ChatMessagingService
             'coins_charged' => $coins,
             'idempotency_key' => $key,
         ]);
+    }
+
+    /** Lock both members before the conversation, so payment disputes and message charges share one lock order. */
+    private function lockConversationParticipants(ChatConversation $conversation): ChatConversation
+    {
+        $ids = [(int) $conversation->boy_user_id, (int) $conversation->girl_user_id];
+        sort($ids, SORT_NUMERIC);
+        User::query()->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get(['id']);
+        $locked = ChatConversation::query()->lockForUpdate()->findOrFail($conversation->getKey());
+        if ((int) $locked->boy_user_id !== (int) $conversation->boy_user_id
+            || (int) $locked->girl_user_id !== (int) $conversation->girl_user_id) {
+            throw new AccessDeniedHttpException(__('errors.chat.conversation_forbidden'));
+        }
+
+        return $locked;
     }
 
     private function assertParticipant(ChatConversation $conversation, User $viewer): void

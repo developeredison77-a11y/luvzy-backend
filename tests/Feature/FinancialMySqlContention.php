@@ -27,7 +27,8 @@ use Symfony\Component\Process\Process;
  *     the coordinator samples the processlist: one of THIS run's worker connections (ids published by the workers) whose current statement has run for 1s or more
  *     (the TIME column restarts per statement) is blocked: an indexed statement on this tiny database never takes that long
  *     unless it waits on a lock. Each
- *     worker also reports the time of its slowest statement (gate wait excluded); a blocked worker must report at least the dwell.
+ *     worker also reports the time of its slowest successful statement (gate wait excluded). A statement that deadlocks
+ *     is absent from that report, so continuous observation of the same worker statement also proves its wait.
  *     The lock is released only after the expected number of blocked workers was observed, so contention is guaranteed.
  *
  * Observed numbers are appended to <tmp>/luvzy-financial-contention.log (one line per run).
@@ -66,6 +67,8 @@ trait FinancialMySqlContention
         $run->processes = [];
         $run->maxStuck = 0;
         $run->blockedInfo = [];
+        $run->stuckStatements = [];
+        $run->verifiedWaitMs = [];
         $run->stages = array_values(array_unique($stageOf));
         sort($run->stages);
         $run->released = [];
@@ -158,21 +161,29 @@ trait FinancialMySqlContention
     protected function waitBlocked(\stdClass $run, int $expected, float $timeout = 12.0): int
     {
         $deadline = microtime(true) + $timeout;
+        $observed = [];
         do {
             $stuck = $this->stuckNow($run);
             $run->maxStuck = max($run->maxStuck, $stuck);
-            if ($stuck >= $expected) {
-                // PROCESSLIST.TIME has whole-second granularity, so a statement that merely straddled a second boundary can read
-                // TIME >= 1 after a few ms. Keep waiting for a real lock wait (>= 250ms measured by the worker) to accumulate
-                // before the coordinator is allowed to release the lock, then re-confirm the workers are still blocked.
-                usleep(400000);
-                $stuck = $this->stuckNow($run);
-                $run->maxStuck = max($run->maxStuck, $stuck);
-                if ($stuck >= $expected) {
-                    return $stuck;
+            $now = microtime(true);
+            foreach ($observed as $id => $observation) {
+                if (($run->stuckStatements[$id] ?? null) !== $observation['sql']) {
+                    unset($observed[$id]);
                 }
-
-                continue;
+            }
+            foreach ($run->stuckStatements as $id => $sql) {
+                $observed[$id] ??= ['sql' => $sql, 'since' => $now];
+            }
+            $confirmed = 0;
+            foreach ($observed as $id => $observation) {
+                $elapsedMs = ($now - $observation['since']) * 1000;
+                if ($elapsedMs >= 400) {
+                    $run->verifiedWaitMs[$id] = max($run->verifiedWaitMs[$id] ?? 0, $elapsedMs);
+                    $confirmed++;
+                }
+            }
+            if ($confirmed >= $expected) {
+                return $stuck;
             }
             usleep(20000);
         } while (microtime(true) < $deadline);
@@ -194,6 +205,8 @@ trait FinancialMySqlContention
             }
         }
         if ($ids === []) {
+            $run->stuckStatements = [];
+
             return 0;
         }
         $list = implode(',', $ids);
@@ -201,8 +214,10 @@ trait FinancialMySqlContention
             "SELECT ID AS id, INFO AS info FROM information_schema.PROCESSLIST WHERE DB = ? AND ID IN ({$list}) AND COMMAND IN ('Query', 'Execute') AND STATE <> 'User lock' AND TIME >= 1 AND INFO IS NOT NULL AND INFO NOT LIKE '%GET_LOCK(%' AND INFO NOT LIKE '%information_schema.PROCESSLIST%'",
             [$run->database],
         );
+        $run->stuckStatements = [];
         foreach ($rows as $row) {
             $run->blockedInfo[(int) $row->id] = substr((string) $row->info, 0, 90);
+            $run->stuckStatements[(int) $row->id] = (string) $row->info;
         }
 
         return count($rows);
@@ -226,7 +241,7 @@ trait FinancialMySqlContention
     /**
      * Wait for every worker, return their results and clean up.
      *
-     * @param  list<int>  $blockedWorkers  workers that must report a statement of at least 250ms (a real lock wait)
+     * @param  list<int>  $blockedWorkers  workers that must have a proven lock wait of at least 250ms
      * @param  list<int>  $allowedExitCodes  non-zero exit codes that are expected (crash tests)
      * @return array{results: list<string>, codes: list<int|null>, lockMs: list<float>, maxStuck: int}
      */
@@ -242,9 +257,11 @@ trait FinancialMySqlContention
             $file = $run->barrier.'/lockms-'.$index;
             $lockMs[$index] = is_file($file) ? (float) file_get_contents($file) : 0.0;
         }
-        $this->evidence($run, ['results' => $results, 'lockMs' => $lockMs, 'blockedSeen' => $run->blockedInfo ?? []]);
+        $this->evidence($run, ['results' => $results, 'lockMs' => $lockMs, 'blockedSeen' => $run->blockedInfo ?? [], 'verifiedWaitMs' => $run->verifiedWaitMs]);
         foreach ($blockedWorkers as $index) {
-            $this->assertGreaterThanOrEqual(250.0, $lockMs[$index], "Worker {$index} must have waited on a row lock (its slowest statement took {$lockMs[$index]}ms).");
+            $id = (int) file_get_contents($run->barrier.'/connid-'.$index);
+            $waitMs = max($lockMs[$index], $run->verifiedWaitMs[$id] ?? 0);
+            $this->assertGreaterThanOrEqual(250.0, $waitMs, "Worker {$index} must have waited on a row lock (observed {$waitMs}ms).");
         }
         $this->abandon($run);
 

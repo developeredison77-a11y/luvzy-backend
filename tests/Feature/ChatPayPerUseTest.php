@@ -150,6 +150,29 @@ final class ChatPayPerUseTest extends TestCase
         $this->assertSame(0, DB::table('chat_message_allowance_grants')->count());
     }
 
+    public function test_paused_buyer_can_use_an_already_purchased_allowance_and_replay_a_sent_message(): void
+    {
+        [$boy, $girl, $conversation] = $this->chat(100);
+        DB::table('chat_message_allowance_grants')->insert([
+            'conversation_id' => $conversation, 'host_user_id' => $girl->id, 'host_call_plan_id' => $this->plan->id,
+            'grant_type' => 'extension', 'plan_name_snapshot' => $this->plan->name,
+            'plan_snapshot' => json_encode(['id' => $this->plan->id]), 'messages_granted' => 2,
+            'messages_used' => 0, 'coins_charged' => 10, 'idempotency_key' => 'paid-before-pause-'.$conversation,
+            'created_at' => now(),
+        ]);
+        $boy->forceFill(['coin_spending_paused_at' => now()])->save();
+
+        $first = $this->send($boy, $conversation, 'covered-00000001')->assertCreated()->json('data.id');
+        $this->send($boy, $conversation, 'covered-00000001')->assertCreated()->assertJsonPath('data.id', $first);
+        $this->send($boy, $conversation, 'covered-00000002')->assertCreated();
+        $this->send($boy, $conversation, 'unfunded-00000003')->assertUnprocessable()->assertJsonValidationErrors('coins');
+
+        $this->assertSame(2, (int) DB::table('chat_message_allowance_grants')->where('conversation_id', $conversation)->value('messages_used'));
+        $this->assertSame(2, DB::table('chat_messages')->where('conversation_id', $conversation)->count());
+        $this->assertSame([100, 0], $this->balances($boy, $girl));
+        $this->assertSame(0, DB::table('wallet_ledger_entries')->count());
+    }
+
     public function test_an_inactive_plan_shows_no_messages_and_refuses_the_send(): void
     {
         [$boy, $girl, $c] = $this->chat(100);

@@ -6,9 +6,9 @@ namespace App\Services\Calls;
 
 use App\Jobs\SettleCallAtFundedHorizon;
 use App\Models\CallSession;
+use App\Models\User;
 use App\Models\WalletLedgerEntry;
 use App\Services\Wallet\CallEarningsReceivableService;
-use App\Services\Wallet\EarningsHoldService;
 use App\Services\Wallet\HostEarningsCreditService;
 use App\Services\Wallet\InsufficientWalletBalance;
 use App\Services\Wallet\MemberWalletService;
@@ -43,7 +43,7 @@ final class CallBillingService
         $now = ($now ?? now())->toImmutable();
 
         return DB::transaction(function () use ($call, $now): CallSession {
-            $locked = CallSession::query()->lockForUpdate()->findOrFail($call->getKey());
+            $locked = $this->lockParticipantsAndCall((int) $call->getKey());
             if ($locked->status !== CallSession::STATUS_ONGOING || $locked->answered_at === null) {
                 return $locked;
             }
@@ -73,19 +73,37 @@ final class CallBillingService
             }
 
             return $locked;
-        });
+        }, attempts: 3);
+    }
+
+    /** Lock participants in a stable order before the call and wallet. Must run inside a transaction. */
+    public function lockParticipantsAndCall(int $id): CallSession
+    {
+        $known = CallSession::query()->findOrFail($id, ['id', 'caller_id', 'callee_id']);
+        $ids = array_values(array_unique(array_filter([(int) $known->caller_id, (int) $known->callee_id])));
+        sort($ids, SORT_NUMERIC);
+        User::query()->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get(['id']);
+        $locked = CallSession::query()->lockForUpdate()->findOrFail($id);
+        $actual = array_values(array_unique(array_filter([(int) $locked->caller_id, (int) $locked->callee_id])));
+        if (array_diff($actual, $ids) !== []) {
+            throw new \RuntimeException('Call participants changed while acquiring locks; retry settlement.');
+        }
+
+        return $locked;
     }
 
     /**
      * Charge one prepaid minute (caller debit and host credit) and advance the funded horizon.
-     * Returns false, changing nothing, when the caller cannot pay. Must run inside a transaction holding the call lock.
+     * Returns false, changing nothing, when the caller cannot pay. Caller holds the participant and call locks.
      */
     public function chargeMinute(CallSession $call, int $minute): bool
     {
         $rate = (int) $call->rate_coins_per_minute;
         $callId = (string) $call->getKey();
         // A chargeback paused this caller's spending: the next minute is not charged and the call ends.
-        if (app(EarningsHoldService::class)->spendingPaused((int) $call->caller_id)) {
+        // Use a current locking read: a previous consistent read may have established an older MySQL snapshot.
+        $caller = User::query()->whereKey($call->caller_id)->lockForUpdate()->first(['coin_spending_paused_at']);
+        if ($caller === null || $caller->coin_spending_paused_at !== null) {
             return false;
         }
 

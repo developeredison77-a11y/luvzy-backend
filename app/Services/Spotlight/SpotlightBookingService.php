@@ -33,6 +33,9 @@ final class SpotlightBookingService
 
         try {
             return DB::transaction(function () use ($user, $dates, $idempotencyKey): SpotlightBooking {
+                // Disputes lock the buyer before the coin wallet. Take the same lock first so a new booking
+                // cannot spend after a concurrent chargeback pauses this member.
+                $user = User::query()->with('profile')->whereKey($user->getKey())->lockForUpdate()->firstOrFail();
                 $existing = SpotlightBooking::query()->where('user_id', $user->getKey())->where('idempotency_key', $idempotencyKey)->with('dates')->first();
                 if ($existing) {
                     return $this->assertReplayMatches($existing, $dates);
@@ -64,7 +67,7 @@ final class SpotlightBookingService
                 if (! $wallet->is_active) {
                     throw ValidationException::withMessages(['wallet' => __('errors.spotlight.wallet_required')]);
                 }
-                if (app(EarningsHoldService::class)->spendingPaused($user)) {
+                if (app(EarningsHoldService::class)->spendingPausedAfterUserLock($user)) {
                     throw ValidationException::withMessages(['wallet' => __('errors.wallet.spending_paused')]);
                 }
                 if ($wallet->balance_units < $coins) {

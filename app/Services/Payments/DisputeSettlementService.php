@@ -6,7 +6,6 @@ namespace App\Services\Payments;
 
 use App\Models\CoinPurchase;
 use App\Services\Wallet\EarningsHoldService;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 /**
@@ -25,6 +24,8 @@ final class DisputeSettlementService
     public const FINAL_STATUSES = ['won', 'lost', 'closed'];
 
     public const UNCHANGED = 'dispute_unchanged';
+
+    public const OTHER_PAYMENT = 'dispute_of_other_payment';
 
     public function __construct(
         private readonly CoinPurchaseService $purchases,
@@ -53,9 +54,12 @@ final class DisputeSettlementService
         if ($this->purchases->modeMismatch($purchase)) {
             return RefundSettlementService::MODE_MISMATCH;
         }
-
-        $applied = DB::transaction(function () use ($purchase, $disputeId, $status, $onlyIfChanged): ?string {
-            $locked = CoinPurchase::query()->lockForUpdate()->findOrFail($purchase->getKey());
+        $applied = $this->holds->withProtectedPurchase($purchase, function (CoinPurchase $locked) use ($disputeId, $paymentId, $status, $onlyIfChanged): ?string {
+            // A duplicate captured payment did not fund these coins. Its dispute must not replace the
+            // credited payment's sole dispute state or lift that payment's spending pause.
+            if ($locked->provider_payment_id !== $paymentId) {
+                return self::OTHER_PAYMENT;
+            }
             // Events arrive out of order: a final outcome of the same dispute is never reopened by a late open event.
             $final = in_array($locked->dispute_status, self::FINAL_STATUSES, true) && $locked->dispute_id === $disputeId;
             $effective = $final && in_array($status, self::OPEN_STATUSES, true) ? (string) $locked->dispute_status : $status;
@@ -68,21 +72,23 @@ final class DisputeSettlementService
                 'disputed_at' => $locked->disputed_at ?? now(),
             ])->save();
 
+            // A dispute on a duplicate payment did not fund any coins.
+            if ($locked->provider_payment_id === $paymentId && ($effective === 'lost' || in_array($effective, self::OPEN_STATUSES, true))) {
+                $this->holds->pauseBuyerSpending($locked);
+                $this->holds->holdHostsPaidBy($locked, 'A payment that funded your earnings is under a chargeback.');
+            } elseif ($effective === 'won') {
+                $this->holds->resumeBuyerSpendingIfClear($locked);
+            }
+
             return $effective;
         });
         if ($applied === null) {
             return self::UNCHANGED;
         }
-        Log::warning('Razorpay payment dispute recorded.', ['purchase_id' => $purchase->getKey(), 'dispute_status' => $applied]);
-
-        // A dispute matched only as a duplicate charge never credited coins, so nothing was spent from it.
-        $creditingPayment = $purchase->provider_payment_id === $paymentId;
-        if ($creditingPayment && ($applied === 'lost' || in_array($applied, self::OPEN_STATUSES, true))) {
-            $this->holds->pauseBuyerSpending($purchase);
-            $this->holds->holdHostsPaidBy($purchase, 'A payment that funded your earnings is under a chargeback.');
-        } elseif ($applied === 'won') {
-            $this->holds->resumeBuyerSpendingIfClear($purchase->fresh() ?? $purchase);
+        if ($applied === self::OTHER_PAYMENT) {
+            return self::OTHER_PAYMENT;
         }
+        Log::warning('Razorpay payment dispute recorded.', ['purchase_id' => $purchase->getKey(), 'dispute_status' => $applied]);
 
         return 'dispute_recorded';
     }

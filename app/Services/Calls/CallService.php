@@ -520,7 +520,7 @@ final class CallService
 
     /**
      * Settle one ongoing call now (queued for the moment each paid minute runs out). When that ends the
-     * call, both participants' open apps are told at once. Same lock order as the sweeper: call row, then wallets.
+     * call, both participants' open apps are told at once. Lock participants before the call and wallets.
      */
     public function settleNow(int $id): void
     {
@@ -698,6 +698,9 @@ final class CallService
         $ids = [$callerId, $calleeId];
         sort($ids);
 
+        // Settle stale calls before locking this pair: those calls can have additional participants.
+        $this->expireActiveFor($ids);
+
         return DB::transaction(function () use ($callerId, $calleeId, $type, $mode, $key, $ids): CallSession|CallException {
             User::query()->whereIn('id', array_unique($ids))->orderBy('id')->lockForUpdate()->get(['id']);
 
@@ -706,8 +709,6 @@ final class CallService
             if (! $callee) {
                 return CallException::notFound(__('errors.calls.member_unavailable'));
             }
-
-            $this->expireActiveFor($ids);
 
             if ($existing = $this->findByKey($callerId, $key)) {
                 return $existing;
@@ -877,11 +878,11 @@ final class CallService
         return $result;
     }
 
-    /** Lock the call and apply ring timeout, connection loss and due billing. Call inside a transaction. */
+    /** Lock participants and the call, then apply timeout and billing. Call inside a transaction. */
     private function applyTimeouts(int $id, ?CarbonInterface $now = null): CallSession
     {
         $now = ($now ?? now())->toImmutable();
-        $call = CallSession::query()->lockForUpdate()->findOrFail($id);
+        $call = $this->billing->lockParticipantsAndCall($id);
 
         if ($call->status === CallSession::STATUS_RINGING && $call->ring_expires_at !== null && $call->ring_expires_at->lte($now)) {
             return $this->markMissed($call);
