@@ -1,0 +1,66 @@
+name: Isolated MySQL financial regressions
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  financial-mysql:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        with:
+          php-version: '8.4'
+          extensions: pdo_mysql, pdo_sqlite, mbstring, intl, gd, zip
+          coverage: none
+          tools: composer:v2
+
+      - name: Install locked PHP dependencies
+        run: composer install --no-interaction --prefer-dist --no-progress --no-ansi
+
+      - name: Migrate and test a new synthetic database
+        shell: bash
+        run: |
+          set -euo pipefail
+          db_name="luvzy_financial_test_$(openssl rand -hex 6)"
+          db_password="$(openssl rand -hex 24)"
+          echo "::add-mask::$db_password"
+
+          docker run -d --name luvzy-financial-ci \
+            --publish 127.0.0.1:3306:3306 \
+            --env MYSQL_ROOT_PASSWORD="$db_password" \
+            --env MYSQL_DATABASE="$db_name" \
+            --health-cmd='mysqladmin ping -h localhost --silent' \
+            --health-interval=2s --health-timeout=2s --health-retries=40 \
+            mysql:8.0.33 >/dev/null
+          trap 'docker rm -f luvzy-financial-ci >/dev/null 2>&1 || true' EXIT
+
+          ready=0
+          for attempt in {1..60}; do
+            if [ "$(docker inspect --format '{{.State.Health.Status}}' luvzy-financial-ci)" = healthy ]; then
+              ready=1
+              break
+            fi
+            sleep 2
+          done
+          if [ "$ready" -ne 1 ]; then
+            echo 'Synthetic MySQL container did not become healthy.' >&2
+            exit 1
+          fi
+
+          export APP_ENV=testing APP_DEBUG=false CACHE_STORE=array QUEUE_CONNECTION=sync
+          export APP_KEY="base64:$(openssl rand -base64 32)"
+          export DB_CONNECTION=mysql DB_HOST=127.0.0.1 DB_PORT=3306
+          export DB_DATABASE="$db_name" DB_USERNAME=root DB_PASSWORD="$db_password" DB_URL=''
+          export FINANCIAL_MYSQL_ENABLED=1 FINANCIAL_MYSQL_DATABASE="$db_name"
+          export FINANCIAL_MYSQL_USER=root FINANCIAL_MYSQL_PASSWORD="$db_password"
+
+          php artisan migrate --database=mysql --force --no-interaction
+          php -d memory_limit=2G vendor/bin/phpunit --filter FinancialMySql --no-coverage
