@@ -1,0 +1,3841 @@
+# GENERATED from `php artisan route:list --path=api/mobile --json -v`, then reviewed. Keep in step with routes/api/mobile.php
+# and routes/api/member.php; tests/Feature/MobileApi/MobileApiRoutesTest.php fails when a route is missing here.
+openapi: 3.0.3
+info:
+  title: 'LUVZY Mobile API'
+  version: 1.0.0
+  description: |-
+    Versioned API for the LUVZY Android/iOS app. Every member route shares its controller, validation, middleware and rate-limit counters with the website surface under `/api/v1` (one route file: `routes/api/member.php`), so business rules are identical. Breaking changes ship as `/api/mobile/v2`; v1 stays available for installed app versions.
+
+    Conventions:
+    - JSON in and out (`Accept: application/json`). Bearer token from the auth endpoints (Laravel Sanctum); store it in secure storage.
+    - Errors: `{message}` with an optional machine `code`; validation errors are Laravel's `{message, errors: {field: [..]}}`.
+    - Lists are server-paginated (`page`/`per_page` or cursor fields as documented per domain).
+    - Mutating member requests may return a `toast` object for UI feedback.
+    - Media URLs in payloads (photos, story media) are absolute, bearer-authorised and opaque: use them as given. They may point at the shared `/api/v1` media routes, which stay stable while any mobile API version is live.
+    - Optional header `X-Client-Platform: android|ios` is informational only (never a security boundary).
+    - Realtime: Laravel Reverb private channels authorised at `POST /api/broadcasting/auth` with the same bearer token.
+    - Coin purchases are disabled in the app (server flags + compile-time lock). Paid Agora calling stays behind `AGORA_PAID_ENFORCEMENT_VERIFIED`.
+servers:
+  -
+    url: '{scheme}://{host}/api/mobile/v1'
+    variables:
+      scheme:
+        default: https
+        enum:
+          - https
+          - http
+      host:
+        default: api.example.com
+        description: 'Backend host for the environment (LUVZY_API_BASE in the app)'
+security:
+  -
+    bearerAuth: []
+paths:
+  /account/deletion:
+    post:
+      tags:
+        - Account
+      operationId: api_account_deletion
+      summary: 'Account deletion'
+      description: 'Handled by `AccountController@requestDeletion`. Website twin: `/api/v1/account/deletion`.'
+      x-route-name: mobile.api.account.deletion
+      x-rate-limit:
+        - api
+        - '5,60,account-deletion'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../member-safety-account-api.md
+  /auth/logout:
+    post:
+      tags:
+        - Auth
+      operationId: api_app_auth_logout
+      summary: 'Auth logout'
+      description: 'Handled by `CustomerAuthController@logout`. Website twin: `/api/v1/app/auth/logout`.'
+      x-route-name: mobile.api.app.auth.logout
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../notifications-and-customer-auth.md
+  /auth/me:
+    get:
+      tags:
+        - Auth
+      operationId: api_app_auth_me
+      summary: 'Auth me'
+      description: 'Handled by `CustomerAuthController@current`. Website twin: `/api/v1/app/auth/me`.'
+      x-route-name: mobile.api.app.auth.me
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../notifications-and-customer-auth.md
+  /auth/otp/request:
+    post:
+      tags:
+        - Auth
+      operationId: api_app_auth_otp_request
+      summary: 'Auth otp request'
+      description: 'Handled by `AppAuthController@requestOtp`. Website twin: `/api/v1/app/auth/otp/request`.'
+      x-route-name: mobile.api.app.auth.otp.request
+      x-rate-limit:
+        - customer-otp-request
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - phone
+              properties:
+                phone:
+                  type: string
+                  description: 'Indian mobile number in E.164 form'
+                  example: '+919876543210'
+      responses:
+        '202':
+          description: 'Code sent (or demo code available in local/testing)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OtpChallenge'
+        '503':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../notifications-and-customer-auth.md
+  /auth/otp/verify:
+    post:
+      tags:
+        - Auth
+      operationId: api_app_auth_otp_verify
+      summary: 'Auth otp verify'
+      description: 'Handled by `AppAuthController@verifyOtp`. Website twin: `/api/v1/app/auth/otp/verify`.'
+      x-route-name: mobile.api.app.auth.otp.verify
+      x-rate-limit:
+        - customer-otp-verify
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - phone
+                - challenge_id
+                - otp
+              properties:
+                phone:
+                  type: string
+                  description: 'Indian mobile number in E.164 form'
+                  example: '+919876543210'
+                challenge_id:
+                  type: string
+                  format: uuid
+                otp:
+                  type: string
+                  pattern: '^\d{6}$'
+      responses:
+        '200':
+          description: 'Signed in'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthSession'
+        '202':
+          description: 'New number verified; register with the returned token'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistrationRequired'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../notifications-and-customer-auth.md
+  /auth/phone/link/request:
+    post:
+      tags:
+        - Auth
+      operationId: api_app_auth_phone_link_request
+      summary: 'Auth phone link request'
+      description: 'Handled by `AppAuthController@requestPhoneLinkOtp`. Website twin: `/api/v1/app/auth/phone/link/request`.'
+      x-route-name: mobile.api.app.auth.phone.link.request
+      x-rate-limit:
+        - customer-otp-request
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - email
+                - password
+                - phone
+              properties:
+                email:
+                  type: string
+                  format: email
+                  maxLength: 255
+                password:
+                  type: string
+                  maxLength: 255
+                  format: password
+                phone:
+                  type: string
+                  description: 'Indian mobile number in E.164 form'
+                  example: '+919876543210'
+      responses:
+        '202':
+          description: 'Code sent (or demo code available in local/testing)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OtpChallenge'
+        '503':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../notifications-and-customer-auth.md
+  /auth/phone/link/verify:
+    post:
+      tags:
+        - Auth
+      operationId: api_app_auth_phone_link_verify
+      summary: 'Auth phone link verify'
+      description: 'Handled by `AppAuthController@verifyPhoneLinkOtp`. Website twin: `/api/v1/app/auth/phone/link/verify`.'
+      x-route-name: mobile.api.app.auth.phone.link.verify
+      x-rate-limit:
+        - customer-otp-verify
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - phone
+                - challenge_id
+                - otp
+              properties:
+                phone:
+                  type: string
+                  description: 'Indian mobile number in E.164 form'
+                  example: '+919876543210'
+                challenge_id:
+                  type: string
+                  format: uuid
+                otp:
+                  type: string
+                  pattern: '^\d{6}$'
+      responses:
+        '200':
+          description: 'Phone linked and signed in'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthSession'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../notifications-and-customer-auth.md
+  /auth/register:
+    post:
+      tags:
+        - Auth
+      operationId: api_app_auth_register
+      summary: 'Auth register'
+      description: 'Handled by `AppAuthController@register`. Website twin: `/api/v1/app/auth/register`.'
+      x-route-name: mobile.api.app.auth.register
+      x-rate-limit:
+        - customer-auth
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - phone
+                - challenge_id
+                - registration_token
+                - name
+                - city
+                - account_type
+                - adult_consent
+              properties:
+                phone:
+                  type: string
+                  description: 'Indian mobile number in E.164 form'
+                  example: '+919876543210'
+                challenge_id:
+                  type: string
+                  format: uuid
+                registration_token:
+                  type: string
+                  pattern: '^\d{10}[A-Za-z0-9]{16}$'
+                  description: 'One-time token from a 202 otp/verify response'
+                name:
+                  type: string
+                  minLength: 2
+                  maxLength: 120
+                city:
+                  type: string
+                  minLength: 2
+                  maxLength: 120
+                account_type:
+                  type: string
+                  enum:
+                    - boy
+                    - girl
+                adult_consent:
+                  type: boolean
+                  description: 'Must be accepted (true)'
+                notifications_enabled:
+                  type: boolean
+      responses:
+        '201':
+          description: 'Account created and signed in'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthSession'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../notifications-and-customer-auth.md
+  /calls:
+    get:
+      tags:
+        - Calls
+      operationId: api_calls_index
+      summary: 'Calls index'
+      description: 'Handled by `CallController@index`. Website twin: `/api/v1/calls`.'
+      x-route-name: mobile.api.calls.index
+      x-rate-limit:
+        - api
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../payments-and-calls-api.md
+    post:
+      tags:
+        - Calls
+      operationId: api_calls_store
+      summary: 'Calls store'
+      description: 'Handled by `CallController@store`. Website twin: `/api/v1/calls`.'
+      x-route-name: mobile.api.calls.store
+      x-rate-limit:
+        - api
+        - '10,1,calls-create'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '201':
+          $ref: '#/components/responses/Json'
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../payments-and-calls-api.md
+  /calls/config:
+    get:
+      tags:
+        - Calls
+      operationId: api_calls_config
+      summary: 'Calls config'
+      description: 'Handled by `CallController@config`. Website twin: `/api/v1/calls/config`.'
+      x-route-name: mobile.api.calls.config
+      x-rate-limit:
+        - api
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../payments-and-calls-api.md
+  /calls/incoming:
+    get:
+      tags:
+        - Calls
+      operationId: api_calls_incoming
+      summary: 'Calls incoming'
+      description: 'Handled by `CallController@incoming`. Website twin: `/api/v1/calls/incoming`.'
+      x-route-name: mobile.api.calls.incoming
+      x-rate-limit:
+        - api
+        - '60,1,calls-incoming'
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../payments-and-calls-api.md
+  '/calls/{call}':
+    get:
+      tags:
+        - Calls
+      operationId: api_calls_show
+      summary: 'Calls show'
+      description: 'Handled by `CallController@show`. Website twin: `/api/v1/calls/{call}`.'
+      x-route-name: mobile.api.calls.show
+      x-rate-limit:
+        - api
+      parameters:
+        -
+          name: call
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../payments-and-calls-api.md
+    delete:
+      tags:
+        - Calls
+      operationId: api_calls_hide
+      summary: 'Calls hide'
+      description: 'Handled by `CallController@hide`. Website twin: `/api/v1/calls/{call}`.'
+      x-route-name: mobile.api.calls.hide
+      x-rate-limit:
+        - api
+        - '20,1,calls-hide'
+      parameters:
+        -
+          name: call
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../payments-and-calls-api.md
+  '/calls/{call}/accept':
+    post:
+      tags:
+        - Calls
+      operationId: api_calls_accept
+      summary: 'Calls accept'
+      description: 'Handled by `CallController@accept`. Website twin: `/api/v1/calls/{call}/accept`.'
+      x-route-name: mobile.api.calls.accept
+      x-rate-limit:
+        - api
+        - '20,1,calls-action'
+      parameters:
+        -
+          name: call
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../payments-and-calls-api.md
+  '/calls/{call}/cancel':
+    post:
+      tags:
+        - Calls
+      operationId: api_calls_cancel
+      summary: 'Calls cancel'
+      description: 'Handled by `CallController@cancel`. Website twin: `/api/v1/calls/{call}/cancel`.'
+      x-route-name: mobile.api.calls.cancel
+      x-rate-limit:
+        - api
+        - '20,1,calls-action'
+      parameters:
+        -
+          name: call
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../payments-and-calls-api.md
+  '/calls/{call}/end':
+    post:
+      tags:
+        - Calls
+      operationId: api_calls_end
+      summary: 'Calls end'
+      description: 'Handled by `CallController@end`. Website twin: `/api/v1/calls/{call}/end`.'
+      x-route-name: mobile.api.calls.end
+      x-rate-limit:
+        - api
+        - '20,1,calls-action'
+      parameters:
+        -
+          name: call
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../payments-and-calls-api.md
+  '/calls/{call}/heartbeat':
+    post:
+      tags:
+        - Calls
+      operationId: api_calls_heartbeat
+      summary: 'Calls heartbeat'
+      description: 'Handled by `CallController@heartbeat`. Website twin: `/api/v1/calls/{call}/heartbeat`.'
+      x-route-name: mobile.api.calls.heartbeat
+      x-rate-limit:
+        - api
+        - '30,1,calls-heartbeat'
+      parameters:
+        -
+          name: call
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../payments-and-calls-api.md
+  '/calls/{call}/reject':
+    post:
+      tags:
+        - Calls
+      operationId: api_calls_reject
+      summary: 'Calls reject'
+      description: 'Handled by `CallController@reject`. Website twin: `/api/v1/calls/{call}/reject`.'
+      x-route-name: mobile.api.calls.reject
+      x-rate-limit:
+        - api
+        - '20,1,calls-action'
+      parameters:
+        -
+          name: call
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../payments-and-calls-api.md
+  '/calls/{call}/token':
+    post:
+      tags:
+        - Calls
+      operationId: api_calls_token
+      summary: 'Calls token'
+      description: 'Handled by `CallController@token`. Website twin: `/api/v1/calls/{call}/token`.'
+      x-route-name: mobile.api.calls.token
+      x-rate-limit:
+        - api
+        - '20,1,calls-action'
+      parameters:
+        -
+          name: call
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../payments-and-calls-api.md
+  /chat/conversations:
+    get:
+      tags:
+        - Chat
+      operationId: api_chat_conversations_index
+      summary: 'Chat conversations index'
+      description: 'Handled by `ChatController@index`. Website twin: `/api/v1/chat/conversations`.'
+      x-route-name: mobile.api.chat.conversations.index
+      x-rate-limit:
+        - chat-read
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+    post:
+      tags:
+        - Chat
+      operationId: api_chat_conversations_open
+      summary: 'Chat conversations open'
+      description: 'Handled by `ChatController@open`. Website twin: `/api/v1/chat/conversations`.'
+      x-route-name: mobile.api.chat.conversations.open
+      x-rate-limit:
+        - api
+        - '12,1,chat-open'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  '/chat/conversations/{conversation}':
+    get:
+      tags:
+        - Chat
+      operationId: api_chat_conversations_show
+      summary: 'Chat conversations show'
+      description: 'Handled by `ChatController@show`. Website twin: `/api/v1/chat/conversations/{conversation}`.'
+      x-route-name: mobile.api.chat.conversations.show
+      x-rate-limit:
+        - chat-read
+      parameters:
+        -
+          name: conversation
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  '/chat/conversations/{conversation}/block':
+    post:
+      tags:
+        - Chat
+      operationId: api_chat_conversations_block
+      summary: 'Chat conversations block'
+      description: 'Handled by `ChatController@block`. Website twin: `/api/v1/chat/conversations/{conversation}/block`.'
+      x-route-name: mobile.api.chat.conversations.block
+      x-rate-limit:
+        - api
+        - '30,1,chat-block'
+      parameters:
+        -
+          name: conversation
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+    delete:
+      tags:
+        - Chat
+      operationId: api_chat_conversations_unblock
+      summary: 'Chat conversations unblock'
+      description: 'Handled by `ChatController@unblock`. Website twin: `/api/v1/chat/conversations/{conversation}/block`.'
+      x-route-name: mobile.api.chat.conversations.unblock
+      x-rate-limit:
+        - api
+        - '30,1,chat-block'
+      parameters:
+        -
+          name: conversation
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  '/chat/conversations/{conversation}/extensions':
+    post:
+      tags:
+        - Chat
+      operationId: api_chat_extensions_store
+      summary: 'Chat extensions store'
+      description: 'Handled by `ChatController@purchaseExtension`. Website twin: `/api/v1/chat/conversations/{conversation}/extensions`.'
+      x-route-name: mobile.api.chat.extensions.store
+      x-rate-limit:
+        - api
+        - '6,1,chat-extension'
+      parameters:
+        -
+          name: conversation
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  '/chat/conversations/{conversation}/messages':
+    get:
+      tags:
+        - Chat
+      operationId: api_chat_messages_index
+      summary: 'Chat messages index'
+      description: 'Handled by `ChatController@messages`. Website twin: `/api/v1/chat/conversations/{conversation}/messages`.'
+      x-route-name: mobile.api.chat.messages.index
+      x-rate-limit:
+        - chat-read
+      parameters:
+        -
+          name: conversation
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+    post:
+      tags:
+        - Chat
+      operationId: api_chat_messages_store
+      summary: 'Chat messages store'
+      description: 'Handled by `ChatController@send`. Website twin: `/api/v1/chat/conversations/{conversation}/messages`.'
+      x-route-name: mobile.api.chat.messages.store
+      x-rate-limit:
+        - api
+        - '30,1,chat-send'
+      parameters:
+        -
+          name: conversation
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  '/chat/conversations/{conversation}/read':
+    patch:
+      tags:
+        - Chat
+      operationId: api_chat_conversations_read
+      summary: 'Chat conversations read'
+      description: 'Handled by `ChatController@read`. Website twin: `/api/v1/chat/conversations/{conversation}/read`.'
+      x-route-name: mobile.api.chat.conversations.read
+      x-rate-limit:
+        - api
+      parameters:
+        -
+          name: conversation
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /chat/unread-count:
+    get:
+      tags:
+        - Chat
+      operationId: api_chat_unread_count
+      summary: 'Chat unread count'
+      description: 'Handled by `ChatController@unreadCount`. Website twin: `/api/v1/chat/unread-count`.'
+      x-route-name: mobile.api.chat.unread-count
+      x-rate-limit:
+        - chat-read
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  '/documents/{document}':
+    get:
+      tags:
+        - Documents
+      operationId: documents_show
+      summary: 'Documents show'
+      description: 'Handled by `DocumentController@__invoke`. Website twin: `/api/v1/documents/{document}`.'
+      x-route-name: mobile.documents.show
+      security: []
+      parameters:
+        -
+          name: document
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /home:
+    get:
+      tags:
+        - Home
+      operationId: api_website_home_show
+      summary: 'Home show'
+      description: 'Handled by `HomeController@show`. Website twin: `/api/v1/home`.'
+      x-route-name: mobile.api.website.home.show
+      x-rate-limit:
+        - api
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../stories-api.md
+  /home/active-girls:
+    get:
+      tags:
+        - Home
+      operationId: api_website_home_active_girls
+      summary: 'Home active girls'
+      description: 'Handled by `HomeController@activeProfiles`. Website twin: `/api/v1/home/active-girls`.'
+      x-route-name: mobile.api.website.home.active-girls
+      x-rate-limit:
+        - api
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../stories-api.md
+  '/home/active-girls/{profileKey}/like':
+    put:
+      tags:
+        - Home
+      operationId: api_website_home_active_girls_like
+      summary: 'Home active girls like'
+      description: 'Handled by `HomeController@activeProfileLike`. Website twin: `/api/v1/home/active-girls/{profileKey}/like`.'
+      x-route-name: mobile.api.website.home.active-girls.like
+      x-rate-limit:
+        - api
+      parameters:
+        -
+          name: profileKey
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../stories-api.md
+  '/home/active-girls/{profileKey}/photo':
+    get:
+      tags:
+        - Home
+      operationId: api_website_home_active_girls_photo
+      summary: 'Home active girls photo'
+      description: 'Handled by `HomeController@activeProfilePhoto`. Website twin: `/api/v1/home/active-girls/{profileKey}/photo`.'
+      x-route-name: mobile.api.website.home.active-girls.photo
+      x-rate-limit:
+        - member-media
+      parameters:
+        -
+          name: profileKey
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 'Binary media (image or video)'
+          content:
+            'image/*':
+              schema:
+                type: string
+                format: binary
+            'video/*':
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../stories-api.md
+  /home/active-profiles:
+    get:
+      tags:
+        - Home
+      operationId: api_website_home_active_profiles
+      summary: 'Home active profiles'
+      description: 'Handled by `HomeController@activeProfiles`. Website twin: `/api/v1/home/active-profiles`.'
+      x-route-name: mobile.api.website.home.active-profiles
+      x-rate-limit:
+        - api
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../stories-api.md
+  '/home/active-profiles/{profileKey}/interest':
+    put:
+      tags:
+        - Home
+      operationId: api_website_home_active_profiles_interest
+      summary: 'Home active profiles interest'
+      description: 'Handled by `HomeController@activeProfileInterest`. Website twin: `/api/v1/home/active-profiles/{profileKey}/interest`.'
+      x-route-name: mobile.api.website.home.active-profiles.interest
+      x-rate-limit:
+        - api
+      parameters:
+        -
+          name: profileKey
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../stories-api.md
+  '/home/active-profiles/{profileKey}/like':
+    put:
+      tags:
+        - Home
+      operationId: api_website_home_active_profiles_like
+      summary: 'Home active profiles like'
+      description: 'Handled by `HomeController@activeProfileLike`. Website twin: `/api/v1/home/active-profiles/{profileKey}/like`.'
+      x-route-name: mobile.api.website.home.active-profiles.like
+      x-rate-limit:
+        - api
+      parameters:
+        -
+          name: profileKey
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../stories-api.md
+  '/home/active-profiles/{profileKey}/photo':
+    get:
+      tags:
+        - Home
+      operationId: api_website_home_active_profiles_photo
+      summary: 'Home active profiles photo'
+      description: 'Handled by `HomeController@activeProfilePhoto`. Website twin: `/api/v1/home/active-profiles/{profileKey}/photo`.'
+      x-route-name: mobile.api.website.home.active-profiles.photo
+      x-rate-limit:
+        - member-media
+      parameters:
+        -
+          name: profileKey
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 'Binary media (image or video)'
+          content:
+            'image/*':
+              schema:
+                type: string
+                format: binary
+            'video/*':
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../stories-api.md
+  /home/explore:
+    get:
+      tags:
+        - Home
+      operationId: api_website_home_explore
+      summary: 'Home explore'
+      description: 'Handled by `HomeController@explore`. Website twin: `/api/v1/home/explore`.'
+      x-route-name: mobile.api.website.home.explore
+      x-rate-limit:
+        - api
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../stories-api.md
+  /home/favorites:
+    get:
+      tags:
+        - Home
+      operationId: api_website_home_favorites
+      summary: 'Home favorites'
+      description: 'Handled by `HomeController@favorites`. Website twin: `/api/v1/home/favorites`.'
+      x-route-name: mobile.api.website.home.favorites
+      x-rate-limit:
+        - api
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../stories-api.md
+  '/home/interactions/{target}':
+    put:
+      tags:
+        - Home
+      operationId: api_website_home_interaction
+      summary: 'Home interaction'
+      description: 'Handled by `HomeController@interaction`. Website twin: `/api/v1/home/interactions/{target}`.'
+      x-route-name: mobile.api.website.home.interaction
+      x-rate-limit:
+        - api
+      parameters:
+        -
+          name: target
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../stories-api.md
+  /home/likes-received:
+    get:
+      tags:
+        - Home
+      operationId: api_website_home_likes_received
+      summary: 'Home likes received'
+      description: 'Handled by `HomeController@likesReceived`. Website twin: `/api/v1/home/likes-received`.'
+      x-route-name: mobile.api.website.home.likes-received
+      x-rate-limit:
+        - api
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../stories-api.md
+  /home/posts:
+    post:
+      tags:
+        - Home
+      operationId: api_website_home_posts_store
+      summary: 'Home posts store'
+      description: 'Handled by `HomeController@createPost`. Website twin: `/api/v1/home/posts`.'
+      x-route-name: mobile.api.website.home.posts.store
+      x-rate-limit:
+        - api
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '201':
+          $ref: '#/components/responses/Json'
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../stories-api.md
+  /home/presence:
+    patch:
+      tags:
+        - Home
+      operationId: api_website_home_presence
+      summary: 'Home presence'
+      description: 'Handled by `HomeController@presence`. Website twin: `/api/v1/home/presence`.'
+      x-route-name: mobile.api.website.home.presence
+      x-rate-limit:
+        - api
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../stories-api.md
+  /home/profile:
+    patch:
+      tags:
+        - Home
+      operationId: api_website_home_profile_update
+      summary: 'Home profile update'
+      description: 'Handled by `HomeController@updateProfile`. Website twin: `/api/v1/home/profile`.'
+      x-route-name: mobile.api.website.home.profile.update
+      x-rate-limit:
+        - api
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../stories-api.md
+  /home/profile/photo:
+    post:
+      tags:
+        - Home
+      operationId: api_website_home_profile_photo_store
+      summary: 'Home profile photo store'
+      description: 'Handled by `ProfileImageController@store`. Website twin: `/api/v1/home/profile/photo`.'
+      x-route-name: mobile.api.website.home.profile.photo.store
+      x-rate-limit:
+        - api
+        - '6,1,profile-photo'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: 'Binary media (image or video)'
+          content:
+            'image/*':
+              schema:
+                type: string
+                format: binary
+            'video/*':
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../stories-api.md
+  /home/profile/photo/status:
+    get:
+      tags:
+        - Home
+      operationId: api_website_home_profile_photo_status
+      summary: 'Home profile photo status'
+      description: 'Handled by `ProfileImageController@status`. Website twin: `/api/v1/home/profile/photo/status`.'
+      x-route-name: mobile.api.website.home.profile.photo.status
+      x-rate-limit:
+        - api
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../stories-api.md
+  '/home/profiles/{member}':
+    get:
+      tags:
+        - Home
+      operationId: api_website_home_profile
+      summary: 'Home profile'
+      description: 'Handled by `HomeController@profile`. Website twin: `/api/v1/home/profiles/{member}`.'
+      x-route-name: mobile.api.website.home.profile
+      x-rate-limit:
+        - api
+      parameters:
+        -
+          name: member
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../stories-api.md
+  '/home/profiles/{user}/photo':
+    get:
+      tags:
+        - Home
+      operationId: api_website_home_profile_photo
+      summary: 'Home profile photo'
+      description: 'Handled by `HomeController@profilePhoto`. Website twin: `/api/v1/home/profiles/{user}/photo`.'
+      x-route-name: mobile.api.website.home.profile-photo
+      x-rate-limit:
+        - member-media
+      parameters:
+        -
+          name: user
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: 'Binary media (image or video)'
+          content:
+            'image/*':
+              schema:
+                type: string
+                format: binary
+            'video/*':
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../stories-api.md
+  /home/random-call-profiles:
+    get:
+      tags:
+        - Home
+      operationId: api_website_home_random_call_profiles
+      summary: 'Home random call profiles'
+      description: 'Handled by `HomeController@randomCallProfiles`. Website twin: `/api/v1/home/random-call-profiles`.'
+      x-route-name: mobile.api.website.home.random-call-profiles
+      x-rate-limit:
+        - api
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../stories-api.md
+  '/home/random-call-profiles/{profileKey}/photo':
+    get:
+      tags:
+        - Home
+      operationId: api_website_home_random_call_profile_photo
+      summary: 'Home random call profile photo'
+      description: 'Handled by `HomeController@randomCallProfilePhoto`. Website twin: `/api/v1/home/random-call-profiles/{profileKey}/photo`.'
+      x-route-name: mobile.api.website.home.random-call-profile-photo
+      x-rate-limit:
+        - member-media
+      parameters:
+        -
+          name: profileKey
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 'Binary media (image or video)'
+          content:
+            'image/*':
+              schema:
+                type: string
+                format: binary
+            'video/*':
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../stories-api.md
+  /home/stories:
+    get:
+      tags:
+        - Home
+      operationId: api_website_home_stories_index
+      summary: 'Home stories index'
+      description: 'Handled by `StoryController@index`. Website twin: `/api/v1/home/stories`.'
+      x-route-name: mobile.api.website.home.stories.index
+      x-rate-limit:
+        - api
+        - story-feed
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../stories-api.md
+    post:
+      tags:
+        - Home
+      operationId: api_website_home_stories_store
+      summary: 'Home stories store'
+      description: 'Handled by `StoryController@store`. Website twin: `/api/v1/home/stories`.'
+      x-route-name: mobile.api.website.home.stories.store
+      x-rate-limit:
+        - api
+        - story-upload
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '201':
+          $ref: '#/components/responses/Json'
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../stories-api.md
+  /home/stories/mine:
+    get:
+      tags:
+        - Home
+      operationId: api_website_home_stories_mine
+      summary: 'Home stories mine'
+      description: 'Handled by `StoryController@mine`. Website twin: `/api/v1/home/stories/mine`.'
+      x-route-name: mobile.api.website.home.stories.mine
+      x-rate-limit:
+        - api
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../stories-api.md
+  /home/stories/settings:
+    get:
+      tags:
+        - Home
+      operationId: api_website_home_stories_settings
+      summary: 'Home stories settings'
+      description: 'Handled by `StoryController@settings`. Website twin: `/api/v1/home/stories/settings`.'
+      x-route-name: mobile.api.website.home.stories.settings
+      x-rate-limit:
+        - api
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../stories-api.md
+  '/home/stories/{story}':
+    get:
+      tags:
+        - Home
+      operationId: api_website_home_stories_show
+      summary: 'Home stories show'
+      description: 'Handled by `StoryController@show`. Website twin: `/api/v1/home/stories/{story}`.'
+      x-route-name: mobile.api.website.home.stories.show
+      x-rate-limit:
+        - api
+      parameters:
+        -
+          name: story
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../stories-api.md
+    delete:
+      tags:
+        - Home
+      operationId: api_website_home_stories_destroy
+      summary: 'Home stories destroy'
+      description: 'Handled by `StoryController@destroy`. Website twin: `/api/v1/home/stories/{story}`.'
+      x-route-name: mobile.api.website.home.stories.destroy
+      x-rate-limit:
+        - api
+      parameters:
+        -
+          name: story
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../stories-api.md
+  '/home/stories/{story}/comments':
+    get:
+      tags:
+        - Home
+      operationId: api_website_home_stories_comments_index
+      summary: 'Home stories comments index'
+      description: 'Handled by `StoryController@comments`. Website twin: `/api/v1/home/stories/{story}/comments`.'
+      x-route-name: mobile.api.website.home.stories.comments.index
+      x-rate-limit:
+        - api
+      parameters:
+        -
+          name: story
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../stories-api.md
+    post:
+      tags:
+        - Home
+      operationId: api_website_home_stories_comments_store
+      summary: 'Home stories comments store'
+      description: 'Handled by `StoryController@storeComment`. Website twin: `/api/v1/home/stories/{story}/comments`.'
+      x-route-name: mobile.api.website.home.stories.comments.store
+      x-rate-limit:
+        - api
+        - story-comment
+      parameters:
+        -
+          name: story
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../stories-api.md
+  '/home/stories/{story}/comments/{comment}':
+    delete:
+      tags:
+        - Home
+      operationId: api_website_home_stories_comments_destroy
+      summary: 'Home stories comments destroy'
+      description: 'Handled by `StoryController@destroyComment`. Website twin: `/api/v1/home/stories/{story}/comments/{comment}`.'
+      x-route-name: mobile.api.website.home.stories.comments.destroy
+      x-rate-limit:
+        - api
+      parameters:
+        -
+          name: story
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+        -
+          name: comment
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../stories-api.md
+  '/home/stories/{story}/comments/{comment}/replies':
+    get:
+      tags:
+        - Home
+      operationId: api_website_home_stories_replies_index
+      summary: 'Home stories replies index'
+      description: 'Handled by `StoryController@replies`. Website twin: `/api/v1/home/stories/{story}/comments/{comment}/replies`.'
+      x-route-name: mobile.api.website.home.stories.replies.index
+      x-rate-limit:
+        - api
+      parameters:
+        -
+          name: story
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+        -
+          name: comment
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../stories-api.md
+    post:
+      tags:
+        - Home
+      operationId: api_website_home_stories_replies_store
+      summary: 'Home stories replies store'
+      description: 'Handled by `StoryController@storeReply`. Website twin: `/api/v1/home/stories/{story}/comments/{comment}/replies`.'
+      x-route-name: mobile.api.website.home.stories.replies.store
+      x-rate-limit:
+        - api
+        - story-comment
+      parameters:
+        -
+          name: story
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+        -
+          name: comment
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../stories-api.md
+  '/home/stories/{story}/media':
+    get:
+      tags:
+        - Home
+      operationId: api_website_home_story_media
+      summary: 'Home story media'
+      description: 'Handled by `StoryController@media`. Website twin: `/api/v1/home/stories/{story}/media`.'
+      x-route-name: mobile.api.website.home.story-media
+      x-rate-limit:
+        - member-media
+      parameters:
+        -
+          name: story
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: 'Binary media (image or video)'
+          content:
+            'image/*':
+              schema:
+                type: string
+                format: binary
+            'video/*':
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../stories-api.md
+  '/home/stories/{story}/reaction':
+    put:
+      tags:
+        - Home
+      operationId: api_website_home_stories_reaction
+      summary: 'Home stories reaction'
+      description: 'Handled by `StoryController@reaction`. Website twin: `/api/v1/home/stories/{story}/reaction`.'
+      x-route-name: mobile.api.website.home.stories.reaction
+      x-rate-limit:
+        - api
+        - story-reaction
+      parameters:
+        -
+          name: story
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../stories-api.md
+  '/home/stories/{story}/reports':
+    post:
+      tags:
+        - Home
+      operationId: api_website_home_stories_reports_store
+      summary: 'Home stories reports store'
+      description: 'Handled by `StoryController@report`. Website twin: `/api/v1/home/stories/{story}/reports`.'
+      x-route-name: mobile.api.website.home.stories.reports.store
+      x-rate-limit:
+        - api
+        - story-report
+      parameters:
+        -
+          name: story
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../stories-api.md
+  '/home/stories/{story}/view':
+    post:
+      tags:
+        - Home
+      operationId: api_website_home_stories_view
+      summary: 'Home stories view'
+      description: 'Handled by `StoryController@viewed`. Website twin: `/api/v1/home/stories/{story}/view`.'
+      x-route-name: mobile.api.website.home.stories.view
+      x-rate-limit:
+        - api
+        - story-view
+      parameters:
+        -
+          name: story
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../stories-api.md
+  /host-terms/acceptance:
+    post:
+      tags:
+        - 'Host terms'
+      operationId: api_host_terms_accept
+      summary: 'Host terms accept'
+      description: 'Handled by `HostTermsController@accept`. Website twin: `/api/v1/host-terms/acceptance`.'
+      x-route-name: mobile.api.host-terms.accept
+      x-rate-limit:
+        - '10,1,host-terms-accept'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /host/earnings/chart:
+    get:
+      tags:
+        - Host
+      operationId: api_host_earnings_chart
+      summary: 'Host earnings chart'
+      description: 'Handled by `HostEarningsController@chart`. Website twin: `/api/v1/host/earnings/chart`.'
+      x-route-name: mobile.api.host.earnings.chart
+      x-rate-limit:
+        - api
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../host-earnings-api.md
+  /host/earnings/overview:
+    get:
+      tags:
+        - Host
+      operationId: api_host_earnings_overview
+      summary: 'Host earnings overview'
+      description: 'Handled by `HostEarningsController@overview`. Website twin: `/api/v1/host/earnings/overview`.'
+      x-route-name: mobile.api.host.earnings.overview
+      x-rate-limit:
+        - api
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../host-earnings-api.md
+  /host/earnings/statistics:
+    get:
+      tags:
+        - Host
+      operationId: api_host_earnings_statistics
+      summary: 'Host earnings statistics'
+      description: 'Handled by `HostEarningsController@statistics`. Website twin: `/api/v1/host/earnings/statistics`.'
+      x-route-name: mobile.api.host.earnings.statistics
+      x-rate-limit:
+        - api
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../host-earnings-api.md
+  /host/earnings/transactions:
+    get:
+      tags:
+        - Host
+      operationId: api_host_earnings_transactions
+      summary: 'Host earnings transactions'
+      description: 'Handled by `HostEarningsController@transactions`. Website twin: `/api/v1/host/earnings/transactions`.'
+      x-route-name: mobile.api.host.earnings.transactions
+      x-rate-limit:
+        - api
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../host-earnings-api.md
+  /host/payout-account:
+    get:
+      tags:
+        - Host
+      operationId: api_host_payout_account_show
+      summary: 'Host payout account show'
+      description: 'Handled by `HostEarningsController@payoutAccount`. Website twin: `/api/v1/host/payout-account`.'
+      x-route-name: mobile.api.host.payout-account.show
+      x-rate-limit:
+        - api
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../host-earnings-api.md
+    post:
+      tags:
+        - Host
+      operationId: api_host_payout_account_store
+      summary: 'Host payout account store'
+      description: 'Handled by `HostEarningsController@savePayoutAccount`. Website twin: `/api/v1/host/payout-account`.'
+      x-route-name: mobile.api.host.payout-account.store
+      x-rate-limit:
+        - api
+        - '6,1,host-payout-account'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../host-earnings-api.md
+  /host/plans:
+    get:
+      tags:
+        - Host
+      operationId: api_host_plans_index
+      summary: 'Host plans index'
+      description: 'Handled by `HostCallPlanController@index`. Website twin: `/api/v1/host/plans`.'
+      x-route-name: mobile.api.host-plans.index
+      x-rate-limit:
+        - api
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../host-earnings-api.md
+  /host/plans/current:
+    get:
+      tags:
+        - Host
+      operationId: api_host_plans_current
+      summary: 'Host plans current'
+      description: 'Handled by `HostCallPlanController@current`. Website twin: `/api/v1/host/plans/current`.'
+      x-route-name: mobile.api.host-plans.current
+      x-rate-limit:
+        - api
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../host-earnings-api.md
+  /host/plans/selection:
+    put:
+      tags:
+        - Host
+      operationId: api_host_plans_select
+      summary: 'Host plans select'
+      description: 'Handled by `HostCallPlanController@select`. Website twin: `/api/v1/host/plans/selection`.'
+      x-route-name: mobile.api.host-plans.select
+      x-rate-limit:
+        - api
+        - '6,1,host-plan-select'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../host-earnings-api.md
+  /host/withdrawals:
+    post:
+      tags:
+        - Host
+      operationId: api_host_withdrawals_store
+      summary: 'Host withdrawals store'
+      description: 'Handled by `HostEarningsController@createWithdrawal`. Website twin: `/api/v1/host/withdrawals`.'
+      x-route-name: mobile.api.host.withdrawals.store
+      x-rate-limit:
+        - api
+        - '6,1,host-withdrawal'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '201':
+          $ref: '#/components/responses/Json'
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../host-earnings-api.md
+    get:
+      tags:
+        - Host
+      operationId: api_host_withdrawals_index
+      summary: 'Host withdrawals index'
+      description: 'Handled by `HostEarningsController@withdrawals`. Website twin: `/api/v1/host/withdrawals`.'
+      x-route-name: mobile.api.host.withdrawals.index
+      x-rate-limit:
+        - api
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../host-earnings-api.md
+  /host/withdrawals/eligibility:
+    get:
+      tags:
+        - Host
+      operationId: api_host_withdrawals_eligibility
+      summary: 'Host withdrawals eligibility'
+      description: 'Handled by `HostEarningsController@eligibility`. Website twin: `/api/v1/host/withdrawals/eligibility`.'
+      x-route-name: mobile.api.host.withdrawals.eligibility
+      x-rate-limit:
+        - api
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../host-earnings-api.md
+  /notification-preferences:
+    patch:
+      tags:
+        - 'Notification preferences'
+      operationId: patch_notification_preferences
+      summary: 'UserNotificationController preferences'
+      description: 'Handled by `UserNotificationController@preferences`. Website twin: `/api/v1/notification-preferences`.'
+      x-route-name: mobile.
+      x-rate-limit:
+        - api
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /notifications:
+    get:
+      tags:
+        - Notifications
+      operationId: get_notifications
+      summary: 'UserNotificationController index'
+      description: 'Handled by `UserNotificationController@index`. Website twin: `/api/v1/notifications`.'
+      x-route-name: mobile.
+      x-rate-limit:
+        - api
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../notifications-and-customer-auth.md
+  /notifications/read-all:
+    patch:
+      tags:
+        - Notifications
+      operationId: patch_notifications_read_all
+      summary: 'UserNotificationController readAll'
+      description: 'Handled by `UserNotificationController@readAll`. Website twin: `/api/v1/notifications/read-all`.'
+      x-route-name: mobile.
+      x-rate-limit:
+        - api
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../notifications-and-customer-auth.md
+  '/notifications/{notification}/read':
+    patch:
+      tags:
+        - Notifications
+      operationId: patch_notifications_notification_read
+      summary: 'UserNotificationController read'
+      description: 'Handled by `UserNotificationController@read`. Website twin: `/api/v1/notifications/{notification}/read`.'
+      x-route-name: mobile.
+      x-rate-limit:
+        - api
+      parameters:
+        -
+          name: notification
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../notifications-and-customer-auth.md
+  /safety/blocked:
+    get:
+      tags:
+        - Safety
+      operationId: api_safety_blocked_index
+      summary: 'Safety blocked index'
+      description: 'Handled by `SafetyController@blocked`. Website twin: `/api/v1/safety/blocked`.'
+      x-route-name: mobile.api.safety.blocked.index
+      x-rate-limit:
+        - api
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../member-safety-account-api.md
+    post:
+      tags:
+        - Safety
+      operationId: api_safety_blocked_store
+      summary: 'Safety blocked store'
+      description: 'Handled by `HomeController@blockMember`. Website twin: `/api/v1/safety/blocked`.'
+      x-route-name: mobile.api.safety.blocked.store
+      x-rate-limit:
+        - api
+        - '30,1,safety-block'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../member-safety-account-api.md
+  '/safety/blocked/{user}':
+    delete:
+      tags:
+        - Safety
+      operationId: api_safety_blocked_destroy
+      summary: 'Safety blocked destroy'
+      description: 'Handled by `SafetyController@unblock`. Website twin: `/api/v1/safety/blocked/{user}`.'
+      x-route-name: mobile.api.safety.blocked.destroy
+      x-rate-limit:
+        - api
+      parameters:
+        -
+          name: user
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../member-safety-account-api.md
+  /safety/reports:
+    post:
+      tags:
+        - Safety
+      operationId: api_safety_reports_store
+      summary: 'Safety reports store'
+      description: 'Handled by `SafetyController@report`. Website twin: `/api/v1/safety/reports`.'
+      x-route-name: mobile.api.safety.reports.store
+      x-rate-limit:
+        - api
+        - '10,60,safety-reports'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../member-safety-account-api.md
+  /spotlight:
+    get:
+      tags:
+        - Spotlight
+      operationId: api_website_spotlight_settings
+      summary: 'Spotlight settings'
+      description: 'Handled by `SpotlightController@settings`. Website twin: `/api/v1/spotlight`.'
+      x-route-name: mobile.api.website.spotlight.settings
+      x-rate-limit:
+        - api
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /spotlight/availability:
+    get:
+      tags:
+        - Spotlight
+      operationId: api_website_spotlight_availability
+      summary: 'Spotlight availability'
+      description: 'Handled by `SpotlightController@availability`. Website twin: `/api/v1/spotlight/availability`.'
+      x-route-name: mobile.api.website.spotlight.availability
+      x-rate-limit:
+        - api
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /spotlight/bookings:
+    post:
+      tags:
+        - Spotlight
+      operationId: api_website_spotlight_bookings_store
+      summary: 'Spotlight bookings store'
+      description: 'Handled by `SpotlightController@store`. Website twin: `/api/v1/spotlight/bookings`.'
+      x-route-name: mobile.api.website.spotlight.bookings.store
+      x-rate-limit:
+        - api
+        - '6,1,spotlight-booking'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '201':
+          $ref: '#/components/responses/Json'
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+    get:
+      tags:
+        - Spotlight
+      operationId: api_website_spotlight_bookings_index
+      summary: 'Spotlight bookings index'
+      description: 'Handled by `SpotlightController@index`. Website twin: `/api/v1/spotlight/bookings`.'
+      x-route-name: mobile.api.website.spotlight.bookings.index
+      x-rate-limit:
+        - api
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  '/spotlight/bookings/{booking}/photo':
+    get:
+      tags:
+        - Spotlight
+      operationId: api_website_spotlight_photo
+      summary: 'Spotlight photo'
+      description: 'Handled by `SpotlightController@photo`. Website twin: `/api/v1/spotlight/bookings/{booking}/photo`.'
+      x-route-name: mobile.api.website.spotlight.photo
+      x-rate-limit:
+        - member-media
+      parameters:
+        -
+          name: booking
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          description: 'Binary media (image or video)'
+          content:
+            'image/*':
+              schema:
+                type: string
+                format: binary
+            'video/*':
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /spotlight/current:
+    get:
+      tags:
+        - Spotlight
+      operationId: api_website_spotlight_current
+      summary: 'Spotlight current'
+      description: 'Handled by `SpotlightController@current`. Website twin: `/api/v1/spotlight/current`.'
+      x-route-name: mobile.api.website.spotlight.current
+      x-rate-limit:
+        - api
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /spotlight/quote:
+    post:
+      tags:
+        - Spotlight
+      operationId: api_website_spotlight_quote
+      summary: 'Spotlight quote'
+      description: 'Handled by `SpotlightController@quote`. Website twin: `/api/v1/spotlight/quote`.'
+      x-route-name: mobile.api.website.spotlight.quote
+      x-rate-limit:
+        - api
+        - '30,1,spotlight-quote'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /support/requests:
+    get:
+      tags:
+        - Support
+      operationId: api_support_requests_index
+      summary: 'Support requests index'
+      description: 'Handled by `SupportChatController@index`. Website twin: `/api/v1/support/requests`.'
+      x-route-name: mobile.api.support.requests.index
+      x-rate-limit:
+        - api
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+    post:
+      tags:
+        - Support
+      operationId: api_support_requests_store
+      summary: 'Support requests store'
+      description: 'Handled by `SupportChatController@store`. Website twin: `/api/v1/support/requests`.'
+      x-route-name: mobile.api.support.requests.store
+      x-rate-limit:
+        - api
+        - '5,1,support-request'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '201':
+          $ref: '#/components/responses/Json'
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  '/support/requests/{supportRequest}':
+    get:
+      tags:
+        - Support
+      operationId: api_support_requests_show
+      summary: 'Support requests show'
+      description: 'Handled by `SupportChatController@show`. Website twin: `/api/v1/support/requests/{supportRequest}`.'
+      x-route-name: mobile.api.support.requests.show
+      x-rate-limit:
+        - api
+      parameters:
+        -
+          name: supportRequest
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  '/support/requests/{supportRequest}/messages':
+    post:
+      tags:
+        - Support
+      operationId: api_support_messages_store
+      summary: 'Support messages store'
+      description: 'Handled by `SupportChatController@send`. Website twin: `/api/v1/support/requests/{supportRequest}/messages`.'
+      x-route-name: mobile.api.support.messages.store
+      x-rate-limit:
+        - api
+        - '10,1,support-send'
+      parameters:
+        -
+          name: supportRequest
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  '/support/requests/{supportRequest}/read':
+    patch:
+      tags:
+        - Support
+      operationId: api_support_requests_read
+      summary: 'Support requests read'
+      description: 'Handled by `SupportChatController@read`. Website twin: `/api/v1/support/requests/{supportRequest}/read`.'
+      x-route-name: mobile.api.support.requests.read
+      x-rate-limit:
+        - api
+      parameters:
+        -
+          name: supportRequest
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+  /wallet:
+    get:
+      tags:
+        - Wallet
+      operationId: api_wallet_show
+      summary: 'Wallet show'
+      description: 'Handled by `WalletController@show`. Website twin: `/api/v1/wallet`.'
+      x-route-name: mobile.api.wallet.show
+      x-rate-limit:
+        - api
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../payments-and-calls-api.md
+  /wallet/demo-purchases:
+    post:
+      tags:
+        - Wallet
+      operationId: api_wallet_demo_purchases_store
+      summary: 'Wallet demo purchases store'
+      description: 'Handled by `WalletController@createDemoPurchase`. Website twin: `/api/v1/wallet/demo-purchases`.'
+      x-route-name: mobile.api.wallet.demo-purchases.store
+      x-rate-limit:
+        - api
+        - wallet-order
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '201':
+          $ref: '#/components/responses/Json'
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../payments-and-calls-api.md
+  /wallet/orders:
+    get:
+      tags:
+        - Wallet
+      operationId: api_wallet_orders_index
+      summary: 'Wallet orders index'
+      description: 'Handled by `WalletController@orders`. Website twin: `/api/v1/wallet/orders`.'
+      x-route-name: mobile.api.wallet.orders.index
+      x-rate-limit:
+        - api
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../payments-and-calls-api.md
+    post:
+      tags:
+        - Wallet
+      operationId: api_wallet_orders_store
+      summary: 'Wallet orders store'
+      description: 'Handled by `WalletController@createOrder`. Website twin: `/api/v1/wallet/orders`.'
+      x-route-name: mobile.api.wallet.orders.store
+      x-rate-limit:
+        - api
+        - wallet-order
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '201':
+          $ref: '#/components/responses/Json'
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../payments-and-calls-api.md
+  '/wallet/orders/{order}':
+    get:
+      tags:
+        - Wallet
+      operationId: api_wallet_orders_show
+      summary: 'Wallet orders show'
+      description: 'Handled by `WalletController@showOrder`. Website twin: `/api/v1/wallet/orders/{order}`.'
+      x-route-name: mobile.api.wallet.orders.show
+      x-rate-limit:
+        - api
+      parameters:
+        -
+          name: order
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../payments-and-calls-api.md
+  '/wallet/orders/{order}/failure':
+    post:
+      tags:
+        - Wallet
+      operationId: api_wallet_orders_failure
+      summary: 'Wallet orders failure'
+      description: 'Handled by `WalletController@recordFailure`. Website twin: `/api/v1/wallet/orders/{order}/failure`.'
+      x-route-name: mobile.api.wallet.orders.failure
+      x-rate-limit:
+        - api
+        - wallet-failure
+      parameters:
+        -
+          name: order
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../payments-and-calls-api.md
+  '/wallet/orders/{order}/verify':
+    post:
+      tags:
+        - Wallet
+      operationId: api_wallet_orders_verify
+      summary: 'Wallet orders verify'
+      description: 'Handled by `WalletController@verifyOrder`. Website twin: `/api/v1/wallet/orders/{order}/verify`.'
+      x-route-name: mobile.api.wallet.orders.verify
+      x-rate-limit:
+        - api
+        - wallet-verify
+      parameters:
+        -
+          name: order
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../payments-and-calls-api.md
+  /wallet/packages:
+    get:
+      tags:
+        - Wallet
+      operationId: api_wallet_packages
+      summary: 'Wallet packages'
+      description: 'Handled by `WalletController@packages`. Website twin: `/api/v1/wallet/packages`.'
+      x-route-name: mobile.api.wallet.packages
+      x-rate-limit:
+        - api
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../payments-and-calls-api.md
+  /wallet/transactions:
+    get:
+      tags:
+        - Wallet
+      operationId: api_wallet_transactions
+      summary: 'Wallet transactions'
+      description: 'Handled by `WalletController@transactions`. Website twin: `/api/v1/wallet/transactions`.'
+      x-route-name: mobile.api.wallet.transactions
+      x-rate-limit:
+        - api
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../payments-and-calls-api.md
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: 'Sanctum personal access token'
+  schemas:
+    Error:
+      type: object
+      required:
+        - message
+      properties:
+        message:
+          type: string
+        code:
+          type: string
+          description: 'e.g. verification_pending, host_terms_required'
+        toast:
+          $ref: '#/components/schemas/Toast'
+    ValidationError:
+      type: object
+      required:
+        - message
+        - errors
+      properties:
+        message:
+          type: string
+        errors:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+    Toast:
+      type: object
+      properties:
+        type:
+          type: string
+          enum:
+            - success
+            - warning
+        title:
+          type: string
+        message:
+          type: string
+          nullable: true
+    OtpChallenge:
+      type: object
+      required:
+        - challenge_id
+        - message
+      properties:
+        challenge_id:
+          type: string
+          format: uuid
+        message:
+          type: string
+    RegistrationRequired:
+      type: object
+      properties:
+        registration_required:
+          type: boolean
+          enum:
+            - true
+        challenge_id:
+          type: string
+          format: uuid
+        registration_token:
+          type: string
+        message:
+          type: string
+    AuthSession:
+      type: object
+      required:
+        - user
+        - token
+      properties:
+        token:
+          type: string
+          description: 'Sanctum bearer token'
+        user:
+          type: object
+          additionalProperties: true
+          properties:
+            id:
+              type: integer
+            name:
+              type: string
+            profile_type:
+              type: string
+              enum:
+                - boy
+                - girl
+              nullable: true
+            verification_status:
+              type: string
+  responses:
+    Json:
+      description: Success
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: true
+    Error:
+      description: Error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unauthenticated:
+      description: 'Missing, invalid or revoked token'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Forbidden:
+      description: 'Not allowed: inactive account, ownership/eligibility rule, `verification_pending` or `host_terms_required`'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: 'Not found (generic body; never reveals which model was probed)'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    ValidationError:
+      description: 'Validation failed'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ValidationError'
+    TooManyRequests:
+      description: 'Rate limited; honour Retry-After'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'

@@ -63,14 +63,21 @@ final class WebsiteHomeApiTest extends TestCase
         $sameType = $this->member('boy');
         $minor = $this->member('girl', now()->subYears(17)->toDateString());
         Interest::query()->create(['user_id' => $viewer->id, 'target_user_id' => $target->id]);
+        UserInteraction::query()->create(['user_id' => $target->id, 'target_user_id' => $viewer->id, 'type' => 'follow']);
 
         $this->getJson("/api/v1/home/profiles/{$target->id}")->assertUnauthorized();
         $this->actingAs($viewer)->getJson("/api/v1/home/profiles/{$target->id}")->assertOk()
             ->assertJsonPath('data.id', $target->id)
             ->assertJsonPath('data.age', 25)
             ->assertJsonPath('interest_sent', true)
+            ->assertJsonPath('following', false)
             ->assertJsonMissingPath('data.date_of_birth')
             ->assertJsonMissingPath('data.email');
+        UserInteraction::query()->create(['user_id' => $viewer->id, 'target_user_id' => $target->id, 'type' => 'follow']);
+        $this->getJson("/api/v1/home/profiles/{$target->id}")->assertOk()
+            ->assertJsonPath('following', true);
+        $this->getJson("/api/mobile/v1/home/profiles/{$target->id}")->assertOk()
+            ->assertJsonPath('following', true);
         $this->getJson("/api/v1/home/profiles/{$sameType->id}")->assertNotFound();
         $this->getJson("/api/v1/home/profiles/{$minor->id}")->assertNotFound();
 

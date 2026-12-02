@@ -6,6 +6,7 @@ namespace App\Http\Middleware;
 
 use App\Models\User;
 use App\Services\Legal\HostTermsService;
+use App\Support\ApiRoutes;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -58,7 +59,7 @@ final class EnsureVerifiedMember
         'api.host.payout-account.store',
     ];
 
-    /** Unnamed account routes a waiting member may still use (paths under /api/v1). */
+    /** Unnamed account routes a waiting member may still use (canonical paths: mobile twins map onto these, see ApiRoutes). */
     private const ALLOWED_PATHS = ['api/v1/auth/me', 'api/v1/auth/logout', 'api/v1/app/auth/me', 'api/v1/app/auth/logout'];
 
     public function __construct(private readonly HostTermsService $hostTerms) {}
@@ -77,7 +78,7 @@ final class EnsureVerifiedMember
         // Verified, but she has not accepted the current Host Terms (boys never reach the query).
         if ($this->hostTerms->requiresAcceptance($user)) {
             $allowed = $this->allowed($request, $user)
-                || in_array((string) $request->route()?->getName(), self::HOST_TERMS_ALLOWED_ROUTES, true);
+                || in_array(ApiRoutes::canonicalName($request), self::HOST_TERMS_ALLOWED_ROUTES, true);
 
             return $allowed ? $next($request) : $this->refuse(self::HOST_TERMS_MESSAGE_KEY, self::HOST_TERMS_CODE);
         }
@@ -92,12 +93,12 @@ final class EnsureVerifiedMember
 
     private function allowed(Request $request, User $user): bool
     {
-        if (in_array(trim($request->path(), '/'), self::ALLOWED_PATHS, true)) {
+        if (in_array(ApiRoutes::canonicalPath($request), self::ALLOWED_PATHS, true)) {
             return true;
         }
 
         $route = $request->route();
-        $name = (string) $route?->getName();
+        $name = ApiRoutes::canonicalName($request);
         if (in_array($name, self::ALLOWED_ROUTES, true)) {
             return true;
         }

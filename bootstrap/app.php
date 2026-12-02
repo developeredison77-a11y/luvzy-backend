@@ -15,6 +15,7 @@ use App\Http\Middleware\RequireRecentAdminMfa;
 use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\TouchMemberLastSeen;
 use App\Http\Middleware\TrustConfiguredProxies;
+use App\Support\ApiRoutes;
 use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Application;
@@ -107,10 +108,7 @@ return Application::configure(basePath: dirname(__DIR__))
         });
         $exceptions->respond(function (Response $response): Response {
             app(AttachApiActionToast::class)->attach(request(), $response);
-            $path = request()->path();
-            if (str_starts_with($path, 'api/v1/host/earnings/')
-                || str_starts_with($path, 'api/v1/host/withdrawals')
-                || $path === 'api/v1/host/payout-account') {
+            if (ApiRoutes::isHostFinancial(request())) {
                 $response->headers->set('Cache-Control', 'private, no-store, max-age=0');
                 $response->headers->set('Pragma', 'no-cache');
             }

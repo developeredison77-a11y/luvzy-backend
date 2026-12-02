@@ -761,6 +761,11 @@ final class HomeController extends Controller
             ->where('type', 'like')
             ->exists();
         $interestSent = Interest::query()->where('user_id', $viewer->id)->where('target_user_id', $user->id)->exists();
+        $following = UserInteraction::query()
+            ->where('user_id', $viewer->id)
+            ->where('target_user_id', $user->id)
+            ->where('type', 'follow')
+            ->exists();
 
         $hostTermsLocked = app(HostTermsService::class)->requiresAcceptance($user);
 
@@ -768,6 +773,7 @@ final class HomeController extends Controller
             'data' => array_merge($this->profilePayload($user, $hostTermsLocked), $this->contactPayload($user, $pricing, $hostTermsLocked)),
             'liked' => $interactions,
             'interest_sent' => $interestSent,
+            'following' => $following,
         ]);
     }
 

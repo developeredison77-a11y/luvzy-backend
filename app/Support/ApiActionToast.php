@@ -30,10 +30,10 @@ final class ApiActionToast
         }
 
         $success = $status >= 200 && $status < 300;
-        $route = (string) $request->route()?->getName();
+        $route = ApiRoutes::canonicalName($request);
         $active = filter_var($request->input('active'), FILTER_VALIDATE_BOOLEAN);
         $type = $request->input('type');
-        $path = $request->path();
+        $path = ApiRoutes::canonicalPath($request);
 
         // Server-to-server webhook: nobody is watching, and its responses must stay exactly as written.
         if ($route === 'api.agora.notifications') {
@@ -99,7 +99,7 @@ final class ApiActionToast
             default => self::defaultCopy($request, $body, $success, $text),
         };
 
-        if ($path === 'api/v1/auth/logout') {
+        if ($path === 'api/v1/auth/logout' || $path === 'api/v1/app/auth/logout') {
             [$title, $message] = [$text('auth.toast.signed_out', 'title'), (string) ($body['message'] ?? $text('auth.toast.signed_out', 'message'))];
         } elseif ($path === 'api/v1/notifications/read-all') {
             [$title, $message] = $copy('notifications.toast.read_all');
@@ -163,7 +163,7 @@ final class ApiActionToast
      */
     private static function defaultCopy(Request $request, array $body, bool $success, callable $text): array
     {
-        $route = (string) $request->route()?->getName();
+        $route = ApiRoutes::canonicalName($request);
         $title = $success ? self::defaultTitle($route, $text) : $text('common.toast.needs_attention', 'title');
         $message = is_string($body['message'] ?? null) && $body['message'] !== ''
             ? $body['message']

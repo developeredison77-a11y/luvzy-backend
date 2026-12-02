@@ -9,6 +9,7 @@ use App\Models\CallSession;
 use App\Models\ChatConversation;
 use App\Models\Story;
 use App\Models\User;
+use App\Support\ApiRoutes;
 use Closure;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Http\JsonResponse;
@@ -28,12 +29,12 @@ final class BroadcastMemberPageUpdates
         if (! in_array($method, ['POST', 'PUT', 'PATCH', 'DELETE'], true)
             || ! $response->isSuccessful()
             || ! $request->user()
-            || $request->routeIs('api.calls.heartbeat', 'api.calls.token', 'api.website.spotlight.quote', 'api.website.home.stories.view', 'api.website.home.stories.reports.store')
+            || ApiRoutes::routeIs($request, 'api.calls.heartbeat', 'api.calls.token', 'api.website.spotlight.quote', 'api.website.home.stories.view', 'api.website.home.stories.reports.store')
             || $this->isNoOpChatRead($request, $response)) {
             return $response;
         }
 
-        $resources = $this->resourcesFor('/'.ltrim($request->path(), '/'));
+        $resources = $this->resourcesFor('/'.ApiRoutes::canonicalPath($request));
         if ($resources === []) {
             return $response;
         }
@@ -72,7 +73,7 @@ final class BroadcastMemberPageUpdates
      */
     private function isNoOpChatRead(Request $request, Response $response): bool
     {
-        if (! $request->routeIs('api.chat.conversations.read') || ! $response instanceof JsonResponse) {
+        if (! ApiRoutes::routeIs($request, 'api.chat.conversations.read') || ! $response instanceof JsonResponse) {
             return false;
         }
 
@@ -105,9 +106,9 @@ final class BroadcastMemberPageUpdates
 
     private function sharedAudienceRole(Request $request): ?string
     {
-        $path = '/'.ltrim($request->path(), '/');
+        $path = '/'.ApiRoutes::canonicalPath($request);
         $isStoryWrite = $path === '/api/v1/home/stories' || str_starts_with($path, '/api/v1/home/stories/');
-        $isStoryInteraction = $request->routeIs(
+        $isStoryInteraction = ApiRoutes::routeIs($request,
             'api.website.home.stories.reaction',
             'api.website.home.stories.comments.store',
             'api.website.home.stories.replies.store',
@@ -155,7 +156,7 @@ final class BroadcastMemberPageUpdates
         // The other participant is told only when the action changed the call. Hiding a call from one's own history
         // and replays (ending an already ended call, accepting twice) concern the actor alone, so they cannot be
         // repeated to flood the other side with refresh hints (blocks do not stop actions on an old shared call).
-        if ($call instanceof CallSession && ! $request->routeIs('api.calls.hide')
+        if ($call instanceof CallSession && ! ApiRoutes::routeIs($request, 'api.calls.hide')
             && CallSession::query()->whereKey($call->getKey())->value('status') !== $call->status) {
             $ids[] = (int) $call->caller_id;
             $ids[] = (int) $call->callee_id;

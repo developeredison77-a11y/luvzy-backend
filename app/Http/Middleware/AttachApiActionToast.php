@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Middleware;
 
 use App\Support\ApiActionToast;
+use App\Support\ApiRoutes;
 use Closure;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -22,7 +23,7 @@ final class AttachApiActionToast
 
     public function attach(Request $request, Response $response): void
     {
-        if (! str_starts_with($request->path(), 'api/v1/') || ! $response instanceof JsonResponse) {
+        if (! str_starts_with(ApiRoutes::canonicalPath($request), 'api/v1/') || ! $response instanceof JsonResponse) {
             return;
         }
 
