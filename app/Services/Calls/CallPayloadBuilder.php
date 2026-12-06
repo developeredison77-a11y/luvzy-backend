@@ -85,18 +85,34 @@ final class CallPayloadBuilder
         return $micro <= 0 ? 0 : intdiv($micro + 999_999, 1_000_000);
     }
 
-    /** @return array{balance:int,funded_until:string|null,seconds_remaining:int|null,low_balance:bool} */
+    /**
+     * `seconds_remaining` is the rest of the current paid minute. `disconnect_at` / `talk_seconds_remaining` add the
+     * whole further minutes the caller's current balance can still fund (none while coin spending is paused); both
+     * are null unless the call is ongoing with a funded horizon. Informational only: charging is unchanged.
+     *
+     * @return array{balance:int,funded_until:string|null,seconds_remaining:int|null,disconnect_at:string|null,talk_seconds_remaining:int|null,low_balance:bool}
+     */
     private function billing(CallSession $call, ?int $callerBalance, CarbonInterface $now): array
     {
         $balance = $callerBalance ?? $this->wallets->balance((int) $call->caller_id);
+        $rate = (int) $call->rate_coins_per_minute;
+        $running = $call->status === CallSession::STATUS_ONGOING && $call->funded_until !== null;
+
+        $disconnectAt = null;
+        if ($running) {
+            $call->loadMissing('caller');
+            $paused = $call->caller?->coin_spending_paused_at !== null;
+            $extraMinutes = $paused || $rate <= 0 ? 0 : intdiv(max(0, $balance), $rate);
+            $disconnectAt = $call->funded_until->toImmutable()->addSeconds($extraMinutes * 60);
+        }
 
         return [
             'balance' => $balance,
             'funded_until' => $call->funded_until?->toIso8601String(),
-            'seconds_remaining' => $call->status === CallSession::STATUS_ONGOING && $call->funded_until !== null
-                ? $this->secondsUntil($call->funded_until, $now)
-                : null,
-            'low_balance' => $call->isActive() && $balance < (int) $call->rate_coins_per_minute,
+            'seconds_remaining' => $running ? $this->secondsUntil($call->funded_until, $now) : null,
+            'disconnect_at' => $disconnectAt?->toIso8601String(),
+            'talk_seconds_remaining' => $disconnectAt !== null ? $this->secondsUntil($disconnectAt, $now) : null,
+            'low_balance' => $call->isActive() && $balance < $rate,
         ];
     }
 }

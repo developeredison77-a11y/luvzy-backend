@@ -187,7 +187,7 @@ the host's messages to a boy are always free and unlimited. A package is `chat_m
  "rate_coins_per_minute":40,"is_billable":true,"billed_minutes":0,"coins_charged":0,
  "created_at":"...","ring_expires_at":"...","answered_at":null,"ended_at":null,
  "duration_seconds":0,"end_reason":null,
- "billing":{"balance":560,"funded_until":null,"seconds_remaining":null,"low_balance":false},
+ "billing":{"balance":560,"funded_until":null,"seconds_remaining":null,"disconnect_at":null,"talk_seconds_remaining":null,"low_balance":false},
  "earnings":null}
 ```
 - `status`: `ringing|ongoing|ended|rejected|missed|cancelled|failed`.
@@ -197,7 +197,12 @@ the host's messages to a boy are always free and unlimited. A package is `chat_m
 - `billing` is present only for the paying caller; `earnings` (`{"paise":1200,"amount":"12.00"}`)
   only for the receiving paid host.
 - `low_balance` is true when the caller cannot fund the next minute; `seconds_remaining` counts
-  down to `funded_until`, after which the server ends the call.
+  down to `funded_until`, after which the server ends the call unless the next minute is charged.
+- `disconnect_at` / `talk_seconds_remaining` give the true remaining talk time: `funded_until` plus the whole
+  further minutes the caller's current balance can fund (`floor(balance / rate)`; 0 extra while coin spending is
+  paused). `talk_seconds_remaining` is rounded up like `seconds_remaining`. Both are null unless the call is
+  `ongoing` with a `funded_until`, and are absent with `billing` for the callee and non-billable calls. They are
+  recomputed on every read, so a top-up raises them on the next fetch. Display only: charging is unchanged.
 
 ### RTC payload (`RtcPayload`)
 ```json

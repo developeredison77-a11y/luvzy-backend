@@ -7,6 +7,7 @@ namespace Tests\Feature;
 use App\Events\MemberPageUpdated;
 use App\Jobs\SettleCallAtFundedHorizon;
 use App\Models\CallSession;
+use App\Models\User;
 use App\Models\WalletLedgerEntry;
 use App\Services\Calls\CallService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -157,6 +158,89 @@ final class CallBalanceExhaustionTest extends TestCase
         $this->actingAs($boy)->postJson("/api/v1/calls/{$call->id}/heartbeat")->assertOk()
             ->assertJsonPath('data.call.status', 'ended')
             ->assertJsonPath('data.call.end_reason', 'insufficient_balance');
+    }
+
+    /** @return array<string,mixed> */
+    private function billingFor(User $viewer, CallSession $call): array
+    {
+        return $this->actingAs($viewer)->getJson("/api/v1/calls/{$call->id}")->assertOk()->json('data.call.billing');
+    }
+
+    public function test_talk_time_adds_the_whole_minutes_the_balance_can_still_fund(): void
+    {
+        Queue::fake();
+
+        // Rate 40: after minute 1 the balances left are 10, 160 and 90 -> 0, 4 and 2 further minutes.
+        foreach ([[50, 60, 0], [200, 300, 4], [130, 180, 2]] as $i => [$coins, $talk, $extra]) {
+            $boy = $this->boy($coins);
+            $girl = $this->girl();
+            $call = $this->answeredCall($boy, $girl, 'video', 'call-key-1000'.$i);
+            $billing = $this->billingFor($boy, $call);
+
+            $this->assertSame($talk, $billing['talk_seconds_remaining'], "balance {$coins}");
+            $this->assertSame(60, $billing['seconds_remaining']);
+            $this->assertSame(
+                $call->fresh()->funded_until->copy()->addSeconds($extra * 60)->toIso8601String(),
+                $billing['disconnect_at'],
+            );
+        }
+    }
+
+    public function test_paused_coin_spending_means_no_extra_talk_time_even_with_a_high_balance(): void
+    {
+        Queue::fake();
+        $boy = $this->boy(200);
+        $call = $this->answeredCall($boy, $this->girl());
+        $boy->forceFill(['coin_spending_paused_at' => now(), 'coin_spending_pause_reason' => 'Chargeback'])->save();
+
+        $billing = $this->billingFor($boy, $call);
+        $this->assertSame($call->fresh()->funded_until->toIso8601String(), $billing['disconnect_at']);
+        $this->assertSame(60, $billing['talk_seconds_remaining']);
+        $this->assertSame($billing['seconds_remaining'], $billing['talk_seconds_remaining']);
+    }
+
+    public function test_talk_time_is_hidden_from_the_callee_and_null_when_not_ongoing_or_not_billable(): void
+    {
+        Queue::fake();
+        $boy = $this->boy(200);
+        $girl = $this->girl();
+        $call = $this->answeredCall($boy, $girl);
+
+        $this->actingAs($girl)->getJson("/api/v1/calls/{$call->id}")->assertOk()->assertJsonPath('data.call.billing', null);
+
+        $this->actingAs($boy)->postJson("/api/v1/calls/{$call->id}/end", ['reason' => 'hangup'])->assertOk();
+        $ended = $this->billingFor($boy, $call);
+        $this->assertNull($ended['disconnect_at']);
+        $this->assertNull($ended['talk_seconds_remaining']);
+
+        $free = $this->answeredCall($this->boy(200), $this->girl(false), 'video', 'call-key-000009');
+        $this->assertFalse((bool) $free->is_billable);
+        $this->actingAs($free->caller)->getJson("/api/v1/calls/{$free->id}")->assertOk()->assertJsonPath('data.call.billing', null);
+    }
+
+    public function test_talk_time_is_null_while_ringing(): void
+    {
+        $boy = $this->boy(200);
+        $id = $this->startVideoCall($boy, $this->girl(), 'call-key-000008')['call']['id'];
+
+        $billing = $this->actingAs($boy)->getJson("/api/v1/calls/{$id}")->assertOk()->json('data.call.billing');
+        $this->assertNull($billing['disconnect_at']);
+        $this->assertNull($billing['talk_seconds_remaining']);
+    }
+
+    public function test_talk_time_rounds_up_within_the_paid_minute_and_a_top_up_raises_it(): void
+    {
+        Queue::fake();
+        $boy = $this->boy(50);
+        $call = $this->answeredCall($boy, $this->girl());
+
+        $this->travelTo(now()->addMilliseconds(59_400));
+        $this->assertSame(1, $this->billingFor($boy, $call)['talk_seconds_remaining']);
+
+        $this->fund($boy, $this->coinBalance($boy) + 80); // two more funded minutes
+        $billing = $this->billingFor($boy, $call);
+        $this->assertSame(121, $billing['talk_seconds_remaining']);
+        $this->assertSame(1, $billing['seconds_remaining']);
     }
 
     public function test_the_sweeper_tells_both_participants_when_it_ends_a_call(): void
