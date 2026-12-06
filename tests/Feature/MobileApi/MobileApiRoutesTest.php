@@ -202,6 +202,32 @@ final class MobileApiRoutesTest extends TestCase
         self::assertStringContainsString('no-store', (string) $guest->headers->get('Cache-Control'));
     }
 
+    public function test_mobile_host_earnings_withdrawal_and_plan_endpoints_refuse_non_hosts(): void
+    {
+        $this->seed(CoinRevenueSettingsSeeder::class);
+        $boy = $this->member('boy', verified: true);
+        $unpaidGirl = $this->member('girl', verified: true);
+
+        foreach ([$boy, $unpaidGirl] as $member) {
+            $this->app['auth']->forgetGuards();
+            $this->actingAs($member);
+            foreach (['overview', 'statistics', 'chart?period=7d', 'transactions'] as $path) {
+                $this->getJson('/api/mobile/v1/host/earnings/'.$path)->assertForbidden();
+            }
+            $this->getJson('/api/mobile/v1/host/withdrawals/eligibility')->assertForbidden();
+            $this->getJson('/api/mobile/v1/host/withdrawals')->assertForbidden();
+            $this->postJson('/api/mobile/v1/host/withdrawals', ['amount' => '100.00', 'payout_account_id' => 1, 'idempotency_key' => 'nonhost-withdrawal-0001'])->assertForbidden();
+            $this->getJson('/api/mobile/v1/host/payout-account')->assertForbidden();
+            $this->getJson('/api/mobile/v1/host/plans')->assertForbidden();
+            $this->getJson('/api/mobile/v1/host/plans/current')->assertForbidden();
+            $this->postJson('/api/mobile/v1/host/payout-account', ['account_holder_name' => 'Non Host', 'bank_name' => 'Test Bank', 'account_number' => '123456789012', 'ifsc_code' => 'SBIN0001234'])->assertForbidden();
+            $this->putJson('/api/mobile/v1/host/plans/selection', ['plan_id' => 1])->assertForbidden();
+        }
+
+        self::assertSame(0, DB::table('withdrawal_requests')->count());
+        self::assertSame(0, DB::table('host_payout_accounts')->count());
+    }
+
     public function test_mobile_writes_broadcast_the_same_realtime_hints_as_the_website(): void
     {
         $girl = $this->member('girl', verified: true);
