@@ -233,6 +233,11 @@ Agora fires token-privilege-will-expire. That endpoint first settles every due m
 | POST | `/calls/{call}/token` | participant of ringing/ongoing call | `{"data":{"rtc"}}` (reconnect/renew) |
 | GET | `/calls?page=1` | participant | history, `{"data":[CallPayload],"meta":{...}}`; excludes calls the viewer has removed |
 | DELETE | `/calls/{call}` | participant | remove a finished call from the viewer's own history → `200 {"data":{"id":5,"hidden":true}}`; idempotent; `409 {"message":"You can remove a call after it has ended."}` while ringing/ongoing; `404` for a non-participant |
+| POST | `/calls/{call}/gifts` | caller (boy), ongoing billable call | body `{"coins":int,"idempotency_key":"16-64 chars [A-Za-z0-9_-]"}` → `{"data":{"call","gift":{"id","coins","created_at"}}}`; 20/min |
+| POST | `/calls/{call}/gift-requests` | callee (girl) | body `{"coins":int}` → `{"data":{"call","gift_request"}}`; 10/min; the same amount while one is pending returns that request |
+| POST | `/calls/{call}/gift-requests/{giftRequest}/accept` | caller | body `{"coins"?:int,"idempotency_key"}` (`coins` defaults to the requested amount) → `{"data":{"call","gift"}}`; 20/min |
+| POST | `/calls/{call}/gift-requests/{giftRequest}/decline` | caller | `{"data":{"call","gift_request"}}`; idempotent; 20/min |
+| POST | `/calls/{call}/gift-requests/{giftRequest}/cancel` | callee, own request | `{"data":{"call","gift_request"}}`; idempotent; 20/min |
 
 Errors: `503` calling not configured; `422` `{"message":"Not enough coins...","errors":{"coins":[...]},"required_coins":40,"balance":10}`;
 `409` callee busy/offline/type-disabled/without an active plan, no random host available, or the caller is already in a
@@ -243,6 +248,43 @@ busy, blocked, ineligible, inactive plan or removed); `403` the caller is not al
 callee does not exist, is not a host, is unverified, underage, inactive or blocked in either direction. These cases are
 deliberately indistinguishable so a raw `callee_id` cannot probe account facts; the specific 409 messages are only
 shown for an otherwise eligible pair.
+
+### In-call gifts
+The caller (boy) can send coins to the host (girl) during an **ongoing, billable** call, directly or by accepting the
+host's request. The host earns her plan share of the coins (the call's own `commission_percentage` and
+`coin_value_micro_inr` snapshots, exactly as for minutes); the coins are debited and the share credited in one
+transaction, then both participants get a realtime hint. Config: `config/call_gifts.php`.
+
+- Every gift is at least `min_coins` (50) and the caller must keep `reserve_coins` (100) after it. The server is the
+  authority; `gift_options.max_sendable` is the app's hint. Due minutes are settled first, so the limits are judged on
+  the balance after settlement (a settlement that ended the call is kept; the gift then gets `409`).
+- One pending request per call, valid `request_ttl_seconds` (60). After a declined, expired or cancelled request the host waits
+  `request_cooldown_seconds` (20): `429 {"message","retry_after_seconds":n}`. A request is capped at `request_max_coins`
+  (100000) and is accepted even when the caller cannot afford it, so the host never learns his balance.
+- `idempotency_key` is per sender: replaying a key with the same gift returns the original gift without a second debit;
+  reusing it for another amount/request is `422 {"errors":{"idempotency_key":[...]}}`. Accepting a request that is no
+  longer pending with a new key is `409`. Accepting a request in its first second is `409` ("This request just
+  changed"): re-read the call and show the current amount before retrying; the app keeps Accept disabled for 1.5 s.
+- Errors: `403` wrong role (host sending, caller requesting); `404` non-participant, or a request of another call;
+  `409` call not ongoing/billable, request pending/closed, spending paused; `503` calling disabled.
+  Amount out of range is `422`:
+  caller `{"message","errors":{"coins":[..]},"min_coins":50,"max_sendable":300,"balance":400}`; host request
+  `{"message","errors":{"coins":[..]},"min_coins":50,"max_sendable":100000}` (never `balance`).
+
+CallPayload additions (all `null` unless stated; viewer-specific):
+```json
+"gifts": {"coins_sent": 300}                                   // caller, billable calls
+"gifts": {"coins_received": 300, "earnings": {"paise": 1800, "amount": "18.00"}}   // callee, billable calls
+"earnings": {"paise": 240, "amount": "2.40", "gift_paise": 1800, "total_paise": 2040, "total_amount": "20.40"}  // callee
+"gift_options": {"can_send": true, "min_coins": 50, "max_sendable": 300, "reserve_coins": 100, "packages": [100,300,500]}   // caller, ongoing billable
+"gift_options": {"can_request": true, "min_coins": 50, "max_coins": 100000, "packages": [100,300,500], "cooldown_until": null}  // callee, ongoing billable
+"gift_request": {"id": 7, "coins": 200, "expires_at": "...", "expires_in_seconds": 41, "mine": false}  // pending, unexpired
+```
+`max_sendable` is `max(0, balance - reserve_coins)`, and `0` while coin spending is paused or the result is below
+`min_coins`. `cooldown_until` is the last declined/expired/cancelled request's time plus the cooldown while it is in the future
+(ISO 8601 with microseconds, as is `gift_request.expires_at`).
+`earnings.paise`/`amount` stay the minutes-only figures; `total_*` add gifts. Gift routes do not send the generic
+page-update hint: the service announces to both participants itself.
 
 ### Rules
 - Calls are boy → girl. Both must be active, verified, 18+, not blocked either way; callee must have

@@ -20,6 +20,8 @@ final class HostEarningsService
 
     public const CHAT_EARNING = 'chat_extension_earning';
 
+    public const GIFT_EARNING = 'call_gift_earning';
+
     public const ADJUSTMENT = 'admin_adjustment';
 
     public function eligibleHost(User $user): User
@@ -62,14 +64,14 @@ final class HostEarningsService
         return [$start, $end];
     }
 
-    /** Ledger entries of the host's earnings wallet restricted to interaction earnings (calls and chat extensions). */
+    /** Ledger entries of the host's earnings wallet restricted to interaction earnings (calls, chat extensions and call gifts). */
     public function interactionEntries(User $host): Builder
     {
         $wallet = $this->earningsWallet($host);
 
         return WalletLedgerEntry::query()
             ->where('wallet_account_id', $wallet?->getKey() ?? 0)
-            ->whereIn('reference_type', [self::CALL_EARNING, self::CHAT_EARNING]);
+            ->whereIn('reference_type', [self::CALL_EARNING, self::CHAT_EARNING, self::GIFT_EARNING]);
     }
 
     /**

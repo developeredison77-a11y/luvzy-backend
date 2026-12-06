@@ -56,7 +56,7 @@ final class CallSessionReportService
             ->when($filters['from'] ?? null, fn (Builder $builder, string $from) => $builder->where('created_at', '>=', Carbon::parse($from)->startOfDay()))
             ->when($filters['to'] ?? null, fn (Builder $builder, string $to) => $builder->where('created_at', '<=', Carbon::parse($to)->endOfDay()));
 
-        $totals = (clone $base)->selectRaw('COALESCE(SUM(billed_minutes), 0) as minutes, COALESCE(SUM(coins_charged), 0) as coins, COALESCE(SUM(host_earnings_paise), 0) as earnings')->first();
+        $totals = (clone $base)->selectRaw('COALESCE(SUM(billed_minutes), 0) as minutes, COALESCE(SUM(coins_charged), 0) as coins, COALESCE(SUM(host_earnings_paise), 0) as earnings, COALESCE(SUM(gift_coins), 0) as gift_coins, COALESCE(SUM(gift_host_earnings_paise), 0) as gift_earnings')->first();
 
         return [
             'statuses' => (clone $base)->selectRaw('status, COUNT(*) as calls')->groupBy('status')->pluck('calls', 'status')
@@ -64,6 +64,8 @@ final class CallSessionReportService
             'billedMinutes' => (int) ($totals->minutes ?? 0),
             'coinsCharged' => (int) ($totals->coins ?? 0),
             'hostEarningsPaise' => (int) ($totals->earnings ?? 0),
+            'giftCoins' => (int) ($totals->gift_coins ?? 0),
+            'giftHostEarningsPaise' => (int) ($totals->gift_earnings ?? 0),
         ];
     }
 
@@ -84,6 +86,8 @@ final class CallSessionReportService
             'billedMinutes' => $call->billed_minutes,
             'coinsCharged' => $call->coins_charged,
             'hostEarningsPaise' => $call->host_earnings_paise,
+            'giftCoins' => (int) $call->gift_coins,
+            'giftHostEarningsPaise' => (int) $call->gift_host_earnings_paise,
             'durationSeconds' => $this->duration($call),
             'endReason' => $call->end_reason,
             'createdAt' => $call->created_at?->toISOString(),
@@ -114,7 +118,7 @@ final class CallSessionReportService
             ],
             'timeline' => $this->timeline($call),
             'ledger' => $canViewLedger
-                ? WalletLedgerEntry::query()->whereIn('reference_type', ['call_minute', 'call_minute_earning', 'call_minute_reversal', 'call_earning_recovery', 'call_earning_receivable_recovery'])
+                ? WalletLedgerEntry::query()->whereIn('reference_type', ['call_minute', 'call_gift', 'call_gift_earning', 'call_minute_earning', 'call_minute_reversal', 'call_earning_recovery', 'call_earning_receivable_recovery'])
                     ->where('reference_id', (string) $call->getKey())->orderBy('id')->get()
                     ->map(static fn (WalletLedgerEntry $entry): array => [
                         'id' => $entry->id,

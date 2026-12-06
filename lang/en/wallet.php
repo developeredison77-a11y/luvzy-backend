@@ -155,6 +155,7 @@ return [
     ],
     'transactions' => [
         'balance_adjustment' => 'Balance adjustment',
+        'call_gift' => 'Call gift',
         'call_minute' => 'Call minute',
         'call_refund' => 'Call minute refund',
         'chat_messages' => 'Chat messages',

@@ -686,6 +686,237 @@ paths:
       externalDocs:
         description: 'Payload details'
         url: ../payments-and-calls-api.md
+  '/calls/{call}/gift-requests':
+    post:
+      tags:
+        - Calls
+      operationId: api_calls_gift_requests_store
+      summary: 'Calls gift requests store'
+      description: 'Handled by `CallGiftController@storeRequest`. Website twin: `/api/v1/calls/{call}/gift-requests`.'
+      x-route-name: mobile.api.calls.gift-requests.store
+      x-rate-limit:
+        - api
+        - '10,1,calls-gift-request'
+      parameters:
+        -
+          name: call
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../payments-and-calls-api.md
+  '/calls/{call}/gift-requests/{giftRequest}/accept':
+    post:
+      tags:
+        - Calls
+      operationId: api_calls_gift_requests_accept
+      summary: 'Calls gift requests accept'
+      description: 'Handled by `CallGiftController@accept`. Website twin: `/api/v1/calls/{call}/gift-requests/{giftRequest}/accept`.'
+      x-route-name: mobile.api.calls.gift-requests.accept
+      x-rate-limit:
+        - api
+        - '20,1,calls-gift'
+      parameters:
+        -
+          name: call
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+        -
+          name: giftRequest
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../payments-and-calls-api.md
+  '/calls/{call}/gift-requests/{giftRequest}/cancel':
+    post:
+      tags:
+        - Calls
+      operationId: api_calls_gift_requests_cancel
+      summary: 'Calls gift requests cancel'
+      description: 'Handled by `CallGiftController@cancel`. Website twin: `/api/v1/calls/{call}/gift-requests/{giftRequest}/cancel`.'
+      x-route-name: mobile.api.calls.gift-requests.cancel
+      x-rate-limit:
+        - api
+        - '20,1,calls-action'
+      parameters:
+        -
+          name: call
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+        -
+          name: giftRequest
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../payments-and-calls-api.md
+  '/calls/{call}/gift-requests/{giftRequest}/decline':
+    post:
+      tags:
+        - Calls
+      operationId: api_calls_gift_requests_decline
+      summary: 'Calls gift requests decline'
+      description: 'Handled by `CallGiftController@decline`. Website twin: `/api/v1/calls/{call}/gift-requests/{giftRequest}/decline`.'
+      x-route-name: mobile.api.calls.gift-requests.decline
+      x-rate-limit:
+        - api
+        - '20,1,calls-action'
+      parameters:
+        -
+          name: call
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+        -
+          name: giftRequest
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../payments-and-calls-api.md
+  '/calls/{call}/gifts':
+    post:
+      tags:
+        - Calls
+      operationId: api_calls_gifts_store
+      summary: 'Calls gifts store'
+      description: 'Handled by `CallGiftController@store`. Website twin: `/api/v1/calls/{call}/gifts`.'
+      x-route-name: mobile.api.calls.gifts.store
+      x-rate-limit:
+        - api
+        - '20,1,calls-gift'
+      parameters:
+        -
+          name: call
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../payments-and-calls-api.md
   '/calls/{call}/heartbeat':
     post:
       tags:

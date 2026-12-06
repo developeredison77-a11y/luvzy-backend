@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Calls;
 
+use App\Models\CallGiftRequest;
 use App\Models\CallSession;
 use App\Models\User;
 use App\Services\Wallet\MemberWalletService;
@@ -21,6 +22,11 @@ final class CallPayloadBuilder
         $isCaller = (int) $call->caller_id === (int) $viewer->getKey();
         $peer = $isCaller ? $call->callee : $call->caller;
         $now = now();
+        // Gift data is only read for an ongoing billable call (at most one), so the history list adds no queries.
+        $giftsOpen = $this->giftsOpen($call);
+        $latestRequest = $giftsOpen
+            ? CallGiftRequest::query()->where('call_session_id', $call->getKey())->orderByDesc('id')->first()
+            : null;
 
         return [
             'id' => $call->getKey(),
@@ -40,10 +46,128 @@ final class CallPayloadBuilder
             'duration_seconds' => $this->durationSeconds($call, $now),
             'end_reason' => $call->end_reason,
             'billing' => $isCaller && $call->is_billable ? $this->billing($call, $callerBalance, $now) : null,
-            'earnings' => ! $isCaller && $call->is_billable ? [
-                'paise' => (int) $call->host_earnings_paise,
-                'amount' => intdiv((int) $call->host_earnings_paise, 100).'.'.str_pad((string) ((int) $call->host_earnings_paise % 100), 2, '0', STR_PAD_LEFT),
-            ] : null,
+            'earnings' => ! $isCaller && $call->is_billable ? $this->earnings($call) : null,
+            'gifts' => $call->is_billable ? $this->gifts($call, $isCaller) : null,
+            'gift_options' => $giftsOpen ? $this->giftOptions($call, $isCaller, $latestRequest, $callerBalance, $now) : null,
+            'gift_request' => $giftsOpen ? $this->giftRequest($latestRequest, $viewer, $now) : null,
+        ];
+    }
+
+    /** @return array{paise:int,amount:string,gift_paise:int,total_paise:int,total_amount:string} */
+    private function earnings(CallSession $call): array
+    {
+        $minutes = (int) $call->host_earnings_paise;
+        $gifts = (int) $call->gift_host_earnings_paise;
+
+        return [
+            'paise' => $minutes,
+            'amount' => $this->money($minutes),
+            'gift_paise' => $gifts,
+            'total_paise' => $minutes + $gifts,
+            'total_amount' => $this->money($minutes + $gifts),
+        ];
+    }
+
+    private function money(int $paise): string
+    {
+        return intdiv($paise, 100).'.'.str_pad((string) ($paise % 100), 2, '0', STR_PAD_LEFT);
+    }
+
+    /**
+     * Caller: coins sent. Callee: coins received and what they earned the host. Never the other side's figures.
+     *
+     * @return array<string,mixed>
+     */
+    private function gifts(CallSession $call, bool $isCaller): array
+    {
+        if ($isCaller) {
+            return ['coins_sent' => (int) $call->gift_coins];
+        }
+        $paise = (int) $call->gift_host_earnings_paise;
+
+        return ['coins_received' => (int) $call->gift_coins, 'earnings' => ['paise' => $paise, 'amount' => $this->money($paise)]];
+    }
+
+    /** Ongoing, billable, with both participants and the snapshots the host share needs (as CallGiftService requires). */
+    private function giftsOpen(CallSession $call): bool
+    {
+        return $call->status === CallSession::STATUS_ONGOING
+            && $call->is_billable
+            && $call->caller_id !== null
+            && $call->callee_id !== null
+            && $call->commission_percentage !== null
+            && $call->coin_value_micro_inr !== null;
+    }
+
+    private function livePending(?CallGiftRequest $request, CarbonInterface $now): bool
+    {
+        return $request !== null && $request->status === CallGiftRequest::STATUS_PENDING && $request->expires_at->gt($now);
+    }
+
+    /**
+     * The caller's `max_sendable` is balance minus the reserve (0 when spending is paused or the result is under the
+     * minimum). The host's options carry no balance, only the cooldown after her last declined, cancelled or expired request.
+     *
+     * @return array<string,mixed>
+     */
+    private function giftOptions(CallSession $call, bool $isCaller, ?CallGiftRequest $latest, ?int $callerBalance, CarbonInterface $now): array
+    {
+        $min = (int) config('call_gifts.min_coins');
+        $packages = array_values(array_map('intval', (array) config('call_gifts.packages')));
+
+        if ($isCaller) {
+            $call->loadMissing('caller');
+            $balance = $callerBalance ?? $this->wallets->balance((int) $call->caller_id);
+            $reserve = (int) config('call_gifts.reserve_coins');
+            $max = max(0, $balance - $reserve);
+            if ($call->caller?->coin_spending_paused_at !== null || $max < $min) {
+                $max = 0;
+            }
+
+            return [
+                'can_send' => $max >= $min,
+                'min_coins' => $min,
+                'max_sendable' => $max,
+                'reserve_coins' => $reserve,
+                'packages' => $packages,
+            ];
+        }
+
+        $cooldownUntil = null;
+        if ($latest !== null) {
+            // A pending request whose time is up counts as expired even before a transaction writes it.
+            $from = match (true) {
+                in_array($latest->status, [CallGiftRequest::STATUS_DECLINED, CallGiftRequest::STATUS_CANCELLED], true) => $latest->responded_at,
+                $latest->status === CallGiftRequest::STATUS_EXPIRED,
+                $latest->status === CallGiftRequest::STATUS_PENDING && ! $latest->expires_at->gt($now) => $latest->expires_at,
+                default => null,
+            };
+            $until = $from?->toImmutable()->addSeconds((int) config('call_gifts.request_cooldown_seconds'));
+            $cooldownUntil = $until !== null && $until->gt($now) ? $until : null;
+        }
+
+        return [
+            'can_request' => $cooldownUntil === null && ! $this->livePending($latest, $now),
+            'min_coins' => $min,
+            'max_coins' => (int) config('call_gifts.request_max_coins'),
+            'packages' => $packages,
+            'cooldown_until' => $cooldownUntil?->format('Y-m-d\TH:i:s.uP'),
+        ];
+    }
+
+    /** @return array{id:int,coins:int,expires_at:string,expires_in_seconds:int,mine:bool}|null */
+    private function giftRequest(?CallGiftRequest $request, User $viewer, CarbonInterface $now): ?array
+    {
+        if (! $this->livePending($request, $now)) {
+            return null;
+        }
+
+        return [
+            'id' => $request->getKey(),
+            'coins' => (int) $request->coins,
+            'expires_at' => $request->expires_at->format('Y-m-d\TH:i:s.uP'),
+            'expires_in_seconds' => $this->secondsUntil($request->expires_at, $now),
+            'mine' => (int) $request->requested_by_user_id === (int) $viewer->getKey(),
         ];
     }
 

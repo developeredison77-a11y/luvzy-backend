@@ -18,7 +18,7 @@ final class HostEarningsQueryRequest extends FormRequest
     {
         return [
             'period' => ['sometimes', 'in:7d,30d,month'],
-            'type' => ['sometimes', 'in:all,call,chat,audio,video,adjustment'],
+            'type' => ['sometimes', 'in:all,call,chat,gift,audio,video,adjustment'],
             'status' => ['sometimes', 'in:finalized,pending,under_review,approved,processing,completed,rejected,cancelled,failed'],
             'date_from' => ['sometimes', 'date_format:Y-m-d'],
             'date_to' => ['sometimes', 'date_format:Y-m-d'],

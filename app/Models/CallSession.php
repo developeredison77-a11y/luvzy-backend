@@ -9,6 +9,7 @@ use DateTimeInterface;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\Date;
 
 final class CallSession extends Model
@@ -34,7 +35,7 @@ final class CallSession extends Model
     protected $fillable = [
         'caller_id', 'callee_id', 'type', 'mode', 'status', 'channel_name', 'idempotency_key',
         'rate_coins_per_minute', 'is_billable', 'commission_percentage', 'coin_value_micro_inr', 'host_call_plan_id',
-        'billed_minutes', 'coins_charged', 'host_earnings_paise',
+        'billed_minutes', 'coins_charged', 'host_earnings_paise', 'gift_coins', 'gift_host_earnings_paise',
         'ring_expires_at', 'answered_at', 'ended_at', 'funded_until', 'end_reason', 'ended_by_user_id',
         'caller_last_seen_at', 'callee_last_seen_at',
     ];
@@ -49,6 +50,8 @@ final class CallSession extends Model
             'billed_minutes' => 'integer',
             'coins_charged' => 'integer',
             'host_earnings_paise' => 'integer',
+            'gift_coins' => 'integer',
+            'gift_host_earnings_paise' => 'integer',
             'ring_expires_at' => 'immutable_datetime',
             'caller_hidden_at' => 'immutable_datetime',
             'callee_hidden_at' => 'immutable_datetime',
@@ -103,6 +106,16 @@ final class CallSession extends Model
     public function callee(): BelongsTo
     {
         return $this->belongsTo(User::class, 'callee_id');
+    }
+
+    public function gifts(): HasMany
+    {
+        return $this->hasMany(CallGift::class, 'call_session_id');
+    }
+
+    public function giftRequests(): HasMany
+    {
+        return $this->hasMany(CallGiftRequest::class, 'call_session_id');
     }
 
     /** Terminal calls (everything except ringing/ongoing) may be removed from a participant's history. */

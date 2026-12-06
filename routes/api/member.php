@@ -7,6 +7,7 @@
 
 use App\Http\Controllers\Api\AccountController;
 use App\Http\Controllers\Api\CallController;
+use App\Http\Controllers\Api\CallGiftController;
 use App\Http\Controllers\Api\ChatController;
 use App\Http\Controllers\Api\HostCallPlanController;
 use App\Http\Controllers\Api\HostEarningsController;
@@ -151,4 +152,10 @@ Route::prefix('calls')->name('api.calls.')->middleware(['auth:sanctum', 'member.
     Route::post('/{call}/heartbeat', [CallController::class, 'heartbeat'])->whereNumber('call')->middleware('throttle:30,1,calls-heartbeat')->name('heartbeat');
     Route::post('/{call}/end', [CallController::class, 'end'])->whereNumber('call')->middleware('throttle:20,1,calls-action')->name('end');
     Route::post('/{call}/token', [CallController::class, 'token'])->whereNumber('call')->middleware('throttle:20,1,calls-action')->name('token');
+    // In-call gifts. The service announces to both participants itself, so these names are on the page-update skip list.
+    Route::post('/{call}/gifts', [CallGiftController::class, 'store'])->whereNumber('call')->middleware('throttle:20,1,calls-gift')->name('gifts.store');
+    Route::post('/{call}/gift-requests', [CallGiftController::class, 'storeRequest'])->whereNumber('call')->middleware('throttle:10,1,calls-gift-request')->name('gift-requests.store');
+    Route::post('/{call}/gift-requests/{giftRequest}/accept', [CallGiftController::class, 'accept'])->whereNumber(['call', 'giftRequest'])->middleware('throttle:20,1,calls-gift')->name('gift-requests.accept');
+    Route::post('/{call}/gift-requests/{giftRequest}/decline', [CallGiftController::class, 'decline'])->whereNumber(['call', 'giftRequest'])->middleware('throttle:20,1,calls-action')->name('gift-requests.decline');
+    Route::post('/{call}/gift-requests/{giftRequest}/cancel', [CallGiftController::class, 'cancel'])->whereNumber(['call', 'giftRequest'])->middleware('throttle:20,1,calls-action')->name('gift-requests.cancel');
 });

@@ -119,8 +119,9 @@ final class HostEarningsController extends Controller
         $referenceTypes = match ($type) {
             'call', 'audio', 'video' => [HostEarningsService::CALL_EARNING, 'call_earning_recovery', 'call_earning_receivable_recovery'],
             'chat' => [HostEarningsService::CHAT_EARNING],
+            'gift' => [HostEarningsService::GIFT_EARNING],
             'adjustment' => [HostEarningsService::ADJUSTMENT],
-            default => [HostEarningsService::CALL_EARNING, 'call_earning_recovery', 'call_earning_receivable_recovery', HostEarningsService::CHAT_EARNING, HostEarningsService::ADJUSTMENT],
+            default => [HostEarningsService::CALL_EARNING, 'call_earning_recovery', 'call_earning_receivable_recovery', HostEarningsService::CHAT_EARNING, HostEarningsService::GIFT_EARNING, HostEarningsService::ADJUSTMENT],
         };
 
         $query = WalletLedgerEntry::query()->whereRaw('1 = 0');
@@ -145,13 +146,18 @@ final class HostEarningsController extends Controller
 
         $entries = $rows->getCollection();
         $calls = CallSession::query()->where('callee_id', $host->getKey())
-            ->whereIn('id', $entries->whereIn('reference_type', [HostEarningsService::CALL_EARNING, 'call_earning_recovery', 'call_earning_receivable_recovery'])->pluck('reference_id')->filter(static fn ($id): bool => ctype_digit((string) $id))->map(static fn ($id): int => (int) $id)->all())
+            ->whereIn('id', $entries->whereIn('reference_type', [HostEarningsService::CALL_EARNING, HostEarningsService::GIFT_EARNING, 'call_earning_recovery', 'call_earning_receivable_recovery'])->pluck('reference_id')->filter(static fn ($id): bool => ctype_digit((string) $id))->map(static fn ($id): int => (int) $id)->all())
             ->get()->keyBy('id');
         $grants = DB::table('chat_message_allowance_grants')->where('host_user_id', $host->getKey())
             ->whereIn('id', $entries->where('reference_type', HostEarningsService::CHAT_EARNING)->pluck('reference_id')->filter(static fn ($id): bool => ctype_digit((string) $id))->map(static fn ($id): int => (int) $id)->all())
             ->get(['id', 'coins_charged', 'plan_snapshot'])->keyBy('id');
 
-        $rows->getCollection()->transform(fn (WalletLedgerEntry $entry): array => $this->transactionResource($entry, $calls, $grants));
+        $giftIds = $entries->where('reference_type', HostEarningsService::GIFT_EARNING)
+            ->map(static fn (WalletLedgerEntry $entry): ?int => preg_match('/:gift:(\d+):earning\z/', (string) $entry->idempotency_key, $matches) === 1 ? (int) $matches[1] : null)
+            ->filter()->unique()->values()->all();
+        $gifts = DB::table('call_gifts')->where('recipient_user_id', $host->getKey())->whereIn('id', $giftIds)->get(['id', 'coins'])->keyBy('id');
+
+        $rows->getCollection()->transform(fn (WalletLedgerEntry $entry): array => $this->transactionResource($entry, $calls, $grants, $gifts));
 
         $history = $rows->toArray();
         $history['outstanding_receivable_paise'] = $receivables->outstanding((int) $host->getKey());
@@ -241,8 +247,9 @@ final class HostEarningsController extends Controller
     /**
      * @param  Collection<int, CallSession>  $calls
      * @param  Collection<int, object>  $grants
+     * @param  Collection<int, object>  $gifts
      */
-    private function transactionResource(WalletLedgerEntry $entry, $calls, $grants): array
+    private function transactionResource(WalletLedgerEntry $entry, $calls, $grants, $gifts): array
     {
         $signed = $entry->direction === 'credit' ? (int) $entry->units : -(int) $entry->units;
         $resource = [
@@ -270,6 +277,21 @@ final class HostEarningsController extends Controller
                 'type' => $call?->type ?? 'call',
                 'interaction_reference' => 'call:'.$entry->reference_id.($minute !== null ? ':minute:'.$minute : ''),
                 'coins_consumed' => $call ? (int) $call->rate_coins_per_minute : null,
+                'commission_percentage' => $call?->commission_percentage,
+                'host_earnings' => $signed,
+                'status' => 'finalized',
+            ] + $resource;
+        }
+
+        if ($entry->reference_type === HostEarningsService::GIFT_EARNING) {
+            $call = $calls->get((int) $entry->reference_id);
+            $giftId = preg_match('/:gift:(\d+):earning\z/', (string) $entry->idempotency_key, $matches) === 1 ? (int) $matches[1] : null;
+            $gift = $giftId !== null ? $gifts->get($giftId) : null;
+
+            return [
+                'type' => 'gift',
+                'interaction_reference' => 'call:'.$entry->reference_id.($giftId !== null ? ':gift:'.$giftId : ''),
+                'coins_consumed' => $gift ? (int) $gift->coins : null,
                 'commission_percentage' => $call?->commission_percentage,
                 'host_earnings' => $signed,
                 'status' => 'finalized',

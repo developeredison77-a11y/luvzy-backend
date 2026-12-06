@@ -88,7 +88,7 @@ final class FinanceUsageMetricsService
     public function ledgerUsage(?Carbon $from, ?Carbon $to): array
     {
         $totals = WalletLedgerEntry::query()
-            ->whereIn('reference_type', ['call_minute', 'chat_message_allowance', 'call_minute_earning', 'chat_extension_earning'])
+            ->whereIn('reference_type', ['call_minute', 'chat_message_allowance', 'call_minute_earning', 'chat_extension_earning', 'call_gift', 'call_gift_earning'])
             ->when($from, fn (Builder $query, Carbon $bound) => $query->where('created_at', '>=', $bound))
             ->when($to, fn (Builder $query, Carbon $bound) => $query->where('created_at', '<=', $bound))
             ->selectRaw('reference_type, SUM(units) as units')->groupBy('reference_type')->pluck('units', 'reference_type');
@@ -101,10 +101,12 @@ final class FinanceUsageMetricsService
 
         return [
             'coinsConsumedByCalls' => (int) ($totals['call_minute'] ?? 0) - (int) $reversals->coins,
+            'coinsConsumedByGifts' => (int) ($totals['call_gift'] ?? 0),
             'coinsConsumedByChat' => (int) ($totals['chat_message_allowance'] ?? 0),
             'hostEarningsFromCallsPaise' => $callEarnings,
             'hostEarningsFromChatPaise' => (int) ($totals['chat_extension_earning'] ?? 0),
-            'hostEarningsAccruedPaise' => $callEarnings + (int) ($totals['chat_extension_earning'] ?? 0),
+            'hostEarningsFromGiftsPaise' => (int) ($totals['call_gift_earning'] ?? 0),
+            'hostEarningsAccruedPaise' => $callEarnings + (int) ($totals['chat_extension_earning'] ?? 0) + (int) ($totals['call_gift_earning'] ?? 0),
         ];
     }
 }

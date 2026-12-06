@@ -54,7 +54,7 @@ foreach ($routes as $r) {
     if (!$secured) $op['security'] = [];
     preg_match_all('/\{(\w+)\??\}/', $rel, $m);
     foreach ($m[1] as $p) {
-      $op['parameters'][] = ['name'=>$p,'in'=>'path','required'=>true,'schema'=> in_array($p,['conversation','call','story','comment','order','booking','notification','user','target'],true) ? ['type'=>'integer','minimum'=>1] : ['type'=>'string']];
+      $op['parameters'][] = ['name'=>$p,'in'=>'path','required'=>true,'schema'=> in_array($p,['conversation','call','giftRequest','story','comment','order','booking','notification','user','target'],true) ? ['type'=>'integer','minimum'=>1] : ['type'=>'string']];
     }
     if (isset($bodies[$rel])) {
       $req = []; $pp = [];

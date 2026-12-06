@@ -105,7 +105,7 @@ final class CallService
         }
         // Her open apps must ring at once, however the call was addressed (random, member id or profile key).
         if ($result->wasRecentlyCreated) {
-            $this->announceCallChange([(int) $result->callee_id]);
+            $this->announceChange([(int) $result->callee_id]);
         }
 
         return ['call' => $result, 'created' => $result->wasRecentlyCreated];
@@ -327,7 +327,7 @@ final class CallService
         return DB::transaction(function () use ($known, $ids, $uid, $reason, $at): CallSession {
             $result = $this->applyProviderLeave($known, $ids, $uid, $reason, $at);
             if ($result->wasChanged(['status', 'ended_at', 'billed_minutes'])) {
-                $this->announceCallChange($ids);
+                $this->announceChange($ids);
             }
 
             return $result;
@@ -340,7 +340,7 @@ final class CallService
      *
      * @param  list<int>  $userIds
      */
-    private function announceCallChange(array $userIds): void
+    public function announceChange(array $userIds): void
     {
         DB::afterCommit(static function () use ($userIds): void {
             foreach ($userIds as $userId) {
@@ -502,7 +502,7 @@ final class CallService
                     $totals[$after === CallSession::STATUS_MISSED ? 'missed' : 'ended']++;
                     // Both open apps learn at once instead of on their next poll or heartbeat (markMissed announces its own).
                     if ($known !== null && $after !== CallSession::STATUS_MISSED) {
-                        $this->announceCallChange($this->participantIds($known));
+                        $this->announceChange($this->participantIds($known));
                     }
                 }
             } catch (Throwable $exception) {
@@ -532,9 +532,25 @@ final class CallService
         $ids = $this->participantIds($known);
         DB::transaction(function () use ($id, $ids): void {
             if ($this->applyTimeouts($id)->status !== CallSession::STATUS_ONGOING) {
-                $this->announceCallChange($ids);
+                $this->announceChange($ids);
             }
         }, attempts: self::TRANSACTION_ATTEMPTS);
+    }
+
+    /**
+     * Lock participants and the call, then apply timeout and due billing. Must run inside the caller's transaction;
+     * used by services that must judge limits after any due minute has been settled (gifts).
+     */
+    public function lockAndSettle(int $id): CallSession
+    {
+        return $this->applyTimeouts($id);
+    }
+
+    /** Calls enabled, and the user takes part in the call (404 otherwise, so ids cannot be probed). */
+    public function guardParticipant(User $user, CallSession $call): void
+    {
+        $this->assertEnabled();
+        $this->assertParticipant($user, $call);
     }
 
     /** Opportunistic timeout/billing for one call. */
@@ -908,7 +924,7 @@ final class CallService
 
         app(AgoraChannelControlService::class)->queueBan($call);
         // Whoever applied the timeout (the caller's poll, a sweep), both open apps close the ring at once.
-        $this->announceCallChange($this->participantIds($call));
+        $this->announceChange($this->participantIds($call));
 
         if ($call->callee_id !== null) {
             // After commit: never write notification rows while holding the call-row lock. The dedupe key keeps it once-only,

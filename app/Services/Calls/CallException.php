@@ -55,6 +55,60 @@ final class CallException extends RuntimeException
         return new self(422, $message, ['errors' => ['coins' => [$message]], 'required_coins' => $required, 'balance' => $balance]);
     }
 
+    /** The call cannot take gifts: not ongoing, not billable, or no earnings snapshot. */
+    public static function giftUnavailable(): self
+    {
+        return new self(409, __('errors.calls.gift_unavailable'));
+    }
+
+    public static function giftOnlyCaller(): self
+    {
+        return new self(403, __('errors.calls.gift_only_caller'));
+    }
+
+    public static function giftRequestOnlyHost(): self
+    {
+        return new self(403, __('errors.calls.gift_request_only_host'));
+    }
+
+    /**
+     * Amount outside the allowed range. `$maxSendable` below `$minCoins` means the caller cannot send at all.
+     * `$balance` is omitted from the body when null (a host's request never reveals the caller's balance).
+     */
+    public static function giftAmountInvalid(int $minCoins, int $maxSendable, ?int $balance = null): self
+    {
+        $message = $maxSendable < $minCoins
+            ? __('errors.calls.gift_not_enough_coins', ['min' => $minCoins, 'reserve' => (int) config('call_gifts.reserve_coins')])
+            : __('errors.calls.gift_amount_invalid', ['min' => $minCoins, 'max' => $maxSendable]);
+        $extra = ['errors' => ['coins' => [$message]], 'min_coins' => $minCoins, 'max_sendable' => max(0, $maxSendable)];
+        if ($balance !== null) {
+            $extra['balance'] = $balance;
+        }
+
+        return new self(422, $message, $extra);
+    }
+
+    public static function giftRequestPending(): self
+    {
+        return new self(409, __('errors.calls.gift_request_pending'));
+    }
+
+    public static function giftRequestClosed(): self
+    {
+        return new self(409, __('errors.calls.gift_request_closed'));
+    }
+
+    /** The request is younger than the accept guard (a host cannot swap the amount just as the caller taps Accept). */
+    public static function giftRequestTooNew(): self
+    {
+        return new self(409, __('errors.calls.gift_request_too_new'));
+    }
+
+    public static function giftRequestCooldown(int $retryAfterSeconds): self
+    {
+        return new self(429, __('errors.calls.gift_request_cooldown'), ['retry_after_seconds' => $retryAfterSeconds]);
+    }
+
     public function render(): JsonResponse
     {
         return response()->json(['message' => $this->getMessage()] + $this->extra, $this->status);

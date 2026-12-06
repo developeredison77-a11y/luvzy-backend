@@ -78,7 +78,13 @@ final class EarningsHoldService
             $minuteHosts = $minuteHosts->merge(DB::table('call_sessions')->where('caller_id', $buyerId)->whereIn('id', $chunk)->pluck('callee_id'));
         }
 
-        return $chatHosts->merge($callHosts)->merge($minuteHosts)->filter()->map(fn ($id): int => (int) $id)->unique()->sort()->values()->all();
+        // Gifts carry their own sender, recipient and posting time, so no call-level lookup is needed.
+        $giftHosts = DB::table('call_gifts')
+            ->where('sender_user_id', $buyerId)
+            ->when($since !== null, fn ($query) => $query->where('created_at', '>=', $since))
+            ->pluck('recipient_user_id');
+
+        return $chatHosts->merge($callHosts)->merge($minuteHosts)->merge($giftHosts)->filter()->map(fn ($id): int => (int) $id)->unique()->sort()->values()->all();
     }
 
     /**

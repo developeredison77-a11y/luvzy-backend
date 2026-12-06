@@ -29,7 +29,7 @@ final class BroadcastMemberPageUpdates
         if (! in_array($method, ['POST', 'PUT', 'PATCH', 'DELETE'], true)
             || ! $response->isSuccessful()
             || ! $request->user()
-            || ApiRoutes::routeIs($request, 'api.calls.heartbeat', 'api.calls.token', 'api.website.spotlight.quote', 'api.website.home.stories.view', 'api.website.home.stories.reports.store')
+            || ApiRoutes::routeIs($request, 'api.calls.heartbeat', 'api.calls.token', 'api.calls.gifts.store', 'api.calls.gift-requests.store', 'api.calls.gift-requests.accept', 'api.calls.gift-requests.decline', 'api.calls.gift-requests.cancel', 'api.website.spotlight.quote', 'api.website.home.stories.view', 'api.website.home.stories.reports.store')
             || $this->isNoOpChatRead($request, $response)) {
             return $response;
         }

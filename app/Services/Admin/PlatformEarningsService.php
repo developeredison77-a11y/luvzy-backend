@@ -28,16 +28,18 @@ final class PlatformEarningsService
 {
     private const CALL_DEBIT = 'call_minute';
 
+    private const GIFT_DEBIT = 'call_gift';
+
     private const CHAT_DEBIT = 'chat_message_allowance';
 
-    private const HOST_CREDITS = ['call_minute_earning', 'chat_extension_earning'];
+    private const HOST_CREDITS = ['call_minute_earning', 'chat_extension_earning', 'call_gift_earning'];
 
     public function __construct(private readonly RevenueShareCalculator $revenue) {}
 
     /** @return array{totalPaise: int, hostPaise: int, companyPaise: int} Bounds are UTC instants (null = all time). */
     public function summary(?Carbon $from, ?Carbon $to): array
     {
-        $total = $this->callGrossPaise($from, $to) + $this->chatGrossPaise($from, $to);
+        $total = $this->callGrossPaise($from, $to) + $this->callGrossPaise($from, $to, self::GIFT_DEBIT) + $this->chatGrossPaise($from, $to);
         $reversals = DB::table('call_minute_reversals')->join('call_sessions', 'call_sessions.id', '=', 'call_minute_reversals.call_session_id')
             ->when($from, fn ($query, Carbon $bound) => $query->where('call_minute_reversals.created_at', '>=', $bound))
             ->when($to, fn ($query, Carbon $bound) => $query->where('call_minute_reversals.created_at', '<=', $bound))
@@ -53,12 +55,12 @@ final class PlatformEarningsService
         return ['totalPaise' => $total, 'hostPaise' => $host, 'companyPaise' => $total - $host];
     }
 
-    /** Every paid call minute is priced with the coin value snapshotted on its call. */
-    private function callGrossPaise(?Carbon $from, ?Carbon $to): int
+    /** Every paid call minute (and in-call gift) is priced with the coin value snapshotted on its call. */
+    private function callGrossPaise(?Carbon $from, ?Carbon $to, string $debitType = self::CALL_DEBIT): int
     {
         $rows = $this->ledger($from, $to)
             ->where('wallet_ledger_entries.direction', 'debit')
-            ->where('wallet_ledger_entries.reference_type', self::CALL_DEBIT)
+            ->where('wallet_ledger_entries.reference_type', $debitType)
             ->join('call_sessions', 'call_sessions.id', '=', 'wallet_ledger_entries.reference_id')
             ->whereNotNull('call_sessions.coin_value_micro_inr')
             ->selectRaw('wallet_ledger_entries.units as coins, call_sessions.coin_value_micro_inr as coin_value, COUNT(*) as charges')
