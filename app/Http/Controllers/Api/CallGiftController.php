@@ -84,7 +84,7 @@ final class CallGiftController extends Controller
                 'id' => $giftRequest->getKey(),
                 'coins' => (int) $giftRequest->coins,
                 'status' => $giftRequest->status,
-                'expires_at' => $giftRequest->expires_at?->toIso8601String(),
+                'expires_at' => $giftRequest->expires_at?->format('Y-m-d\TH:i:s.uP'),
                 'mine' => (int) $giftRequest->requested_by_user_id === (int) $user->getKey(),
             ],
         ]]);

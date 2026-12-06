@@ -222,10 +222,16 @@ final class CallGiftApiTest extends TestCase
     public function test_the_host_payload_has_a_fractional_cooldown_until_and_cannot_request_after_a_cancel(): void
     {
         [, $girl, $call] = $this->ongoing();
-        $id = $this->ask($girl, $call, 100)->assertOk()->json('data.gift_request.id');
+        $created = $this->ask($girl, $call, 100)->assertOk();
+        $id = $created->json('data.gift_request.id');
         $this->assertMatchesRegularExpression(
             '/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}[+-]\d{2}:\d{2}$/',
             (string) $this->show($girl, $call)['gift_request']['expires_at'],
+        );
+        // The create response carries the same microsecond timestamp as the call payload.
+        $this->assertMatchesRegularExpression(
+            '/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}[+-]\d{2}:\d{2}$/',
+            (string) $created->json('data.gift_request.expires_at'),
         );
 
         $this->actingAs($girl)->postJson("/api/v1/calls/{$call->id}/gift-requests/{$id}/cancel")->assertOk();
