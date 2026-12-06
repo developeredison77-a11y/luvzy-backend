@@ -62,6 +62,9 @@ return [
         'refund_sweep_days' => (int) env('RAZORPAY_REFUND_SWEEP_DAYS', 180),
         // Test keys are refused in production unless this is set (for a deliberate production smoke test only).
         'allow_test_in_production' => (bool) env('RAZORPAY_ALLOW_TEST_IN_PRODUCTION', false),
+        // Debug/sideloaded app builds only: lets the app channel buy coins in Razorpay TEST mode without the Android/iOS
+        // gates or a Play external transaction token. Strict literal true only; honoured only with APP_ENV local/testing, a dev-host APP_URL, test mode and an rzp_test_ key.
+        'sideload_test_checkout' => env('RAZORPAY_SIDELOAD_TEST_CHECKOUT', false) === true,
         // Webhook bodies larger than this are refused with 413 before any signature or JSON work.
         'webhook_max_bytes' => (int) env('RAZORPAY_WEBHOOK_MAX_BYTES', 262144),
         // Monitoring thresholds per user (alerts only, nothing is blocked).

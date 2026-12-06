@@ -149,6 +149,29 @@ The admin pages never show secret values.
    also fine, because capture is idempotent on the server.
 5. Set `RAZORPAY_MODE=test` and `RAZORPAY_ENABLED=true`. Keep `APP_ENV` out of `production` for this test.
 
+### 4.1a Sideload Test Mode checkout (debug APK only)
+
+Purpose: lets a sideloaded debug build of the mobile app buy coins through Razorpay **Test Mode** while Google Play
+alternative billing is not enrolled. The Play Store build stays off. It is never available in production.
+
+Env keys (server): `RAZORPAY_SIDELOAD_TEST_CHECKOUT=true` (strict literal `true`), plus `RAZORPAY_ENABLED=true`,
+`RAZORPAY_MODE=test`, `RAZORPAY_KEY_ID=rzp_test_...`, `RAZORPAY_KEY_SECRET`, `APP_ENV=local`, and a development
+`APP_URL`. The app build needs `LUVZY_RAZORPAY_CHECKOUT=true` and `LUVZY_SIDELOAD_TEST_BILLING=true`.
+
+`RazorpayClient::sideloadTestCheckoutActive()` is true only when all five hold:
+
+1. the flag is exactly boolean `true`;
+2. `APP_ENV` is `local` or `testing` (staging and production never);
+3. `APP_URL` host is `localhost`, `127.0.0.1`, `::1`, `*.test` or `*.localhost`;
+4. the configuration is valid and `RAZORPAY_MODE=test`;
+5. the key id starts with `rzp_test_`.
+
+`RAZORPAY_ALLOW_TEST_IN_PRODUCTION` has no effect on it. When active, app (bearer-token) orders skip only the
+`platform_disabled` and `billing_not_enrolled` gates; `disabled`, `not_configured`, fraud pauses, server-side pricing,
+signature verification, locking and reconciliation are unchanged. A client-sent `external_transaction_token` is
+discarded, and the order is stored with `play_report_status = sideload_test` and no token. The Google Play reporter
+never reports such orders. The admin payments configuration shows `sideloadTestCheckoutActive`.
+
 ### 4.2 Live Mode (only after owner approval)
 
 Do not start this section until the owner has approved live payments and Razorpay has approved the website domain

@@ -7,6 +7,7 @@ namespace App\Services\Auth;
 use App\Models\User;
 use App\Models\WebsiteLoginOtpChallenge;
 use App\Support\Auth\PhoneNumber;
+use App\Support\DevHost;
 use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -31,15 +32,7 @@ final class OtpChallengeService
     /** A server mistakenly run with APP_ENV=local on a public domain must not accept the demo code. */
     private function appUrlIsDevHost(): bool
     {
-        $host = parse_url((string) config('app.url'), PHP_URL_HOST);
-        if (! is_string($host) || $host === '') {
-            return false;
-        }
-        $host = strtolower(trim($host, '[]'));
-
-        return in_array($host, ['localhost', '127.0.0.1', '::1'], true)
-            || str_ends_with($host, '.test')
-            || str_ends_with($host, '.localhost');
+        return DevHost::appUrlIsDevHost();
     }
 
     public function requestLoginOtp(string $phone, string $client): string

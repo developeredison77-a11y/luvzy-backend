@@ -252,6 +252,7 @@ final class RazorpayOpsReportService
             'configured' => $this->razorpay->isConfigured(),
             'webhookSecretConfigured' => $this->razorpay->webhookSecret() !== '',
             'platforms' => $platforms,
+            'sideloadTestCheckoutActive' => $this->razorpay->sideloadTestCheckoutActive(),
             'issues' => $this->razorpay->configurationIssues(),
         ];
     }

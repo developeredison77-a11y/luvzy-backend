@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Payments;
 
+use App\Support\DevHost;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
@@ -107,6 +108,10 @@ final class RazorpayClient
         if (! in_array($platform, ['android', 'ios'], true)) {
             return 'platform_disabled';
         }
+        // Test-only sideload path: skips just the mobile platform gates and the Play enrolment gate (everything above still applies).
+        if ($this->sideloadTestCheckoutActive()) {
+            return null;
+        }
         if (config('services.razorpay.platforms.android') !== true || config('services.razorpay.platforms.ios') !== true) {
             return 'platform_disabled';
         }
@@ -115,6 +120,27 @@ final class RazorpayClient
         }
 
         return null;
+    }
+
+    /**
+     * The one authoritative predicate for the debug-APK Razorpay test checkout ("Sideload Test Mode"). True only when ALL hold:
+     * 1. the switch `services.razorpay.sideload_test_checkout` is exactly boolean true,
+     * 2. APP_ENV is `local` or `testing` (staging and production never),
+     * 3. APP_URL is a development host (localhost, loopback, *.test, *.localhost),
+     * 4. the server is configured in TEST mode (isConfigured, mode `test`),
+     * 5. the key id starts with `rzp_test_`.
+     * RAZORPAY_ALLOW_TEST_IN_PRODUCTION never affects it. Orders made this way carry no Google Play external transaction
+     * token (a token sent by the client is discarded) and are marked `play_report_status = sideload_test`, so they are
+     * never reported to Google Play.
+     */
+    public function sideloadTestCheckoutActive(): bool
+    {
+        return config('services.razorpay.sideload_test_checkout') === true
+            && app()->environment(['local', 'testing'])
+            && DevHost::appUrlIsDevHost()
+            && $this->isConfigured()
+            && $this->configuredMode() === 'test'
+            && str_starts_with($this->keyId(), 'rzp_test_');
     }
 
     private function configuredMode(): string

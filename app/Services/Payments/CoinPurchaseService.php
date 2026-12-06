@@ -65,10 +65,15 @@ final class CoinPurchaseService
         }
 
         $token = trim((string) $externalTransactionToken);
+        // Debug-APK Razorpay test checkout (server switch, test mode and test key only, never production): no Play token.
+        $sideloadTest = $platform !== ClientPlatform::WEBSITE && $this->razorpay->sideloadTestCheckoutActive();
+        if ($sideloadTest) {
+            $token = '';
+        }
         if ($platform === ClientPlatform::WEBSITE && $token !== '') {
             throw ValidationException::withMessages(['external_transaction_token' => __('validation.prohibited', ['attribute' => 'external transaction token'])]);
         }
-        if ($platform !== ClientPlatform::WEBSITE && $token === '') {
+        if ($platform !== ClientPlatform::WEBSITE && ! $sideloadTest && $token === '') {
             throw ValidationException::withMessages(['external_transaction_token' => __('validation.required', ['attribute' => 'external transaction token'])]);
         }
 
@@ -81,7 +86,8 @@ final class CoinPurchaseService
         $purchase = $this->findOrCreatePurchase($user, $packageId, $idempotencyKey, 'razorpay', [
             'mode' => $this->razorpay->mode(),
             'platform' => $platform,
-            'play_external_transaction_token' => $platform !== ClientPlatform::WEBSITE ? $token : null,
+            'play_external_transaction_token' => $platform !== ClientPlatform::WEBSITE && ! $sideloadTest ? $token : null,
+            'play_report_status' => $sideloadTest ? CoinPurchase::PLAY_REPORT_SIDELOAD_TEST : null,
         ], $this->razorpay->currency(), guardReplay: true);
 
         $purchase = $purchase->provider_order_id === null ? $this->attachGatewayOrder($purchase) : $purchase;
@@ -492,7 +498,8 @@ final class CoinPurchaseService
 
                 // Android purchases must be reported to Google Play (dormant reporter); queue it with the credit.
                 // Raw column check: decrypting the token here could throw and must never block a credit.
-                if ($locked->platform !== ClientPlatform::WEBSITE && $locked->getRawOriginal('play_external_transaction_token') !== null) {
+                if ($locked->platform !== ClientPlatform::WEBSITE && $locked->play_report_status !== CoinPurchase::PLAY_REPORT_SIDELOAD_TEST
+                    && $locked->getRawOriginal('play_external_transaction_token') !== null) {
                     $locked->forceFill([
                         'play_external_transaction_id' => 'lvz_cp_'.$locked->getKey(),
                         'play_report_status' => 'pending',

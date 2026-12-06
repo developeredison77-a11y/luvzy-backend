@@ -24,6 +24,9 @@ final class CoinPurchase extends Model
 
     public const PARTIALLY_REFUNDED = 'partially_refunded';
 
+    /** `play_report_status` marker of an order made through the sideload test checkout: never reported to Google Play. */
+    public const PLAY_REPORT_SIDELOAD_TEST = 'sideload_test';
+
     /** Statuses in which the coins were credited to the member. */
     public const CREDITED_STATUSES = [self::PAID, self::REFUNDED, self::PARTIALLY_REFUNDED];
 
@@ -32,7 +35,7 @@ final class CoinPurchase extends Model
 
     protected $fillable = [
         'user_id', 'coin_package_id', 'package_name', 'package_code', 'coin_amount', 'bonus_coins', 'total_coins',
-        'amount_minor', 'currency', 'idempotency_key', 'provider', 'status', 'mode', 'platform', 'play_external_transaction_token',
+        'amount_minor', 'currency', 'idempotency_key', 'provider', 'status', 'mode', 'platform', 'play_external_transaction_token', 'play_report_status',
     ];
 
     protected function casts(): array

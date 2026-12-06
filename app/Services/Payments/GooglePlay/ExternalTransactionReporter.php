@@ -38,9 +38,20 @@ final class ExternalTransactionReporter
         ];
     }
 
+    /** Sideload test orders (and any order without a Play token) are never reported to Google Play. */
+    public function shouldReport(CoinPurchase $purchase): bool
+    {
+        return $purchase->play_report_status !== CoinPurchase::PLAY_REPORT_SIDELOAD_TEST
+            && $purchase->getRawOriginal('play_external_transaction_token') !== null;
+    }
+
     /** @throws GooglePlayReportingNotConfigured */
     public function report(CoinPurchase $purchase): void
     {
+        if (! $this->shouldReport($purchase)) {
+            return;
+        }
+
         throw new GooglePlayReportingNotConfigured;
     }
 }
