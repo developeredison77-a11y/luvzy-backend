@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Calls;
 
+use Carbon\CarbonInterface;
 use Illuminate\Http\JsonResponse;
 use RuntimeException;
 
@@ -86,6 +87,30 @@ final class CallException extends RuntimeException
         }
 
         return new self(422, $message, $extra);
+    }
+
+    /**
+     * A daily gift cap would be exceeded. `$limit` is `daily_cap` (all recipients) or `pair_cap` (this recipient);
+     * `$remaining` is what is left under that cap today; `max_sendable` is that amount, or 0 when it is below the
+     * minimum gift (nothing can be sent), matching the caller's payload.
+     */
+    public static function giftDailyCapReached(string $limit, int $capCoins, int $remaining, int $minCoins, CarbonInterface $resetsAt): self
+    {
+        $remaining = max(0, $remaining);
+        $sendable = $remaining >= $minCoins ? $remaining : 0;
+        $pair = $limit === 'pair_cap';
+        $key = 'errors.calls.'.($pair ? 'gift_pair_cap_reached' : 'gift_daily_cap_reached').($sendable === 0 ? '_none' : '');
+        $message = __($key, ['remaining' => $remaining]);
+
+        return new self(422, $message, [
+            'errors' => ['coins' => [$message]],
+            'limit' => $limit,
+            'cap_coins' => $capCoins,
+            'remaining_coins' => $remaining,
+            'min_coins' => $minCoins,
+            'max_sendable' => $sendable,
+            'resets_at' => $resetsAt->toIso8601String(),
+        ]);
     }
 
     public static function giftRequestPending(): self

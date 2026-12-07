@@ -37,6 +37,7 @@ final class CallGiftService
         private readonly HostEarningsCreditService $earnings,
         private readonly RevenueShareCalculator $revenue,
         private readonly EarningsHoldService $holds,
+        private readonly GiftDailyCapService $caps,
     ) {}
 
     /**
@@ -193,6 +194,12 @@ final class CallGiftService
             $max = $balance - (int) config('call_gifts.reserve_coins');
             if ($coins < $min || $coins > $max) {
                 return CallException::giftAmountInvalid($min, $max, $balance);
+            }
+
+            // Daily caps: the sender's user row is locked, so his gifts run one at a time and this sum is exact.
+            $allowance = $this->caps->allowance((int) $sender->getKey(), (int) $locked->callee_id, lock: true);
+            if ($coins > $allowance->remaining()) {
+                return CallException::giftDailyCapReached($allowance->limit(), $allowance->capCoins(), $allowance->remaining(), $min, $allowance->resetsAt);
             }
 
             $callId = (string) $locked->getKey();

@@ -18,4 +18,11 @@ return [
 
     // Sanity cap for a requested amount.
     'request_max_coins' => 100000,
+
+    // Defaults for the daily gift caps; an admin revision (gifts.daily_cap_* settings) overrides them at once.
+    'daily_cap_per_sender_coins' => 2000,
+    'daily_cap_per_pair_coins' => 1000,
+
+    // The caps reset at local midnight in this zone.
+    'daily_cap_timezone' => 'Asia/Kolkata',
 ];

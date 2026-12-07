@@ -250,7 +250,10 @@ final class CallGiftApiTest extends TestCase
         [$boy, , $call] = $this->ongoing();
 
         $before = $this->show($boy, $call);
-        $this->assertSame(['can_send' => true, 'min_coins' => 50, 'max_sendable' => 300, 'reserve_coins' => 100, 'packages' => [100, 300, 500]], $before['gift_options']);
+        $this->assertSame(
+            ['can_send' => true, 'min_coins' => 50, 'max_sendable' => 300, 'reserve_coins' => 100, 'packages' => [100, 300, 500], 'limit' => 'balance', 'daily_remaining' => 2000, 'pair_remaining' => 1000],
+            array_diff_key($before['gift_options'], ['resets_at' => 0]),
+        );
         $this->assertSame(['coins_sent' => 0], $before['gifts']);
         $this->assertNull($before['gift_request']);
 

@@ -47,6 +47,8 @@ class AdminAccessSeeder extends Seeder
             'withdrawals.approve' => ['Approve withdrawals', 'finance'],
             'withdrawals.execute' => ['Record payout execution', 'finance'],
             'settings.update' => ['Update settings', 'settings'],
+            'gifts.view' => ['View gift transactions', 'finance'],
+            'gifts.settings.manage' => ['Manage daily gift caps', 'finance'],
             'support.manage' => ['Manage contact requests', 'support'],
             'notifications.templates.manage' => ['Manage in-app notification drafts', 'notifications'],
             'admins.manage' => ['Manage administrators and roles', 'administration'],
@@ -65,7 +67,7 @@ class AdminAccessSeeder extends Seeder
         $roles = [
             'super-admin' => ['Super Admin', array_keys($definitions)],
             'operations-admin' => ['Operations Admin', ['dashboard.view', 'users.view', 'users.profile.view', 'users.update', 'users.suspend', 'reports.review', 'conversations.view', 'calls.view', 'spotlight.view', 'spotlight.calendar.manage', 'spotlight.cancel']],
-            'finance-manager' => ['Finance Manager', ['dashboard.view', 'payments.view', 'payments.refund', 'payments.reconcile', 'calls.view', 'wallets.view', 'wallets.adjust', 'coin_packages.manage', 'host_plans.manage', 'coin_revenue.manage', 'withdrawals.review', 'withdrawals.approve', 'withdrawals.execute', 'audit_logs.view', 'spotlight.view', 'spotlight.analytics.view', 'spotlight.settings.manage', 'spotlight.calendar.manage', 'spotlight.cancel', 'spotlight.refund']],
+            'finance-manager' => ['Finance Manager', ['dashboard.view', 'payments.view', 'payments.refund', 'payments.reconcile', 'calls.view', 'wallets.view', 'wallets.adjust', 'coin_packages.manage', 'host_plans.manage', 'coin_revenue.manage', 'withdrawals.review', 'withdrawals.approve', 'withdrawals.execute', 'gifts.view', 'gifts.settings.manage', 'audit_logs.view', 'spotlight.view', 'spotlight.analytics.view', 'spotlight.settings.manage', 'spotlight.calendar.manage', 'spotlight.cancel', 'spotlight.refund']],
             'customer-support' => ['Customer Support', ['dashboard.view', 'users.view', 'users.contact.view', 'conversations.view', 'support.manage']],
             'content-moderator' => ['Content Moderator', ['dashboard.view', 'users.view', 'users.suspend', 'users.profile.moderate', 'stories.view', 'stories.approve', 'stories.reject', 'stories.remove', 'stories.moderate', 'reports.review', 'audit_logs.view', 'conversations.view']],
             'analytics-viewer' => ['Analytics Viewer', ['dashboard.view']],

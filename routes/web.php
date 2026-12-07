@@ -11,6 +11,7 @@ use App\Http\Controllers\Admin\CoinPurchaseController;
 use App\Http\Controllers\Admin\CoinRevenueController;
 use App\Http\Controllers\Admin\ContactRequestController;
 use App\Http\Controllers\Admin\DashboardController;
+use App\Http\Controllers\Admin\GiftController;
 use App\Http\Controllers\Admin\HostCallPlanController;
 use App\Http\Controllers\Admin\NotificationCampaignController;
 use App\Http\Controllers\Admin\NotificationTemplateController;
@@ -192,6 +193,11 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
         Route::middleware('admin.permission:calls.view')->prefix('calls')->name('calls.')->group(function (): void {
             Route::get('/', [CallSessionController::class, 'index'])->name('index');
             Route::get('/{call}', [CallSessionController::class, 'show'])->whereNumber('call')->name('show');
+        });
+        Route::middleware('admin.permission:gifts.view')->prefix('gifts')->name('gifts.')->group(function (): void {
+            Route::get('/', [GiftController::class, 'index'])->name('index');
+            Route::post('/export', [GiftController::class, 'export'])->middleware(['admin.permission:exports.create', 'throttle:10,1', 'admin.mfa.recent'])->name('export');
+            Route::patch('/settings', [GiftController::class, 'updateSettings'])->middleware(['admin.permission:gifts.settings.manage', 'throttle:10,1,admin-gift-settings', 'admin.mfa.recent'])->name('settings');
         });
         Route::middleware('admin.permission:admins.manage')->group(function (): void {
             Route::get('/administrators', [AdminManagementController::class, 'index'])->name('administrators.index');

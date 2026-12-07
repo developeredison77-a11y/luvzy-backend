@@ -1,5 +1,5 @@
 import { Link, router, usePage } from '@inertiajs/react';
-import { BanknoteArrowDown, Bell, BellRing, Camera, ClipboardList, Coins, FileWarning, LayoutDashboard, LayoutGrid, KeyRound, LogOut, Menu, Moon, Search, Settings, Shield, UserRound, Users, WalletCards, type LucideIcon, X, BadgeDollarSign, Sparkles, PhoneCall, ReceiptText, Mail, Webhook } from 'lucide-react';
+import { BanknoteArrowDown, Bell, BellRing, Camera, ClipboardList, Coins, FileWarning, LayoutDashboard, LayoutGrid, KeyRound, LogOut, Menu, Moon, Search, Settings, Shield, UserRound, Users, WalletCards, type LucideIcon, X, BadgeDollarSign, Sparkles, PhoneCall, ReceiptText, Mail, Webhook, Gift } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import FlashToast from '@/components/admin/FlashToast';
 import type { SharedPageProps } from '@/types/admin';
@@ -30,6 +30,7 @@ const navigationGroups: NavigationGroup[] = [
         { label: 'Coin Purchases', href: '/admin/payments', Icon: ReceiptText, permission: 'payments.view', notActiveOn: ['/admin/payments/webhooks'] },
         { label: 'Payment Webhooks', href: '/admin/payments/webhooks', Icon: Webhook, permission: 'payments.view' },
         { label: 'Withdrawals', href: '/admin/withdrawals', Icon: BanknoteArrowDown, permission: 'withdrawals.review', badge: 'withdrawals' },
+        { label: 'Gifts', href: '/admin/gifts', Icon: Gift, permission: 'gifts.view' },
         { label: 'Wallet Ledger', href: '/admin/wallets', Icon: WalletCards, permission: 'wallets.view' },
         { label: 'Coin Packages', href: '/admin/coin-packages', Icon: Coins, permission: 'coin_packages.manage' },
         { label: 'Coin Economy & Revenue', href: '/admin/coin-economy', Icon: BadgeDollarSign, permission: 'coin_revenue.manage' },

@@ -13,7 +13,10 @@ use Carbon\CarbonInterface;
 /** Builds the viewer-specific CallPayload: billing only for the paying caller, earnings only for the host. */
 final class CallPayloadBuilder
 {
-    public function __construct(private readonly MemberWalletService $wallets) {}
+    public function __construct(
+        private readonly MemberWalletService $wallets,
+        private readonly GiftDailyCapService $giftCaps,
+    ) {}
 
     /** @return array<string,mixed> */
     public function make(CallSession $call, User $viewer, ?int $callerBalance = null): array
@@ -119,8 +122,19 @@ final class CallPayloadBuilder
             $call->loadMissing('caller');
             $balance = $callerBalance ?? $this->wallets->balance((int) $call->caller_id);
             $reserve = (int) config('call_gifts.reserve_coins');
-            $max = max(0, $balance - $reserve);
-            if ($call->caller?->coin_spending_paused_at !== null || $max < $min) {
+            // A plain (non-locking) read: the numbers are advice, the gift transaction enforces them.
+            $allowance = $this->giftCaps->allowance((int) $call->caller_id, (int) $call->callee_id);
+            $paused = $call->caller?->coin_spending_paused_at !== null;
+            $byBalance = max(0, $balance - $reserve);
+            $max = min($byBalance, $allowance->senderRemaining, $allowance->pairRemaining);
+            // The constraint that sets max_sendable; a tie goes paused > balance > daily_cap > pair_cap.
+            $limit = match (true) {
+                $paused => 'paused',
+                $byBalance === $max => 'balance',
+                $allowance->senderRemaining === $max => 'daily_cap',
+                default => 'pair_cap',
+            };
+            if ($paused || $max < $min) {
                 $max = 0;
             }
 
@@ -130,6 +144,10 @@ final class CallPayloadBuilder
                 'max_sendable' => $max,
                 'reserve_coins' => $reserve,
                 'packages' => $packages,
+                'limit' => $limit,
+                'daily_remaining' => $allowance->senderRemaining,
+                'pair_remaining' => $allowance->pairRemaining,
+                'resets_at' => $allowance->resetsAt->toIso8601String(),
             ];
         }
 
