@@ -108,13 +108,14 @@ final class CallGiftApiTest extends TestCase
             ->assertJsonPath('data.call.gifts.coins_sent', 150)
             ->assertJsonPath('data.call.gift_request', null);
         $this->assertSame(CallGiftRequest::STATUS_ACCEPTED, CallGiftRequest::query()->findOrFail($third)->status);
-        $this->assertSame(250, $this->coinBalance($boy));
+        // 440 - minute 1 (40) - minute 2 prepaid inside the lookahead window (40) - gift (150).
+        $this->assertSame(210, $this->coinBalance($boy));
 
         // A repeat of the accept with the same key is the same gift; a decline of a closed request is 409.
         $this->actingAs($boy)->postJson("/api/v1/calls/{$call->id}/gift-requests/{$third}/accept", ['idempotency_key' => self::KEY])
             ->assertOk()->assertJsonPath('data.gift.coins', 150);
         $this->actingAs($boy)->postJson("/api/v1/calls/{$call->id}/gift-requests/{$third}/decline")->assertStatus(409);
-        $this->assertSame(250, $this->coinBalance($boy));
+        $this->assertSame(210, $this->coinBalance($boy));
     }
 
     public function test_an_amount_out_of_range_is_422_with_limits_and_the_balance_for_the_caller_only(): void

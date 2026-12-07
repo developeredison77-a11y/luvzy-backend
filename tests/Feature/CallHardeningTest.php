@@ -51,14 +51,14 @@ final class CallHardeningTest extends TestCase
         $boy = $this->boy(1000);
         $girl = $this->girl();
         $call = $this->answeredCall($boy, $girl);
-        $this->travelTo($this->t0->copy()->addSeconds(20));
+        $this->travelTo($this->t0->copy()->addSeconds(10)); // before the prepay window opens (+20 s), so only the beat is written
         $this->leaveTestTransaction();
         $attempts = $this->failOnceWithDeadlock('updating');
 
         $this->actingAs($girl)->postJson("/api/v1/calls/{$call->id}/heartbeat")->assertOk()->assertJsonPath('data.call.status', 'ongoing');
 
         $this->assertSame(2, $attempts(), 'the transaction ran twice: one deadlock victim, one retry');
-        $this->assertTrue($call->fresh()->callee_last_seen_at->equalTo($this->t0->copy()->addSeconds(20)));
+        $this->assertTrue($call->fresh()->callee_last_seen_at->equalTo($this->t0->copy()->addSeconds(10)));
     }
 
     public function test_c1_a_deadlock_during_accept_is_retried_and_charges_the_first_minute_exactly_once(): void
@@ -149,7 +149,7 @@ final class CallHardeningTest extends TestCase
 
     // ================================================================== C3 billing precision
 
-    public function test_c3_a_call_answered_at_a_fractional_second_is_not_billed_a_second_minute_at_59_15_seconds(): void
+    public function test_c3_a_call_answered_at_a_fractional_second_prepays_the_next_minute_only_after_the_window_opens(): void
     {
         config(['agora.heartbeat_stale' => 100000]);
         $boy = $this->boy(1000);
@@ -159,27 +159,33 @@ final class CallHardeningTest extends TestCase
         $this->assertSame(850_000, $call->answered_at->micro, 'answered_at keeps its microseconds');
         $this->assertSame(850_000, $call->funded_until->micro);
 
-        // 59.15 s after answering: still minute 1.
-        $this->travelTo($this->t0->copy()->addSeconds(60));
+        // 19.15 s after answering: the 40 s window (60 s - 40 s = 20 s) has not opened.
+        $this->travelTo($this->t0->copy()->addSeconds(20));
         $this->actingAs($boy)->postJson("/api/v1/calls/{$call->id}/heartbeat")->assertOk();
         $this->assertSame(1, $call->fresh()->billed_minutes);
         $this->assertSame(960, $this->coinBalance($boy));
 
-        // Exactly 60.000000 s after answering: minute 2 starts (elapsed >= n x 60 s at the exact boundary).
-        $this->travelTo($this->t0->copy()->addMicroseconds(60_850_000));
+        // Exactly 20.000000 s after answering: elapsed + 40 s is exactly 60 s, which is still minute 1.
+        $this->travelTo($this->t0->copy()->addMicroseconds(20_850_000));
+        $this->actingAs($boy)->postJson("/api/v1/calls/{$call->id}/heartbeat")->assertOk();
+        $this->assertSame(1, $call->fresh()->billed_minutes);
+
+        // One microsecond later minute 2 is prepaid.
+        $this->travelTo($this->t0->copy()->addMicroseconds(20_850_001));
         $this->actingAs($boy)->postJson("/api/v1/calls/{$call->id}/heartbeat")->assertOk();
         $this->assertSame(2, $call->fresh()->billed_minutes);
         $this->assertSame(920, $this->coinBalance($boy));
     }
 
-    public function test_c3_one_microsecond_short_of_the_boundary_is_still_the_same_minute(): void
+    public function test_c3_one_microsecond_short_of_the_prepay_boundary_is_still_the_same_minute(): void
     {
         config(['agora.heartbeat_stale' => 100000]);
         $boy = $this->boy(1000);
         $girl = $this->girl();
+        $this->travelTo($this->t0);
         $call = $this->answeredCall($boy, $girl);
 
-        $this->travelTo($this->t0->copy()->addSeconds(59)->addMicroseconds(999_999));
+        $this->travelTo($this->t0->copy()->addSeconds(19)->addMicroseconds(999_999));
         $this->actingAs($boy)->postJson("/api/v1/calls/{$call->id}/heartbeat")->assertOk();
         $this->assertSame(1, $call->fresh()->billed_minutes);
     }

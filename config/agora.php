@@ -33,6 +33,11 @@ return [
     // Cadence clients should use for POST /api/v1/calls/{call}/heartbeat.
     'heartbeat_interval' => (int) env('CALL_HEARTBEAT_INTERVAL_SECONDS', 15),
 
+    // Paid calls fund the next minute this many seconds before it starts, so the RTC token horizon extends before
+    // Agora's token-will-expire renewal (30 s before expiry). Always clamped to 35..55 and cannot be disabled; empty or
+    // non-numeric means 40. Minutes that never started are refunded when the call ends.
+    'billing_lookahead' => is_numeric($lookahead = env('CALL_BILLING_LOOKAHEAD_SECONDS')) ? (int) $lookahead : 40,
+
     // A participant silent for this many seconds ends an ongoing call with "connection_lost".
     'heartbeat_stale' => (int) env('CALL_HEARTBEAT_STALE_SECONDS', 60),
 ];

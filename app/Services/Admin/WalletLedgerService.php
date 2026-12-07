@@ -7,6 +7,7 @@ namespace App\Services\Admin;
 use App\Models\AdminUser;
 use App\Models\WalletAccount;
 use App\Models\WalletLedgerEntry;
+use App\Services\Calls\CallService;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -52,6 +53,11 @@ final class WalletLedgerService
                     'admin_user_id' => $actor->getKey(),
                     'reason' => $reason,
                 ]);
+                if ($direction === 'credit' && $locked->asset_type === 'coins') {
+                    // Credited coins can fund an ongoing paid call; prepay its next minute and tell the apps after commit.
+                    $creditedUserId = (int) $locked->user_id;
+                    DB::afterCommit(static fn () => app(CallService::class)->refreshCallsAfterCoinsAvailable($creditedUserId));
+                }
 
                 app(AdminAuditService::class)->record(
                     $request,

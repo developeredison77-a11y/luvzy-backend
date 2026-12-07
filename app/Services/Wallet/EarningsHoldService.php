@@ -6,6 +6,7 @@ namespace App\Services\Wallet;
 
 use App\Models\CoinPurchase;
 use App\Models\User;
+use App\Services\Calls\CallService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use RuntimeException;
@@ -168,8 +169,12 @@ final class EarningsHoldService
         $stillDisputed = CoinPurchase::query()->where('user_id', $purchase->user_id)->whereIn('dispute_status', ['open', 'under_review', 'action_required', 'lost'])->exists();
         if (! $stillDisputed) {
             // A pause an administrator set by hand (any other reason) stays until an administrator lifts it.
-            User::query()->whereKey($purchase->user_id)->where('coin_spending_pause_reason', self::CHARGEBACK_PAUSE_REASON)
+            $resumed = User::query()->whereKey($purchase->user_id)->where('coin_spending_pause_reason', self::CHARGEBACK_PAUSE_REASON)
                 ->update(['coin_spending_paused_at' => null, 'coin_spending_pause_reason' => null]);
+            if ($resumed > 0) {
+                $userId = (int) $purchase->user_id;
+                DB::afterCommit(static fn () => app(CallService::class)->refreshCallsAfterCoinsAvailable($userId));
+            }
         }
     }
 

@@ -57,17 +57,19 @@ final class CallBalanceExhaustionTest extends TestCase
     public function test_a_well_funded_minute_also_queues_a_settle_that_charges_the_next_minute(): void
     {
         Queue::fake();
+        config(['agora.heartbeat_stale' => 100000]); // no heartbeats are simulated past 60s
         $boy = $this->boy(200);
         $girl = $this->girl();
         $call = $this->answeredCall($boy, $girl);
 
         $this->actingAs($boy)->getJson("/api/v1/calls/{$call->id}")->assertOk()
             ->assertJsonPath('data.call.billing.low_balance', false);
-        Queue::assertPushed(SettleCallAtFundedHorizon::class, 1);
+        // One job at the horizon and one a lookahead (40s) earlier that prepays the next minute.
+        Queue::assertPushed(SettleCallAtFundedHorizon::class, 2);
 
         // Coins spent elsewhere during the minute: the queued settle still ends the call at the horizon.
         $this->fund($boy, 10);
-        $this->travel(60)->seconds();
+        $this->travel(61)->seconds();
         (new SettleCallAtFundedHorizon($call->id))->handle(app(CallService::class));
         $this->assertSame('insufficient_balance', $call->fresh()->end_reason);
         $this->assertSame(1, $call->fresh()->billed_minutes);
@@ -76,13 +78,14 @@ final class CallBalanceExhaustionTest extends TestCase
     public function test_the_queued_settle_ends_the_call_exactly_at_the_paid_horizon_without_any_client_and_tells_both(): void
     {
         Queue::fake();
+        config(['agora.heartbeat_stale' => 100000]); // no heartbeats are simulated past 60s
         $boy = $this->boy(50);
         $girl = $this->girl();
         $call = $this->answeredCall($boy, $girl);
         $horizon = $call->fresh()->funded_until;
 
         Event::fake([MemberPageUpdated::class]);
-        $this->travel(60)->seconds();
+        $this->travel(61)->seconds(); // minute 2 has started only after 60.000000s
         (new SettleCallAtFundedHorizon($call->id))->handle(app(CallService::class));
 
         $row = $call->fresh();
@@ -119,7 +122,7 @@ final class CallBalanceExhaustionTest extends TestCase
         $this->assertSame(CallSession::STATUS_ONGOING, $row->status);
         $this->assertSame(2, $row->billed_minutes);
         $this->assertSame(30, $this->coinBalance($boy));
-        Queue::assertPushed(SettleCallAtFundedHorizon::class, 2);
+        Queue::assertPushed(SettleCallAtFundedHorizon::class, 4); // two per charged minute
     }
 
     public function test_the_queued_settle_does_nothing_early_or_after_the_call_ended(): void
@@ -145,6 +148,7 @@ final class CallBalanceExhaustionTest extends TestCase
     public function test_seconds_remaining_rounds_up_so_a_countdown_never_reaches_zero_before_the_horizon(): void
     {
         Queue::fake();
+        config(['agora.heartbeat_stale' => 100000]); // no heartbeats are simulated past 60s
         $boy = $this->boy(50);
         $girl = $this->girl();
         $call = $this->answeredCall($boy, $girl);
@@ -154,7 +158,7 @@ final class CallBalanceExhaustionTest extends TestCase
             ->assertJsonPath('data.call.status', 'ongoing')
             ->assertJsonPath('data.call.billing.seconds_remaining', 1);
 
-        $this->travelTo(now()->addMilliseconds(600));
+        $this->travelTo(now()->addMilliseconds(601));
         $this->actingAs($boy)->postJson("/api/v1/calls/{$call->id}/heartbeat")->assertOk()
             ->assertJsonPath('data.call.status', 'ended')
             ->assertJsonPath('data.call.end_reason', 'insufficient_balance');
@@ -239,19 +243,21 @@ final class CallBalanceExhaustionTest extends TestCase
 
         $this->fund($boy, $this->coinBalance($boy) + 80); // two more funded minutes
         $billing = $this->billingFor($boy, $call);
+        // The funded read prepays minute 2 (inside the lookahead window): 61s paid, one more minute still affordable.
         $this->assertSame(121, $billing['talk_seconds_remaining']);
-        $this->assertSame(1, $billing['seconds_remaining']);
+        $this->assertSame(61, $billing['seconds_remaining']);
     }
 
     public function test_the_sweeper_tells_both_participants_when_it_ends_a_call(): void
     {
         Queue::fake();
+        config(['agora.heartbeat_stale' => 100000]); // no heartbeats are simulated past 60s
         $boy = $this->boy(50);
         $girl = $this->girl();
         $call = $this->answeredCall($boy, $girl);
 
         Event::fake([MemberPageUpdated::class]);
-        $this->travel(60)->seconds();
+        $this->travel(61)->seconds();
         $totals = app(CallService::class)->sweep();
 
         $this->assertSame(1, $totals['ended']);

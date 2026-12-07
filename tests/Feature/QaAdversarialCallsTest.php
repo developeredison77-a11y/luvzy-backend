@@ -213,7 +213,7 @@ final class QaAdversarialCallsTest extends TestCase
 
         $this->actingAs($girl)->postJson("/api/v1/calls/{$id}/accept")->assertOk();
         $this->postJson("/api/v1/calls/{$id}/accept")->assertOk()->assertJsonPath('data.call.status', 'ongoing');
-        $this->travelTo($this->t0->copy()->addSeconds(20));
+        $this->travelTo($this->t0->copy()->addSeconds(10)); // before the prepay window opens at 20s
         $this->postJson("/api/v1/calls/{$id}/accept")->assertOk();
 
         $call = CallSession::query()->findOrFail($id);
@@ -296,7 +296,7 @@ final class QaAdversarialCallsTest extends TestCase
 
     // ================================================================== billing arithmetic
 
-    public function test_heartbeat_billing_is_exact_at_59_60_119_and_120_seconds(): void
+    public function test_heartbeat_billing_prepays_exactly_at_the_lookahead_boundaries(): void
     {
         config(['agora.heartbeat_stale' => 100000]);
         $boy = $this->boy(1000);
@@ -305,8 +305,8 @@ final class QaAdversarialCallsTest extends TestCase
         $this->assertEquals($this->t0, $call->answered_at);
         $this->assertSame(1, $call->billed_minutes);
 
-        // [elapsed seconds, expected minutes] with video at 40 coins and 240 paise per minute.
-        foreach ([[59, 1], [60, 2], [119, 2], [120, 3]] as [$elapsed, $minutes]) {
+        // [elapsed seconds, expected minutes]: minute n+1 is prepaid once elapsed + 40s exceeds n x 60s (video: 40 coins, 240 paise).
+        foreach ([[19, 1], [20, 1], [21, 2], [80, 2], [81, 3]] as [$elapsed, $minutes]) {
             $this->travelTo($this->t0->copy()->addSeconds($elapsed));
             $this->actingAs($boy)->postJson("/api/v1/calls/{$call->id}/heartbeat")->assertOk()
                 ->assertJsonPath('data.call.status', 'ongoing')
@@ -336,7 +336,7 @@ final class QaAdversarialCallsTest extends TestCase
         $girl = $this->girl();
         $call = $this->answeredCall($boy, $girl);
 
-        foreach ([61, 61, 62, 100, 119] as $elapsed) {
+        foreach ([61, 61, 62, 70, 74] as $elapsed) {
             $this->travelTo($this->t0->copy()->addSeconds($elapsed));
             $this->actingAs($boy)->postJson("/api/v1/calls/{$call->id}/heartbeat")->assertOk();
             $this->actingAs($girl)->postJson("/api/v1/calls/{$call->id}/heartbeat")->assertOk();
@@ -418,7 +418,10 @@ final class QaAdversarialCallsTest extends TestCase
         $this->travelTo($this->t0->copy()->addSeconds(119));
         $this->actingAs($boy)->postJson("/api/v1/calls/{$call->id}/heartbeat")->assertOk()->assertJsonPath('data.call.status', 'ongoing');
 
+        // Exactly 120.000000s is still minute 2; the call ends once minute 3 has started and cannot be paid.
         $this->travelTo($this->t0->copy()->addSeconds(120));
+        $this->actingAs($boy)->postJson("/api/v1/calls/{$call->id}/heartbeat")->assertOk()->assertJsonPath('data.call.status', 'ongoing');
+        $this->travelTo($this->t0->copy()->addSeconds(120)->addMillisecond());
         $this->actingAs($boy)->postJson("/api/v1/calls/{$call->id}/heartbeat")->assertOk()->assertJsonPath('data.call.status', 'ended');
         $row = $call->fresh();
         $this->assertSame('insufficient_balance', $row->end_reason);
@@ -455,7 +458,9 @@ final class QaAdversarialCallsTest extends TestCase
         $this->assertSame($ended->ended_by_user_id, $after->ended_by_user_id);
         $this->assertSame($balance, $this->coinBalance($boy));
         $this->assertSame($earned, $this->earningsBalance($girl));
+        // The hang-up charges only the started minute 2 (no prepay, so nothing to refund); later events never charge again.
         $this->assertSame(2, WalletLedgerEntry::query()->where('reference_type', 'call_minute')->count());
+        $this->assertSame(0, WalletLedgerEntry::query()->where('reference_type', 'call_minute_reversal')->count());
     }
 
     public function test_ending_early_never_refunds_the_started_minute_and_ends_never_bill_beyond_it(): void
@@ -515,11 +520,12 @@ final class QaAdversarialCallsTest extends TestCase
         $this->travelTo($this->t0->copy()->addSeconds(600));
         $this->actingAs($boy)->postJson("/api/v1/calls/{$call->id}/heartbeat")->assertOk()->assertJsonPath('data.call.status', 'ended')->assertJsonPath('data.call.end_reason', 'connection_lost');
 
+        // Minute 2 was prepaid at +45 s and had started when staleness was detected, so it is kept; ended_at is the last sign of life.
         $row = $call->fresh();
-        $this->assertSame(1, $row->billed_minutes);
-        $this->assertSame(40, $row->coins_charged);
+        $this->assertSame(2, $row->billed_minutes);
+        $this->assertSame(80, $row->coins_charged);
         $this->assertEquals($this->t0->copy()->addSeconds(45), $row->ended_at);
-        $this->assertSame(960, $this->coinBalance($boy));
+        $this->assertSame(920, $this->coinBalance($boy));
     }
 
     public function test_staleness_threshold_is_strictly_greater_than_sixty_seconds(): void

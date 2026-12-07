@@ -35,6 +35,7 @@ final class CallBalanceExhaustionEdgeTest extends TestCase
     public function test_audio_rate_warns_and_ends_at_the_horizon_with_the_audio_host_share(): void
     {
         Queue::fake();
+        config(['agora.heartbeat_stale' => 100000]); // no heartbeats are simulated past 60s
         $boy = $this->boy(30); // audio 20 coins/min: 10 left after minute one, less than a minute.
         $girl = $this->girl();
         $call = $this->answeredCall($boy, $girl, 'audio');
@@ -46,7 +47,7 @@ final class CallBalanceExhaustionEdgeTest extends TestCase
             ->assertJsonPath('data.call.billing.seconds_remaining', 60);
         Queue::assertPushed(SettleCallAtFundedHorizon::class, fn (SettleCallAtFundedHorizon $job): bool => $job->delay !== null && ! $job->delay->lt($horizon) && $job->delay->lte($horizon->copy()->addSecond()));
 
-        $this->travel(60)->seconds();
+        $this->travel(61)->seconds();
         $this->settle($call->id);
 
         $row = $call->fresh();
@@ -65,8 +66,8 @@ final class CallBalanceExhaustionEdgeTest extends TestCase
         $call = $this->answeredCall($rich, $girl);
         $this->actingAs($rich)->getJson("/api/v1/calls/{$call->id}")->assertOk()
             ->assertJsonPath('data.call.billing.low_balance', false);
-        // Every paid minute queues the settle for its horizon (it charges the next minute or ends the call).
-        Queue::assertPushed(SettleCallAtFundedHorizon::class, 1);
+        // Every paid minute queues two settles: one lookahead before its horizon (prepay) and one at the horizon.
+        Queue::assertPushed(SettleCallAtFundedHorizon::class, 2);
     }
 
     public function test_one_coin_short_of_a_second_minute_is_low(): void
@@ -77,24 +78,26 @@ final class CallBalanceExhaustionEdgeTest extends TestCase
         $call = $this->answeredCall($boy, $girl);
         $this->actingAs($boy)->getJson("/api/v1/calls/{$call->id}")->assertOk()
             ->assertJsonPath('data.call.billing.low_balance', true);
-        Queue::assertPushed(SettleCallAtFundedHorizon::class, 1);
+        Queue::assertPushed(SettleCallAtFundedHorizon::class, 2);
     }
 
-    public function test_settle_one_millisecond_before_the_horizon_does_nothing_and_at_the_horizon_ends(): void
+    public function test_settle_at_the_horizon_instant_does_nothing_and_one_millisecond_after_it_ends(): void
     {
         Queue::fake();
+        config(['agora.heartbeat_stale' => 100000]); // no heartbeats are simulated past 60s
         $boy = $this->boy(50);
         $girl = $this->girl();
         $call = $this->answeredCall($boy, $girl);
         $answered = $call->fresh()->answered_at;
 
-        $this->travelTo($answered->copy()->addSeconds(60)->subMillisecond());
+        // Exactly 60.000000s is still minute 1, and the failed prepay of minute 2 does not end the call.
+        $this->travelTo($answered->copy()->addSeconds(60));
         $this->settle($call->id);
         $this->assertSame(CallSession::STATUS_ONGOING, $call->fresh()->status);
         $this->assertSame(1, $call->fresh()->billed_minutes);
         $this->assertSame(10, $this->coinBalance($boy));
 
-        $this->travelTo($answered->copy()->addSeconds(60));
+        $this->travelTo($answered->copy()->addSeconds(60)->addMillisecond());
         $this->settle($call->id);
         $row = $call->fresh();
         $this->assertSame(CallSession::STATUS_ENDED, $row->status);
@@ -131,7 +134,7 @@ final class CallBalanceExhaustionEdgeTest extends TestCase
         $girl = $this->girl();
         $call = $this->answeredCall($boy, $girl);
 
-        $this->travel(60)->seconds();
+        $this->travel(61)->seconds();
         $this->settle($call->id);
         $first = $call->fresh();
         $this->travel(30)->seconds();

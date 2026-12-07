@@ -196,8 +196,10 @@ the host's messages to a boy are always free and unlimited. A package is `chat_m
   member ends their ringing/ongoing calls after due minutes are settled).
 - `billing` is present only for the paying caller; `earnings` (`{"paise":1200,"amount":"12.00"}`)
   only for the receiving paid host.
-- `low_balance` is true when the caller cannot fund the next minute; `seconds_remaining` counts
-  down to `funded_until`, after which the server ends the call unless the next minute is charged.
+- `low_balance` is true when the caller's balance cannot fund one more minute beyond the minutes already paid
+  (the next minute is prepaid shortly before it starts, so right after a prepay the balance is already net of it).
+  `seconds_remaining` is the paid time left, counting down to `funded_until`; it may exceed 60 inside the
+  prepay window (up to about 115 s at a 55 s lookahead). After `funded_until` the server ends the call unless the next minute was charged.
 - `disconnect_at` / `talk_seconds_remaining` give the true remaining talk time: `funded_until` plus the whole
   further minutes the caller's current balance can fund (`floor(balance / rate)`; 0 extra while coin spending is
   paused). `talk_seconds_remaining` is rounded up like `seconds_remaining`. Both are null unless the call is
@@ -309,11 +311,27 @@ page-update hint: the service announces to both participants itself.
   never picked for random calls; free hosts are unaffected) → plan `audio_coins_per_minute`/`video_coins_per_minute`
   (snapshot at creation, with commission snapshot); otherwise the call is free (`is_billable=false`).
 - Billable calls require balance ≥ one minute to start ringing and to accept.
-- Prepaid per started minute: minute 1 is charged on accept; minute n+1 is charged when
-  `elapsed ≥ n x 60s` (heartbeat or sweeper). Elapsed time is measured with microsecond precision
-  (`answered_at`, `funded_until`, `ended_at` and the last-seen times are `timestamp(6)`), so a 59.15 s call is never
-  billed a second minute and exactly 60.000000 s is. If the caller cannot pay, the call ends at
-  `funded_until` with `insufficient_balance`. Charged minutes are not refunded.
+- Prepaid per started minute, funded one lookahead ahead. Minute 1 is charged on accept. Minute n+1 is prepaid once
+  `elapsed + lookahead > n x 60s` (heartbeat, token renewal, sweeper, or the queued settle job that runs at
+  `funded_until - lookahead`), so a token renewal 30 s before expiry already gets a later expiry and the call is not
+  dropped by Agora's TOKEN_EXPIRE. The lookahead is `CALL_BILLING_LOOKAHEAD_SECONDS` (config
+  `agora.billing_lookahead`, default 40; empty or non-numeric means 40). It cannot be disabled and is always clamped
+  to 35..55 s: below 35 s a call would drop at Agora's token renewal, 30 s before expiry. When a caller of an ongoing
+  call receives coins (top-up, refund) or their coin spending is resumed, the server prepays right after that commit
+  and announces `calls` to both participants, so the app refetches and renews the token.
+- Strict boundary rule: minute n+1 has started only when `elapsed > n x 60s`; exactly 60.000000 s is still minute 1.
+  Elapsed time is measured with microsecond precision (`answered_at`, `funded_until`, `ended_at` and the last-seen
+  times are `timestamp(6)`). If the caller cannot pay a minute that has started, the call ends at `funded_until` with
+  `insufficient_balance`. If only the prepay fails (too few coins), nothing extends and the call runs to
+  `funded_until`, where the token and the job end it.
+- Unstarted-minute refunds: every end of a billable call (hang-up, provider leave, `connection_lost`, ineligible)
+  refunds each prepaid minute that had not started: the caller's coins, the host's earnings (or a receivable when the
+  host already withdrew them) and a `call_minute_reversals` row, exactly once per minute. `/end` and provider leaves
+  never prepay first. A started minute is never refunded. A stale end (`connection_lost`) refunds only minutes that had
+  not started when staleness was detected, so silencing heartbeats cannot reclaim minutes whose media was delivered;
+  `ended_at` still shows the last sign of life.
+- Accepted risk: after a hang-up refund a modified client could keep media until its already-issued token expires
+  (about 40-60 s at most). The Agora channel ban issued when the call ends stops it.
 - Host earnings use the coin value snapshotted when the call was created; a call without a snapshot credits the host 0
   (it never falls back to the current setting).
 - Every top-level call transaction is retried up to 3 times when MySQL aborts it as a deadlock victim, and the

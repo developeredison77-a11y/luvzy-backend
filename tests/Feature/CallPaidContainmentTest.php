@@ -72,11 +72,14 @@ final class CallPaidContainmentTest extends TestCase
         $girl = $this->girl();
         $call = $this->answeredCall($boy, $girl);
         $this->travel(59)->seconds();
+        // The renewal prepays minute 2 (inside the lookahead window), so the token reaches the new funded horizon.
         $rtc = $this->actingAs($boy)->postJson("/api/v1/calls/{$call->id}/token")->assertOk()->json('data.rtc');
+        $call = $call->fresh();
+        $this->assertSame(2, $call->billed_minutes);
         $token = new AccessToken2;
         $this->assertTrue($token->parse($rtc['token']));
         $this->assertTrue($token->verifySignature(self::APP_CERTIFICATE));
-        $this->assertSame(1, $token->expire);
+        $this->assertSame(61, $token->expire);
         $this->assertSame($call->funded_until->timestamp, $token->issueTs + $token->expire);
         $privileges = $token->getServices(ServiceRtc::SERVICE_TYPE)[0]->privileges;
         $this->assertCount(4, $privileges);

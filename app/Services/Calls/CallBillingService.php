@@ -22,8 +22,9 @@ use Throwable;
 /**
  * Prepaid per-started-minute billing for ongoing calls.
  *
- * Minute 1 is charged on accept; minute n+1 is charged once elapsed time since answer reaches n x 60s.
- * Every charge debits the caller's coin wallet and credits the host's earnings wallet with ledger keys derived
+ * Minute 1 is charged on accept. Minute n+1 starts once elapsed time since answer exceeds n x 60s, and is funded up to
+ * `agora.billing_lookahead` seconds (default 40, always 35..55) before that, so the RTC token horizon extends before Agora's renewal.
+ * A prepaid minute that never started is refunded when the call ends. Every charge debits the caller's coin wallet and credits the host's earnings wallet with ledger keys derived
  * from the call id and minute number, so replays, retries and concurrent sweeps can never double charge.
  */
 final class CallBillingService
@@ -36,13 +37,15 @@ final class CallBillingService
 
     /**
      * Apply connection staleness and bill every minute that has started, under a row lock.
-     * Ends the call when the caller cannot fund the next minute or a participant went silent.
+     * Ends the call when the caller cannot fund a started minute or a participant went silent. Unless $fundAhead is
+     * false (or the call is stale), the next minute is also prepaid once it is within the lookahead window; failing to
+     * prepay never ends the call, which stays paid until funded_until.
      */
-    public function settle(CallSession $call, ?CarbonInterface $now = null): CallSession
+    public function settle(CallSession $call, ?CarbonInterface $now = null, bool $fundAhead = true): CallSession
     {
         $now = ($now ?? now())->toImmutable();
 
-        return DB::transaction(function () use ($call, $now): CallSession {
+        return DB::transaction(function () use ($call, $now, $fundAhead): CallSession {
             $locked = $this->lockParticipantsAndCall((int) $call->getKey());
             if ($locked->status !== CallSession::STATUS_ONGOING || $locked->answered_at === null) {
                 return $locked;
@@ -58,18 +61,25 @@ final class CallBillingService
             }
 
             if ($locked->is_billable) {
-                // Microsecond precision: minute n+1 is due only once elapsed >= n x 60 s exactly; 59.15 s is still minute 1.
-                $elapsedMicro = $this->microseconds($effective) - $this->microseconds($locked->answered_at);
-                $due = intdiv(max(0, $elapsedMicro), 60_000_000) + 1;
-                while ($locked->billed_minutes < $due) {
+                // Microsecond precision: minute n+1 has started only once elapsed > n x 60 s; exactly 60.000000 s is still minute 1.
+                $elapsedMicro = max(0, $this->microseconds($effective) - $this->microseconds($locked->answered_at));
+                $required = $this->ceilMinutes($elapsedMicro);
+                $target = ($staleAt === null && $fundAhead) ? $this->ceilMinutes($elapsedMicro + $this->lookaheadMicro()) : $required;
+                while ($locked->billed_minutes < $target) {
                     if (! $this->chargeMinute($locked, $locked->billed_minutes + 1)) {
-                        return $this->finish($locked, CallSession::STATUS_ENDED, 'insufficient_balance', $locked->funded_until ?? $effective, null);
+                        if ($locked->billed_minutes < $required) {
+                            return $this->finish($locked, CallSession::STATUS_ENDED, 'insufficient_balance', $locked->funded_until ?? $effective, null);
+                        }
+                        // Only the prepaid look-ahead failed: the call stays paid until funded_until, where the token and job end it.
+                        break;
                     }
                 }
             }
 
             if ($staleAt !== null) {
-                return $this->finish($locked, CallSession::STATUS_ENDED, 'connection_lost', $effective, null);
+                // ended_at shows the last sign of life; refunds cover only minutes not started when staleness was detected,
+                // so a caller who silences heartbeats on purpose cannot get back minutes whose media was delivered.
+                return $this->finish($locked, CallSession::STATUS_ENDED, 'connection_lost', $effective, null, $now);
             }
 
             return $locked;
@@ -137,8 +147,8 @@ final class CallBillingService
     /**
      * Settle the call on the server exactly when this paid minute runs out: it charges the next minute, or ends the call
      * at once when the caller cannot pay (even if the coins were spent elsewhere meanwhile and neither app checks in:
-     * closed tab, frozen or modified client). Queued after commit; a queue outage only loses this backstop (heartbeats,
-     * the sweeper and token expiry remain).
+     * closed tab, frozen or modified client). A second job runs one lookahead earlier to prepay the next minute. Queued
+     * after commit; a queue outage only loses this backstop (heartbeats, the sweeper and token expiry remain).
      */
     private function scheduleSettleAtHorizon(CallSession $call): void
     {
@@ -150,11 +160,22 @@ final class CallBillingService
         // Queue delays are whole seconds (rounded down), so round up: the job must never run before the paid time is over.
         $at = CarbonImmutable::instance($call->funded_until);
         $at = $at->micro > 0 ? $at->addSecond()->startOfSecond() : $at;
-        DB::afterCommit(static function () use ($callId, $at): void {
-            try {
-                SettleCallAtFundedHorizon::dispatch($callId)->delay($at);
-            } catch (Throwable $exception) {
-                Log::error('Call end at paid horizon could not be queued.', ['call_id' => $callId, 'exception' => $exception::class]);
+        $times = [$at];
+
+        // Rounded up to the next second so the prepay job never fires before the window opens.
+        $early = CarbonImmutable::instance($call->funded_until)->subSeconds(intdiv($this->lookaheadMicro(), 1_000_000));
+        $early = $early->micro > 0 ? $early->addSecond()->startOfSecond() : $early;
+        if ($early->isFuture()) {
+            $times[] = $early;
+        }
+
+        DB::afterCommit(static function () use ($callId, $times): void {
+            foreach ($times as $time) {
+                try {
+                    SettleCallAtFundedHorizon::dispatch($callId)->delay($time);
+                } catch (Throwable $exception) {
+                    Log::error('Call end at paid horizon could not be queued.', ['call_id' => $callId, 'exception' => $exception::class]);
+                }
             }
         });
     }
@@ -164,30 +185,47 @@ final class CallBillingService
      */
     public function reconcileProviderLeave(CallSession $call, CarbonInterface $leftAt): void
     {
-        if (! $call->is_billable || $call->answered_at === null || $call->caller_id === null || $call->callee_id === null) {
+        if (! $call->is_billable || $call->answered_at === null || $call->caller_id === null) {
             return;
         }
         // Agora reports whole seconds. Use the end of that second to avoid refunding a minute
         // which may already have started inside the same reported second.
-        $latestPossibleLeave = CarbonImmutable::instance($leftAt)->endOfSecond();
-        $elapsed = max(0, $this->microseconds($latestPossibleLeave) - $this->microseconds($call->answered_at));
-        $due = intdiv($elapsed, 60_000_000) + 1;
+        $this->reverseUnstartedMinutes($call, CarbonImmutable::instance($leftAt)->endOfSecond());
+    }
+
+    /**
+     * Refund every prepaid minute that had not started at $through (the latest possible end of the call).
+     * Caller holds the participants and call row locks. Ledger entries are append-only; each reversed minute is unique.
+     */
+    public function reverseUnstartedMinutes(CallSession $call, CarbonInterface $through): void
+    {
+        // Without a caller there is nobody to refund. A deleted host (callee_id null) only skips the host recovery.
+        if ($call->answered_at === null || $call->caller_id === null) {
+            return;
+        }
+        $due = $this->ceilMinutes($this->microseconds($through) - $this->microseconds($call->answered_at));
         if ($due >= $call->billed_minutes) {
             return;
         }
 
         $callerWallet = $this->wallets->coinWallet((int) $call->caller_id, true);
-        $hostWallet = $this->wallets->earningsWallet((int) $call->callee_id, true);
+        $hostWallet = $call->callee_id !== null ? $this->wallets->earningsWallet((int) $call->callee_id, true) : null;
         for ($minute = (int) $call->billed_minutes; $minute > $due; $minute--) {
             $key = "call:{$call->getKey()}:minute:{$minute}";
-            $charge = WalletLedgerEntry::query()->where('idempotency_key', $key)->firstOrFail();
+            $charge = WalletLedgerEntry::query()->where('idempotency_key', $key)->first();
+            if ($charge === null) {
+                // Never block the terminal transition: keep this minute (and the earlier ones) as billed.
+                Log::warning('Call minute charge row is missing; the minute is not reversed.', ['call_id' => $call->getKey(), 'minute' => $minute]);
+                $due = $minute;
+                break;
+            }
             $earning = WalletLedgerEntry::query()->where('idempotency_key', $key.':earning')->first();
             $coins = (int) $charge->units;
             $paise = (int) ($earning?->units ?? 0);
-            $recoverNow = min($paise, app(CallEarningsReceivableService::class)->recoverable($hostWallet));
-            $receivable = $paise - $recoverNow;
+            $recoverNow = $hostWallet === null ? 0 : min($paise, app(CallEarningsReceivableService::class)->recoverable($hostWallet));
+            $receivable = $hostWallet === null ? 0 : $paise - $recoverNow;
             $this->wallets->credit($callerWallet, $coins, $key.':reversal', 'call_minute_reversal', (string) $call->getKey(), "Refund for unstarted call minute {$minute}.");
-            if ($recoverNow > 0) {
+            if ($hostWallet !== null && $recoverNow > 0) {
                 $this->wallets->debit($hostWallet, $recoverNow, $key.':earning:reversal', 'call_earning_recovery', (string) $call->getKey(), "Recovery of unearned call minute {$minute}.");
             }
             DB::table('call_minute_reversals')->insert([
@@ -204,7 +242,7 @@ final class CallBillingService
     }
 
     /** Move a call to a terminal state. A billable call never ends beyond its funded horizon. */
-    public function finish(CallSession $call, string $status, ?string $reason, CarbonInterface $endedAt, ?int $endedByUserId): CallSession
+    public function finish(CallSession $call, string $status, ?string $reason, CarbonInterface $endedAt, ?int $endedByUserId, ?CarbonInterface $billedThrough = null): CallSession
     {
         $endedAt = CarbonImmutable::instance($endedAt);
         if ($call->answered_at !== null && $endedAt->lt($call->answered_at)) {
@@ -212,6 +250,11 @@ final class CallBillingService
         }
         if ($call->is_billable && $call->funded_until !== null && $endedAt->gt($call->funded_until)) {
             $endedAt = $call->funded_until;
+        }
+
+        // Prepaid minutes that never started are refunded; the caller pays only for started minutes.
+        if ($call->is_billable && $call->answered_at !== null && $call->caller_id !== null && (int) $call->billed_minutes > 0) {
+            $this->reverseUnstartedMinutes($call, $billedThrough ?? $endedAt);
         }
 
         $call->forceFill([
@@ -274,6 +317,24 @@ final class CallBillingService
         usort($stale, fn (CarbonInterface $a, CarbonInterface $b): int => $this->microseconds($a) <=> $this->microseconds($b));
 
         return CarbonImmutable::instance($stale[0]);
+    }
+
+    /** Started minutes after $micro microseconds: minute n+1 starts only after n x 60 s, so exactly 60 s is still minute 1. */
+    private function ceilMinutes(int $micro): int
+    {
+        return max(1, intdiv(max(0, $micro) + 59_999_999, 60_000_000));
+    }
+
+    /** Always 35..55 s: the app renews its token 30 s before expiry, so a smaller (or zero) lookahead would drop calls. */
+    private static function clampLookahead(int $seconds): int
+    {
+        return max(35, min(55, $seconds));
+    }
+
+    /** Seconds before a minute starts at which it is prepaid, in microseconds (35..55 s). */
+    private function lookaheadMicro(): int
+    {
+        return self::clampLookahead((int) config('agora.billing_lookahead', 40)) * 1_000_000;
     }
 
     private function microseconds(CarbonInterface $moment): int

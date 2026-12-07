@@ -228,7 +228,8 @@ final class CallPayloadBuilder
     }
 
     /**
-     * `seconds_remaining` is the rest of the current paid minute. `disconnect_at` / `talk_seconds_remaining` add the
+     * `seconds_remaining` is the paid time left; it may exceed 60 inside the billing lookahead window (the next minute is
+     * prepaid shortly before it starts). `disconnect_at` / `talk_seconds_remaining` add the
      * whole further minutes the caller's current balance can still fund (none while coin spending is paused); both
      * are null unless the call is ongoing with a funded horizon. Informational only: charging is unchanged.
      *

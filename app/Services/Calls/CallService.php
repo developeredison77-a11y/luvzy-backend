@@ -253,7 +253,7 @@ final class CallService
         $this->assertParticipant($user, $call);
 
         return DB::transaction(function () use ($user, $call, $reason): CallSession {
-            $locked = $this->applyTimeouts((int) $call->getKey());
+            $locked = $this->applyTimeouts((int) $call->getKey(), null, false);
             $isCaller = (int) $locked->caller_id === (int) $user->getKey();
 
             if ($locked->status === CallSession::STATUS_RINGING) {
@@ -286,7 +286,7 @@ final class CallService
 
                 DB::transaction(function () use ($call, $ids, $reason): void {
                     User::query()->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get(['id']);
-                    $locked = $this->applyTimeouts((int) $call->getKey());
+                    $locked = $this->applyTimeouts((int) $call->getKey(), null, false);
 
                     if ($locked->status === CallSession::STATUS_RINGING) {
                         $this->billing->finish($locked, CallSession::STATUS_FAILED, $reason, now(), null);
@@ -366,8 +366,8 @@ final class CallService
         }
 
         // Locks the call, then judges the ring timeout and the connection staleness as of $leftAt (so minutes
-        // started after the leave are not billed). It may already have ended the call.
-        $locked = $this->applyTimeouts((int) $known->getKey(), $leftAt);
+        // started after the leave are not billed). It may already have ended the call. A leave never prepays a minute.
+        $locked = $this->applyTimeouts((int) $known->getKey(), $leftAt, false);
 
         // A trusted leave may arrive after a horizon job or terminal transition. Apply the earlier
         // event once, under the same locks used by charging, including when the call already ended.
@@ -396,11 +396,11 @@ final class CallService
                 $leftAt = CarbonImmutable::instance($locked->answered_at);
             }
 
-            $this->billing->reconcileProviderLeave($locked, $leftAt);
+            $billedThrough = $leftAt->endOfSecond();
 
             return $reason === self::LEAVE_NORMAL
-                ? $this->billing->finish($locked, CallSession::STATUS_ENDED, 'hangup', $leftAt, $uid)
-                : $this->billing->finish($locked, CallSession::STATUS_ENDED, 'connection_lost', $leftAt, null);
+                ? $this->billing->finish($locked, CallSession::STATUS_ENDED, 'hangup', $leftAt, $uid, $billedThrough)
+                : $this->billing->finish($locked, CallSession::STATUS_ENDED, 'connection_lost', $leftAt, null, $billedThrough);
         }
 
         if ($locked->status === CallSession::STATUS_RINGING && $reason === self::LEAVE_NORMAL && $uid === (int) $locked->caller_id) {
@@ -535,6 +535,30 @@ final class CallService
                 $this->announceChange($ids);
             }
         }, attempts: self::TRANSACTION_ATTEMPTS);
+    }
+
+    /**
+     * A member just received coins or may spend them again (top-up, refund, unpause). When they are the caller of an
+     * ongoing billable call, prepay its next minute if now possible and tell both open apps to refresh, so the app
+     * renews the RTC token and sees the later funded_until. Runs after the triggering transaction committed, in its
+     * own transaction (participants then call, as everywhere), and never fails the caller.
+     */
+    public function refreshCallsAfterCoinsAvailable(int $userId): void
+    {
+        try {
+            $ids = CallSession::query()->where('status', CallSession::STATUS_ONGOING)->where('is_billable', true)
+                ->where('caller_id', $userId)->orderBy('id')->pluck('id');
+            foreach ($ids as $id) {
+                $known = CallSession::query()->find($id, ['id', 'caller_id', 'callee_id', 'status']);
+                if ($known === null) {
+                    continue;
+                }
+                DB::transaction(fn (): CallSession => $this->applyTimeouts((int) $id), attempts: self::TRANSACTION_ATTEMPTS);
+                $this->announceChange($this->participantIds($known));
+            }
+        } catch (Throwable $exception) {
+            Log::error('Call refresh after coins became available failed.', ['user_id' => $userId, 'exception' => $exception::class]);
+        }
     }
 
     /**
@@ -895,7 +919,7 @@ final class CallService
     }
 
     /** Lock participants and the call, then apply timeout and billing. Call inside a transaction. */
-    private function applyTimeouts(int $id, ?CarbonInterface $now = null): CallSession
+    private function applyTimeouts(int $id, ?CarbonInterface $now = null, bool $fundAhead = true): CallSession
     {
         $now = ($now ?? now())->toImmutable();
         $call = $this->billing->lockParticipantsAndCall($id);
@@ -908,7 +932,7 @@ final class CallService
                 return $this->billing->finish($call, CallSession::STATUS_ENDED, 'connection_lost', $now, null);
             }
 
-            return $this->billing->settle($call, $now);
+            return $this->billing->settle($call, $now, $fundAhead);
         }
 
         return $call;

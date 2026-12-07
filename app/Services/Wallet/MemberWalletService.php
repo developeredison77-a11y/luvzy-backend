@@ -7,6 +7,7 @@ namespace App\Services\Wallet;
 use App\Models\User;
 use App\Models\WalletAccount;
 use App\Models\WalletLedgerEntry;
+use App\Services\Calls\CallService;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -119,6 +120,15 @@ final class MemberWalletService
                 $next = $direction === 'credit' ? $balance + $units : $balance - $units;
                 $locked->forceFill(['balance_units' => $next])->save();
                 $wallet->setRawAttributes($locked->getAttributes(), true);
+
+                // New coins may let an ongoing call fund its next minute: refresh it once this credit has committed.
+                // Call-owned postings (minute refunds, gifts) happen inside the call's own transactions and are skipped.
+                if ($direction === 'credit' && $locked->asset_type === self::COINS && ! str_starts_with($referenceType, 'call')) {
+                    $userId = (int) $locked->user_id;
+                    DB::afterCommit(static function () use ($userId): void {
+                        app(CallService::class)->refreshCallsAfterCoinsAvailable($userId);
+                    });
+                }
 
                 return WalletLedgerEntry::query()->create([
                     'wallet_account_id' => $locked->getKey(),

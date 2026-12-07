@@ -564,6 +564,10 @@ final class UserController extends Controller
                 : ['coin_spending_paused_at' => null, 'coin_spending_pause_reason' => null])->save();
             $audit->record($request, $pause ? 'users.coin_spending_paused' : 'users.coin_spending_resumed', 'succeeded', $request->user('admin'), User::class, $locked->getKey(), $validated['reason'], $before, ['coin_spending_paused_at' => $locked->coin_spending_paused_at?->toISOString()]);
             event(new MemberPageUpdated((int) $locked->getKey(), ['wallet', 'chat']));
+            if (! $pause) {
+                $resumedId = (int) $locked->getKey();
+                DB::afterCommit(static fn () => app(CallService::class)->refreshCallsAfterCoinsAvailable($resumedId));
+            }
         });
 
         return back()->with('success', $pause ? 'Coin spending paused and recorded.' : 'Coin spending resumed and recorded.');

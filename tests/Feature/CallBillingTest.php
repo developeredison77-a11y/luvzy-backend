@@ -36,11 +36,11 @@ final class CallBillingTest extends TestCase
         $this->assertSame(160, $this->coinBalance($boy));
         $this->assertSame(240, $this->earningsBalance($girl));
 
-        $this->travel(59)->seconds();
+        $this->travel(14)->seconds();
         $this->beat($boy, $girl, $call);
-        $this->assertSame(1, $call->fresh()->billed_minutes, 'Minute 2 is not due before 60s have elapsed.');
+        $this->assertSame(1, $call->fresh()->billed_minutes, 'Minute 2 is not prepaid before the 40s lookahead window opens.');
 
-        $this->travel(1)->seconds();
+        $this->travel(46)->seconds();
         $this->actingAs($boy)->postJson("/api/v1/calls/{$call->id}/heartbeat")->assertOk()
             ->assertJsonPath('data.call.billed_minutes', 2)
             ->assertJsonPath('data.call.coins_charged', 80)
@@ -177,7 +177,8 @@ final class CallBillingTest extends TestCase
             ->assertJsonPath('data.call.billing.low_balance', true)
             ->assertJsonPath('data.call.billing.seconds_remaining', 40);
 
-        $this->fund($boy, 40);
+        // 110 coins: minute 2 is prepaid at once (inside the window) and 70 coins still cover another minute.
+        $this->fund($boy, 80);
         $this->actingAs($boy)->getJson("/api/v1/calls/{$call->id}")->assertOk()
             ->assertJsonPath('data.call.billing.low_balance', false);
         $this->actingAs($girl)->getJson("/api/v1/calls/{$call->id}")->assertOk()->assertJsonPath('data.call.billing', null);
@@ -206,9 +207,11 @@ final class CallBillingTest extends TestCase
 
         $row = $call->fresh();
         $this->assertSame($answeredAt + 70, $row->ended_at->timestamp);
-        $this->assertSame(2, $row->billed_minutes, 'Minutes after the connection was lost are not billed.');
-        $this->assertSame(500 - 80, $this->coinBalance($boy));
-        $this->assertSame(480, $this->earningsBalance($girl));
+        // The caller's own beat at +85 s prepaid minute 3 while the host was not yet stale; it had started (+120 s) when
+        // staleness was detected at +131 s, so it is kept. Nothing is charged for time after the last sign of life.
+        $this->assertSame(3, $row->billed_minutes);
+        $this->assertSame(500 - 120, $this->coinBalance($boy));
+        $this->assertSame(720, $this->earningsBalance($girl));
     }
 
     public function test_a_silent_call_bills_only_minutes_started_before_the_last_seen_time(): void
