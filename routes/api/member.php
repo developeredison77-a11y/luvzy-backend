@@ -90,6 +90,8 @@ Route::middleware(['auth:sanctum', 'member.active', 'member.last-seen', 'member.
         Route::get('/random-call-profiles/{profileKey}/photo', [HomeController::class, 'randomCallProfilePhoto'])->withoutMiddleware('throttle:api')->middleware('throttle:member-media')->name('random-call-profile-photo');
         Route::get('/profiles/{member}', [HomeController::class, 'profile'])->where('member', '[A-Za-z0-9-]{1,80}')->name('profile');
         Route::patch('/presence', [HomeController::class, 'presence'])->name('presence');
+        // Each change refreshes every online boy's pages, so keep the rate low (a person flips a few switches at most).
+        Route::patch('/communication', [HomeController::class, 'updateCommunication'])->middleware('throttle:20,1,communication')->name('communication.update');
         Route::patch('/profile', [HomeController::class, 'updateProfile'])->name('profile.update');
         Route::get('/profile/photo/status', [ProfileImageController::class, 'status'])->name('profile.photo.status');
         Route::post('/profile/photo', [ProfileImageController::class, 'store'])->middleware('throttle:6,1,profile-photo')->name('profile.photo.store');

@@ -98,13 +98,21 @@ export default function UserEdit({ user, filters }: Props) {
         setConfirming(true);
     };
     const sendChanges = () => {
-        form.transform((data) => ({
-            ...data,
-            ...(!user.canManageContact ? { phone_number: undefined } : {}),
-            // Sent only when changed, so saving other details never moves the member.
-            display_position: data.display_position.trim() !== '' && data.display_position !== String(user.displayPosition) ? data.display_position.trim() : undefined,
-            _method: 'patch',
-        }));
+        form.transform((data) => {
+            // Sent only when changed, so a stale form never overwrites a switch the member turned since the page loaded.
+            // The keys are left out entirely: multipart turns `undefined` into an empty value.
+            const { video_call_enabled, audio_call_enabled, chat_enabled, ...rest } = data;
+            return {
+                ...rest,
+                ...(!user.canManageContact ? { phone_number: undefined } : {}),
+                // Sent only when changed, so saving other details never moves the member.
+                display_position: data.display_position.trim() !== '' && data.display_position !== String(user.displayPosition) ? data.display_position.trim() : undefined,
+                ...(video_call_enabled !== user.videoCallEnabled ? { video_call_enabled } : {}),
+                ...(audio_call_enabled !== user.audioCallEnabled ? { audio_call_enabled } : {}),
+                ...(chat_enabled !== user.chatEnabled ? { chat_enabled } : {}),
+                _method: 'patch',
+            };
+        });
         form.post(`/admin/users/${user.id}`, { preserveScroll: true, forceFormData: true, onSuccess: () => setConfirming(false), onError: () => setConfirming(false) });
     };
     const changedFields = (() => {
@@ -156,6 +164,7 @@ export default function UserEdit({ user, filters }: Props) {
                         <RateAvailabilityToggle label="Audio calls" enabled={form.data.audio_call_enabled} error={form.errors.audio_call_enabled} onChange={(enabled) => form.setData('audio_call_enabled', enabled)} />
                         <RateAvailabilityToggle label="Chat" enabled={form.data.chat_enabled} error={form.errors.chat_enabled} onChange={(enabled) => form.setData('chat_enabled', enabled)} />
                     </div>
+                    {(form.errors as Record<string, string | undefined>).communication && <span role="alert" className="mt-2 block break-words text-xs text-rose-700">{(form.errors as Record<string, string | undefined>).communication}</span>}
                 </AdminDetailSection>
 
                 <AdminDetailSection title="Contact information" description="New phone numbers must be verified by the user." icon={<PhoneCall aria-hidden="true" className="size-4" />}>

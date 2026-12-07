@@ -20,15 +20,29 @@ final class UpdateUserRequest extends FormRequest
             && (! $this->exists('phone_number') || $admin->hasPermission('users.contact.view'));
     }
 
+    /** Multipart forms send an omitted switch as an empty value (null after ConvertEmptyStringsToNull): treat it as not sent. */
+    protected function prepareForValidation(): void
+    {
+        foreach (['video_call_enabled', 'audio_call_enabled', 'chat_enabled'] as $flag) {
+            if ($this->exists($flag) && ($this->input($flag) === null || $this->input($flag) === '')) {
+                $this->request->remove($flag);
+                if ($this->isJson()) {
+                    $this->json()->remove($flag);
+                }
+            }
+        }
+    }
+
     public function rules(): array
     {
         return [
             'name' => ['required', 'string', 'max:255'],
             'phone_number' => ['sometimes', 'nullable', 'string', 'regex:/^\\+91[6-9]\\d{9}$/', Rule::unique('users', 'phone_number')->ignore($this->route('user')?->id)],
             'host_call_plan_id' => ['sometimes', 'nullable', 'integer', Rule::exists('host_call_plans', 'id')->whereNull('deleted_at')],
-            'video_call_enabled' => ['required', 'boolean'],
-            'audio_call_enabled' => ['required', 'boolean'],
-            'chat_enabled' => ['required', 'boolean'],
+            // Optional: the form sends a switch only when the admin changed it, so a stale form never overwrites the member's own choice.
+            'video_call_enabled' => ['sometimes', 'boolean'],
+            'audio_call_enabled' => ['sometimes', 'boolean'],
+            'chat_enabled' => ['sometimes', 'boolean'],
             'is_paid_host' => ['sometimes', 'boolean'],
             'account_type' => ['sometimes', 'nullable', 'string', 'max:24'],
             'date_of_birth' => ['sometimes', 'nullable', 'date', 'before_or_equal:today'],

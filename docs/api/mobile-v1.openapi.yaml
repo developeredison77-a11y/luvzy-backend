@@ -1671,6 +1671,40 @@ paths:
       externalDocs:
         description: 'Payload details'
         url: ../stories-api.md
+  /home/communication:
+    patch:
+      tags:
+        - Home
+      operationId: api_website_home_communication_update
+      summary: 'Home communication update'
+      description: 'Handled by `HomeController@updateCommunication`. Website twin: `/api/v1/home/communication`.'
+      x-route-name: mobile.api.website.home.communication.update
+      x-rate-limit:
+        - api
+        - '20,1,communication'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../stories-api.md
   /home/explore:
     get:
       tags:

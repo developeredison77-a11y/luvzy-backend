@@ -116,6 +116,37 @@ class User extends Authenticatable implements HasLocalePreference
     }
 
     /**
+     * Whether this member can open and read existing chats. A girl who turned chat off keeps read access to her past
+     * conversations (nobody can send); boys still need chat switched on.
+     */
+    public function canReadChat(): bool
+    {
+        $this->loadMissing('profile');
+
+        return $this->status === 'active' && $this->is_verified && $this->meetsAgeRule()
+            && ($this->chat_enabled || strtolower(trim((string) $this->profile?->account_type)) === 'girl');
+    }
+
+    /**
+     * Girls only: which of video calls, audio calls and chat she accepts. Null for boys (they do not choose).
+     *
+     * @return array{video_call_enabled: bool, audio_call_enabled: bool, chat_enabled: bool}|null
+     */
+    public function communicationSettings(): ?array
+    {
+        $this->loadMissing('profile');
+        if ($this->profile?->account_type !== 'girl') {
+            return null;
+        }
+
+        return [
+            'video_call_enabled' => (bool) $this->video_call_enabled,
+            'audio_call_enabled' => (bool) $this->audio_call_enabled,
+            'chat_enabled' => (bool) $this->chat_enabled,
+        ];
+    }
+
+    /**
      * A girl whose profile the LUVZY team has not verified yet. She may sign in but waits on the website's
      * /verification-pending page; member APIs answer 403 `verification_pending` (EnsureVerifiedMember). Boys are
      * verified at sign-up, so they never wait.

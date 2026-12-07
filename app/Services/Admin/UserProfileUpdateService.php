@@ -25,7 +25,7 @@ use Throwable;
 
 final class UserProfileUpdateService
 {
-    /** @param array{name:string,host_call_plan_id?:int|null,video_call_enabled:bool,audio_call_enabled:bool,chat_enabled:bool,is_paid_host:bool,account_type:?string,date_of_birth:?string,city:?string,occupation:?string,bio:?string} $attributes */
+    /** @param array{name:string,host_call_plan_id?:int|null,video_call_enabled?:bool,audio_call_enabled?:bool,chat_enabled?:bool,is_paid_host:bool,account_type:?string,date_of_birth:?string,city:?string,occupation:?string,bio:?string} $attributes */
     /** `$allowUnchanged`: no profile field changed is not an error (the edit form only moved the member's listing position). */
     public function update(Request $request, AdminUser $actor, User $user, array $attributes, string $reason, ?UploadedFile $profileImage = null, bool $allowUnchanged = false): User
     {
@@ -81,6 +81,17 @@ final class UserProfileUpdateService
                     throw ValidationException::withMessages(['host_call_plan_id' => 'Host plans can only be assigned to girl accounts.']);
                 }
 
+                // A switch the admin did not send keeps its stored value (the member may have changed it since the form loaded).
+                $communication = [];
+                foreach (['video_call_enabled', 'audio_call_enabled', 'chat_enabled'] as $flag) {
+                    $communication[$flag] = array_key_exists($flag, $attributes) ? (bool) $attributes[$flag] : (bool) $locked->{$flag};
+                }
+                $submittedCommunication = array_intersect_key($attributes, $communication) !== [];
+                $becomesGirl = $accountType === 'girl' && strtolower(trim((string) $previousAccountType)) !== 'girl';
+                if ($accountType === 'girl' && ! in_array(true, $communication, true) && ($submittedCommunication || $becomesGirl)) {
+                    throw ValidationException::withMessages(['communication' => 'Keep at least one of video calls, audio calls or chat turned on.']);
+                }
+
                 $plan = null;
                 if ($requestedPlanId !== null || $isPaidHost) {
                     // Catalog mutations lock settings before plans; keep one lock order
@@ -124,9 +135,7 @@ final class UserProfileUpdateService
                     'name' => $attributes['name'],
                     'phone_number' => $nextPhoneNumber,
                     'host_call_plan_id' => $nextPlanId,
-                    'video_call_enabled' => (bool) $attributes['video_call_enabled'],
-                    'audio_call_enabled' => (bool) $attributes['audio_call_enabled'],
-                    'chat_enabled' => (bool) $attributes['chat_enabled'],
+                    ...$communication,
                     'is_paid_host' => $isPaidHost,
                 ];
                 foreach ($profileAttributes as $field => $value) {
@@ -171,9 +180,7 @@ final class UserProfileUpdateService
                     'phone_verified_at' => $phoneChanged ? null : $locked->phone_verified_at,
                     'host_call_plan_id' => $nextPlanId,
                     'host_plan_selected_at' => $nextPlanId === null ? null : ($planChanged ? now() : $locked->host_plan_selected_at),
-                    'video_call_enabled' => $attributes['video_call_enabled'],
-                    'audio_call_enabled' => $attributes['audio_call_enabled'],
-                    'chat_enabled' => $attributes['chat_enabled'],
+                    ...$communication,
                     'is_paid_host' => $isPaidHost,
                     'profile_image_path' => $newImagePath ?? $locked->profile_image_path,
                     ...$imageReviewAttributes,

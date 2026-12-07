@@ -30,7 +30,8 @@ final class BroadcastMemberPageUpdates
             || ! $response->isSuccessful()
             || ! $request->user()
             || ApiRoutes::routeIs($request, 'api.calls.heartbeat', 'api.calls.token', 'api.calls.gifts.store', 'api.calls.gift-requests.store', 'api.calls.gift-requests.accept', 'api.calls.gift-requests.decline', 'api.calls.gift-requests.cancel', 'api.website.spotlight.quote', 'api.website.home.stories.view', 'api.website.home.stories.reports.store')
-            || $this->isNoOpChatRead($request, $response)) {
+            || $this->isNoOpChatRead($request, $response)
+            || $this->isNoOpCommunicationUpdate($request, $response)) {
             return $response;
         }
 
@@ -80,6 +81,16 @@ final class BroadcastMemberPageUpdates
         return (int) ($response->getData(true)['read_count'] ?? 0) === 0;
     }
 
+    /** Saving the same call and chat switches again changes nothing, so every online boy must not be told to refetch. */
+    private function isNoOpCommunicationUpdate(Request $request, Response $response): bool
+    {
+        if (! ApiRoutes::routeIs($request, 'api.website.home.communication.update') || ! $response instanceof JsonResponse) {
+            return false;
+        }
+
+        return ($response->getData(true)['changed'] ?? true) === false;
+    }
+
     /** @return list<string> */
     private function resourcesFor(string $path): array
     {
@@ -94,6 +105,7 @@ final class BroadcastMemberPageUpdates
             $path === '/api/v1/home/stories', str_starts_with($path, '/api/v1/home/stories/') => ['stories', 'home', 'notifications'],
             str_starts_with($path, '/api/v1/home/interactions/'), str_contains($path, '/active-profiles/'), str_contains($path, '/active-girls/') => ['profiles', 'explore', 'favorites', 'likes', 'home'],
             str_starts_with($path, '/api/v1/home/presence') => ['presence', 'explore', 'calls', 'home'],
+            str_starts_with($path, '/api/v1/home/communication') => ['profile', 'explore', 'favorites', 'likes', 'chat', 'calls', 'home'],
             str_starts_with($path, '/api/v1/home/profile'), str_starts_with($path, '/api/v1/profile-images/') => ['profile', 'explore', 'favorites', 'likes', 'home'],
             str_starts_with($path, '/api/v1/spotlight/') => ['spotlight', 'wallet', 'home'],
             str_starts_with($path, '/api/v1/host/plans/') => ['profile', 'explore', 'favorites', 'likes', 'chat', 'calls', 'earnings', 'home'],
@@ -123,6 +135,7 @@ final class BroadcastMemberPageUpdates
 
         $sharesContent = $path === '/api/v1/home/presence'
             || $path === '/api/v1/home/profile'
+            || $path === '/api/v1/home/communication'
             || str_starts_with($path, '/api/v1/profile-images/')
             || $isStoryWrite;
         if (! $sharesContent) {

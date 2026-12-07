@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Api\Website\Home;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\Website\Home\CreateCommunityPostRequest;
 use App\Http\Requests\Api\Website\Home\RandomCallModeRequest;
+use App\Http\Requests\Api\Website\Home\UpdateCommunicationSettingsRequest;
 use App\Http\Requests\Api\Website\Home\UpdateInteractionRequest;
 use App\Http\Requests\Api\Website\Home\UpdatePresenceRequest;
 use App\Http\Requests\Api\Website\Home\UpdateProfileRequest;
@@ -926,6 +927,24 @@ final class HomeController extends Controller
         app(GirlOnlineAlerts::class)->presenceChanged($request->user(), $before, $online ? 'online' : 'offline');
 
         return response()->json(['online' => $online]);
+    }
+
+    public function updateCommunication(UpdateCommunicationSettingsRequest $request): JsonResponse
+    {
+        $data = $request->validated();
+        $user = $request->user();
+        $user->forceFill([
+            'video_call_enabled' => (bool) $data['video_call_enabled'],
+            'audio_call_enabled' => (bool) $data['audio_call_enabled'],
+            'chat_enabled' => (bool) $data['chat_enabled'],
+        ])->save();
+
+        return response()->json([
+            'communication' => $user->communicationSettings(),
+            // False when nothing changed: BroadcastMemberPageUpdates then sends boys no refresh hint.
+            'changed' => $user->wasChanged(['video_call_enabled', 'audio_call_enabled', 'chat_enabled']),
+            'message' => 'Your call and chat settings were saved.',
+        ]);
     }
 
     public function updateProfile(UpdateProfileRequest $request): JsonResponse

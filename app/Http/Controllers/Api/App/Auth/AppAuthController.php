@@ -121,6 +121,8 @@ final class AppAuthController extends Controller
             'verification_status' => $user->verificationStatus(),
             // Hosts only: `required` until she accepts the current Host Terms; null for boys.
             'host_terms' => app(HostTermsService::class)->status($user),
+            // Girls only: which of video calls, audio calls and chat she accepts; null for boys.
+            'communication' => $user->communicationSettings(),
         ];
     }
 }

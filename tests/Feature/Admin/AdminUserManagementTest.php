@@ -629,6 +629,131 @@ class AdminUserManagementTest extends TestCase
         $this->post('/admin/users/export', ['reason' => 'Authorized operations data review.'])->assertForbidden();
     }
 
+    public function test_a_stale_form_without_switches_never_overwrites_the_girls_own_choice(): void
+    {
+        $this->loginAs('operations-admin');
+        $girl = $this->memberWithSwitches('girl', true, true, true);
+        // She turns chat off after the admin's page loaded.
+        $girl->forceFill(['chat_enabled' => false])->save();
+
+        $this->patch('/admin/users/'.$girl->id, ['name' => 'Renamed Girl', 'reason' => 'Fixing the displayed name only.'])
+            ->assertRedirect()->assertSessionHasNoErrors();
+
+        $fresh = $girl->fresh();
+        $this->assertSame('Renamed Girl', $fresh->name);
+        $this->assertFalse($fresh->chat_enabled);
+        $this->assertTrue($fresh->video_call_enabled);
+        $this->assertTrue($fresh->audio_call_enabled);
+        $audit = AdminAuditLog::query()->where('action', 'users.updated')->latest('id')->firstOrFail();
+        $this->assertSame(['name'], $audit->after_values['changed_fields']);
+    }
+
+    public function test_admin_changing_one_switch_keeps_the_others_at_their_stored_values(): void
+    {
+        $this->loginAs('operations-admin');
+        $girl = $this->memberWithSwitches('girl', true, true, false);
+
+        $this->patch('/admin/users/'.$girl->id, ['name' => $girl->name, 'video_call_enabled' => false, 'reason' => 'Video paused for this member.'])
+            ->assertRedirect()->assertSessionHasNoErrors();
+
+        $fresh = $girl->fresh();
+        $this->assertFalse($fresh->video_call_enabled);
+        $this->assertTrue($fresh->audio_call_enabled);
+        $this->assertFalse($fresh->chat_enabled);
+        $audit = AdminAuditLog::query()->where('action', 'users.updated')->latest('id')->firstOrFail();
+        $this->assertSame(['video_call_enabled'], $audit->after_values['changed_fields']);
+    }
+
+    public function test_admin_cannot_turn_all_three_switches_off_for_a_girl(): void
+    {
+        $this->loginAs('operations-admin');
+        $girl = $this->memberWithSwitches('girl', true, false, false);
+
+        $this->patch('/admin/users/'.$girl->id, ['name' => 'Should Not Save', 'video_call_enabled' => false, 'reason' => 'Trying to switch everything off.'])
+            ->assertSessionHasErrors(['communication' => 'Keep at least one of video calls, audio calls or chat turned on.']);
+
+        $fresh = $girl->fresh();
+        $this->assertSame($girl->name, $fresh->name);
+        $this->assertTrue($fresh->video_call_enabled);
+        $this->assertSame(0, AdminAuditLog::query()->where('action', 'users.updated')->count());
+    }
+
+    public function test_boys_may_have_all_switches_off(): void
+    {
+        $this->loginAs('operations-admin');
+        $boy = $this->memberWithSwitches('boy', true, true, true);
+
+        $this->patch('/admin/users/'.$boy->id, [
+            'name' => $boy->name, 'video_call_enabled' => false, 'audio_call_enabled' => false, 'chat_enabled' => false,
+            'reason' => 'Boy switches turned off by request.',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $fresh = $boy->fresh();
+        $this->assertFalse($fresh->video_call_enabled);
+        $this->assertFalse($fresh->audio_call_enabled);
+        $this->assertFalse($fresh->chat_enabled);
+    }
+
+    public function test_a_legacy_all_off_girl_can_still_be_renamed_without_touching_switches(): void
+    {
+        $this->loginAs('operations-admin');
+        $girl = $this->memberWithSwitches('girl', false, false, false);
+
+        $this->patch('/admin/users/'.$girl->id, ['name' => 'Legacy Renamed', 'reason' => 'Name correction only.'])
+            ->assertRedirect()->assertSessionHasNoErrors();
+
+        $this->assertSame('Legacy Renamed', $girl->fresh()->name);
+    }
+
+    public function test_blank_or_null_switch_values_from_a_multipart_form_are_treated_as_not_sent(): void
+    {
+        $this->loginAs('operations-admin');
+        $girl = $this->memberWithSwitches('girl', true, true, true);
+        // She turned chat off after the admin's page loaded.
+        $girl->forceFill(['chat_enabled' => false])->save();
+
+        $this->patch('/admin/users/'.$girl->id, [
+            'name' => 'Multipart Renamed',
+            'video_call_enabled' => '',
+            'audio_call_enabled' => null,
+            'chat_enabled' => '',
+            'reason' => 'Fixing the displayed name only.',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $fresh = $girl->fresh();
+        $this->assertSame('Multipart Renamed', $fresh->name);
+        $this->assertTrue($fresh->video_call_enabled);
+        $this->assertTrue($fresh->audio_call_enabled);
+        $this->assertFalse($fresh->chat_enabled);
+    }
+
+    public function test_an_explicit_false_switch_is_still_applied_next_to_blank_ones(): void
+    {
+        $this->loginAs('operations-admin');
+        $girl = $this->memberWithSwitches('girl', true, true, true);
+
+        $this->patch('/admin/users/'.$girl->id, [
+            'name' => $girl->name,
+            'video_call_enabled' => false,
+            'audio_call_enabled' => '',
+            'chat_enabled' => null,
+            'reason' => 'Video paused for this member.',
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $fresh = $girl->fresh();
+        $this->assertFalse($fresh->video_call_enabled);
+        $this->assertTrue($fresh->audio_call_enabled);
+        $this->assertTrue($fresh->chat_enabled);
+    }
+
+    private function memberWithSwitches(string $accountType, bool $video, bool $audio, bool $chat): User
+    {
+        $user = User::factory()->create(['video_call_enabled' => $video, 'audio_call_enabled' => $audio, 'chat_enabled' => $chat]);
+        UserProfile::query()->create(['user_id' => $user->id, 'account_type' => $accountType, 'city' => 'Pune']);
+
+        return $user;
+    }
+
     private function loginAs(string $roleSlug): AdminUser
     {
         $admin = AdminUser::query()->create([

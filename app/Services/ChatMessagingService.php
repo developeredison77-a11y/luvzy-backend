@@ -53,7 +53,7 @@ final class ChatMessagingService
         $query = ChatConversation::query()
             ->where(fn ($pair) => $pair->where('boy_user_id', $viewer->id)->orWhere('girl_user_id', $viewer->id))
             ->whereHas('boy', fn ($user) => $user->where('status', 'active')->where('is_verified', true)->where('chat_enabled', true))
-            ->whereHas('girl', fn ($user) => $user->where('status', 'active')->where('is_verified', true)->where('chat_enabled', true))
+            ->whereHas('girl', fn ($user) => $user->where('status', 'active')->where('is_verified', true))
             ->whereHas('boy.profile', fn ($profile) => UserProfile::whereAgeAllowed($profile->where('account_type', 'boy')))
             ->whereHas('girl.profile', fn ($profile) => UserProfile::whereAgeAllowed($profile->where('account_type', 'girl')))
             ->whereNotExists(function ($blocked): void {
@@ -124,6 +124,7 @@ final class ChatMessagingService
 
                 $lockedGirl = User::query()->with(['profile', 'hostCallPlan'])->lockForUpdate()->findOrFail($girl->id);
                 [$lockedBoy, $lockedGirl] = $this->assertEligiblePair($viewer->is($boy) ? User::query()->with('profile')->findOrFail($viewer->id) : User::query()->with('profile')->findOrFail($participant->id), $lockedGirl);
+                $this->assertChatOn($viewer, $lockedGirl);
                 if (! $lockedGirl->hostCallPlan || ! $lockedGirl->hostCallPlan->is_active) {
                     throw ValidationException::withMessages(['host_call_plan' => __('errors.chat.no_active_plan')]);
                 }
@@ -208,7 +209,8 @@ final class ChatMessagingService
 
                 $this->authorizedConversation($lockedConversation, $sender);
                 $recipient = User::query()->with(['profile', 'hostCallPlan'])->findOrFail($sender->is($lockedConversation->boy) ? $lockedConversation->girl_user_id : $lockedConversation->boy_user_id);
-                $this->assertEligiblePair($sender, $recipient);
+                [, $chatGirl] = $this->assertEligiblePair($sender, $recipient);
+                $this->assertChatOn($sender, $chatGirl);
                 $this->assertNoChatBlock($sender, (int) $recipient->id);
 
                 if (ChatContactDetailsGuard::containsContactDetails($body)) {
@@ -449,6 +451,7 @@ final class ChatMessagingService
 
                 $this->authorizedConversation($lockedConversation, $buyer);
                 $this->assertNoChatBlock($buyer, (int) $lockedConversation->girl_user_id);
+                $this->assertChatOn($buyer, User::query()->findOrFail($lockedConversation->girl_user_id));
                 $remaining = (int) $lockedConversation->allowanceGrants()->selectRaw('COALESCE(SUM(messages_granted - messages_used), 0)')->value('COALESCE(SUM(messages_granted - messages_used), 0)');
                 if ($remaining > 0) {
                     throw ValidationException::withMessages(['messages' => __('errors.chat.use_remaining_messages')]);
@@ -487,6 +490,7 @@ final class ChatMessagingService
     {
         $girl = User::query()->with(['profile', 'hostCallPlan'])->lockForUpdate()->findOrFail($lockedConversation->girl_user_id);
         $this->assertEligiblePair($buyer, $girl);
+        $this->assertChatOn($buyer, $girl);
         $plan = HostCallPlan::query()->whereKey($girl->host_call_plan_id)->where('is_active', true)->lockForUpdate()->first();
         if (! $plan) {
             throw ValidationException::withMessages(['host_call_plan' => __('errors.chat.no_active_package')]);
@@ -612,7 +616,8 @@ final class ChatMessagingService
         }
         $chatBlock = ($chatBlocks ?? $this->chatBlockStates($viewer, [(int) $other->id]))[(int) $other->id] ?? ['by_me' => false, 'by_them' => false];
         $blockedState = $chatBlock['by_me'] ? 'by_me' : ($chatBlock['by_them'] ? 'by_them' : null);
-        $extension = $isBoy && $remaining === 0 && $planIsActive && $blockedState === null ? [
+        $chatOff = $girl->chat_enabled ? null : ($viewer->is($girl) ? 'by_me' : 'by_them');
+        $extension = $isBoy && $remaining === 0 && $planIsActive && $blockedState === null && $chatOff === null ? [
             'messages' => (int) $currentPlan->chat_message_limit,
             'coins' => (int) $currentPlan->chat_coins_per_package,
             'plan_name' => $currentPlan->name,
@@ -630,8 +635,10 @@ final class ChatMessagingService
             // My messages up to this id have reached the other member (two grey ticks).
             'delivered_through_id' => $deliveredThroughId === null ? null : (int) $deliveredThroughId,
             'messaging' => [
-                'can_send' => $blockedState === null,
+                'can_send' => $blockedState === null && $chatOff === null,
                 'blocked' => $blockedState,
+                // Girl switched chat off: past messages stay readable, nobody can send.
+                'chat_off' => $chatOff,
                 // Only my own side: whether I blocked messages from this member (a full block removes the conversation).
                 'block_scope' => $chatBlock['by_me'] ? 'chat' : null,
                 'unlimited' => ! $isBoy,
@@ -640,7 +647,7 @@ final class ChatMessagingService
                 'warning_threshold' => (int) ($setting?->chat_low_message_warning_threshold ?? 3),
                 'extension' => $extension,
                 // What one package costs now (the price send() charges), so a client can show it before the first send.
-                'package' => $isBoy && $planIsActive ? [
+                'package' => $isBoy && $planIsActive && $chatOff === null ? [
                     'messages' => (int) $currentPlan->chat_message_limit,
                     'coins' => $this->revenue->price($currentPlan, RevenueShareCalculator::CHAT),
                 ] : null,
@@ -754,7 +761,7 @@ final class ChatMessagingService
         if ($viewer->is($target) || ! in_array($viewerRole, ['boy', 'girl'], true) || ! in_array($targetRole, ['boy', 'girl'], true) || $viewerRole === $targetRole) {
             throw new AccessDeniedHttpException(__('errors.chat.counterpart_only'));
         }
-        if (! $viewer->canChat()) {
+        if (! $viewer->canReadChat()) {
             throw new AccessDeniedHttpException(__('errors.chat.account_cannot_chat'));
         }
         $blocked = DB::table('user_interactions')->where('type', 'block')->where(function ($query) use ($viewer, $target): void {
@@ -766,11 +773,22 @@ final class ChatMessagingService
         }
         // One neutral answer for every "other member unavailable" case: no name, so ids cannot be walked to collect names.
         // A host who has not accepted the current Host Terms is locked out of the app: unavailable like any other member.
-        if (! $target->canChat() || $this->hostTerms->requiresAcceptance($target)) {
+        if (! $target->canReadChat() || $this->hostTerms->requiresAcceptance($target)) {
             throw new AccessDeniedHttpException(__('errors.chat.member_unavailable'));
         }
 
         return $viewerRole === 'boy' ? [$viewer, $target] : [$target, $viewer];
+    }
+
+    /** Sending and buying chat messages need the girl's chat switched on; reading past chats does not. */
+    private function assertChatOn(User $requester, User $girl): void
+    {
+        // Read the flag from the locked row, not the request's copy: she may have turned chat off since it was loaded.
+        // Callers already hold this row's lock, so the locking read adds no contention and sees the latest commit.
+        if ((bool) User::query()->whereKey($girl->getKey())->lockForUpdate()->value('chat_enabled')) {
+            return;
+        }
+        throw new AccessDeniedHttpException($requester->is($girl) ? __('errors.chat.you_turned_chat_off') : __('errors.chat.chat_turned_off'));
     }
 
     private function role(User $user): ?string

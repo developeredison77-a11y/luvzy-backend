@@ -58,6 +58,8 @@ return [
     ],
     'chat' => [
         'account_cannot_chat' => 'Your account cannot use chat right now.',
+        'chat_turned_off' => 'This member has turned chat off. You can still read your past messages.',
+        'you_turned_chat_off' => 'You turned chat off. Turn it on in Settings to send messages.',
         'cannot_message' => "You can't send messages in this chat.",
         'connection_unavailable' => 'Chat is unavailable for this connection.',
         'contact_details_blocked' => 'For your safety, sharing phone numbers, email addresses, links, or social media handles in chat is not allowed. Keep your conversation here.',
