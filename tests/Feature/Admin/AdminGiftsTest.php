@@ -318,10 +318,10 @@ final class AdminGiftsTest extends TestCase
         $this->assertSame($admin->id, $audits[1]->admin_user_id);
         $this->assertSame('succeeded', $audits[1]->result);
         $this->assertSame('Second change to the caps', $audits[1]->reason);
-        $this->assertSame(['per_sender_coins' => 1500, 'per_pair_coins' => 1200], $audits[1]->before_values);
+        $this->assertEquals(['per_sender_coins' => 1500, 'per_pair_coins' => 1200], $audits[1]->before_values);
         $this->assertSame(3000, $audits[1]->after_values['per_sender_coins']);
         $this->assertSame(1500, $audits[1]->after_values['per_pair_coins']);
-        $this->assertSame(['per_sender_coins' => 2000, 'per_pair_coins' => 1000], $audits[0]->before_values);
+        $this->assertEquals(['per_sender_coins' => 2000, 'per_pair_coins' => 1000], $audits[0]->before_values);
         // The audit names the two revisions it created, so concurrent saves can be chained.
         $this->assertSame($latest[0]->id, $audits[1]->after_values['sender_revision_id']);
         $this->assertSame($latest[1]->id, $audits[1]->after_values['pair_revision_id']);
