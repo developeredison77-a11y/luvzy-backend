@@ -17,6 +17,8 @@ class DatabaseSeeder extends Seeder
         $this->call(AdminSeeder::class);
         $this->call(HostCallPlanSeeder::class);
         $this->call(CoinPackageSeeder::class);
+        // Coin value, host commission and the ₹500 minimum withdrawal. Never overwrites values the admin changed.
+        $this->call(CoinRevenueSettingsSeeder::class);
 
         // Local development only: 100 demo girls (Host Terms accepted) and 750 demo boys. Never in production.
         if (app()->environment('local')) {
