@@ -32,7 +32,7 @@ final class UpdateUserRequest extends FormRequest
             'is_paid_host' => ['sometimes', 'boolean'],
             'account_type' => ['sometimes', 'nullable', 'string', 'max:24'],
             'date_of_birth' => ['sometimes', 'nullable', 'date', 'before_or_equal:today'],
-            'city' => ['sometimes', 'nullable', 'string', 'max:120'],
+            'city' => ['sometimes', 'nullable', 'string', 'max:120', 'not_regex:/[\p{Cc}\p{Cf}]/u'],
             'occupation' => ['sometimes', 'nullable', 'string', 'max:160'],
             'bio' => ['sometimes', 'nullable', 'string', 'max:5000'],
             // Listing position in the website listings (lower first); each position belongs to one member.

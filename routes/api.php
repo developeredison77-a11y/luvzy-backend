@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\App\Auth\AppAuthController;
 use App\Http\Controllers\Api\CustomerAuthController;
 use App\Http\Controllers\Api\DocumentController;
 use App\Http\Controllers\Api\Website\Auth\WebsiteOtpAuthController;
+use App\Http\Controllers\Api\Website\LocationController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('v1')->group(function (): void {
@@ -14,6 +15,9 @@ Route::prefix('v1')->group(function (): void {
         Route::post('/phone/link/request', [WebsiteOtpAuthController::class, 'requestPhoneLinkOtp'])->middleware('throttle:customer-otp-request')->name('phone.link.request');
         Route::post('/phone/link/verify', [WebsiteOtpAuthController::class, 'verifyPhoneLinkOtp'])->middleware('throttle:customer-otp-verify')->name('phone.link.verify');
     });
+
+    // Public and read-only: suggests a city for a position and stores nothing.
+    Route::post('/website/location/city', [LocationController::class, 'city'])->middleware('throttle:location-resolve')->name('api.website.location.city');
 
     Route::prefix('app/auth')->name('api.app.auth.')->group(function (): void {
         Route::post('/register', [AppAuthController::class, 'register'])->middleware('throttle:customer-auth')->name('register');

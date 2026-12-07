@@ -133,7 +133,7 @@ final class WebsiteOtpAuthTest extends TestCase
         ])->assertCreated()
             ->assertJsonPath('user.name', 'New Website Member')
             ->assertJsonPath('user.profile_type', 'boy')
-            ->assertJsonPath('user.city', null);
+            ->assertJsonPath('user.city', 'Kochi');
 
         $user = User::query()->where('phone_number', self::PHONE)->firstOrFail();
         $this->assertAuthenticatedAs($user, 'web');
@@ -153,6 +153,55 @@ final class WebsiteOtpAuthTest extends TestCase
             'adult_consent' => true,
         ])->assertUnprocessable()->assertJsonValidationErrors(['challenge_id']);
         $this->assertDatabaseCount('users', 1);
+    }
+
+    public function test_registration_saves_the_given_city_and_defaults_a_blank_one_to_kochi(): void
+    {
+        foreach ([
+            ['+919876543210', ['city' => ' Chennai '], 'Chennai'],
+            ['+919876543211', ['city' => ''], 'Kochi'],
+            ['+919876543212', ['city' => "\u{00a0} \t"], 'Kochi'],
+            ['+919876543213', ['city' => null], 'Kochi'],
+            ['+919876543214', [], 'Kochi'],
+        ] as [$phone, $extra, $expected]) {
+            $challengeId = $this->requestOtp($phone);
+            $handoff = $this->postJson('/api/v1/website/auth/otp/verify', ['phone' => $phone, 'challenge_id' => $challengeId, 'otp' => '123456'])->assertAccepted()->json();
+
+            $this->postJson('/api/v1/website/auth/register', [
+                'phone' => $phone,
+                'challenge_id' => $challengeId,
+                'registration_token' => $handoff['registration_token'],
+                'name' => 'City Member',
+                'account_type' => 'boy',
+                'adult_consent' => true,
+                ...$extra,
+            ])->assertCreated()->assertJsonPath('user.city', $expected);
+
+            $profile = User::query()->where('phone_number', $phone)->firstOrFail()->profile;
+            $this->assertSame($expected, $profile->city);
+            $this->assertNull($profile->signup_latitude);
+            $this->assertNull($profile->signup_longitude);
+        }
+    }
+
+    public function test_registration_rejects_an_unusable_city(): void
+    {
+        $challengeId = $this->requestOtp(self::PHONE);
+        $handoff = $this->postJson('/api/v1/website/auth/otp/verify', ['phone' => self::PHONE, 'challenge_id' => $challengeId, 'otp' => '123456'])->assertAccepted()->json();
+        $payload = [
+            'phone' => self::PHONE,
+            'challenge_id' => $challengeId,
+            'registration_token' => $handoff['registration_token'],
+            'name' => 'City Member',
+            'account_type' => 'boy',
+            'adult_consent' => true,
+        ];
+
+        // Also invisible control/format characters: a right-to-left override, a zero-width space and a newline.
+        foreach (['K', '--', '!!!', str_repeat('a', 121), "Koch\u{202E}ilaref", "Ko\u{200B}chi", "Kochi\nBangalore"] as $city) {
+            $this->postJson('/api/v1/website/auth/register', [...$payload, 'city' => $city])->assertUnprocessable()->assertJsonValidationErrors(['city']);
+        }
+        $this->assertDatabaseCount('users', 0);
     }
 
     public function test_registration_does_not_collect_or_store_a_location(): void

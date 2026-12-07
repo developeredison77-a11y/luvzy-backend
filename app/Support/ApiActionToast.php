@@ -17,6 +17,8 @@ final class ApiActionToast
         'api.chat.conversations.read',
         'api.chat.messages.store',
         'api.website.spotlight.quote',
+        // A background city suggestion during sign-up: the member did not ask for it and nothing was saved.
+        'api.website.location.city',
         // Contact us shows its own confirmation and the sent message in the conversation.
         'api.support.requests.store',
         'api.support.messages.store',

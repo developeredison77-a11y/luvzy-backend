@@ -23,7 +23,7 @@ final class RegisterCustomerRequest extends FormRequest
             'challenge_id' => ['required', 'uuid'],
             'registration_token' => ['required', 'string', 'regex:/^\d{10}[A-Za-z0-9]{16}$/'],
             'name' => ['required', 'string', 'min:2', 'max:120'],
-            'city' => ['required', 'string', 'min:2', 'max:120'],
+            'city' => ['required', 'string', 'min:2', 'max:120', 'not_regex:/[\p{Cc}\p{Cf}]/u'],
             'account_type' => ['required', 'in:boy,girl'],
             'notifications_enabled' => ['sometimes', 'boolean'],
             'adult_consent' => ['accepted'],

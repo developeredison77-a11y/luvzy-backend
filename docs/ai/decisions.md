@@ -1,3 +1,12 @@
+# 2026-12-07 — Website sign-up suggests the nearest city; every member has a city (supersedes the 2026-11-21 removal of location)
+
+- **Problem:** a website member who registered without a city was invisible to girls (`HomeController::hasUsableCity`) and blocked from Spotlight (`SpotlightBookingService`, `Website/SpotlightController`), and the website never detected a location.
+- **Decision (owner):** sign-up shows an editable City field that starts as "Kochi". If the browser shares a position, the nearest city replaces it unless the member already edited the field. Without a position (denied, timeout, no API) or farther than 200 km from every listed city (including outside India), the city stays "Kochi". The register API accepts an optional `city`; a blank or missing city is saved as `UserProfile::DEFAULT_CITY` ("Kochi") on both the website and the app path.
+- **Privacy / cost:** no paid or third-party service is used. `POST /api/v1/website/location/city` (`api.website.location.city`, throttle `location-resolve`, 20/min per IP) finds the nearest entry of the offline list in `config/location.php` (about 250 Indian cities, haversine, `nearest_city_max_km` = 200). The coordinates are used once for that lookup: never stored, logged or sent anywhere. The `signup_latitude/longitude/location_accuracy_m` columns stay null (`WebsiteOtpAuthTest` asserts it). The privacy policy says the same.
+- **Backfill:** migration `2026_12_07_000002_default_blank_member_city_to_kochi` sets "Kochi" on boy and girl profiles whose city is blank (checked in PHP, Unicode-aware). Rows of other account types are untouched. `down()` is a no-op. No backup was taken (owner: no backup needed for luvzy_db operations).
+- **Admin:** `UserProfileUpdateService` refuses a blank city (422 on `city`) when the resulting account type is boy or girl.
+- **Tests:** `NearestCityResolverTest`, `LocationResolveApiTest`, `DefaultMemberCityTest`, `WebsiteOtpAuthTest`.
+
 # 2026-11-25 — Configured locales work before translation publication
 
 - **Decision:** expose each configured locale in public language/version APIs and accept it in registration, request locale resolution and account preferences. Inactive or unpublished locales receive the English message bundle while keeping their locale code, direction and plural rules. Bundle responses mark English fallback. Drafts remain private; unknown codes remain unavailable.

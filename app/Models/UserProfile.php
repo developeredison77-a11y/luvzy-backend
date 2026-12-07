@@ -11,11 +11,25 @@ use Illuminate\Support\Carbon;
 
 final class UserProfile extends Model
 {
+    /** City saved for a member who has none (nothing detected or given), so they can still be listed and use Spotlight. */
+    public const DEFAULT_CITY = 'Kochi';
+
     protected $fillable = ['user_id', 'account_type', 'date_of_birth', 'city', 'occupation', 'bio', 'interests', 'notifications_enabled', 'signup_latitude', 'signup_longitude', 'signup_location_accuracy_m'];
 
     protected function casts(): array
     {
         return ['date_of_birth' => 'date', 'interests' => 'array', 'notifications_enabled' => 'boolean', 'signup_latitude' => 'encrypted', 'signup_longitude' => 'encrypted', 'signup_location_accuracy_m' => 'encrypted'];
+    }
+
+    /** Trims Unicode whitespace; null when nothing is left. */
+    public static function normalizeCity(?string $city): ?string
+    {
+        if ($city === null) {
+            return null;
+        }
+        $trimmed = preg_replace('/^[\s\p{Z}\p{Cc}]+|[\s\p{Z}\p{Cc}]+$/u', '', $city);
+
+        return $trimmed === null || $trimmed === '' ? null : $trimmed;
     }
 
     /**

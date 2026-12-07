@@ -25,7 +25,7 @@ final class UpdateProfileRequest extends FormRequest
     {
         return [
             'date_of_birth' => ['required', 'date', 'before_or_equal:'.now()->subYears(18)->toDateString()],
-            'city' => ['required', 'string', 'min:2', 'max:120', 'regex:/[\pL\pN]/u'],
+            'city' => ['required', 'string', 'min:2', 'max:120', 'regex:/[\pL\pN]/u', 'not_regex:/[\p{Cc}\p{Cf}]/u'],
             'bio' => ['nullable', 'string', 'max:500'],
             'occupation' => ['nullable', 'string', 'max:160'],
             'interests' => ['sometimes', 'array', 'max:20'],

@@ -35,7 +35,7 @@ final class CustomerRegistrationService
             $user->profile()->create([
                 'account_type' => $data['account_type'],
                 'date_of_birth' => $data['date_of_birth'],
-                'city' => trim($data['city']),
+                'city' => UserProfile::normalizeCity($data['city'] ?? null) ?? UserProfile::DEFAULT_CITY,
                 'notifications_enabled' => (bool) ($data['notifications_enabled'] ?? true),
             ]);
             $this->assignInitialGirlPlan($user, $data['account_type']);
@@ -77,7 +77,7 @@ final class CustomerRegistrationService
                 'account_type' => $data['account_type'],
                 // No birth date is asked at sign-up (18+ is confirmed instead): save the default adult date.
                 'date_of_birth' => UserProfile::defaultSignupBirthDate(),
-                'city' => isset($data['city']) ? trim($data['city']) : null,
+                'city' => UserProfile::normalizeCity($data['city'] ?? null) ?? UserProfile::DEFAULT_CITY,
                 'notifications_enabled' => (bool) ($data['notifications_enabled'] ?? true),
             ]);
             $this->assignInitialGirlPlan($user, $data['account_type']);

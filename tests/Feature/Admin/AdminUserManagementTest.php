@@ -80,7 +80,7 @@ class AdminUserManagementTest extends TestCase
         $this->loginAs('operations-admin');
         $this->seed(HostCallPlanSeeder::class);
         $user = User::factory()->create();
-        UserProfile::query()->create(['user_id' => $user->id, 'account_type' => 'girl']);
+        UserProfile::query()->create(['user_id' => $user->id, 'account_type' => 'girl', 'city' => 'Kochi']);
         $friendly = HostCallPlan::query()->where('slug', 'friendly')->firstOrFail();
 
         $this->get('/admin/users/'.$user->id.'/edit')->assertOk()->assertInertia(fn ($page) => $page
@@ -119,7 +119,7 @@ class AdminUserManagementTest extends TestCase
         $this->loginAs('operations-admin');
         $this->seed(HostCallPlanSeeder::class);
         $user = User::factory()->create();
-        UserProfile::query()->create(['user_id' => $user->id, 'account_type' => 'girl']);
+        UserProfile::query()->create(['user_id' => $user->id, 'account_type' => 'girl', 'city' => 'Kochi']);
         $friendly = HostCallPlan::query()->where('slug', 'friendly')->firstOrFail();
 
         $this->patch('/admin/users/'.$user->id, [
@@ -149,7 +149,7 @@ class AdminUserManagementTest extends TestCase
         $standard = HostCallPlan::query()->where('slug', 'standard')->firstOrFail();
         $standard->update(['is_default' => true]);
         $user = User::factory()->create();
-        UserProfile::query()->create(['user_id' => $user->id, 'account_type' => 'girl']);
+        UserProfile::query()->create(['user_id' => $user->id, 'account_type' => 'girl', 'city' => 'Kochi']);
 
         $this->patch('/admin/users/'.$user->id, [
             'name' => $user->name,
@@ -175,7 +175,7 @@ class AdminUserManagementTest extends TestCase
         $this->loginAs('operations-admin');
         $this->seed(HostCallPlanSeeder::class);
         $user = User::factory()->create(['is_paid_host' => true]);
-        UserProfile::query()->create(['user_id' => $user->id, 'account_type' => 'girl']);
+        UserProfile::query()->create(['user_id' => $user->id, 'account_type' => 'girl', 'city' => 'Kochi']);
         $friendly = HostCallPlan::query()->where('slug', 'friendly')->firstOrFail();
         $standard = HostCallPlan::query()->where('slug', 'standard')->firstOrFail();
 
@@ -225,7 +225,7 @@ class AdminUserManagementTest extends TestCase
         $this->loginAs('operations-admin');
         $this->seed(HostCallPlanSeeder::class);
         $user = User::factory()->create();
-        UserProfile::query()->create(['user_id' => $user->id, 'account_type' => 'boy']);
+        UserProfile::query()->create(['user_id' => $user->id, 'account_type' => 'boy', 'city' => 'Kochi']);
         $friendly = HostCallPlan::query()->where('slug', 'friendly')->firstOrFail();
 
         $this->patch('/admin/users/'.$user->id, [

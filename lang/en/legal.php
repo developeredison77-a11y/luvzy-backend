@@ -408,7 +408,7 @@ return [
     ],
     'privacy' => [
         'meta' => [
-            'last_updated' => '24 November 2026',
+            'last_updated' => '7 December 2026',
             'operator' => '[INSERT LEGAL ENTITY / INDIVIDUAL OPERATOR NAME]',
             'privacy_email' => '[INSERT VERIFIED EMAIL ADDRESS]',
             'address' => '[INSERT BUSINESS ADDRESS AND COUNTRY]',
@@ -491,9 +491,9 @@ return [
             'b01' => 'Camera and microphone: requested when you use video, voice or media-capture features.',
             'b02' => 'Photos or media: accessed when you select files to upload or grant the app relevant device permissions.',
             'b03' => 'Notifications: used for messages, interests, call alerts, and service information if you opt in.',
-            'b04' => 'Location: during website registration, the browser may ask to share device coordinates and its reported accuracy for location-based features. Sharing location is optional; GPS-level precision is not guaranteed.',
+            'b04' => 'Location: during website registration, the browser may ask to share your approximate position. We use it once, to suggest the nearest city for your profile, and we do not store, log or share the coordinates. Sharing location is optional.',
             'b05' => 'Contacts: access would be requested only if a contacts-based feature is offered and you choose to use it.',
-            'p01' => 'You can adjust location permission in your browser settings. Registration can continue without location; other device permissions can be changed in operating-system settings. Turning permissions off may limit features that need them.',
+            'p01' => 'You can adjust location permission in your browser settings. Registration can continue without location: your city then starts as Kochi, and you can change it at any time. Other device permissions can be changed in operating-system settings. Turning permissions off may limit features that need them.',
         ],
         'cookies' => [
             'title' => 'Cookies, analytics and communications',

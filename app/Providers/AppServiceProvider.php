@@ -64,6 +64,9 @@ class AppServiceProvider extends ServiceProvider
             Limit::perMinutes(10, 30)->by('ip:'.self::ipKey($request)),
         ]);
 
+        // City suggestion from a position: unauthenticated, so bounded per IP.
+        RateLimiter::for('location-resolve', static fn ($request) => Limit::perMinute(20)->by('ip:'.self::ipKey($request)));
+
         RateLimiter::for('api', static fn ($request) => Limit::perMinute(120)->by((string) ($request->user()?->getAuthIdentifier() ?? $request->ip())));
         // Photo and story-media requests are image loads (one per card), so they get their own budget instead of using up 'api'.
         RateLimiter::for('member-media', static fn ($request) => Limit::perMinute(600)->by((string) ($request->user()?->getAuthIdentifier() ?? $request->ip())));

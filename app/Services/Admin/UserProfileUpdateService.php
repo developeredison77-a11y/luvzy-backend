@@ -65,6 +65,11 @@ final class UserProfileUpdateService
                     array_flip(['account_type', 'date_of_birth', 'city', 'occupation', 'bio']),
                 );
                 $accountType = strtolower(trim((string) ($profileAttributes['account_type'] ?? $profile->account_type)));
+                // A boy or girl without a city is invisible to girls and blocked from Spotlight, so it can never be saved blank.
+                $resultingCity = array_key_exists('city', $profileAttributes) ? $profileAttributes['city'] : $profile->city;
+                if (in_array($accountType, ['boy', 'girl'], true) && UserProfile::normalizeCity($resultingCity === null ? null : (string) $resultingCity) === null) {
+                    throw ValidationException::withMessages(['city' => 'City is required for member accounts.']);
+                }
                 if ($isPaidHost && $accountType !== 'girl') {
                     throw ValidationException::withMessages(['is_paid_host' => 'Only female community host accounts can be designated as paid hosts.']);
                 }
