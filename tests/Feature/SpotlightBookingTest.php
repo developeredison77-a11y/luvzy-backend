@@ -31,7 +31,9 @@ final class SpotlightBookingTest extends TestCase
         $date = now('UTC')->addDays(3)->toDateString();
 
         $this->actingAs($boy)->postJson('/api/v1/spotlight/bookings', ['dates' => [$date], 'idempotency_key' => 'boy-booking-request-0001'])->assertCreated()
-            ->assertJsonPath('data.gender_category', 'boy')->assertJsonPath('data.coins_charged', 150);
+            ->assertJsonPath('data.gender_category', 'boy')->assertJsonPath('data.coins_charged', 150)
+            // The fresh booking must carry its status fields; the website renders them straight after booking.
+            ->assertJsonPath('data.status', 'confirmed')->assertJsonPath('data.payment_status', 'paid');
         $this->actingAsAdmin($this->adminWithPermissions(['spotlight.view', 'spotlight.calendar.manage']))
             ->post('/admin/spotlight/featured-girls', ['user_id' => $girl->id, 'dates' => [$date], 'reason' => 'Chosen by the LUVZY team.'])->assertRedirect()->assertSessionHas('success');
         $this->actingAs($secondBoy)->postJson('/api/v1/spotlight/bookings', ['dates' => [$date], 'idempotency_key' => 'boy-booking-request-0002'])->assertUnprocessable()->assertJsonValidationErrors('dates');

@@ -10,6 +10,7 @@ use App\Models\SpotlightSetting;
 use App\Models\User;
 use App\Models\WalletAccount;
 use App\Models\WalletLedgerEntry;
+use App\Services\Calls\CallService;
 use App\Services\Wallet\EarningsHoldService;
 use App\Services\Wallet\MemberWalletService;
 use Illuminate\Database\QueryException;
@@ -80,7 +81,7 @@ final class SpotlightBookingService
                     'reference' => $reference, 'user_id' => $user->getKey(), 'user_name_snapshot' => $user->name,
                     'gender_category' => $category, 'idempotency_key' => $idempotencyKey, 'package_code' => $package,
                     'day_count' => count($dates), 'coins_charged' => $coins, 'pricing_snapshot' => $snapshot,
-                    'debit_ledger_key' => $ledgerKey,
+                    'status' => 'confirmed', 'payment_status' => 'paid', 'debit_ledger_key' => $ledgerKey,
                 ]);
                 foreach ($dates as $date) {
                     $booking->dates()->create(['spotlight_date' => $date]);
@@ -145,6 +146,9 @@ final class SpotlightBookingService
                 'reference_id' => (string) $locked->getKey(), 'admin_user_id' => $actor->getKey(),
                 'reason' => 'Refund for cancelled Spotlight booking '.$locked->reference,
             ]);
+            // Refunded coins can fund an ongoing paid call; prepay its next minute and tell the apps after commit.
+            $refundedUserId = (int) $wallet->user_id;
+            DB::afterCommit(static fn () => app(CallService::class)->refreshCallsAfterCoinsAvailable($refundedUserId));
             $locked->forceFill([
                 'status' => 'cancelled', 'payment_status' => 'refunded', 'refund_ledger_key' => $refundKey,
                 'cancelled_by_admin_id' => $actor->getKey(), 'cancellation_reason' => $reason, 'cancelled_at' => now(),
@@ -231,7 +235,7 @@ final class SpotlightBookingService
             $booking = SpotlightBooking::query()->create([
                 'reference' => $reference, 'user_id' => $locked->getKey(), 'user_name_snapshot' => $locked->name,
                 'gender_category' => 'girl', 'idempotency_key' => 'admin:'.$reference, 'package_code' => 'admin',
-                'day_count' => count($dates), 'coins_charged' => 0, 'payment_status' => self::COMPLIMENTARY,
+                'day_count' => count($dates), 'coins_charged' => 0, 'status' => 'confirmed', 'payment_status' => self::COMPLIMENTARY,
                 'pricing_snapshot' => ['source' => 'admin', 'admin_id' => $actor->getKey(), 'dates' => $dates],
                 'debit_ledger_key' => 'spotlight:complimentary:'.$reference,
             ]);
