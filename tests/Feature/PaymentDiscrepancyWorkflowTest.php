@@ -164,7 +164,7 @@ final class PaymentDiscrepancyWorkflowTest extends TestCase
 
         $this->post("{$base}/acknowledge")->assertSessionHas('success');
         $this->assertSame('acknowledged', $row->fresh()->status);
-        $this->post("{$base}/resolve", ['note' => 'short'])->assertSessionHasErrors('note');
+        $this->post("{$base}/resolve", ['note' => '   '])->assertSessionHasErrors('note');
         $note = 'Balance corrected through the audited wallet adjustment #A-17.';
         $this->post("{$base}/resolve", ['note' => $note])->assertSessionHas('success');
         $resolved = $row->fresh();

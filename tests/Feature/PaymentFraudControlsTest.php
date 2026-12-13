@@ -388,7 +388,7 @@ final class PaymentFraudControlsTest extends TestCase
         $this->assertSame($finance->id, (int) $fresh->acknowledged_by_admin_id);
         $this->assertSame(1, AdminAuditLog::query()->where('action', 'payments.alert_acknowledge')->where('admin_user_id', $finance->id)->count());
 
-        $this->post("/admin/payments/monitoring/alerts/{$alert->id}/resolve", ['note' => 'short'])->assertSessionHasErrors('note');
+        $this->post("/admin/payments/monitoring/alerts/{$alert->id}/resolve", ['note' => ''])->assertSessionHasErrors('note');
         $this->assertSame('acknowledged', $alert->fresh()->status);
         $this->post("/admin/payments/monitoring/alerts/{$alert->id}/resolve", ['note' => 'Two top-ups for a family account, verified by phone.'])->assertSessionHas('success');
         $resolved = $alert->fresh();

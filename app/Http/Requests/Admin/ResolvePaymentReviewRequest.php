@@ -17,6 +17,7 @@ final class ResolvePaymentReviewRequest extends FormRequest
 
     public function rules(): array
     {
-        return ['note' => ['required', 'string', 'min:10', 'max:1000']];
+        // Any non-empty note (owner decision 2026-12-13: no minimum length).
+        return ['note' => ['required', 'string', 'max:1000']];
     }
 }
