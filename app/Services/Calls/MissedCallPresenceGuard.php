@@ -6,9 +6,13 @@ namespace App\Services\Calls;
 
 use App\Events\MemberPageUpdated;
 use App\Models\CallSession;
+use App\Models\NotificationDelivery;
 use App\Models\User;
 use App\Services\Admin\AdminMemberPageUpdates;
+use App\Services\Notifications\AutomaticNotificationKeys;
 use App\Services\Notifications\MemberNotificationService;
+use App\Services\Notifications\PolicyDecision;
+use App\Services\Realtime\PresencePayload;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -40,6 +44,12 @@ final class MissedCallPresenceGuard
             return false;
         }
 
+        // A miss whose incoming push the admin's policy denied was never offered to her: it says nothing about her presence.
+        $denied = $this->policyDenied($call->getKey());
+        if ($denied !== []) {
+            return false;
+        }
+
         $forced = DB::transaction(function () use ($call, $girlId): bool {
             // Her row lock serialises this with her own presence switch and with a concurrent check for another call.
             $girl = User::query()->with('profile')->lockForUpdate()->find($girlId);
@@ -59,10 +69,15 @@ final class MissedCallPresenceGuard
             }
 
             $streak = 0;
-            foreach ($decided(CallSession::query())->where('id', '<=', $call->getKey())
-                ->orderByDesc('id')->limit(self::LOOKBACK)->get(['id', 'status', 'answered_at']) as $row) {
+            $recent = $decided(CallSession::query())->where('id', '<=', $call->getKey())
+                ->orderByDesc('id')->limit(self::LOOKBACK)->get(['id', 'status', 'answered_at']);
+            $ignored = array_flip($this->policyDenied(...$recent->pluck('id')->map(fn ($id): int => (int) $id)->all()));
+            foreach ($recent as $row) {
                 if ($row->status !== CallSession::STATUS_MISSED || $row->answered_at !== null) {
                     break;
+                }
+                if (isset($ignored[(int) $row->id])) {
+                    continue; // Policy-denied miss: neither extends nor breaks the run.
                 }
                 $streak++;
             }
@@ -81,9 +96,38 @@ final class MissedCallPresenceGuard
         }
 
         Log::info('Girl set offline after consecutive missed calls.', ['user_id' => $girlId, 'call_id' => $call->getKey()]);
+        // She is offline now: nothing else may keep ringing for her.
+        try {
+            $girl = User::query()->find($girlId);
+            if ($girl !== null) {
+                app(CallService::class)->endRingingCallsFor($girl);
+            }
+        } catch (Throwable $exception) {
+            report($exception);
+        }
         $this->tell($girlId, (int) $call->getKey());
 
         return true;
+    }
+
+    /**
+     * Calls (of these ids) whose incoming push was denied by the automatic-notification policy (switches, audience or a
+     * per-member override). The member's own notifications switch never stops a ring, so it is not a policy denial here.
+     *
+     * @return list<int>
+     */
+    private function policyDenied(int|string ...$callIds): array
+    {
+        if ($callIds === []) {
+            return [];
+        }
+
+        return NotificationDelivery::query()
+            ->where('template_key', AutomaticNotificationKeys::INCOMING_CALL)
+            ->whereIn('call_session_id', array_map('intval', $callIds))
+            ->where('push_status', NotificationDelivery::PUSH_SKIPPED)
+            ->whereIn('skip_reason', [PolicyDecision::MASTER_OFF, PolicyDecision::TYPE_OFF, PolicyDecision::AUDIENCE_OFF, PolicyDecision::USER_OVERRIDE])
+            ->pluck('call_session_id')->map(fn ($id): int => (int) $id)->all();
     }
 
     /** Her own open apps refresh the switch and inbox; boys' lists drop her. Failures never undo the change. */
@@ -106,6 +150,10 @@ final class MissedCallPresenceGuard
         try {
             event(new MemberPageUpdated($girlId, ['presence', 'account', 'home', 'notifications']));
             app(AdminMemberPageUpdates::class)->broadcastForAccountTypes('girl', 'girl');
+            $girl = User::query()->with('profile')->find($girlId);
+            if ($girl !== null) {
+                PresencePayload::broadcast($girl);
+            }
         } catch (Throwable $exception) {
             report($exception);
         }

@@ -3,8 +3,15 @@
 namespace App\Providers;
 
 use App\Models\AdminUser;
+use App\Services\Auth\LiveMemberSessions;
+use App\Services\Push\FcmAccessTokenProvider;
+use App\Services\Push\FcmClient;
+use App\Services\Push\GoogleServiceAccountTokenProvider;
+use App\Support\Auth\ClientIp;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Contracts\Cache\Factory as CacheFactory;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\URL;
@@ -15,7 +22,21 @@ class AppServiceProvider extends ServiceProvider
     /**
      * Register any application services.
      */
-    public function register(): void {}
+    public function register(): void
+    {
+        // Scoped: flushed per request and per queue job, so the decoded session scan is never stale across them.
+        $this->app->scoped(LiveMemberSessions::class);
+        // Also dropped when a request terminates, for hosts that run several requests on one container (and feature tests).
+        $this->app->terminating(static fn () => app()->forgetInstance(LiveMemberSessions::class));
+        $this->app->singleton(FcmAccessTokenProvider::class, static fn ($app): FcmAccessTokenProvider => new GoogleServiceAccountTokenProvider(
+            $app->make(CacheFactory::class)->store(),
+            config('services.fcm.credentials'),
+        ));
+        $this->app->singleton(FcmClient::class, static fn ($app): FcmClient => new FcmClient(
+            $app->make(FcmAccessTokenProvider::class),
+            (string) config('services.fcm.project_id'),
+        ));
+    }
 
     /**
      * Bootstrap any application services.
@@ -37,10 +58,29 @@ class AppServiceProvider extends ServiceProvider
             ];
         });
 
-        RateLimiter::for('customer-auth', static fn ($request): array => [
-            Limit::perMinute(8)->by(mb_strtolower((string) $request->input('email'))),
-            Limit::perMinute(30)->by((string) $request->ip()),
-        ]);
+        // Legacy email/password endpoints (off by default). The email limit is only added when an email was sent, so no
+        // request ever shares an empty key; the IP limit uses the collapsed IPv6 key.
+        RateLimiter::for('customer-auth', static function ($request): array {
+            $limits = [Limit::perMinute(30)->by('ip:'.self::ipKey($request))];
+            $email = mb_strtolower((string) $request->input('email'));
+            if ($email !== '') {
+                $limits[] = Limit::perMinute(8)->by('email:'.hash('sha256', $email));
+            }
+
+            return $limits;
+        });
+
+        // OTP registration (website, app, mobile) carries a phone, not an email: key on the phone and the IP so one client
+        // cannot use up the budget of everyone else.
+        RateLimiter::for('customer-register', static function ($request): array {
+            $limits = [Limit::perMinute(30)->by('ip:'.self::ipKey($request))];
+            $phone = trim((string) $request->input('phone'));
+            if ($phone !== '') {
+                $limits[] = Limit::perMinute(8)->by('phone:'.hash('sha256', $phone).'|'.self::ipKey($request));
+            }
+
+            return $limits;
+        });
 
         RateLimiter::for('customer-otp-request', static function ($request): array {
             $limits = [
@@ -64,8 +104,14 @@ class AppServiceProvider extends ServiceProvider
             Limit::perMinutes(10, 30)->by('ip:'.self::ipKey($request)),
         ]);
 
-        // City suggestion from a position: unauthenticated, so bounded per IP.
-        RateLimiter::for('location-resolve', static fn ($request) => Limit::perMinute(20)->by('ip:'.self::ipKey($request)));
+        // App install registration for pushes: a few calls per sign-in/token refresh, bounded per member.
+        RateLimiter::for('push-devices', static fn ($request) => Limit::perMinute(10)->by((string) ($request->user()?->getAuthIdentifier() ?? self::ipKey($request))));
+        // Signed lock-screen decline. Runs after the signature check (see bootstrap/app.php), so it is keyed on the call.
+        RateLimiter::for('push-decline', static function ($request): Limit {
+            $call = $request->route('call');
+
+            return Limit::perMinute(10)->by('call:'.($call instanceof Model ? $call->getKey() : $call));
+        });
 
         RateLimiter::for('api', static fn ($request) => Limit::perMinute(120)->by((string) ($request->user()?->getAuthIdentifier() ?? $request->ip())));
         // Photo and story-media requests are image loads (one per card), so they get their own budget instead of using up 'api'.
@@ -120,16 +166,6 @@ class AppServiceProvider extends ServiceProvider
     /** IPv4 as is; IPv6 collapsed to its /64 prefix, since one subscriber controls a whole /64. */
     private static function ipKey($request): string
     {
-        $ip = (string) $request->ip();
-        if (! filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6)) {
-            return $ip;
-        }
-        $packed = inet_pton($ip);
-        if ($packed !== false && str_starts_with($packed, str_repeat("\0", 10)."\xff\xff")) {
-            // IPv4-mapped (::ffff:a.b.c.d): key on the plain IPv4 address, not the shared ::/64 prefix.
-            return (string) inet_ntop(substr($packed, 12));
-        }
-
-        return $packed === false ? $ip : bin2hex(substr($packed, 0, 8)).'::/64';
+        return ClientIp::key($request);
     }
 }

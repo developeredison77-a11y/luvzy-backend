@@ -24,7 +24,8 @@ final class UpdateStoryStatusRequest extends FormRequest
     {
         return [
             'status' => ['required', 'in:approved,rejected,removed'],
-            'reason' => ['required', 'string', 'min:10', 'max:1000'],
+            // An approval needs no reason; rejecting (shown to the member) and removing still do.
+            'reason' => [$this->input('status') === 'approved' ? 'nullable' : 'required', 'string', 'max:1000'],
         ];
     }
 }

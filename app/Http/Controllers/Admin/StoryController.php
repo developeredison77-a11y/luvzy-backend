@@ -14,6 +14,7 @@ use App\Listeners\AutoHideReportedStory;
 use App\Models\Story;
 use App\Models\StoryComment;
 use App\Models\StoryReport;
+use App\Models\StorySetting;
 use App\Models\StoryStatusHistory;
 use App\Services\Admin\AdminAuditService;
 use App\Services\Admin\StoryModerationService;
@@ -71,7 +72,8 @@ final class StoryController extends Controller
 
         $sortColumns = ['created_at' => 'created_at', 'media_type' => 'media_type', 'user' => 'user_id'];
         $sort = $filters['sort'] ?? 'created_at';
-        $direction = $filters['direction'] ?? 'desc';
+        // The pending queue defaults to oldest first so the longest-waiting story is reviewed first.
+        $direction = $filters['direction'] ?? (($filters['status'] ?? null) === 'pending' ? 'asc' : 'desc');
         $storiesQuery = clone $query;
         if ($sort === 'status') {
             $storiesQuery->orderByRaw("CASE WHEN status IN ('approved','active') AND expires_at <= ? THEN 'expired' ELSE status END {$direction}", [now()]);
@@ -155,6 +157,8 @@ final class StoryController extends Controller
             'story' => [
                 ...$this->row($story),
                 'rejectionReason' => $story->rejection_reason,
+                // Days a story stays live after approval (the countdown starts at approval, not upload).
+                'lifetimeDays' => (int) StorySetting::current()->expiration_days,
                 'approvedAt' => $story->approved_at?->toISOString(),
                 'publishedAt' => $story->published_at?->toISOString(),
                 'approvedBy' => $story->approver?->name,
@@ -225,7 +229,11 @@ final class StoryController extends Controller
     {
         $service->softDelete($request, $request->user('admin'), $story, $request->string('reason')->trim()->toString());
 
-        return back()->with('success', 'Story deleted. Its record and media are retained for audit.');
+        // The detail page of a deleted story no longer exists; go to the list instead of back to it.
+        $detail = parse_url(route('admin.stories.show', $story), PHP_URL_PATH);
+        $redirect = parse_url(url()->previous(), PHP_URL_PATH) === $detail ? to_route('admin.stories.index') : back();
+
+        return $redirect->with('success', 'Story deleted permanently.');
     }
 
     public function removeComment(RemoveStoryCommentRequest $request, Story $story, StoryComment $comment, AdminAuditService $audit): RedirectResponse

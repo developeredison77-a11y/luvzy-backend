@@ -66,7 +66,7 @@ final class FinancialMySqlRazorpayContentionTest extends TestCase
     #[DataProvider('arrivalOrders')]
     public function test_razorpay_credit_and_chat_package_debit_both_apply_exactly_once(array $stageOf): void
     {
-        $plan = $this->plan(chatLimit: 20, chatCoins: 40, videoRate: 40);
+        $plan = $this->plan(chatLimit: 1, chatCoins: 40, videoRate: 40);
         $boy = $this->boy(100);
         $girl = $this->girl($plan->id);
         $conversation = $this->openConversation($boy, $girl);
@@ -92,7 +92,7 @@ final class FinancialMySqlRazorpayContentionTest extends TestCase
     #[DataProvider('arrivalOrders')]
     public function test_razorpay_credit_races_a_chat_send_that_needs_that_credit(array $stageOf): void
     {
-        $plan = $this->plan(chatLimit: 20, chatCoins: 40, videoRate: 40);
+        $plan = $this->plan(chatLimit: 1, chatCoins: 40, videoRate: 40);
         $boy = $this->boy();
         $this->ensureWallet($boy);
         $girl = $this->girl($plan->id);
@@ -196,7 +196,7 @@ final class FinancialMySqlRazorpayContentionTest extends TestCase
     #[DataProvider('arrivalOrders')]
     public function test_refund_clawback_and_chat_spend_with_balance_for_one_never_go_negative(array $stageOf): void
     {
-        $plan = $this->plan(chatLimit: 20, chatCoins: 110, videoRate: 40);
+        $plan = $this->plan(chatLimit: 1, chatCoins: 110, videoRate: 40);
         $boy = $this->boy();
         $girl = $this->girl($plan->id);
         $conversation = $this->openConversation($boy, $girl);
@@ -248,9 +248,11 @@ final class FinancialMySqlRazorpayContentionTest extends TestCase
         $plan = $this->plan(videoRate: 40, commission: '30.00');
         $boy = $this->boy(40);
         $girl = $this->girl($plan->id);
-        $call = $this->ongoingCall($boy, $girl, answeredAgoSec: 70, chargedMinutes: 1);
         [, $purchase, $paymentId] = $this->orderedPurchase($boy);
+        // Credit first: in the test process (agora.app_id null, paid calls not ready) a credit sweeps the caller's ongoing
+        // billable call and would end it as connection_lost before the race. Seed the call (minute 1 debited) afterwards.
         $this->credit($purchase, $paymentId);
+        $call = $this->ongoingCall($boy, $girl, answeredAgoSec: 70, chargedMinutes: 1);
         $this->assertSame(110, $this->balance($boy));
         $refundId = 'rfnd_'.bin2hex(random_bytes(6));
 

@@ -7,6 +7,7 @@ namespace Tests\Feature;
 use App\Models\User;
 use App\Models\UserInteraction;
 use App\Models\UserReport;
+use App\Support\MemberPhoto;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -45,7 +46,7 @@ final class MemberSafetyApiTest extends TestCase
         $page2 = $this->getJson('/api/v1/safety/blocked?per_page=1&page=2')->assertOk()->json('data.0');
         $byId = collect([$first, $page2])->keyBy('id');
         $this->assertEqualsCanonicalizing([$withPhoto->id, $withoutPhoto->id], $byId->keys()->all());
-        $this->assertSame(route('api.website.home.profile-photo', ['user' => $withPhoto->id]), $byId[$withPhoto->id]['photo']);
+        $this->assertSame(MemberPhoto::url($withPhoto->fresh()), $byId[$withPhoto->id]['photo']);
         $this->assertNull($byId[$withoutPhoto->id]['photo']);
         $this->assertSame(25, $byId[$withPhoto->id]['age']);
         $this->assertNotNull($byId[$withPhoto->id]['blocked_at']);

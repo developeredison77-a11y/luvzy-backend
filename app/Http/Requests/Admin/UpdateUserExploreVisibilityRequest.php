@@ -17,7 +17,7 @@ final class UpdateUserExploreVisibilityRequest extends FormRequest
     {
         return [
             'explore_visible' => ['required', 'boolean'],
-            'reason' => ['required', 'string', 'min:10', 'max:1000'],
+            'reason' => ['required', 'string', 'max:1000'],
         ];
     }
 }

@@ -19,7 +19,7 @@ final class RefundCoinPurchaseRequest extends FormRequest
         return [
             // Integer minor units (paise). The upper bound is enforced against the live remaining amount in the service.
             'amount' => ['required', 'integer', 'min:1', 'max:100000000'],
-            'reason' => ['required', 'string', 'min:10', 'max:1000'],
+            'reason' => ['required', 'string', 'max:1000'],
             'idempotency_key' => ['required', 'uuid'],
         ];
     }

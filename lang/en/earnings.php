@@ -82,6 +82,18 @@ return [
         'update_title' => 'Update payout account',
         'verified' => 'Verified',
     ],
+    'payout_validation' => [
+        'holder_required' => 'Enter the account holder name.',
+        'bank_required' => 'Enter the bank name.',
+        'number_required' => 'Enter the account number.',
+        'number_format' => 'Enter a valid account number (9 to 18 digits).',
+        'ifsc_required' => 'Enter the IFSC code.',
+        'ifsc_format' => 'Enter a valid 11-character IFSC code, like ABCD0123456.',
+    ],
+    'withdrawal_validation' => [
+        'amount_required' => 'Enter an amount.',
+        'amount_format' => 'Enter a valid amount in rupees, like 500 or 500.50.',
+    ],
     'payout_sheet' => [
         'bank' => 'Bank name',
         'eyebrow' => 'PAYOUT ACCOUNT',

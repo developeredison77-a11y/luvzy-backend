@@ -24,12 +24,12 @@ function SubmissionCard({ submission }: { submission: Submission }) {
         <div className="space-y-3 p-4">
             <div><h2 className="font-semibold text-slate-800">{submission.name}</h2><p className="text-xs text-slate-500">Member #{submission.id} · Submitted {submission.submittedAt ? new Date(submission.submittedAt).toLocaleString() : 'recently'}</p></div>
             <form onSubmit={(event) => event.preventDefault()} className="space-y-3">
-                <label className="grid gap-1.5 text-xs font-semibold text-slate-600">Review note (required)<textarea value={form.data.reason} onChange={(event) => form.setData('reason', event.target.value)} minLength={10} maxLength={1000} rows={3} className="rounded-lg border border-slate-200 p-2.5 text-sm font-normal" placeholder="Record the moderation decision." /></label>
+                <label className="grid gap-1.5 text-xs font-semibold text-slate-600">Review note (required)<textarea value={form.data.reason} onChange={(event) => form.setData('reason', event.target.value)} maxLength={1000} rows={3} className="rounded-lg border border-slate-200 p-2.5 text-sm font-normal" placeholder="Record the moderation decision." /></label>
                 {form.errors.reason && <p role="alert" className="text-xs text-rose-700">{form.errors.reason}</p>}
                 {form.errors.decision && <p role="alert" className="text-xs text-rose-700">{form.errors.decision}</p>}
                 <div className="grid grid-cols-2 gap-2">
-                    <button type="button" disabled={form.processing || form.data.reason.trim().length < 10} onClick={decide('approved')} className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-emerald-700 px-3 text-sm font-semibold text-white disabled:opacity-50"><Check className="size-4" />Approve</button>
-                    <button type="button" disabled={form.processing || form.data.reason.trim().length < 10} onClick={decide('rejected')} className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-rose-700 px-3 text-sm font-semibold text-white disabled:opacity-50"><X className="size-4" />Reject</button>
+                    <button type="button" disabled={form.processing || form.data.reason.trim().length === 0} onClick={decide('approved')} className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-emerald-700 px-3 text-sm font-semibold text-white disabled:opacity-50"><Check className="size-4" />Approve</button>
+                    <button type="button" disabled={form.processing || form.data.reason.trim().length === 0} onClick={decide('rejected')} className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-rose-700 px-3 text-sm font-semibold text-white disabled:opacity-50"><X className="size-4" />Reject</button>
                 </div>
             </form>
         </div>

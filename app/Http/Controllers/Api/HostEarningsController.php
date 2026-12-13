@@ -37,8 +37,10 @@ final class HostEarningsController extends Controller
             'currency' => 'INR',
             'withdrawable_balance' => $eligibility['withdrawable_balance'],
             'available_balance' => $eligibility['withdrawable_balance'],
-            // Call and chat earnings are credited as finalized ledger entries, so nothing is ever pending.
-            'pending_earnings' => '0.00',
+            // Earnings newer than the hold period are in the wallet but not withdrawable yet (EarningsMaturationService).
+            'pending_earnings' => $eligibility['pending_balance'] ?? '0.00',
+            'pending_next_release_at' => $eligibility['pending_next_release_at'],
+            'earnings_hold_days' => $eligibility['earnings_hold_days'],
             'reserved_withdrawals' => $earnings->balanceRupees($reserved),
             'lifetime_earnings' => $earnings->balanceRupees($earnings->interactionPaise($host)),
             'total_withdrawn' => $earnings->balanceRupees($completed),
@@ -65,7 +67,14 @@ final class HostEarningsController extends Controller
         $metrics = [];
         foreach ($periods as $name => [$start, $end, $previousStart]) {
             $current = $earnings->interactionPaise($host, $start->copy()->utc(), $end->copy()->utc());
-            $previous = $earnings->interactionPaise($host, $previousStart->copy()->utc(), $start->copy()->utc());
+            // Like-for-like: the previous period up to the same point (today
+            // 00:00-05:40 against yesterday 00:00-05:40), so a period that has
+            // only just started does not read as a -100% drop.
+            $previousEnd = $previousStart->copy()->addSeconds((int) $start->diffInSeconds($now));
+            if ($previousEnd->greaterThan($start)) {
+                $previousEnd = $start->copy();
+            }
+            $previous = $earnings->interactionPaise($host, $previousStart->copy()->utc(), $previousEnd->utc());
             $metrics[$name] = [
                 'amount' => $earnings->balanceRupees($current),
                 'previous_period_amount' => $earnings->balanceRupees($previous),
@@ -193,7 +202,7 @@ final class HostEarningsController extends Controller
             ->when($filters['status'] ?? null, fn (Builder $builder, string $status) => $builder->where('status', $status))
             ->when($filters['date_from'] ?? null, fn (Builder $builder, string $date) => $builder->where('requested_at', '>=', Carbon::parse($date, HostEarningsService::REPORTING_TIMEZONE)->startOfDay()->utc()))
             ->when($filters['date_to'] ?? null, fn (Builder $builder, string $date) => $builder->where('requested_at', '<=', Carbon::parse($date, HostEarningsService::REPORTING_TIMEZONE)->endOfDay()->utc()));
-        $page = $query->with('payoutDetails')->latest('requested_at')->paginate((int) ($filters['per_page'] ?? 20))->withQueryString();
+        $page = $query->with('payoutDetails')->latest('requested_at')->latest('id')->paginate((int) ($filters['per_page'] ?? 20))->withQueryString();
         $page->getCollection()->transform(fn (WithdrawalRequest $withdrawal): array => $this->withdrawalResource($withdrawal));
 
         return $this->privateJson($page);

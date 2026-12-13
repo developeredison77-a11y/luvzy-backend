@@ -62,7 +62,7 @@ final class GirlOnlineAlerts
             $data = json_encode(['member_id' => $girlId]);
             $sent = 0;
 
-            DB::table('users')
+            $recipients = DB::table('users')
                 ->join('user_profiles', 'user_profiles.user_id', '=', 'users.id')
                 ->where('users.status', 'active')
                 ->where('user_profiles.account_type', 'boy')
@@ -74,7 +74,9 @@ final class GirlOnlineAlerts
                     ->where('type', 'block')
                     ->where(fn ($pair) => $pair
                         ->where(fn ($q) => $q->whereColumn('user_interactions.user_id', 'users.id')->where('user_interactions.target_user_id', $girlId))
-                        ->orWhere(fn ($q) => $q->where('user_interactions.user_id', $girlId)->whereColumn('user_interactions.target_user_id', 'users.id'))))
+                        ->orWhere(fn ($q) => $q->where('user_interactions.user_id', $girlId)->whereColumn('user_interactions.target_user_id', 'users.id'))));
+            // Boys whose verification an admin removed sit on the lock page and get no girl alerts.
+            User::whereNotVerificationRemoved($recipients)
                 ->select('users.id')
                 // Paged by id (keyset), so a batch never skips or repeats boys.
                 ->chunkById(self::CHUNK, function ($boys) use ($title, $message, $data, $dedupeKey, &$sent): void {

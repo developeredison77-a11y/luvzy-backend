@@ -13,8 +13,10 @@ use App\Models\WithdrawalRequest;
 use App\Models\WithdrawalStatusHistory;
 use App\Services\Admin\CoinRevenueSettingsService;
 use App\Services\Wallet\CallEarningsReceivableService;
+use App\Services\Wallet\EarningsMaturationService;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\QueryException;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -35,7 +37,8 @@ final class HostWithdrawalService
         $minimum = $this->minimumAmountPaise();
         $payoutQuery = HostPayoutAccount::query()->where('user_id', $host->getKey());
         $payout = $lock ? $payoutQuery->lockForUpdate()->first() : $payoutQuery->first();
-        $balance = $wallet ? max(0, $wallet->balance_units - $this->unreservedOutstandingPaise($host) - app(CallEarningsReceivableService::class)->outstanding((int) $host->getKey(), $lock)) : null;
+        $maturity = $wallet ? $this->maturity($host, $wallet, $lock) : null;
+        $balance = $maturity['available'] ?? null;
         $checks = [
             ['key' => 'host_account', 'label' => __('withdrawals.eligibility.host_account'), 'passed' => $host->is_verified === true],
             ['key' => 'minimum_balance', 'label' => __('withdrawals.eligibility.minimum_balance'), 'passed' => $minimum !== null && $balance !== null && $balance >= $minimum],
@@ -55,6 +58,10 @@ final class HostWithdrawalService
             'minimum_withdrawal' => app(HostEarningsService::class)->balanceRupees($minimum),
             'withdrawable_balance' => app(HostEarningsService::class)->balanceRupees($balance),
             'maximum_withdrawal' => app(HostEarningsService::class)->balanceRupees($balance),
+            // Earnings newer than the hold period are pending: counted in the wallet, not withdrawable yet.
+            'pending_balance' => app(HostEarningsService::class)->balanceRupees($maturity['pending'] ?? null),
+            'pending_next_release_at' => ($maturity['next_release_at'] ?? null)?->toIso8601String(),
+            'earnings_hold_days' => app(EarningsMaturationService::class)->holdDays(),
             'currency' => 'INR',
             'checks' => $checks,
             'blocking_reasons' => $blocking,
@@ -101,7 +108,7 @@ final class HostWithdrawalService
                 $wallet = WalletAccount::query()->where('user_id', $host->getKey())
                     ->where('asset_type', 'earnings')->where('unit_code', 'INR_PAISE')
                     ->where('is_active', true)->lockForUpdate()->first();
-                $spendable = $wallet ? max(0, $wallet->balance_units - $this->unreservedOutstandingPaise($host) - app(CallEarningsReceivableService::class)->outstanding((int) $host->getKey(), true)) : 0;
+                $spendable = $wallet ? $this->maturity($host, $wallet, true)['available'] : 0;
                 if (! $wallet || $amountPaise > $spendable) {
                     throw ValidationException::withMessages(['amount' => __('errors.withdrawals.exceeds_balance')]);
                 }
@@ -197,6 +204,21 @@ final class HostWithdrawalService
             ]);
             app(CallEarningsReceivableService::class)->collect($wallet);
         });
+    }
+
+    /**
+     * Wallet balance split into what can be withdrawn now and what is still maturing (EarningsMaturationService).
+     * Pending is capped at what is left after receivables and legacy requests, so available never goes below zero.
+     *
+     * @return array{available: int, pending: int, next_release_at: ?Carbon}
+     */
+    private function maturity(User $host, WalletAccount $wallet, bool $lock): array
+    {
+        $free = max(0, $wallet->balance_units - $this->unreservedOutstandingPaise($host) - app(CallEarningsReceivableService::class)->outstanding((int) $host->getKey(), $lock));
+        $pending = app(EarningsMaturationService::class)->pending($wallet);
+        $held = min($free, $pending['pending']);
+
+        return ['available' => $free - $held, 'pending' => $held, 'next_release_at' => $held > 0 ? $pending['next_release_at'] : null];
     }
 
     private function minimumAmountPaise(): ?int

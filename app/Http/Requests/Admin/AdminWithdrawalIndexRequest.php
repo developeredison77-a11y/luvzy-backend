@@ -18,7 +18,7 @@ final class AdminWithdrawalIndexRequest extends FormRequest
     {
         return [
             'search' => ['sometimes', 'nullable', 'string', 'max:100'],
-            'status' => ['sometimes', 'nullable', 'in:pending,approved,rejected'],
+            'status' => ['sometimes', 'nullable', 'in:pending,approved,rejected,completed,failed'],
             'from' => ['sometimes', 'nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
             'to' => ['sometimes', 'nullable', 'date_format:Y-m-d', 'before_or_equal:today', 'after_or_equal:from'],
             'sort' => ['sometimes', 'nullable', 'in:requested_at,amount_minor,status'],

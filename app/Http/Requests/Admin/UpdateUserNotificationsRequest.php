@@ -17,7 +17,7 @@ final class UpdateUserNotificationsRequest extends FormRequest
     {
         return [
             'notifications_enabled' => ['required', 'boolean'],
-            'reason' => ['required', 'string', 'min:10', 'max:1000'],
+            'reason' => ['required', 'string', 'max:1000'],
         ];
     }
 }

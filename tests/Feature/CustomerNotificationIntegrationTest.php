@@ -18,6 +18,12 @@ final class CustomerNotificationIntegrationTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config(['auth.legacy_email_auth_enabled' => true]);
+    }
+
     public function test_customer_registers_with_an_explicit_in_app_consent_and_can_read_only_own_inbox(): void
     {
         $this->postJson('/api/v1/auth/register', [

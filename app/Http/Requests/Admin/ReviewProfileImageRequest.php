@@ -18,7 +18,7 @@ final class ReviewProfileImageRequest extends FormRequest
     {
         return [
             'decision' => ['required', Rule::in(['approved', 'rejected'])],
-            'reason' => ['required', 'string', 'min:10', 'max:1000'],
+            'reason' => ['required', 'string', 'max:1000'],
         ];
     }
 }

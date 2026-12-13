@@ -26,7 +26,7 @@ final class StoreOperationalExpenseRequest extends FormRequest
             'period_end' => ['nullable', 'date', 'after_or_equal:period_start'],
             'description' => ['nullable', 'string', 'max:2000'],
             'payment_status' => ['required', 'in:planned,paid,cancelled'],
-            'reason' => ['required', 'string', 'min:8', 'max:1000'],
+            'reason' => ['required', 'string', 'max:1000'],
         ];
     }
 }

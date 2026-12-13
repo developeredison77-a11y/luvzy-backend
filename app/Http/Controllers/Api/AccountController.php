@@ -4,25 +4,32 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api;
 
+use App\Events\MemberSessionEnded;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\Account\RequestAccountDeletionRequest;
 use App\Models\CallSession;
 use App\Models\User;
 use App\Models\UserStatusHistory;
 use App\Models\WithdrawalRequest;
+use App\Services\Admin\AdminMemberPageUpdates;
+use App\Services\Auth\MemberSessionTerminator;
 use App\Services\Calls\CallService;
 use App\Services\HostWithdrawalService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Throwable;
+
+use function Illuminate\Support\defer;
 
 final class AccountController extends Controller
 {
     /**
      * Close the member's account. Nothing is deleted: the account moves to the existing `suspended`
-     * status (which every sign-in path already refuses), financial and call history stay intact, and
-     * an administrator can restore it from the Users page.
+     * status, financial and call history stay intact, and an administrator can restore it from the Users page.
+     * Legacy password sign-in refuses a non-active member. OTP sign-in still succeeds, but reaches only the
+     * Deactivated Account page (a lock session, see MemberAccountLock) where she can contact support.
      */
     public function requestDeletion(RequestAccountDeletionRequest $request, CallService $calls): JsonResponse
     {
@@ -62,7 +69,20 @@ final class AccountController extends Controller
             ]);
         });
 
+        // Members of the other role must stop seeing this member at once. A realtime failure must not leave the closed account signed in.
+        try {
+            $user->loadMissing('profile');
+            $type = $user->profile?->account_type;
+            app(AdminMemberPageUpdates::class)->broadcastForAccountTypes($type, $type);
+        } catch (Throwable $exception) {
+            report($exception);
+        }
+
         $this->endAllSessions($request, $user);
+
+        // Other open devices get the realtime sign-out and any live call is ended. defer() runs this at request
+        // termination (after the response under FPM). The deleting client also receives the push and ignores it.
+        defer(static fn () => app(MemberSessionTerminator::class)->terminateAfterCommit($user, MemberSessionEnded::CODE_ACCOUNT_INACTIVE));
 
         return response()->json([
             'message' => __('safety.delete_account.closed'),
@@ -72,11 +92,7 @@ final class AccountController extends Controller
 
     private function endAllSessions(RequestAccountDeletionRequest $request, User $user): void
     {
-        $user->tokens()->delete();
-
-        if (config('session.driver') === 'database') {
-            DB::table((string) config('session.table', 'sessions'))->where('user_id', $user->getKey())->delete();
-        }
+        app(MemberSessionTerminator::class)->revoke($user);
 
         if ($request->hasSession()) {
             Auth::guard('web')->logout();

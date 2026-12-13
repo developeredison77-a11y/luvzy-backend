@@ -43,6 +43,8 @@ trait CallFixtures
             'agora.rest.customer_secret' => 'fixture-secret',
             'agora.rest.base_url' => 'http://127.0.0.1:9',
             'agora.ncs_secret' => 'fixture-ncs',
+            // Gift tests send many amounts; the real default (50) is covered by CallGiftManualMaxTest.
+            'call_gifts.manual_max_coins' => 1000000,
         ]);
     }
 
@@ -61,6 +63,8 @@ trait CallFixtures
     {
         $user = $this->person('girl', $attributes + [
             'presence_status' => 'online',
+            // Recently active, as an online host is (see CalleeReachability); tests that age her use travelTo().
+            'last_seen_at' => now(),
             'audio_call_enabled' => true,
             'video_call_enabled' => true,
             'profile_image_path' => 'profiles/test-host.jpg',

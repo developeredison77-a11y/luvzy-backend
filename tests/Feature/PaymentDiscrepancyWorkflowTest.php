@@ -359,7 +359,7 @@ final class PaymentDiscrepancyWorkflowTest extends TestCase
         $this->assertSame(0, $this->balance($member));
 
         $this->verifiedSession($finance, 30);
-        $this->post($url, ['reason' => 'short'])->assertSessionHasErrors('reason');
+        $this->post($url, ['reason' => ''])->assertSessionHasErrors('reason');
         $this->assertSame(0, $this->balance($member));
         $this->post($url, ['reason' => $reason])->assertSessionHas('success');
 

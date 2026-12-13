@@ -6,15 +6,15 @@ namespace App\Console\Commands;
 
 use App\Jobs\DeliverNotificationCampaign;
 use App\Models\NotificationCampaign;
+use Carbon\CarbonInterface;
 use Illuminate\Console\Command;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 final class DispatchNotificationCampaigns extends Command
 {
     protected $signature = 'notifications:dispatch-campaigns';
 
-    protected $description = 'Queue due in-app notification campaign runs';
+    protected $description = 'Queue due notification campaign runs (in-app and push); expire campaigns past their expiry';
 
     public function handle(): int
     {
@@ -24,6 +24,12 @@ final class DispatchNotificationCampaigns extends Command
                     DB::transaction(function () use ($campaign): void {
                         $locked = NotificationCampaign::query()->lockForUpdate()->find($campaign->id);
                         if (! $locked || $locked->status !== 'scheduled' || ! $locked->next_run_at || $locked->next_run_at->isFuture()) {
+                            return;
+                        }
+                        if ($locked->expires_at !== null && $locked->expires_at->lessThanOrEqualTo(now())) {
+                            // Past its expiry: no run is created, and no further daily run either.
+                            $locked->forceFill(['status' => 'expired', 'next_run_at' => null])->save();
+
                             return;
                         }
                         $runAt = $locked->next_run_at;
@@ -39,14 +45,14 @@ final class DispatchNotificationCampaigns extends Command
         return self::SUCCESS;
     }
 
-    private function advance(NotificationCampaign $campaign, Carbon $runAt): void
+    private function advance(NotificationCampaign $campaign, CarbonInterface $runAt): void
     {
         if (! in_array($campaign->schedule_type, ['daily', 'daily_range'], true)) {
             $campaign->forceFill(['status' => 'queued', 'next_run_at' => null])->save();
 
             return;
         }
-        $next = $runAt->addDay();
+        $next = $runAt->copy()->addDay();
         if ($campaign->schedule_type === 'daily_range' && $next->toDateString() > $campaign->ends_on->toDateString()) {
             $campaign->forceFill(['status' => 'completed', 'next_run_at' => null])->save();
         } else {

@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace App\Services\Admin;
 
 use App\Events\MemberPageUpdated;
+use App\Exceptions\Admin\StaleMemberEditException;
 use App\Models\AdminUser;
 use App\Models\HostCallPlan;
 use App\Models\HostCallPlanSelection;
 use App\Models\HostCallPlanSetting;
 use App\Models\User;
 use App\Models\UserProfile;
+use App\Services\Auth\MemberSessionTerminator;
 use App\Services\Media\MediaMetadataStripper;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -25,10 +27,19 @@ use Throwable;
 
 final class UserProfileUpdateService
 {
-    /** @param array{name:string,host_call_plan_id?:int|null,video_call_enabled?:bool,audio_call_enabled?:bool,chat_enabled?:bool,is_paid_host:bool,account_type:?string,date_of_birth:?string,city:?string,occupation:?string,bio:?string} $attributes */
-    /** `$allowUnchanged`: no profile field changed is not an error (the edit form only moved the member's listing position). */
-    public function update(Request $request, AdminUser $actor, User $user, array $attributes, string $reason, ?UploadedFile $profileImage = null, bool $allowUnchanged = false): User
+    /**
+     * Only the fields present in `$attributes` are written; a field that was not sent keeps its locked current value.
+     *
+     * @param  array{name?:string,phone_number?:?string,host_call_plan_id?:int|string|null,video_call_enabled?:bool,audio_call_enabled?:bool,chat_enabled?:bool,is_paid_host?:bool,account_type?:?string,date_of_birth?:?string,city?:?string,occupation?:?string,bio?:?string}  $attributes
+     * @param  array<string, mixed>  $expected  Each sent field's value as the admin's form loaded it; any mismatch with the locked current value rejects the whole save.
+     *
+     * `$allowUnchanged`: no profile field changed is not an error (the edit form only moved the member's listing position).
+     *
+     * @throws StaleMemberEditException when a sent field's expected value no longer matches the member
+     */
+    public function update(Request $request, AdminUser $actor, User $user, array $attributes, string $reason, ?UploadedFile $profileImage = null, bool $allowUnchanged = false, array $expected = []): User
     {
+
         $newImagePath = null;
         if ($profileImage !== null) {
             // Same as member uploads: re-encode without EXIF/GPS and other metadata; failure rejects with a 422.
@@ -47,13 +58,15 @@ final class UserProfileUpdateService
         $oldPendingImagePath = null;
 
         try {
-            $updated = DB::transaction(function () use ($request, $actor, $user, $attributes, $reason, $newImagePath, $allowUnchanged, &$oldImagePath, &$oldPendingImagePath): User {
+            $updated = DB::transaction(function () use ($request, $actor, $user, $attributes, $reason, $newImagePath, $allowUnchanged, $expected, &$oldImagePath, &$oldPendingImagePath): User {
                 $locked = User::query()->with('hostCallPlan')->lockForUpdate()->findOrFail($user->getKey());
                 $oldImagePath = $locked->profile_image_path;
                 $oldPendingImagePath = $newImagePath !== null ? $locked->pending_profile_image_path : null;
                 $profile = UserProfile::query()->where('user_id', $locked->getKey())->lockForUpdate()->first()
                     ?? new UserProfile(['user_id' => $locked->getKey()]);
+                $this->assertNotStale($expected, $attributes, $locked, $profile);
                 $previousAccountType = $profile->account_type;
+                $nextName = $attributes['name'] ?? $locked->name;
                 $isPaidHost = (bool) ($attributes['is_paid_host'] ?? $locked->is_paid_host);
                 $nextPhoneNumber = array_key_exists('phone_number', $attributes)
                     ? ($attributes['phone_number'] === '' ? null : $attributes['phone_number'])
@@ -93,18 +106,21 @@ final class UserProfileUpdateService
                 }
 
                 $plan = null;
-                if ($requestedPlanId !== null || $isPaidHost) {
+                // The plan is only resolved (and a selection row only written) when the admin sent a plan or paid-host change;
+                // otherwise the member's own current plan stays untouched, whatever the default plan is now.
+                $planTouched = array_key_exists('host_call_plan_id', $attributes) || array_key_exists('is_paid_host', $attributes);
+                if ($planTouched && ($requestedPlanId !== null || $isPaidHost)) {
                     // Catalog mutations lock settings before plans; keep one lock order
                     // so plan assignment serializes with price/default/deactivation edits.
                     HostCallPlanSetting::query()->lockForUpdate()->findOrFail(1);
                 }
-                if ($isPaidHost && $requestedPlanId === null) {
+                if ($planTouched && $isPaidHost && $requestedPlanId === null) {
                     $requestedPlanId = (int) HostCallPlan::query()
                         ->where('is_active', true)
                         ->where('is_default', true)
                         ->value('id');
                 }
-                if ($requestedPlanId !== null) {
+                if ($planTouched && $requestedPlanId !== null) {
                     // Lock the row before checking activity or snapshotting its rates.
                     $plan = $requestedPlanId > 0
                         ? HostCallPlan::query()->lockForUpdate()->find($requestedPlanId)
@@ -116,10 +132,12 @@ final class UserProfileUpdateService
                         throw ValidationException::withMessages(['host_call_plan_id' => 'New host assignments require an active plan.']);
                     }
                 }
-                if ($isPaidHost && $plan === null) {
+                if ($planTouched && $isPaidHost && $plan === null) {
                     throw ValidationException::withMessages(['host_call_plan_id' => 'Select an active host plan before enabling paid host pricing.']);
                 }
-                $nextPlanId = $accountType === 'girl' ? $plan?->getKey() : null;
+                $nextPlanId = $accountType === 'girl'
+                    ? ($planTouched ? $plan?->getKey() : $locked->host_call_plan_id)
+                    : null;
                 $planChanged = (int) ($locked->host_call_plan_id ?? 0) !== (int) ($nextPlanId ?? 0);
 
                 $before = [
@@ -132,7 +150,7 @@ final class UserProfileUpdateService
                     'is_paid_host' => $locked->is_paid_host,
                 ];
                 $after = [
-                    'name' => $attributes['name'],
+                    'name' => $nextName,
                     'phone_number' => $nextPhoneNumber,
                     'host_call_plan_id' => $nextPlanId,
                     ...$communication,
@@ -175,7 +193,7 @@ final class UserProfileUpdateService
                     'profile_image_reviewed_by' => $actor->getKey(),
                 ];
                 $locked->forceFill([
-                    'name' => $attributes['name'],
+                    'name' => $nextName,
                     'phone_number' => $nextPhoneNumber,
                     'phone_verified_at' => $phoneChanged ? null : $locked->phone_verified_at,
                     'host_call_plan_id' => $nextPlanId,
@@ -212,8 +230,24 @@ final class UserProfileUpdateService
                     $locked->getKey(),
                     $reason,
                     null,
-                    ['changed_fields' => $changedFields],
+                    ['changed_fields' => $changedFields] + ($phoneChanged ? ['sessions_revoked' => true] : []),
                 );
+
+                if ($phoneChanged) {
+                    // The phone number is the member's only login factor: whoever held the old number or a session must not
+                    // keep access after an admin moved it. Tokens and website sessions end once the change is committed.
+                    $lockedId = (int) $locked->getKey();
+                    DB::afterCommit(static function () use ($lockedId): void {
+                        try {
+                            $member = User::query()->find($lockedId);
+                            if ($member instanceof User) {
+                                app(MemberSessionTerminator::class)->revoke($member);
+                            }
+                        } catch (Throwable $exception) {
+                            report($exception);
+                        }
+                    });
+                }
 
                 app(AdminMemberPageUpdates::class)->broadcastForAccountTypes($previousAccountType, $accountType);
                 if (strtolower(trim((string) $previousAccountType)) !== $accountType) {
@@ -221,6 +255,12 @@ final class UserProfileUpdateService
                     // pages re-check the account (the website's waiting page opens or closes at once).
                     event(new MemberPageUpdated((int) $locked->getKey(), ['account']));
                 }
+                // The member's own devices reload what an admin changed: account and profile always, earnings when the plan or paid-host switch moved.
+                $ownResources = ['account', 'profile'];
+                if ($planChanged || (bool) $before['is_paid_host'] !== $isPaidHost) {
+                    $ownResources[] = 'earnings';
+                }
+                event(new MemberPageUpdated((int) $locked->getKey(), $ownResources));
 
                 return $locked;
             });
@@ -240,6 +280,66 @@ final class UserProfileUpdateService
         }
 
         return $updated;
+    }
+
+    /**
+     * Compares each sent field's expected (as-loaded) value with the locked current one, normalised the way the edit
+     * page loads it. Fields sent without an expected entry are accepted.
+     *
+     * @param  array<string, mixed>  $expected
+     * @param  array<string, mixed>  $attributes
+     *
+     * @throws StaleMemberEditException
+     */
+    private function assertNotStale(array $expected, array $attributes, User $locked, UserProfile $profile): void
+    {
+        $expected = array_intersect_key($expected, $attributes);
+        if ($expected === []) {
+            return;
+        }
+
+        $stale = [];
+        foreach ($expected as $field => $value) {
+            $current = $this->currentForCompare((string) $field, $locked, $profile);
+            if ($current === null) {
+                continue;
+            }
+            if (self::normalizeExpected($value) !== Str::trim($current)) {
+                $stale[] = (string) $field;
+            }
+        }
+        if ($stale !== []) {
+            throw new StaleMemberEditException($stale);
+        }
+    }
+
+    /** The stored value in the form the edit page loads it (see UserController::edit and Edit.tsx); null for a field not compared here. */
+    private function currentForCompare(string $field, User $locked, UserProfile $profile): ?string
+    {
+        return match ($field) {
+            'name' => (string) $locked->name,
+            'phone_number' => (string) ($locked->phone_number ?? ''),
+            // Edit.tsx shows the default plan for a paid host who has no stored plan.
+            'host_call_plan_id' => $locked->host_call_plan_id !== null
+                ? (string) (int) $locked->host_call_plan_id
+                : ($locked->is_paid_host ? (string) ((int) HostCallPlan::query()->where('is_active', true)->where('is_default', true)->value('id') ?: '') : ''),
+            'video_call_enabled', 'audio_call_enabled', 'chat_enabled', 'is_paid_host' => $locked->{$field} ? '1' : '0',
+            'account_type' => (string) ($profile->account_type ?? ''),
+            'date_of_birth' => $profile->date_of_birth?->toDateString() ?? '',
+            'city', 'occupation', 'bio' => (string) ($profile->getAttribute($field) ?? ''),
+            default => null,
+        };
+    }
+
+    private static function normalizeExpected(mixed $value): string
+    {
+        return match (true) {
+            $value === null => '',
+            $value === true => '1',
+            $value === false => '0',
+            // Str::trim is what TrimStrings applies to the request, so both sides of the compare are cut the same way.
+            default => Str::trim((string) $value),
+        };
     }
 
     private function deleteImage(string $path, int $userId, string $context): void

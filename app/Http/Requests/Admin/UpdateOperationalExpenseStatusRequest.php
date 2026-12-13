@@ -17,7 +17,7 @@ final class UpdateOperationalExpenseStatusRequest extends FormRequest
     {
         return [
             'payment_status' => ['required', 'in:planned,paid,cancelled'],
-            'reason' => ['required', 'string', 'min:8', 'max:1000'],
+            'reason' => ['required', 'string', 'max:1000'],
         ];
     }
 }

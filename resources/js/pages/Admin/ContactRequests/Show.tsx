@@ -46,7 +46,7 @@ export default function ContactRequestShow({ request, can }: Props) {
         event.preventDefault();
         planForm.clearErrors();
         if (!planForm.data.plan_id) { planForm.setError('plan_id', 'Choose a plan.'); return; }
-        if (planForm.data.reason.trim().length < 5) { planForm.setError('reason', 'Give a reason of at least 5 characters.'); return; }
+        if (planForm.data.reason.trim().length === 0) { planForm.setError('reason', 'Enter a reason.'); return; }
         setConfirming('plan');
     };
     const changePlan = () => planForm.patch(`/admin/users/${member!.id}/host-plan`, { preserveScroll: true, onSuccess: () => { setConfirming(null); planForm.reset('plan_id'); }, onError: () => setConfirming(null) });

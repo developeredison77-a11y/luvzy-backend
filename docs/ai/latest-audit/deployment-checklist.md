@@ -58,9 +58,11 @@ Updated: 2026-11-29
 - [ ] Set QUEUE_CONNECTION=database or redis.
 - [ ] Confirm BanCallChannel uses tries 5 and timeout 30.
 - [ ] Confirm SettleCallAtFundedHorizon uses tries 3 and timeout 30.
-- [ ] Confirm DeliverNotificationCampaign uses tries 5 and timeout 120, unique per run, with insertOrIgnore inserts.
-- [ ] Set DB_QUEUE_RETRY_AFTER or REDIS_QUEUE_RETRY_AFTER to at least 150; retry_after defaults to 90, which is lower than the 120 second campaign job timeout.
-- [ ] Run supervised workers with `php artisan queue:work --timeout=120 --tries=5` under systemd or supervisor.
+- [ ] Confirm DeliverNotificationCampaign (queue `push-bulk`) uses timeout 80, unique per run, insertOrIgnore inserts and the unique (campaign_run_id, user_id) delivery index (migration 2026_12_12_000005). It works in ~50 s slices and releases itself to continue, so a large audience never outlives retry_after.
+- [ ] Confirm SendNotificationPush uses timeout 60 and claims rows atomically (`queued` to `sending`); `notifications:sweep-stale-pushes` (every 10 minutes) fails rows stuck queued or sending for over an hour.
+- [ ] Keep DB_QUEUE_RETRY_AFTER or REDIS_QUEUE_RETRY_AFTER (default 90) above every job timeout; the notification jobs time out at 60-80 s.
+- [ ] Run supervised workers with `php artisan queue:work --queue=push,default,push-bulk --timeout=80 --tries=5` under systemd or supervisor. Required order: `push` (incoming-call FCM pushes, first so a call rings within about a second), `default` (automatic notification pushes), `push-bulk` (campaigns, last).
+- [ ] Seed the notification templates: `php artisan db:seed --class=NotificationTemplateSeeder --force` (idempotent; never touches existing rows).
 - [ ] Run `php artisan queue:restart` on every deploy.
 - [ ] Monitor failed_jobs.
 

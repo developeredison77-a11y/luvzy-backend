@@ -24,7 +24,7 @@ final class AdminUserIndexRequest extends FormRequest
             'presence' => ['sometimes', 'nullable', 'in:online,offline'],
             'from' => ['sometimes', 'nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
             'to' => ['sometimes', 'nullable', 'date_format:Y-m-d', 'before_or_equal:today', 'after_or_equal:from'],
-            'sort' => ['sometimes', 'nullable', 'in:created_at,name,status,order_number'],
+            'sort' => ['sometimes', 'nullable', 'in:created_at,name,status,order_number,rating'],
             'direction' => ['sometimes', 'nullable', 'in:asc,desc'],
             'per_page' => ['sometimes', 'nullable', 'in:10,25,50,100'],
         ];

@@ -41,11 +41,11 @@ final class CallBillingService
      * false (or the call is stale), the next minute is also prepaid once it is within the lookahead window; failing to
      * prepay never ends the call, which stays paid until funded_until.
      */
-    public function settle(CallSession $call, ?CarbonInterface $now = null, bool $fundAhead = true): CallSession
+    public function settle(CallSession $call, ?CarbonInterface $now = null, bool $fundAhead = true, bool $trustedLeave = false): CallSession
     {
         $now = ($now ?? now())->toImmutable();
 
-        return DB::transaction(function () use ($call, $now, $fundAhead): CallSession {
+        return DB::transaction(function () use ($call, $now, $fundAhead, $trustedLeave): CallSession {
             $locked = $this->lockParticipantsAndCall((int) $call->getKey());
             if ($locked->status !== CallSession::STATUS_ONGOING || $locked->answered_at === null) {
                 return $locked;
@@ -54,7 +54,9 @@ final class CallBillingService
                 return $this->finish($locked, CallSession::STATUS_ENDED, 'connection_lost', $now, null);
             }
 
-            $staleAt = $this->staleAt($locked, $now);
+            // A trusted provider leave (Agora's own timestamp) proves the member was in the channel until then, so heartbeat
+            // staleness is not judged: the caller of this method ends the call at the leave time and bills through it.
+            $staleAt = $trustedLeave ? null : $this->staleAt($locked, $now);
             $effective = $staleAt ?? $now;
             if ($effective->lt($locked->answered_at)) {
                 $effective = $locked->answered_at;
@@ -77,9 +79,10 @@ final class CallBillingService
             }
 
             if ($staleAt !== null) {
-                // ended_at shows the last sign of life; refunds cover only minutes not started when staleness was detected,
-                // so a caller who silences heartbeats on purpose cannot get back minutes whose media was delivered.
-                return $this->finish($locked, CallSession::STATUS_ENDED, 'connection_lost', $effective, null, $now);
+                // $effective is the latest moment EITHER participant proved the call alive, so ended_at and billing agree.
+                // One side silent while the other keeps beating bills on (a caller who mutes heartbeats but keeps media gets
+                // no free minutes); only when both went silent are the minutes after that moment refunded.
+                return $this->finish($locked, CallSession::STATUS_ENDED, 'connection_lost', $effective, null, $effective);
             }
 
             return $locked;
@@ -298,7 +301,10 @@ final class CallBillingService
         return $entry === null ? 0 : $paise;
     }
 
-    /** The earliest last-seen time among participants silent for longer than the stale threshold, if any. */
+    /**
+     * When any participant has been silent for longer than the stale threshold: the latest last-seen time of either
+     * participant (the last moment the call was proven alive), never after $now. Null while nobody is stale.
+     */
     private function staleAt(CallSession $call, CarbonImmutable $now): ?CarbonImmutable
     {
         $cutoff = $now->subSeconds(max(1, (int) config('agora.heartbeat_stale', 60)));
@@ -314,9 +320,16 @@ final class CallBillingService
             return null;
         }
 
-        usort($stale, fn (CarbonInterface $a, CarbonInterface $b): int => $this->microseconds($a) <=> $this->microseconds($b));
+        $latest = null;
+        foreach ([$call->caller_last_seen_at, $call->callee_last_seen_at] as $seen) {
+            $seen ??= $call->answered_at;
+            if ($seen !== null && ($latest === null || $this->microseconds($seen) > $this->microseconds($latest))) {
+                $latest = $seen;
+            }
+        }
+        $latest = CarbonImmutable::instance($latest ?? $stale[0]);
 
-        return CarbonImmutable::instance($stale[0]);
+        return $latest->gt($now) ? $now : $latest;
     }
 
     /** Started minutes after $micro microseconds: minute n+1 starts only after n x 60 s, so exactly 60 s is still minute 1. */

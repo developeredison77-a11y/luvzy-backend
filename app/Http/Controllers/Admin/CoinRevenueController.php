@@ -16,6 +16,7 @@ use App\Services\Admin\AdminAuditService;
 use App\Services\Admin\CoinRevenueSettingsService;
 use App\Services\Admin\FinanceUsageMetricsService;
 use App\Services\Admin\RevenueCalculationService;
+use App\Services\Wallet\EarningsMaturationService;
 use App\Services\Wallet\RevenueShareCalculator;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
@@ -80,6 +81,7 @@ final class CoinRevenueController extends Controller
                 'coinUpdatedAt' => $coinRevision?->created_at?->toIso8601String(),
                 'defaultHostCommissionPercent' => $settings->currentValue('finance.default_host_commission_percent', '30.00'),
                 'minimumSettlementMinor' => $settings->currentValue('finance.minimum_settlement_minor', 50000),
+                'earningsHoldDays' => app(EarningsMaturationService::class)->holdDays(),
                 'saleTaxConfigured' => $saleTaxRevision?->is_active ?? false,
                 'saleTaxPercent' => $saleTaxRevision?->setting_value ?? '',
                 'saleTaxBasis' => $saleTaxBasisRevision?->setting_value ?? 'inclusive',
@@ -131,6 +133,9 @@ final class CoinRevenueController extends Controller
             $settings->record('finance.currency', 'coin_economy', $data['currency_code'], 'string', $effectiveFrom, true, $admin->id, $data['reason']);
             $settings->record('finance.default_host_commission_percent', 'host_commission', $data['default_host_commission_percent'], 'decimal', $effectiveFrom, true, $admin->id, $data['reason']);
             $settings->record('finance.minimum_settlement_minor', 'host_commission', (int) $data['minimum_settlement_minor'], 'integer', $effectiveFrom, true, $admin->id, $data['reason']);
+            if (array_key_exists('earnings_hold_days', $data)) {
+                $settings->record(EarningsMaturationService::SETTING_DAYS, 'host_commission', (int) $data['earnings_hold_days'], 'integer', $effectiveFrom, true, $admin->id, $data['reason']);
+            }
             $settings->record('tax.customer_sale_percent', 'tax', $data['sale_tax_configured'] ? $data['sale_tax_percent'] : null, 'decimal', $effectiveFrom, (bool) $data['sale_tax_configured'], $admin->id, $data['reason']);
             $settings->record('tax.customer_sale_basis', 'tax', $data['sale_tax_configured'] ? $data['sale_tax_basis'] : null, 'string', $effectiveFrom, (bool) $data['sale_tax_configured'], $admin->id, $data['reason']);
             $settings->record('gateway.razorpay', 'payment_gateway', [

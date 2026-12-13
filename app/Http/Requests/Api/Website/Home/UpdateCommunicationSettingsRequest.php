@@ -26,6 +26,11 @@ final class UpdateCommunicationSettingsRequest extends FormRequest
             'video_call_enabled' => ['required', 'boolean'],
             'audio_call_enabled' => ['required', 'boolean'],
             'chat_enabled' => ['required', 'boolean'],
+            // Optional stale-write guard: the values the client last loaded. Each key is optional.
+            'expected' => ['sometimes', 'nullable', 'array'],
+            'expected.video_call_enabled' => ['sometimes', 'boolean'],
+            'expected.audio_call_enabled' => ['sometimes', 'boolean'],
+            'expected.chat_enabled' => ['sometimes', 'boolean'],
         ];
     }
 

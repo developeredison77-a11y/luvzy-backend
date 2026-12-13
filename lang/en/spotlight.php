@@ -5,6 +5,7 @@ return [
     'activating' => 'Activating…',
     'api' => [
         'booked' => 'Your Featured Spotlight is booked.',
+        'booked_by_fallback' => 'A LUVZY member',
     ],
     'benefit_badge' => 'Featured profile badge',
     'benefit_coins' => 'Pay with Luvzy Coins',

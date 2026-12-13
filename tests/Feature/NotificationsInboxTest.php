@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Models\HostCallPlan;
+use App\Models\NotificationDelivery;
 use App\Models\User;
 use Database\Seeders\HostCallPlanSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -64,7 +65,7 @@ final class NotificationsInboxTest extends TestCase
         $this->assertNull($data['New like']['person']);
     }
 
-    public function test_a_chat_message_notifies_the_recipient_once_per_unread_conversation(): void
+    public function test_a_chat_message_notifies_the_recipient_with_generic_text_and_never_the_body(): void
     {
         $this->seed(HostCallPlanSeeder::class);
         $boy = $this->member('boy', 'Arjun');
@@ -72,22 +73,12 @@ final class NotificationsInboxTest extends TestCase
         $girl = $this->member('girl', 'Meera', ['host_call_plan_id' => $plan->id]);
 
         $conversation = (int) $this->actingAs($girl)->postJson('/api/v1/chat/conversations', ['participant_id' => $boy->id])->assertOk()->json('data.id');
-        $send = fn (string $key, string $body) => $this->actingAs($girl)->postJson("/api/v1/chat/conversations/{$conversation}/messages", ['body' => $body, 'idempotency_key' => 'inbox-test-key-'.$key])->assertCreated();
-        $send('m1', "Hi Arjun,\n how are you?");
-        $send('m2', 'Are you there?');
-        $send('m1', "Hi Arjun,\n how are you?");
+        $this->actingAs($girl)->postJson("/api/v1/chat/conversations/{$conversation}/messages", ['body' => 'Hi Arjun', 'idempotency_key' => 'inbox-test-key-m1'])->assertCreated();
 
-        $rows = DB::table('user_notifications')->where('user_id', $boy->id)->where('type', 'chat.message')->get();
-        $this->assertCount(1, $rows);
-        $this->assertSame('New message from Meera', $rows[0]->title);
-        $this->assertSame('Hi Arjun, how are you?', $rows[0]->message);
-        $this->assertSame(['conversation_id' => $conversation, 'actor_id' => $girl->id], json_decode($rows[0]->data, true));
-        $this->assertSame(0, DB::table('user_notifications')->where('user_id', $girl->id)->count());
-
-        // Once he has read it, the next message notifies again.
-        DB::table('user_notifications')->where('user_id', $boy->id)->update(['read_at' => now()]);
-        $send('m3', 'Hello again');
-        $this->assertSame(2, DB::table('user_notifications')->where('user_id', $boy->id)->where('type', 'chat.message')->count());
+        $this->assertSame(1, DB::table('chat_messages')->where('conversation_id', $conversation)->count());
+        $row = DB::table('user_notifications')->where('user_id', $boy->id)->sole();
+        $this->assertSame('You have a new message.', $row->message);
+        $this->assertStringNotContainsString('Hi Arjun', json_encode($row, JSON_THROW_ON_ERROR));
     }
 
     public function test_the_migration_turns_notifications_on_for_existing_members_and_by_default(): void
@@ -104,6 +95,123 @@ final class NotificationsInboxTest extends TestCase
     }
 
     /** @param array<string, mixed> $extra */
+    public function test_the_inbox_gives_the_image_link_template_key_and_expiry_and_hides_expired_notifications(): void
+    {
+        $boy = $this->member('boy', 'Arjun');
+        $this->stored($boy, 'Offer with image', ['image_url' => 'https://cdn.example/notification-images/a.png', 'link' => '/wallet'], ['template_key' => 'special_discount', 'expires_at' => now()->addDay()]);
+        $this->stored($boy, 'Unsafe link', ['link' => 'https://evil.example/phish', 'image_url' => 'https://cdn.example/b.png']);
+        $this->stored($boy, 'Expired offer', ['link' => '/wallet'], ['expires_at' => now()->subMinute()]);
+
+        $response = $this->actingAs($boy)->getJson('/api/v1/notifications')->assertOk();
+        $data = collect($response->json('data'))->keyBy('title');
+
+        $this->assertSame(['Unsafe link', 'Offer with image'], array_column($response->json('data'), 'title'));
+        $this->assertSame('https://cdn.example/notification-images/a.png', $data['Offer with image']['image']);
+        $this->assertSame('/wallet', $data['Offer with image']['link']);
+        $this->assertSame('special_discount', $data['Offer with image']['template_key']);
+        $this->assertNotNull($data['Offer with image']['expires_at']);
+        $this->assertNull($data['Unsafe link']['link']);
+        $this->assertNull($data['Unsafe link']['template_key']);
+        $this->assertNull($data['Unsafe link']['expires_at']);
+        $response->assertJsonPath('meta.counts.all', 2)->assertJsonPath('meta.counts.system', 2)->assertJsonPath('meta.unread_count', 2);
+    }
+
+    public function test_engagement_sets_opened_and_clicked_once_and_only_for_the_owner(): void
+    {
+        $boy = $this->member('boy', 'Arjun');
+        $other = $this->member('girl', 'Meera');
+        $id = $this->stored($boy, 'Offer', ['link' => '/wallet']);
+        $delivery = NotificationDelivery::query()->create([
+            'user_id' => $boy->id, 'user_notification_id' => $id, 'source' => 'campaign', 'in_app_status' => 'stored', 'push_status' => 'accepted',
+        ]);
+
+        $this->actingAs($other)->postJson("/api/v1/notifications/$id/engagement", ['event' => 'opened'])->assertNotFound();
+        $this->assertNull($delivery->fresh()->opened_at);
+
+        $this->actingAs($boy)->postJson("/api/v1/notifications/$id/engagement", ['event' => 'opened', 'source' => 'push'])
+            ->assertOk()->assertJsonPath('data.recorded', true)->assertJsonPath('data.event', 'opened');
+        $openedAt = $delivery->fresh()->opened_at;
+        $this->assertNotNull($openedAt);
+        $this->assertNull($delivery->fresh()->clicked_at);
+
+        $this->travel(5)->minutes();
+        $this->postJson("/api/v1/notifications/$id/engagement", ['event' => 'opened', 'source' => 'inbox'])->assertOk()->assertJsonPath('data.recorded', false);
+        $this->assertEquals($openedAt, $delivery->fresh()->opened_at);
+
+        $this->postJson("/api/v1/notifications/$id/engagement", ['event' => 'clicked', 'source' => 'inbox'])->assertOk()->assertJsonPath('data.recorded', true);
+        $clickedAt = $delivery->fresh()->clicked_at;
+        $this->assertNotNull($clickedAt);
+        $this->travel(5)->minutes();
+        $this->postJson("/api/v1/notifications/$id/engagement", ['event' => 'clicked'])->assertOk()->assertJsonPath('data.recorded', false);
+        $this->assertEquals($clickedAt, $delivery->fresh()->clicked_at);
+
+        $this->postJson("/api/v1/notifications/$id/engagement", ['event' => 'delivered'])->assertStatus(422)->assertJsonValidationErrors('event');
+        $this->postJson("/api/v1/notifications/$id/engagement", ['event' => 'opened', 'source' => 'email'])->assertStatus(422)->assertJsonValidationErrors('source');
+        $this->postJson("/api/v1/notifications/$id/engagement", [])->assertStatus(422);
+        $this->postJson('/api/v1/notifications/999999/engagement', ['event' => 'opened'])->assertNotFound();
+    }
+
+    public function test_engagement_on_a_notification_without_a_delivery_row_is_accepted_and_records_nothing(): void
+    {
+        $boy = $this->member('boy', 'Arjun');
+        $id = $this->stored($boy, 'Old notification');
+
+        $this->actingAs($boy)->postJson("/api/v1/notifications/$id/engagement", ['event' => 'clicked'])
+            ->assertOk()->assertJsonPath('data.recorded', false);
+        $this->assertSame(0, NotificationDelivery::query()->count());
+    }
+
+    public function test_engagement_works_on_the_mobile_surface_and_needs_a_signed_in_member(): void
+    {
+        $boy = $this->member('boy', 'Arjun');
+        $id = $this->stored($boy, 'Offer');
+        NotificationDelivery::query()->create(['user_id' => $boy->id, 'user_notification_id' => $id, 'source' => 'campaign', 'in_app_status' => 'stored', 'push_status' => 'queued']);
+
+        $this->postJson("/api/mobile/v1/notifications/$id/engagement", ['event' => 'opened'])->assertUnauthorized();
+        $token = $boy->createToken('app')->plainTextToken;
+        $this->withToken($token)->postJson("/api/mobile/v1/notifications/$id/engagement", ['event' => 'opened'])->assertOk()->assertJsonPath('data.recorded', true);
+        $this->assertNotNull(NotificationDelivery::query()->firstOrFail()->opened_at);
+    }
+
+    public function test_the_offers_preference_never_changes_the_in_app_switch(): void
+    {
+        $boy = $this->member('boy', 'Arjun');
+        $boy->profile->forceFill(['notifications_enabled' => true, 'promotional_notifications_enabled' => true])->save();
+
+        $this->actingAs($boy)->getJson('/api/v1/notification-preferences')->assertOk()
+            ->assertExactJson(['notifications_enabled' => true, 'promotional_notifications_enabled' => true]);
+
+        $this->patchJson('/api/v1/notification-preferences', ['promotional_notifications_enabled' => false])->assertOk()
+            ->assertJson(['notifications_enabled' => true, 'promotional_notifications_enabled' => false]);
+        $profile = $boy->profile()->first();
+        $this->assertTrue((bool) $profile->notifications_enabled);
+        $this->assertFalse((bool) $profile->promotional_notifications_enabled);
+
+        // The all-notifications switch keeps working on its own and leaves the offers switch as it was.
+        $this->patchJson('/api/v1/notification-preferences', ['notifications_enabled' => false])->assertOk()
+            ->assertJson(['notifications_enabled' => false, 'promotional_notifications_enabled' => false]);
+        $this->patchJson('/api/v1/notification-preferences', ['promotional_notifications_enabled' => true, 'notifications_enabled' => true])->assertOk()
+            ->assertJson(['notifications_enabled' => true, 'promotional_notifications_enabled' => true]);
+
+        $this->patchJson('/api/v1/notification-preferences', [])->assertStatus(422);
+        $this->patchJson('/api/v1/notification-preferences', ['promotional_notifications_enabled' => 'maybe'])->assertStatus(422);
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $data
+     * @param  array<string, mixed>  $extra
+     */
+    private function stored(User $user, string $title, ?array $data = null, array $extra = []): int
+    {
+        static $minute = 0;
+        $at = now()->subHour()->addMinutes(++$minute);
+
+        return (int) DB::table('user_notifications')->insertGetId([
+            'user_id' => $user->id, 'title' => $title, 'message' => 'Message', 'type' => null,
+            'data' => $data === null ? null : json_encode($data), 'created_at' => $at, 'updated_at' => $at,
+        ] + $extra);
+    }
+
     private function member(string $type, string $name, array $extra = []): User
     {
         $user = User::factory()->acceptedHostTermsIf($type === 'girl')->create(['name' => $name]);

@@ -17,7 +17,7 @@ final class UpdateUserPresenceRequest extends FormRequest
     {
         return [
             'presence' => ['required', 'in:online,offline'],
-            'reason' => ['required', 'string', 'min:10', 'max:1000'],
+            'reason' => ['required', 'string', 'max:1000'],
         ];
     }
 }

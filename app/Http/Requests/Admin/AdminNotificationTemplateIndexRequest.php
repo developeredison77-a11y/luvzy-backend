@@ -23,6 +23,10 @@ final class AdminNotificationTemplateIndexRequest extends FormRequest
             'sort' => ['sometimes', 'nullable', 'in:title,created_at,updated_at'],
             'direction' => ['sometimes', 'nullable', 'in:asc,desc'],
             'per_page' => ['sometimes', 'nullable', 'in:10,25,50,100'],
+            'kind' => ['sometimes', 'nullable', 'in:campaign,automatic'],
+            'category' => ['sometimes', 'nullable', 'in:requested,engagement,calling,coins,host,retention,system,custom'],
+            'purpose' => ['sometimes', 'nullable', 'in:promotional,transactional'],
+            'enabled' => ['sometimes', 'nullable', 'in:0,1'],
         ];
     }
 

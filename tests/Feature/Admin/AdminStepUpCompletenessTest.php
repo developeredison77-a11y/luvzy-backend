@@ -17,7 +17,9 @@ final class AdminStepUpCompletenessTest extends TestCase
     /** Routes that do not need step-up. Pre-auth and MFA flow routes are handled separately. */
     private const NO_STEP_UP = [
         'admin.notification-templates.store', 'admin.notification-templates.update',
-        'admin.notification-campaigns.store', 'admin.notification-campaigns.cancel',
+        'admin.notification-templates.duplicate', 'admin.notification-templates.toggle', 'admin.notification-templates.destroy',
+        'admin.notification-images.store',
+        'admin.notification-campaigns.cancel',
         'admin.users.order', 'admin.users.update', 'admin.users.status', 'admin.users.presence',
         'admin.users.verification', 'admin.users.notifications', 'admin.users.explore-visibility', 'admin.users.host-plan-wait',
         'admin.spotlight.featured-girls.store', 'admin.spotlight.calendar.block', 'admin.spotlight.calendar.unblock',
@@ -37,6 +39,10 @@ final class AdminStepUpCompletenessTest extends TestCase
         'admin.payments.refund', 'admin.withdrawals.status', 'admin.wallets.adjust', 'admin.coin-packages.update',
         'admin.coin-packages.store', 'admin.coin-economy.settings', 'admin.withdrawals.payout-details', 'admin.users.export',
         'admin.payments.export', 'admin.payments.reconcile', 'admin.administrators.role', 'admin.administrators.mfa-reset',
+        // A broadcast and the global automatic-notification switches reach every member.
+        'admin.notification-campaigns.store', 'admin.notifications.automatic.settings', 'admin.notifications.automatic.types.update',
+        // A per-member override silences or forces one member's notifications.
+        'admin.notifications.automatic.users.overrides.update', 'admin.notifications.automatic.users.overrides.reset',
     ];
 
     public function test_every_state_changing_admin_route_needs_step_up_or_is_explicitly_allow_listed(): void

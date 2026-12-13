@@ -1,7 +1,7 @@
 {
   "meta": {
     "app": "LUVZY",
-    "lastUpdated": "7 December 2026",
+    "lastUpdated": "13 December 2026",
     "operator": "[INSERT LEGAL ENTITY / INDIVIDUAL OPERATOR NAME]",
     "privacyEmail": "[INSERT VERIFIED EMAIL ADDRESS]",
     "address": "[INSERT BUSINESS ADDRESS AND COUNTRY]",
@@ -131,11 +131,11 @@
         "Camera and microphone: requested when you use video, voice or media-capture features.",
         "Photos or media: accessed when you select files to upload or grant the app relevant device permissions.",
         "Notifications: used for messages, interests, call alerts, and service information if you opt in.",
-        "Location: during website registration, the browser may ask to share your approximate position. We use it once, to suggest the nearest city for your profile, and we do not store, log or share the coordinates. Sharing location is optional.",
+        "Location: LUVZY does not access or collect your device location. Your profile city is the one you enter, and it starts as Kochi.",
         "Contacts: access would be requested only if a contacts-based feature is offered and you choose to use it."
       ],
       "paragraphs": [
-        "You can adjust location permission in your browser settings. Registration can continue without location: your city then starts as Kochi, and you can change it at any time. Other device permissions can be changed in operating-system settings. Turning permissions off may limit features that need them."
+        "Your city starts as Kochi, and you can change it at any time. Other device permissions can be changed in operating-system settings. Turning permissions off may limit features that need them."
       ]
     },
     {
@@ -164,7 +164,7 @@
       "title": "Your choices and consent",
       "bullets": [
         "Edit supported account or profile fields and adjust who can see information where controls exist.",
-        "Change camera, microphone, notification, photo and location permissions through your device settings.",
+        "Change camera, microphone, notification and photo permissions through your device settings.",
         "Block or report other members using the safety features available in the app.",
         "Withdraw optional permissions or marketing consent using available settings or by contacting the privacy team.",
         "Ask for access, correction, export, erasure or other actions when available under applicable law."

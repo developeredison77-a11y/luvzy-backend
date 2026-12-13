@@ -38,6 +38,7 @@ final class CallGiftService
         private readonly RevenueShareCalculator $revenue,
         private readonly EarningsHoldService $holds,
         private readonly GiftDailyCapService $caps,
+        private readonly GiftAmountPolicy $amounts,
     ) {}
 
     /**
@@ -88,6 +89,10 @@ final class CallGiftService
             $max = (int) config('call_gifts.request_max_coins');
             if ($coins < $min || $coins > $max) {
                 return CallException::giftAmountInvalid($min, $max);
+            }
+            // An amount above the admin-set maximum is refused, packages included.
+            if (! $this->amounts->allows($coins)) {
+                return CallException::giftAboveManualMax($this->amounts->manualMax(), $this->amounts->packages());
             }
 
             $pending = CallGiftRequest::query()->where('call_session_id', $locked->getKey())
@@ -180,6 +185,10 @@ final class CallGiftService
                 return CallException::giftRequestTooNew();
             }
             $coins ??= (int) $row?->coins;
+            // Also for a request made under an older, higher maximum: it is judged against today's setting when accepted.
+            if ($coins >= (int) config('call_gifts.min_coins') && ! $this->amounts->allows($coins)) {
+                return CallException::giftAboveManualMax($this->amounts->manualMax(), $this->amounts->packages());
+            }
 
             // A chargeback paused this caller's spending. The user row is already locked: use a current locking read.
             if ($this->holds->spendingPausedAfterUserLock($sender)) {

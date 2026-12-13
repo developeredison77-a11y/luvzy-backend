@@ -21,6 +21,8 @@ final class AdminCallIndexRequest extends FormRequest
             'status' => ['sometimes', 'nullable', 'in:ringing,ongoing,ended,rejected,missed,cancelled,failed'],
             'type' => ['sometimes', 'nullable', 'in:audio,video'],
             'mode' => ['sometimes', 'nullable', 'in:direct,random'],
+            // rated = any star rating, skipped = the caller skipped the prompt, unrated = neither, 1-5 = that many stars.
+            'rating' => ['sometimes', 'nullable', 'in:rated,skipped,unrated,1,2,3,4,5'],
             'from' => ['sometimes', 'nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
             'to' => ['sometimes', 'nullable', 'date_format:Y-m-d', 'before_or_equal:today', 'after_or_equal:from'],
             'sort' => ['sometimes', 'nullable', 'in:created_at,billed_minutes,coins_charged,status'],

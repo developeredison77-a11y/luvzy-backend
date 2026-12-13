@@ -16,6 +16,9 @@ use Symfony\Component\HttpFoundation\Response;
  * calls, wallet, stories…) until an admin verifies her. She can still read her account, sign out, contact support,
  * ask to delete her account and load her own profile photo. Boys are verified at sign-up and never stopped here.
  *
+ * A member (boy or girl) whose verification an ADMIN removed is locked the same way with 403 `account_unverified`
+ * (User::verificationRemovedByAdmin); the website and app show the Unverified Account page. Same allowlist.
+ *
  * A verified girl who has not accepted the CURRENT Host Terms & Conditions is locked the same way (403
  * `host_terms_required`) until she accepts them; the pending check comes first. Both locks share the allowlist,
  * which also holds the route that records the acceptance. The host-terms lock (not the pending one) also leaves her
@@ -27,6 +30,10 @@ final class EnsureVerifiedMember
 
     /** English message key. */
     public const MESSAGE_KEY = 'errors.verification.pending';
+
+    public const UNVERIFIED_CODE = 'account_unverified';
+
+    public const UNVERIFIED_MESSAGE_KEY = 'errors.verification.unverified';
 
     public const HOST_TERMS_CODE = 'host_terms_required';
 
@@ -71,6 +78,11 @@ final class EnsureVerifiedMember
             return $next($request);
         }
 
+        // Verification removed by an admin comes before the first-time waiting state.
+        if ($user->verificationRemovedByAdmin()) {
+            return $this->allowed($request, $user) ? $next($request) : $this->refuse(self::UNVERIFIED_MESSAGE_KEY, self::UNVERIFIED_CODE);
+        }
+
         if ($user->isAwaitingVerification()) {
             return $this->allowed($request, $user) ? $next($request) : $this->refuse(self::MESSAGE_KEY, self::CODE);
         }
@@ -88,7 +100,12 @@ final class EnsureVerifiedMember
 
     private function refuse(string $messageKey, string $code): Response
     {
-        return response()->json(['message' => __($messageKey), 'code' => $code], 403);
+        $message = __($messageKey);
+        if (! is_string($message) || $message === $messageKey) {
+            $message = $code === self::UNVERIFIED_CODE ? 'Your account is no longer verified.' : $code;
+        }
+
+        return response()->json(['message' => $message, 'code' => $code], 403);
     }
 
     private function allowed(Request $request, User $user): bool

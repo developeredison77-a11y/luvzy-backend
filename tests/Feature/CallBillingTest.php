@@ -12,6 +12,7 @@ use App\Models\WalletLedgerEntry;
 use App\Services\Calls\CallBillingService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Routing\Middleware\ThrottleRequests;
+use Illuminate\Support\Facades\DB;
 use Tests\Feature\Concerns\CallFixtures;
 use Tests\TestCase;
 
@@ -184,7 +185,7 @@ final class CallBillingTest extends TestCase
         $this->actingAs($girl)->getJson("/api/v1/calls/{$call->id}")->assertOk()->assertJsonPath('data.call.billing', null);
     }
 
-    public function test_a_participant_who_stops_sending_heartbeats_ends_the_call_at_their_last_seen_time(): void
+    public function test_when_one_participant_stops_sending_heartbeats_the_call_ends_at_the_latest_sign_of_life_of_either(): void
     {
         $boy = $this->boy(500);
         $girl = $this->girl();
@@ -203,15 +204,16 @@ final class CallBillingTest extends TestCase
         $this->actingAs($boy)->postJson("/api/v1/calls/{$call->id}/heartbeat")->assertOk()
             ->assertJsonPath('data.call.status', 'ended')
             ->assertJsonPath('data.call.end_reason', 'connection_lost')
-            ->assertJsonPath('data.call.duration_seconds', 70);
+            ->assertJsonPath('data.call.duration_seconds', 115);
 
         $row = $call->fresh();
-        $this->assertSame($answeredAt + 70, $row->ended_at->timestamp);
-        // The caller's own beat at +85 s prepaid minute 3 while the host was not yet stale; it had started (+120 s) when
-        // staleness was detected at +131 s, so it is kept. Nothing is charged for time after the last sign of life.
-        $this->assertSame(3, $row->billed_minutes);
-        $this->assertSame(500 - 120, $this->coinBalance($boy));
-        $this->assertSame(720, $this->earningsBalance($girl));
+        // The caller kept beating until +115 s, so that is the last proof the call was alive (and ended_at). Its +85 s beat
+        // prepaid minute 3, which starts at +120 s, after it: reversed, so billing agrees with ended_at.
+        $this->assertSame($answeredAt + 115, $row->ended_at->timestamp);
+        $this->assertSame(2, $row->billed_minutes);
+        $this->assertSame(500 - 80, $this->coinBalance($boy));
+        $this->assertSame(480, $this->earningsBalance($girl));
+        $this->assertSame(1, DB::table('call_minute_reversals')->where('call_session_id', $call->id)->count());
     }
 
     public function test_a_silent_call_bills_only_minutes_started_before_the_last_seen_time(): void

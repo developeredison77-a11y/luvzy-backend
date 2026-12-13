@@ -78,6 +78,9 @@ return [
     'digits_between' => 'The :attribute field must be between :min and :max digits.',
     'dimensions' => 'The :attribute field has invalid image dimensions.',
     'distinct' => 'The :attribute field has a duplicate value.',
+    'city' => [
+        'letters' => 'Enter a valid city name.',
+    ],
     'dob' => [
         'min_age' => 'You must be at least 18 years old to join.',
         'required' => 'Please select your date of birth.',
@@ -203,6 +206,7 @@ return [
     'required_without' => 'The :attribute field is required when :values is not present.',
     'required_without_all' => 'The :attribute field is required when none of :values are present.',
     'safety' => [
+        'report_category' => 'Choose a reason for your report.',
         'report_self' => 'You cannot report yourself.',
         'report_conversation' => 'That conversation is not between you and the member you are reporting.',
         'report_messages' => 'Only messages sent by the reported member in that conversation can be attached.',

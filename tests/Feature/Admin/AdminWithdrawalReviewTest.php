@@ -58,7 +58,7 @@ class AdminWithdrawalReviewTest extends TestCase
 
         $this->post('/admin/logout');
         $moderator = $this->loginAs('finance-manager');
-        $this->patch('/admin/withdrawals/'.$withdrawal->id.'/status', ['status' => 'rejected', 'reason' => 'short'])->assertSessionHasErrors('reason');
+        $this->patch('/admin/withdrawals/'.$withdrawal->id.'/status', ['status' => 'rejected', 'reason' => ''])->assertSessionHasErrors('reason');
         $this->assertDatabaseHas('withdrawal_requests', ['id' => $withdrawal->id, 'status' => 'pending']);
         $this->assertSame(1, AdminUser::query()->whereKey($moderator->id)->count());
     }

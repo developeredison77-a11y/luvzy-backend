@@ -8,6 +8,7 @@ use App\Models\CallGiftRequest;
 use App\Models\CallSession;
 use App\Models\User;
 use App\Services\Wallet\MemberWalletService;
+use App\Support\MemberPhoto;
 use Carbon\CarbonInterface;
 
 /** Builds the viewer-specific CallPayload: billing only for the paying caller, earnings only for the host. */
@@ -16,6 +17,7 @@ final class CallPayloadBuilder
     public function __construct(
         private readonly MemberWalletService $wallets,
         private readonly GiftDailyCapService $giftCaps,
+        private readonly CallRatingService $ratings,
     ) {}
 
     /** @return array<string,mixed> */
@@ -53,7 +55,29 @@ final class CallPayloadBuilder
             'gifts' => $call->is_billable ? $this->gifts($call, $isCaller) : null,
             'gift_options' => $giftsOpen ? $this->giftOptions($call, $isCaller, $latestRequest, $callerBalance, $now) : null,
             'gift_request' => $giftsOpen ? $this->giftRequest($latestRequest, $viewer, $now) : null,
+            'rating' => $isCaller ? $this->rating($call, $viewer) : null,
         ];
+    }
+
+    /**
+     * The caller's rating state, so the app knows whether to offer the prompt: `can_rate` is true only for an answered,
+     * ended call not yet rated or skipped. `stars` / `skipped` appear once recorded. The host never gets this field.
+     *
+     * @return array{can_rate:bool,stars?:int,skipped?:bool}
+     */
+    private function rating(CallSession $call, User $viewer): array
+    {
+        if ($call->status !== CallSession::STATUS_ENDED || $call->answered_at === null) {
+            return ['can_rate' => false];
+        }
+        $call->loadMissing('rating');
+        if ($call->rating === null) {
+            return ['can_rate' => $this->ratings->canRate($call, $viewer)];
+        }
+
+        return $call->rating->skipped
+            ? ['can_rate' => false, 'skipped' => true]
+            : ['can_rate' => false, 'stars' => (int) $call->rating->stars, 'skipped' => false];
     }
 
     /** @return array{paise:int,amount:string,gift_paise:int,total_paise:int,total_amount:string} */
@@ -116,7 +140,9 @@ final class CallPayloadBuilder
     private function giftOptions(CallSession $call, bool $isCaller, ?CallGiftRequest $latest, ?int $callerBalance, CarbonInterface $now): array
     {
         $min = (int) config('call_gifts.min_coins');
-        $packages = array_values(array_map('intval', (array) config('call_gifts.packages')));
+        $policy = app(GiftAmountPolicy::class);
+        $packages = $policy->packages();
+        $manualMax = $policy->manualMax();
 
         if ($isCaller) {
             $call->loadMissing('caller');
@@ -144,6 +170,7 @@ final class CallPayloadBuilder
                 'max_sendable' => $max,
                 'reserve_coins' => $reserve,
                 'packages' => $packages,
+                'manual_max' => $manualMax,
                 'limit' => $limit,
                 'daily_remaining' => $allowance->senderRemaining,
                 'pair_remaining' => $allowance->pairRemaining,
@@ -167,8 +194,9 @@ final class CallPayloadBuilder
         return [
             'can_request' => $cooldownUntil === null && ! $this->livePending($latest, $now),
             'min_coins' => $min,
-            'max_coins' => (int) config('call_gifts.request_max_coins'),
+            'max_coins' => $policy->requestMax(),
             'packages' => $packages,
+            'manual_max' => $manualMax,
             'cooldown_until' => $cooldownUntil?->format('Y-m-d\TH:i:s.uP'),
         ];
     }
@@ -211,7 +239,7 @@ final class CallPayloadBuilder
             'handle' => $peer->handle(),
             'name' => $peer->name,
             'age' => $peer->displayAge(),
-            'photo' => $peer->profile_image_path ? route('api.website.home.profile-photo', ['user' => $peer->getKey()]) : null,
+            'photo' => MemberPhoto::url($peer),
             'role' => $peer->profile?->account_type,
         ];
     }

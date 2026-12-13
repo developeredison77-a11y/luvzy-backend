@@ -11,6 +11,7 @@ use App\Models\WalletLedgerEntry;
 use App\Services\Calls\AgoraTokenService;
 use App\Services\Calls\CallException;
 use App\Support\Agora\AccessToken2;
+use Database\Seeders\NotificationTemplateSeeder;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -34,6 +35,7 @@ final class CallHardeningTest extends TestCase
     {
         parent::setUp();
         $this->bootCallFixtures();
+        $this->seed(NotificationTemplateSeeder::class);
         $this->t0 = now()->copy();
     }
 

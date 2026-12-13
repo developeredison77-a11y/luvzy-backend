@@ -10,16 +10,34 @@ The website and Flutter app use Laravel for phone OTP sign-in and registration, 
 2. Add the same frontend hosts (including ports) to `SANCTUM_STATEFUL_DOMAINS`, for example `localhost:5173,127.0.0.1:5173`.
 3. For local browser development, open both the website and API using the same hostname (`localhost` for both, or `127.0.0.1` for both). For production, use HTTPS and configure the session cookie domain, secure-cookie flag, and `APP_URL` for the deployment's domains.
 4. Apply schema migrations using the deployment's normal migration process. These include phone OTP challenges and verified registration proof, a nullable customer email for phone-only accounts, profile text locations and notification/campaign tables. The Cities catalog and its dedicated API/admin module have been removed.
-6. Run the Laravel scheduler every minute and a queue worker. The database queue is the project's existing default:
+5. Run the Laravel scheduler every minute and a queue worker. The database queue is the project's existing default:
 
 ```sh
 * * * * * cd /path/to/luvzy-backend && php artisan schedule:run >> /dev/null 2>&1
-php artisan queue:work --tries=5 --timeout=120
+php artisan queue:work --queue=push,default,push-bulk --tries=5 --timeout=80
 ```
+
+Queue order matters: `push` carries incoming-call pushes, `default` the automatic notification pushes, and `push-bulk` the campaigns (listed last, so a broadcast never delays a call or a transactional push). Campaign and push jobs time out at 60-80 s, below the queue `retry_after` (90 s). After a deploy that adds notification templates run `php artisan db:seed --class=NotificationTemplateSeeder --force`.
 
 The scheduler creates due campaign runs; the worker writes inbox rows. Both steps are required for immediate and scheduled campaigns. The unique campaign-run and recipient constraints prevent duplicate records on retries.
 
-The same scheduler also runs `notifications:prune --days=15` every day at 03:40 (server time), deleting member notifications older than 15 days. Check it on the server with `php artisan schedule:list`; run it by hand with `php artisan notifications:prune`.
+Scheduled notification commands (`routes/console.php`; check with `php artisan schedule:list`):
+
+| Command | Schedule | Purpose |
+|---|---|---|
+| `notifications:dispatch-campaigns` | every minute | Queues due campaign runs and expires campaigns past their expiry. |
+| `notifications:sweep-stale-pushes` | every 10 minutes | Re-dispatches lost campaign pushes once; marks pushes still `queued`/`sending` after 60 minutes as `failed` (`fcm_error = stale`). |
+| `notifications:prune --days=15` | daily 03:40 | Deletes member notifications older than 15 days and `notification_deliveries` rows older than 90 days (`--delivery-days=90`). |
+
+Run any of them by hand with `php artisan <command>`; `notifications:prune` accepts `--days` and `--delivery-days`.
+
+## Push notifications (FCM)
+
+- Config: `FCM_ENABLED` (default `false`; nothing is sent while off), `FIREBASE_PROJECT_ID`, `FIREBASE_CREDENTIALS` (path to the service-account JSON, kept outside the repository), `FCM_PUBLIC_BASE_URL` (optional; falls back to `APP_URL`). See `.env.example`. Never inline credentials in the repository or in a client.
+- Pushes are data-only messages (`kind=notif`). The native app builds the notification, so foreground, background and killed states behave the same. Payloads carry only ids, generic text, an optional https image and an allowlisted deep link. They never carry message text, names, phone numbers, amounts, or order/payment ids.
+- Push status is `queued`, `sending`, `accepted` (FCM answered 2xx), `failed` or `skipped`. The backend never reports `delivered`.
+- Automatic notifications are limited to six types (`new_message`, `incoming_call`, `missed_call`, `purchase_success`, `withdrawal_update`, `account_verification`). Admin switches are at `/admin/notifications/automatic` (`notifications.automatic.manage`). Campaigns and templates are at `/admin/notification-templates` (`notifications.templates.manage`). Seed the 40 default templates with `php artisan db:seed --class=NotificationTemplateSeeder --force` (existing rows, including edited or deleted ones, are never overwritten).
+- Device permission: the app reports `notifications_permission` (`granted`, `denied` or `unknown`) with its push device registration, `POST /api/mobile/v1/devices`. Missing values are left unchanged. Denied permission does not block registration or app use.
 
 ## Client configuration
 
@@ -31,12 +49,15 @@ The same scheduler also runs `notifications:prune --days=15` every day at 03:40 
 - Website OTP: `POST /api/v1/website/auth/otp/request`, `POST /api/v1/website/auth/otp/verify`, `POST /api/v1/website/auth/register`.
 - App OTP: `POST /api/v1/app/auth/otp/request`, `POST /api/v1/app/auth/otp/verify`, `POST /api/v1/app/auth/register`.
 - Legacy compatibility: `POST /api/v1/auth/register`, `POST /api/v1/auth/login`, `GET /api/v1/auth/me`, `POST /api/v1/auth/logout`.
-- `GET /api/v1/notifications` (20 per page and unread metadata)
+- `GET /api/v1/notifications` (20 per page, optional category filter, unread metadata). The mobile surface uses the same paths under `/api/mobile/v1/`.
 - `PATCH /api/v1/notifications/{id}/read`, `PATCH /api/v1/notifications/read-all`
-- `PATCH /api/v1/notification-preferences`
-- Admin routes for recipient search/count, campaign create, and cancellation are registered under `/admin/notification-campaigns/*`; all require `notifications.templates.manage`.
+- `POST /api/v1/notifications/{id}/engagement` with `{"event": "opened" | "clicked", "source": "push" | "inbox"}` (optional `source`). Records the first `opened` or `clicked` time once; returns `{"data": {"event", "recorded"}}`. Another member's notification returns 404. Throttled at 120 per minute.
+- `GET /api/v1/notification-preferences` and `PATCH /api/v1/notification-preferences`. Fields: `notifications_enabled` (all in-app notifications and transactional pushes) and `promotional_notifications_enabled` (offers only). Send either or both. Turning off the promotional switch never disables transactional notifications.
+- `POST /api/mobile/v1/devices` (mobile only): push device registration, including `notifications_permission`.
+- Admin campaign routes are under `/admin/notification-campaigns/*` and require `notifications.templates.manage`. Campaign create also requires recent MFA (`admin.mfa.recent`).
+- Admin automatic-notification routes are under `/admin/notifications/automatic/*` and require `notifications.automatic.manage`. Settings, type and override writes also require recent MFA.
 
-Phone registration requires a verified phone, a valid one-time registration token, name, free-text `city`, account type (`boy`/`girl`) and explicit adult consent. Email, date of birth and password are not collected. In-app notification consent is optional and defaults off. Campaign recipients must be active and opted in at delivery time. Audiences can be all eligible users, one profile type (`boy`/`girl`), or one searched eligible account. Delivery modes are immediate, once, daily until cancelled, or daily over an inclusive UTC date range. Campaign message copy is snapshotted from its selected template. Existing website and Flutter clients that still depend on a city-options endpoint or `city_id` must be updated before using registration against this API.
+Phone registration requires a verified phone, a valid one-time registration token, name, free-text `city`, account type (`boy`/`girl`) and explicit adult consent. Email, date of birth and password are not collected. In-app notification consent is optional and defaults on (`notifications_enabled` defaults to true at registration and on profiles). Campaign recipients must be active and opted in at delivery time. Audiences can be all eligible users, one profile type (`boy`/`girl`), or one searched eligible account. Delivery modes are immediate, once, daily until cancelled, or daily over an inclusive UTC date range. Campaign message copy is snapshotted from its selected template. Existing website and Flutter clients that still depend on a city-options endpoint or `city_id` must be updated before using registration against this API.
 
 ## Operational limits
 

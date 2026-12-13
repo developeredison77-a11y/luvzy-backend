@@ -10,7 +10,9 @@ use Illuminate\Foundation\Http\FormRequest;
 
 final class RegisterCustomerRequest extends FormRequest
 {
-    use ValidatesIndianPhoneNumber;
+    use ValidatesIndianPhoneNumber {
+        messages as phoneMessages;
+    }
 
     public function authorize(): bool
     {
@@ -29,14 +31,25 @@ final class RegisterCustomerRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'city' => ['sometimes', 'nullable', 'string', 'max:120', 'min:2', 'regex:/[\pL\pN]/u', 'not_regex:/[\p{Cc}\p{Cf}]/u'],
+            'city' => ['sometimes', 'nullable', 'string', 'max:120', 'min:2', 'regex:/\pL/u', 'not_regex:/[\p{Cc}\p{Cf}]/u'],
             'phone' => $this->indianPhoneNumberRules(),
             'challenge_id' => ['required', 'uuid'],
             'registration_token' => ['required', 'string', 'regex:/^\d{10}[A-Za-z0-9]{16}$/'],
-            'name' => ['required', 'string', 'min:2', 'max:120'],
+            'name' => ['required', 'string', 'min:2', 'max:120', 'regex:/^\pL[\pL\pM .\'-]*$/u'],
             'account_type' => ['required', 'in:boy,girl'],
             'notifications_enabled' => ['sometimes', 'boolean'],
             'adult_consent' => ['accepted'],
+        ];
+    }
+
+    /** @return array<string, string> */
+    public function messages(): array
+    {
+        return $this->phoneMessages() + [
+            'name.required' => __('validation.name.required'),
+            'name.min' => __('validation.name.min'),
+            'name.regex' => __('validation.name.characters'),
+            'city.regex' => __('validation.city.letters'),
         ];
     }
 }

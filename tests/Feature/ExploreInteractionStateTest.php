@@ -38,7 +38,7 @@ final class ExploreInteractionStateTest extends TestCase
     {
         $viewer = $this->member('boy');
         $girl = $this->member('girl', 'Nila');
-        $girl->forceFill(['presence_status' => 'online'])->save();
+        $girl->forceFill(['presence_status' => 'online', 'last_seen_at' => now()])->save();
         Auth::forgetGuards();
         $this->actingAs($viewer, 'web');
 

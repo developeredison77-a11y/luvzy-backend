@@ -47,8 +47,9 @@ final class ChatMessagingTest extends TestCase
         $this->assertDatabaseHas('chat_message_allowance_grants', [
             'conversation_id' => $conversation, 'messages_granted' => 12, 'messages_used' => 1,
         ]);
-        $this->assertDatabaseCount('wallet_ledger_entries', 1);
-        $this->assertSame(75, (int) WalletAccount::query()->where('user_id', $boy->id)->value('balance_units'));
+        // The 12-message pack is paid when its last message is sent, not by the first.
+        $this->assertDatabaseCount('wallet_ledger_entries', 0);
+        $this->assertSame(100, (int) WalletAccount::query()->where('user_id', $boy->id)->value('balance_units'));
         $this->assertDatabaseHas('chat_messages', ['id' => $sent->json('data.id'), 'sender_id' => $boy->id]);
 
         $this->actingAs($girl)->postJson("/api/v1/chat/conversations/{$conversation}/messages", [
@@ -112,14 +113,15 @@ final class ChatMessagingTest extends TestCase
         $conversation = $this->open($boy, $girl);
         $this->wallet($boy, 40);
 
-        // The first message pays for a 2-message package automatically (15 coins).
+        // The 2-message package (15 coins) is paid automatically by its second message.
         $this->send($boy, $conversation, 'consume-allowance-0001', 'One')->assertCreated();
+        $this->assertDatabaseCount('wallet_ledger_entries', 0);
         $this->send($boy, $conversation, 'consume-allowance-0002', 'Two')->assertCreated();
         $this->assertDatabaseCount('wallet_ledger_entries', 1);
         // A manual purchase is still allowed once nothing is left.
         $this->actingAs($boy)->postJson("/api/v1/chat/conversations/{$conversation}/extensions", [
             'idempotency_key' => 'extension-key-000001',
-        ])->assertOk()->assertJsonPath('data.messaging.remaining', 2);
+        ])->assertOk()->assertJsonPath('data.messaging.remaining', 3); // 2 prepaid + all but the completing message of the next pack (10 < 15 coins)
         $this->postJson("/api/v1/chat/conversations/{$conversation}/extensions", [
             'idempotency_key' => 'extension-key-000001',
         ])->assertOk();
@@ -166,8 +168,9 @@ final class ChatMessagingTest extends TestCase
         $girl = $this->host(5);
 
         $this->postJson('/api/v1/chat/conversations', ['participant_id' => $girl->id])->assertUnauthorized();
+        // No coins: a 5-message pack can still be started, all but its completing message.
         $this->actingAs($boy)->postJson('/api/v1/chat/conversations', ['participant_id' => $girl->id])->assertOk()
-            ->assertJsonPath('data.messaging.remaining', 0);
+            ->assertJsonPath('data.messaging.remaining', 4);
         $this->postJson('/api/v1/chat/conversations', ['participant_id' => $girl->id])->assertOk();
 
         $this->assertDatabaseCount('chat_conversations', 1);
@@ -187,6 +190,29 @@ final class ChatMessagingTest extends TestCase
 
         $this->send($girl, $conversation, 'girl-first-message', 'Hi there')->assertCreated();
         $this->actingAs($boy)->getJson('/api/v1/chat/unread-count')->assertOk()->assertJsonPath('unread_count', 1);
+    }
+
+    public function test_the_chat_list_shows_only_conversations_with_a_message(): void
+    {
+        $boy = $this->member('boy');
+        $girl = $this->host(5);
+
+        // Opening a chat creates the conversation but does not list it for either side.
+        $conversation = (int) $this->actingAs($girl)->postJson('/api/v1/chat/conversations', ['participant_id' => $boy->id])
+            ->assertOk()->json('data.id');
+        $this->actingAs($girl)->getJson('/api/v1/chat/conversations')->assertOk()->assertJsonCount(0, 'data');
+        $this->actingAs($boy)->getJson('/api/v1/chat/conversations')->assertOk()->assertJsonCount(0, 'data');
+
+        // The first message, from either side, lists it for both.
+        $this->send($girl, $conversation, 'girl-first-listed', 'Hi there')->assertCreated();
+        $this->actingAs($girl)->getJson('/api/v1/chat/conversations')->assertOk()
+            ->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $conversation);
+        $this->actingAs($boy)->getJson('/api/v1/chat/conversations')->assertOk()
+            ->assertJsonCount(1, 'data')->assertJsonPath('data.0.id', $conversation);
+
+        // A block still hides it.
+        UserInteraction::query()->create(['user_id' => $boy->id, 'target_user_id' => $girl->id, 'type' => 'block']);
+        $this->actingAs($boy)->getJson('/api/v1/chat/conversations')->assertOk()->assertJsonCount(0, 'data');
     }
 
     private function open(User $boy, User $girl): int

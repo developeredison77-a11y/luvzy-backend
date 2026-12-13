@@ -9,11 +9,13 @@ use App\Models\AdminRole;
 use App\Models\AdminUser;
 use App\Models\SpotlightBooking;
 use App\Models\User;
+use App\Models\UserNotification;
 use App\Models\WalletAccount;
 use App\Models\WalletLedgerEntry;
 use App\Services\Spotlight\SpotlightBookingService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
 
@@ -161,6 +163,83 @@ final class SpotlightBookingTest extends TestCase
             ->assertJsonPath('data.id', $girl->id)->assertJsonPath('data.gender_category', 'girl')->assertJsonPath('data.verified', true);
         $this->actingAs($girl)->getJson('/api/v1/spotlight/current')->assertOk()->assertJsonPath('data', null);
         Carbon::setTestNow();
+    }
+
+    public function test_availability_names_the_booker_of_reserved_days_with_minimal_fields(): void
+    {
+        $viewer = $this->member('boy');
+        $other = $this->member('boy');
+        $other->forceFill(['name' => 'Rohan Mehta'])->save();
+        $this->wallet($viewer, 500);
+        $this->wallet($other, 500);
+        $mine = now('UTC')->addDays(3)->toDateString();
+        $theirs = now('UTC')->addDays(5)->toDateString();
+        $free = now('UTC')->addDays(4)->toDateString();
+        $blocked = now('UTC')->addDays(6)->toDateString();
+        $this->actingAs($viewer)->postJson('/api/v1/spotlight/bookings', ['dates' => [$mine], 'idempotency_key' => 'availability-mine-0000001'])->assertCreated();
+        $this->actingAs($other)->postJson('/api/v1/spotlight/bookings', ['dates' => [$theirs], 'idempotency_key' => 'availability-theirs-00001'])->assertCreated();
+        DB::table('spotlight_slots')->insert(['spotlight_date' => $blocked, 'gender_category' => 'boy', 'status' => 'blocked', 'created_at' => now(), 'updated_at' => now()]);
+
+        $days = collect($this->actingAs($viewer)->getJson("/api/v1/spotlight/availability?from={$mine}&to={$blocked}")->assertOk()->json('data'))->keyBy('date');
+
+        $this->assertSame(['name' => $viewer->name, 'is_you' => true], $days[$mine]['booked_by']);
+        $this->assertSame(['name' => 'Rohan Mehta', 'is_you' => false], $days[$theirs]['booked_by']);
+        $this->assertSame(['name', 'is_you'], array_keys($days[$theirs]['booked_by']));
+        $this->assertSame(['date', 'status'], array_keys($days[$free]));
+        $this->assertSame(['date', 'status'], array_keys($days[$blocked]));
+        $this->assertSame('blocked', $days[$blocked]['status']);
+        $this->assertSame('reserved', $days[$theirs]['status']);
+    }
+
+    public function test_availability_falls_back_when_the_booker_account_is_deleted_and_ignores_cancelled_bookings(): void
+    {
+        $viewer = $this->member('boy');
+        $gone = $this->member('boy');
+        $gone->forceFill(['name' => 'Gone Member'])->save();
+        $this->wallet($gone, 500);
+        $date = now('UTC')->addDays(3)->toDateString();
+        $this->actingAs($gone)->postJson('/api/v1/spotlight/bookings', ['dates' => [$date], 'idempotency_key' => 'availability-gone-000001'])->assertCreated();
+        $gone->delete();
+
+        $days = collect($this->actingAs($viewer)->getJson("/api/v1/spotlight/availability?from={$date}&to={$date}")->assertOk()->json('data'))->keyBy('date');
+        $this->assertSame(['name' => 'Gone Member', 'is_you' => false], $days[$date]['booked_by']);
+
+        SpotlightBooking::query()->update(['user_name_snapshot' => '']);
+        $days = collect($this->getJson("/api/v1/spotlight/availability?from={$date}&to={$date}")->json('data'))->keyBy('date');
+        $this->assertSame(['name' => 'A LUVZY member', 'is_you' => false], $days[$date]['booked_by']);
+
+        SpotlightBooking::query()->update(['status' => 'cancelled']);
+        $days = collect($this->getJson("/api/v1/spotlight/availability?from={$date}&to={$date}")->json('data'))->keyBy('date');
+        $this->assertArrayNotHasKey('booked_by', $days[$date]);
+    }
+
+    public function test_a_new_booking_notifies_only_the_buyer_once_and_replays_and_failures_notify_nobody(): void
+    {
+        $buyer = $this->member('boy');
+        $other = $this->member('boy');
+        $girl = $this->member('girl');
+        $this->wallet($buyer, 500);
+        $this->wallet($other, 100);
+        $dates = [now('UTC')->addDays(3)->toDateString(), now('UTC')->addDays(4)->toDateString(), now('UTC')->addDays(5)->toDateString()];
+        $payload = ['dates' => $dates, 'idempotency_key' => 'notify-booking-request-001'];
+
+        $this->actingAs($buyer)->postJson('/api/v1/spotlight/bookings', $payload)->assertCreated()->assertJsonPath('message', 'Your Featured Spotlight is booked.');
+        $this->postJson('/api/v1/spotlight/bookings', $payload)->assertCreated();
+        // Insufficient coins and an unavailable date: no booking, no notification.
+        $this->actingAs($other)->postJson('/api/v1/spotlight/bookings', ['dates' => [now('UTC')->addDays(10)->toDateString()], 'idempotency_key' => 'notify-booking-poor-0001'])->assertUnprocessable();
+        $this->postJson('/api/v1/spotlight/bookings', ['dates' => [$dates[0]], 'idempotency_key' => 'notify-booking-taken-001'])->assertUnprocessable();
+
+        $booking = SpotlightBooking::query()->firstOrFail();
+        $rows = UserNotification::query()->where('type', 'spotlight.booked')->get();
+        $this->assertCount(1, $rows);
+        $this->assertSame($buyer->getKey(), $rows[0]->user_id);
+        $this->assertSame('Featured Spotlight booked', $rows[0]->title);
+        $this->assertSame(SpotlightBooking::query()->value('id'), $rows[0]->data['booking_id']);
+        $this->assertSame($dates, $rows[0]->data['dates']);
+        $this->assertStringContainsString(Carbon::parse($dates[0])->format('M j').', '.Carbon::parse($dates[1])->format('M j').' and '.Carbon::parse($dates[2])->format('M j'), $rows[0]->message);
+        $this->assertStringContainsString($booking->coins_charged.' coins', $rows[0]->message);
+        $this->assertSame(0, UserNotification::query()->whereIn('user_id', [$other->getKey(), $girl->getKey()])->count());
+        $this->assertSame(1, UserNotification::query()->count());
     }
 
     private function member(string $gender, ?string $dateOfBirth = null): User

@@ -19,7 +19,7 @@ final class UpdateUserEarningsHoldRequest extends FormRequest
     {
         return [
             'earnings_held' => ['required', 'boolean'],
-            'reason' => ['required', 'string', 'min:10', 'max:1000'],
+            'reason' => ['required', 'string', 'max:1000'],
         ];
     }
 }

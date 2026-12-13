@@ -12,13 +12,15 @@
 //   Contract: docs/api/mobile-v1.openapi.yaml (tests/Feature/MobileApi/MobileApiRoutesTest keeps it in step).
 
 use App\Http\Controllers\Api\App\Auth\AppAuthController;
+use App\Http\Controllers\Api\App\CallPushDeclineController;
+use App\Http\Controllers\Api\App\PushDeviceController;
 use App\Http\Controllers\Api\CustomerAuthController;
 use App\Http\Controllers\Api\DocumentController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('mobile/v1')->name('mobile.')->group(function (): void {
     Route::prefix('auth')->name('api.app.auth.')->group(function (): void {
-        Route::post('/register', [AppAuthController::class, 'register'])->middleware('throttle:customer-auth')->name('register');
+        Route::post('/register', [AppAuthController::class, 'register'])->middleware('throttle:customer-register')->name('register');
         Route::post('/otp/request', [AppAuthController::class, 'requestOtp'])->middleware('throttle:customer-otp-request')->name('otp.request');
         Route::post('/otp/verify', [AppAuthController::class, 'verifyOtp'])->middleware('throttle:customer-otp-verify')->name('otp.verify');
         Route::post('/phone/link/request', [AppAuthController::class, 'requestPhoneLinkOtp'])->middleware('throttle:customer-otp-request')->name('phone.link.request');
@@ -30,7 +32,15 @@ Route::prefix('mobile/v1')->name('mobile.')->group(function (): void {
         });
     });
 
-    Route::get('/documents/{document}', DocumentController::class)->name('documents.show');
+    // Mobile-only (no website twin). Push device registration is tied to the bearer token it is sent with.
+    Route::post('/devices', [PushDeviceController::class, 'store'])
+        ->middleware(['auth:sanctum', 'member.active', 'throttle:push-devices'])->name('api.app.devices.store');
+
+    // Lock-screen Decline from the call push: no bearer token, a short-lived signed URL (path-only signature) is the credential.
+    Route::post('/push/calls/{call}/decline/{user}', CallPushDeclineController::class)
+        ->whereNumber(['call', 'user'])->middleware(['signed:relative', 'throttle:push-decline'])->name('api.app.calls.push-decline');
+
+    Route::get('/documents/{document}', DocumentController::class)->middleware('throttle:60,1')->name('documents.show');
 
     require __DIR__.'/member.php';
 });

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Models\ChatMessage;
 use App\Models\HostCallPlan;
 use App\Models\User;
 use Database\Seeders\HostCallPlanSeeder;
@@ -24,7 +25,9 @@ final class ChatEligibilityTest extends TestCase
         $actions = collect($this->getJson('/api/v1/home/explore?per_page=24')->assertOk()->json('data'))->pluck('available_actions', 'name');
         $this->assertContains('chat', $actions['Devid John']);
         $this->assertTrue(collect($this->getJson('/api/v1/home/active-profiles')->assertOk()->json('data'))->pluck('chat_enabled', 'name')['Devid John']);
-        $this->postJson('/api/v1/chat/conversations', ['participant' => $noBirthDate->handle()])->assertOk();
+        $conversation = (int) $this->postJson('/api/v1/chat/conversations', ['participant' => $noBirthDate->handle()])->assertOk()->json('data.id');
+        // The list shows chats with at least one message.
+        ChatMessage::query()->create(['conversation_id' => $conversation, 'sender_id' => $girl->id, 'recipient_id' => $noBirthDate->id, 'body' => 'Hi', 'idempotency_key' => 'eligibility-seed-0001']);
 
         // A girl who has not saved a birth date is listed for boys too.
         Sanctum::actingAs($noBirthDate);

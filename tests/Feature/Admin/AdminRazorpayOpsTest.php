@@ -124,7 +124,7 @@ final class AdminRazorpayOpsTest extends TestCase
         $this->loginAs('super-admin');
 
         $this->post('/admin/payments/export', [])->assertSessionHasErrors('reason');
-        $this->post('/admin/payments/export', ['reason' => 'short'])->assertSessionHasErrors('reason');
+        $this->post('/admin/payments/export', ['reason' => ''])->assertSessionHasErrors('reason');
         $this->assertSame(0, AdminAuditLog::query()->where('action', 'payments.export')->count());
     }
 

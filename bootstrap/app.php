@@ -25,6 +25,9 @@ use Illuminate\Http\Exceptions\PostTooLargeException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Middleware\TrustProxies;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Middleware\SubstituteBindings;
+use Illuminate\Routing\Middleware\ThrottleRequests;
+use Illuminate\Routing\Middleware\ValidateSignature;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
@@ -43,6 +46,9 @@ return Application::configure(basePath: dirname(__DIR__))
         ReportLegacyHostPricing::class,
     ])
     ->withMiddleware(function (Middleware $middleware): void {
+        // A signed URL is checked before throttling and route-model binding: unsigned junk neither drains a bucket nor tells
+        // an existing id (403) from a missing one (404).
+        $middleware->prependToPriorityList(before: [ThrottleRequests::class, SubstituteBindings::class], prepend: ValidateSignature::class);
         // Only proxies listed in TRUSTED_PROXIES are trusted, and never X-Forwarded-Host (see TrustConfiguredProxies).
         $middleware->replace(TrustProxies::class, TrustConfiguredProxies::class);
         // Laravel skips this check in local and test environments; elsewhere only the APP_URL host and TRUSTED_HOSTS are accepted.

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\Admin;
 
+use App\Events\AdminUsersUpdated;
+use App\Exceptions\Admin\StaleMemberEditException;
 use App\Models\AdminUser;
 use App\Models\User;
 use Illuminate\Http\Request;
@@ -46,10 +48,11 @@ final class UserDisplayOrderService
      * @return array{from: int, to: int}|null
      *
      * @throws ValidationException when the position belongs to another member
+     * @throws StaleMemberEditException when `$expectedPosition` is given and the member's position is no longer that
      */
-    public function setPosition(Request $request, AdminUser $actor, User $user, int $position, string $reason): ?array
+    public function setPosition(Request $request, AdminUser $actor, User $user, int $position, string $reason, ?int $expectedPosition = null): ?array
     {
-        $changed = DB::transaction(function () use ($request, $actor, $user, $position, $reason): ?array {
+        $changed = DB::transaction(function () use ($request, $actor, $user, $position, $reason, $expectedPosition): ?array {
             $rows = User::query()
                 ->where(fn ($query) => $query->whereKey($user->getKey())->orWhere('order_number', $position))
                 ->lockForUpdate()
@@ -57,6 +60,10 @@ final class UserDisplayOrderService
             $member = $rows->firstWhere('id', $user->getKey());
             if ($member === null) {
                 return null;
+            }
+            // The position the admin saw when the form loaded, compared under the lock: someone else moved this member since.
+            if ($expectedPosition !== null && (int) $member->order_number !== $expectedPosition) {
+                throw new StaleMemberEditException(['display_position']);
             }
             $holder = $rows->first(fn (User $row): bool => (int) $row->getKey() !== (int) $user->getKey() && (int) $row->order_number === $position);
             if ($holder !== null) {
@@ -68,6 +75,7 @@ final class UserDisplayOrderService
             }
 
             DB::table('users')->where('id', $user->getKey())->update(['order_number' => $position]);
+            AdminUsersUpdated::dispatch([$user->getKey()], ['order_number']); // the query builder bypasses the User observer
             app(AdminAuditService::class)->record(
                 $request,
                 'users.reordered',

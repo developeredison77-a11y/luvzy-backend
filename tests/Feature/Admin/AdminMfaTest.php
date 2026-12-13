@@ -302,7 +302,7 @@ final class AdminMfaTest extends TestCase
         $this->assertTrue($target->fresh()->hasConfirmedTwoFactor());
 
         $this->verified($actor, 30);
-        $this->post($url, ['reason' => 'short'])->assertSessionHasErrors('reason');
+        $this->post($url, ['reason' => ''])->assertSessionHasErrors('reason');
         $this->post($url, ['reason' => 'Lost phone, identity verified by phone call.'])->assertSessionHasNoErrors();
         $fresh = $target->fresh();
         $this->assertFalse($fresh->hasConfirmedTwoFactor());

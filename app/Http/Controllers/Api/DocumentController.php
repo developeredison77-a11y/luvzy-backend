@@ -23,6 +23,7 @@ final class DocumentController extends Controller
             ] : null,
         ]]);
         $response->headers->set('Content-Language', 'en');
+
         return $response;
     }
 }

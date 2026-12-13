@@ -2,29 +2,32 @@ import AdminLayout from '@/components/admin/AdminLayout';
 import AdminDatePicker from '@/components/admin/AdminDatePicker';
 import AdminTablePagination from '@/components/admin/AdminTablePagination';
 import UserProfileAvatar from '@/components/admin/UserProfileAvatar';
+import { useAdminUserUpdates, useThrottledRun } from '@/components/admin/useAdminUserUpdates';
+import { shouldReloadList } from '@/components/admin/userUpdates';
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import { ArrowDown, ArrowUp, Download, Eye, GripVertical, Pencil, UserRound, Users, X } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent, type ComponentType } from 'react';
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 
-type UserRow = { id: number; name: string; accountType: string | null; profileImageUrl: string | null; status: 'active' | 'suspended'; presenceStatus: 'online' | 'offline' | 'unknown'; isVerified: boolean };
+type UserRow = { id: number; name: string; accountType: string | null; profileImageUrl: string | null; status: 'active' | 'suspended'; presenceStatus: 'online' | 'offline' | 'unknown'; isVerified: boolean; orderNumber: number; rating: { average: number | null; count: number } | null };
 type ToggleTarget = { kind: 'account' | 'presence' | 'verification'; user: UserRow; next: string };
 type Props = {
     users: { data: UserRow[]; links: { url: string | null; label: string; active: boolean }[]; from: number | null; to: number | null; total: number; per_page: number };
     ordering: { previousUserId: number | null; nextUserId: number | null };
     filters: Record<string, string>;
+    sorting: { sort: string; direction: 'asc' | 'desc' };
     analytics: {
         summary: { matchingUsers: number; newUsers: number; suspendedUsers: number; profilesMissing: number };
         trend: { date: string; registrations: number }[];
         accountTypes: { segment: string; count: number }[];
         range: { from: string; to: string };
     };
-    can: { suspend: boolean; managePresence: boolean; manageVerification: boolean; reorderUsers: boolean; viewProfileImages: boolean; edit: boolean; export: boolean };
+    can: { suspend: boolean; managePresence: boolean; manageVerification: boolean; reorderUsers: boolean; viewRatings?: boolean; viewProfileImages: boolean; edit: boolean; export: boolean };
     mode?: 'users' | 'hosts';
 };
 
 const number = (value: number) => new Intl.NumberFormat('en-IN').format(value);
-export default function UserIndex({ users, ordering, filters, analytics, can, mode }: Props) {
+export default function UserIndex({ users, ordering, filters, sorting, analytics, can, mode }: Props) {
     const hosts = mode === 'hosts';
     const baseUrl = hosts ? '/admin/hosts' : '/admin/users';
     const [exportOpen, setExportOpen] = useState(false);
@@ -47,6 +50,9 @@ export default function UserIndex({ users, ordering, filters, analytics, can, mo
     const [reordering, setReordering] = useState(false);
     const toggleReasonError = toggleTarget?.kind === 'account' ? statusForm.errors.reason : toggleTarget?.kind === 'presence' ? presenceForm.errors.reason : toggleTarget?.kind === 'verification' ? verificationForm.errors.reason : undefined;
     const toggleDecisionError = toggleTarget?.kind === 'account' ? statusForm.errors.status : toggleTarget?.kind === 'presence' ? presenceForm.errors.presence : toggleTarget?.kind === 'verification' ? verificationForm.errors.is_verified : undefined;
+    // Live updates: reload only the list data, never while a drag, reorder or confirm dialog is in progress.
+    const requestReload = useThrottledRun(() => router.reload({ only: ['users', 'analytics', 'ordering'] }), draggedUserId !== null || reordering || toggleTarget !== null);
+    useAdminUserUpdates((event) => { if (shouldReloadList(event, users.data.map((row) => row.id))) requestReload(); });
     useEffect(() => {
         if (toggleTarget && !toggleDialog.current?.open) toggleDialog.current?.showModal();
     }, [toggleTarget]);
@@ -72,9 +78,9 @@ export default function UserIndex({ users, ordering, filters, analytics, can, mo
         }
     };
     const submitExport = (event: FormEvent<HTMLFormElement>) => {
-        if (exportReason.trim().length < 10) {
+        if (exportReason.trim().length === 0) {
             event.preventDefault();
-            setExportReasonError('Enter at least 10 characters for the export reason.');
+            setExportReasonError('Enter a reason.');
             return;
         }
         setExportReasonError('');
@@ -85,8 +91,9 @@ export default function UserIndex({ users, ordering, filters, analytics, can, mo
         router.get(baseUrl, { search: search.trim(), status, account_type: accountType, from, to, per_page: filters.per_page ?? '10', sort: filters.sort, direction: filters.direction, ...(hosts ? { presence } : {}) }, { preserveState: true, preserveScroll: true, replace: true });
     };
     const clear = () => router.get(baseUrl, {}, { replace: true });
-    const sortHref = (column: string) => {
-        const direction = filters.sort === column && filters.direction === 'asc' ? 'desc' : 'asc';
+    // First click sorts in firstDirection; clicking the active column flips it.
+    const sortHref = (column: string, firstDirection: 'asc' | 'desc' = 'asc') => {
+        const direction = sorting.sort === column ? (sorting.direction === 'asc' ? 'desc' : 'asc') : firstDirection;
         const params = new URLSearchParams(Object.entries({ ...filters, sort: column, direction }));
         return `${baseUrl}?${params.toString()}`;
     };
@@ -100,19 +107,17 @@ export default function UserIndex({ users, ordering, filters, analytics, can, mo
         return `/admin/users/${id}/edit${params ? `?${params}` : ''}`;
     };
     const hasTrend = analytics.trend.some((item) => item.registrations > 0);
-    const sortIcon = (column: string) => filters.sort === column ? (filters.direction === 'asc' ? <ArrowUp className="size-3.5" /> : <ArrowDown className="size-3.5" />) : null;
+    const sortIcon = (column: string) => sorting.sort === column ? (sorting.direction === 'asc' ? <ArrowUp className="size-3.5" /> : <ArrowDown className="size-3.5" />) : null;
     const showMoveColumn = can.reorderUsers && users.total > 1;
     const activeParams = typeof window === 'undefined' ? null : new URLSearchParams(window.location.search);
     const hasActiveListFilters = activeParams
         ? ['search', 'status', 'account_type', 'from', 'to', 'presence'].some((key) => Boolean(activeParams.get(key)?.trim()))
         : Boolean(filters.search || filters.status || filters.account_type || filters.from || filters.to || filters.presence);
-    // The list shows the newest users first; rows can only be moved in the website display order (sort=order_number).
-    const activeSort = activeParams ? activeParams.get('sort') : filters.sort;
-    const activeDirection = activeParams ? activeParams.get('direction') : filters.direction;
-    const displayOrderView = activeSort === 'order_number' && activeDirection !== 'desc';
+    // The list opens in the website listing order (the server's default sort); rows can only be moved in that view, ascending.
+    const displayOrderView = sorting.sort === 'order_number' && sorting.direction === 'asc';
     const canReorder = showMoveColumn && !hasActiveListFilters && displayOrderView;
     const displayOrderHref = `${baseUrl}?${new URLSearchParams({ sort: 'order_number', direction: 'asc', per_page: filters.per_page ?? '10' }).toString()}`;
-    const moveHint = displayOrderView ? 'Clear filters to move users.' : 'Open the display order to move users.';
+    const moveHint = displayOrderView ? 'Clear filters to move users.' : 'Sort by listing position (ascending) to move users.';
     const persistMove = (userId: number, targetId: number, placement: 'before' | 'after') => {
         if (!canReorder || reordering || userId === targetId) return;
         setReordering(true);
@@ -160,7 +165,7 @@ export default function UserIndex({ users, ordering, filters, analytics, can, mo
                 <div className="admin-table-toolbar-actions"><button type="submit" className="h-10 rounded-xl bg-[#6c4dff] px-4 text-[13px] font-semibold text-white hover:bg-[#5438e5]">Apply</button><button type="button" onClick={clear} className="h-10 rounded-xl border border-slate-200 px-4 text-[13px] font-semibold text-slate-600 hover:bg-slate-50">Clear</button></div>
             </form>
             <div role="region" aria-label="Users table. Scroll horizontally to view all columns." aria-busy={reordering} tabIndex={0} className="admin-table-scroll overflow-x-auto"><table className="w-full min-w-[980px] border-collapse text-left">
-                <thead className="bg-slate-50/70"><tr className="text-[10px] font-bold uppercase tracking-[.12em] text-slate-400">{showMoveColumn && <th scope="col" title={canReorder ? 'Drag rows or use the arrow buttons to change the website display order.' : moveHint} className="w-24 px-3 py-3 text-center">{displayOrderView ? 'Move' : <Link href={displayOrderHref} preserveScroll className="inline-flex min-h-9 items-center gap-1 rounded-md hover:text-violet-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-500">Move</Link>}</th>}<th className="px-5 py-3">User</th><th className="px-4 py-3">Type</th><th className="px-4 py-3"><Link href={sortHref('status')} preserveScroll className="inline-flex min-h-9 items-center gap-1 rounded-md hover:text-violet-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-500">Account status {sortIcon('status')}</Link></th><th title="Admin-managed status; it does not represent live app connectivity." className="px-4 py-3">Presence <span className="font-normal normal-case tracking-normal text-slate-400">(manual)</span></th><th className="px-4 py-3">Is verified</th><th className="px-5 py-3 text-right">Actions</th></tr></thead>
+                <thead className="bg-slate-50/70"><tr className="text-[10px] font-bold uppercase tracking-[.12em] text-slate-400">{showMoveColumn && <th scope="col" title={canReorder ? 'Drag rows or use the arrow buttons to change the website display order.' : moveHint} className="w-24 px-3 py-3 text-center">{displayOrderView ? 'Move' : <Link href={displayOrderHref} preserveScroll className="inline-flex min-h-9 items-center gap-1 rounded-md hover:text-violet-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-500">Move</Link>}</th>}<th scope="col" title="Website listing position: lower numbers are shown first on Explore, Home and Online." className="px-4 py-3"><Link href={sortHref('order_number')} preserveScroll className="inline-flex min-h-9 items-center gap-1 whitespace-nowrap rounded-md hover:text-violet-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-500">Listing position {sortIcon('order_number')}</Link></th><th className="px-5 py-3"><Link href={sortHref('created_at', 'desc')} preserveScroll title="Sort by join date" className="inline-flex min-h-9 items-center gap-1 rounded-md hover:text-violet-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-500">User {sortIcon('created_at')}</Link></th><th className="px-4 py-3">Type</th>{can.viewRatings && <th scope="col" title="Average of the star ratings callers gave this host (skipped prompts are not counted)." className="px-4 py-3"><Link href={sortHref('rating', 'desc')} preserveScroll className="inline-flex min-h-9 items-center gap-1 whitespace-nowrap rounded-md hover:text-violet-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-500">Average rating {sortIcon('rating')}</Link></th>}<th className="px-4 py-3"><Link href={sortHref('status')} preserveScroll className="inline-flex min-h-9 items-center gap-1 rounded-md hover:text-violet-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-500">Account status {sortIcon('status')}</Link></th><th title="Admin-managed status; it does not represent live app connectivity." className="px-4 py-3">Presence <span className="font-normal normal-case tracking-normal text-slate-400">(manual)</span></th><th className="px-4 py-3">Is verified</th><th className="px-5 py-3 text-right">Actions</th></tr></thead>
                 <tbody className="divide-y divide-slate-100">{users.data.map((user, index) => {
                     const active = user.status === 'active';
                     const isBoy = user.accountType?.trim().toLowerCase() === 'boy';
@@ -187,14 +192,17 @@ export default function UserIndex({ users, ordering, filters, analytics, can, mo
                         className={`transition hover:bg-violet-50/35 ${draggedUserId === user.id ? 'opacity-45' : ''} ${dropTarget?.id === user.id ? dropTarget.placement === 'before' ? 'border-t-2 border-violet-500' : 'border-b-2 border-violet-500' : ''}`}
                     >
                         {showMoveColumn && <td className="px-3 py-3.5"><div className="flex items-center justify-center gap-1">
-                            <button type="button" draggable={canReorder && !reordering} disabled={!canReorder || reordering} aria-label={`Drag ${user.name} to reorder`} title={canReorder ? 'Drag to reorder' : moveHint} onDragStart={(event) => { event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', String(user.id)); setDraggedUserId(user.id); }} onDragEnd={() => { setDraggedUserId(null); setDropTarget(null); }} className="grid size-9 cursor-grab touch-none place-items-center rounded-lg text-slate-400 hover:bg-violet-100 hover:text-violet-700 active:cursor-grabbing focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-500 disabled:cursor-not-allowed disabled:opacity-30"><GripVertical aria-hidden="true" className="size-4" /></button>
+                            {/* A span, not a button: Firefox never starts a drag from a <button>. Keyboard users move rows with the arrow buttons. */}
+                            <span role="img" draggable={canReorder && !reordering} aria-disabled={!canReorder || reordering} aria-label={`Drag ${user.name} to reorder`} title={canReorder ? 'Drag to reorder' : moveHint} onDragStart={(event) => { event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData('text/plain', String(user.id)); setDraggedUserId(user.id); }} onDragEnd={() => { setDraggedUserId(null); setDropTarget(null); }} className={`grid size-9 select-none place-items-center rounded-lg text-slate-400 ${canReorder && !reordering ? 'cursor-grab hover:bg-violet-100 hover:text-violet-700 active:cursor-grabbing' : 'cursor-not-allowed opacity-30'}`}><GripVertical aria-hidden="true" className="size-4" /></span>
                             <span className="flex items-center gap-1">
                                 <button type="button" aria-label={`Move ${user.name} up`} title={canReorder ? 'Move up' : moveHint} disabled={!canReorder || reordering || previousUserId === null} onClick={() => previousUserId !== null && persistMove(user.id, previousUserId, 'before')} className="grid size-9 place-items-center rounded-lg text-slate-400 hover:bg-violet-100 hover:text-violet-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-500 disabled:cursor-not-allowed disabled:opacity-30"><ArrowUp aria-hidden="true" className="size-4" /></button>
                                 <button type="button" aria-label={`Move ${user.name} down`} title={canReorder ? 'Move down' : moveHint} disabled={!canReorder || reordering || nextUserId === null} onClick={() => nextUserId !== null && persistMove(user.id, nextUserId, 'after')} className="grid size-9 place-items-center rounded-lg text-slate-400 hover:bg-violet-100 hover:text-violet-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-500 disabled:cursor-not-allowed disabled:opacity-30"><ArrowDown aria-hidden="true" className="size-4" /></button>
                             </span>
                         </div></td>}
+                        <td className="px-4 py-3.5 text-sm font-semibold tabular-nums text-slate-700">#{number(user.orderNumber)}</td>
                         <td className="px-5 py-3.5"><Link href={detailHref(user.id)} className="flex items-center gap-3"><UserProfileAvatar src={can.viewProfileImages ? user.profileImageUrl : null} name={user.name} className="size-9 rounded-full" /><span><span className="block text-sm font-semibold text-slate-800">{user.name}</span><span className="mt-0.5 block text-[11px] text-slate-400">User #{user.id}</span></span></Link></td>
                         <td className="px-4 py-3.5 text-sm capitalize text-slate-600">{user.accountType ?? <span className="text-slate-400">Not set</span>}</td>
+                        {can.viewRatings && <td className="px-4 py-3.5 text-sm">{user.rating?.average != null ? <span className="inline-flex items-center gap-1.5 whitespace-nowrap" title={`${user.rating.average.toFixed(2)} out of 5 from ${number(user.rating.count)} rating${user.rating.count === 1 ? '' : 's'}`}><span aria-hidden="true" className="text-amber-500">★</span><span className="font-semibold tabular-nums text-slate-800">{user.rating.average.toFixed(1)}</span><span className="text-xs text-slate-400">({number(user.rating.count)})</span></span> : <span className="text-xs text-slate-400">No ratings</span>}</td>}
                         <td className="px-4 py-3.5"><button type="button" role="switch" aria-checked={active} aria-label={can.suspend ? `${active ? 'Deactivate' : 'Activate'} ${user.name}` : `${user.name} account ${active ? 'active' : 'suspended'}`} title={can.suspend ? `${active ? 'Deactivate' : 'Activate'} account` : `Account ${active ? 'active' : 'suspended'}`} disabled={!can.suspend} onClick={() => requestToggle(user, 'account', active ? 'suspended' : 'active')} className={`inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-violet-500 disabled:cursor-not-allowed disabled:opacity-60 ${can.suspend ? 'cursor-pointer' : 'cursor-not-allowed'}`}><span aria-hidden="true" className={`relative block h-6 w-10 rounded-full transition-colors ${active ? 'bg-emerald-500' : 'bg-slate-300'}`}><span className={`absolute left-0.5 top-1 size-4 rounded-full bg-white shadow-sm transition-transform ${active ? 'translate-x-[22px]' : ''}`} /></span></button></td>
                         <td className="px-4 py-3.5">
                             {isBoy ? <span className="inline-flex rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">Always online</span> : <div className="flex min-w-[120px] flex-col items-start gap-1" title="Presence is manually managed by an admin; live app activity is not tracked by this backend.">
@@ -208,7 +216,7 @@ export default function UserIndex({ users, ordering, filters, analytics, can, mo
                         <td className="px-5 py-3.5 text-right"><div className="inline-flex items-center gap-1"><Link href={detailHref(user.id)} aria-label={`View ${user.name}`} title="View details" className="admin-table-action"><Eye aria-hidden="true" className="size-4" /></Link>{can.edit && <Link href={editHref(user.id)} aria-label={`Edit ${user.name}`} title="Edit user" className="admin-table-action"><Pencil aria-hidden="true" className="size-4" /></Link>}</div></td>
                     </tr>;
                 })}
-                {!users.data.length && <tr><td colSpan={showMoveColumn ? 7 : 6} className="px-6 py-14 text-center"><span className="mx-auto grid size-11 place-items-center rounded-2xl bg-violet-50 text-violet-600"><Users className="size-5" /></span><p className="mt-3 text-sm font-semibold text-slate-700">No users found</p><p className="mt-1 text-xs text-slate-400">Try a different search or clear the selected filters.</p></td></tr>}</tbody>
+                {!users.data.length && <tr><td colSpan={(showMoveColumn ? 8 : 7) + (can.viewRatings ? 1 : 0)} className="px-6 py-14 text-center"><span className="mx-auto grid size-11 place-items-center rounded-2xl bg-violet-50 text-violet-600"><Users className="size-5" /></span><p className="mt-3 text-sm font-semibold text-slate-700">No users found</p><p className="mt-1 text-xs text-slate-400">Try a different search or clear the selected filters.</p></td></tr>}</tbody>
             </table></div>
             <AdminTablePagination pagination={users} />
         </section>
@@ -219,13 +227,13 @@ export default function UserIndex({ users, ordering, filters, analytics, can, mo
                 {toggleDecisionError && <p id="user-change-status-error" role="alert" className="text-xs text-rose-700">{toggleDecisionError}</p>}
                 <p className="mt-2 text-sm leading-6 text-slate-500">{toggleTarget?.kind === 'presence' ? 'This is a manual admin-set status. It does not detect whether the user is currently connected to the app.' : toggleTarget?.kind === 'verification' ? 'The verification change will be recorded in the admin audit log.' : 'The account status change will be added to the user status history.'}</p>
                 <label htmlFor="user-change-reason" className="mb-2 mt-5 block text-sm font-semibold text-slate-700">Reason <span className="text-rose-600">*</span></label>
-                <textarea id="user-change-reason" aria-invalid={Boolean(toggleReasonError)} minLength={10} maxLength={1000} rows={4} value={toggleTarget?.kind === 'account' ? statusForm.data.reason : toggleTarget?.kind === 'presence' ? presenceForm.data.reason : verificationForm.data.reason} onChange={(event) => toggleTarget?.kind === 'account' ? statusForm.setData('reason', event.target.value) : toggleTarget?.kind === 'presence' ? presenceForm.setData('reason', event.target.value) : verificationForm.setData('reason', event.target.value)} className="w-full resize-y rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-100" placeholder="Describe the operational reason (10–1000 characters)." />
+                <textarea id="user-change-reason" aria-invalid={Boolean(toggleReasonError)} maxLength={1000} rows={4} value={toggleTarget?.kind === 'account' ? statusForm.data.reason : toggleTarget?.kind === 'presence' ? presenceForm.data.reason : verificationForm.data.reason} onChange={(event) => toggleTarget?.kind === 'account' ? statusForm.setData('reason', event.target.value) : toggleTarget?.kind === 'presence' ? presenceForm.setData('reason', event.target.value) : verificationForm.setData('reason', event.target.value)} className="w-full resize-y rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-100" placeholder="Describe the operational reason (10–1000 characters)." />
                 {toggleReasonError && <p role="alert" className="text-xs text-rose-700">{toggleReasonError}</p>}
                 <div className="admin-dialog__actions mt-5 border-t border-slate-100 pt-4"><button type="button" onClick={() => toggleDialog.current?.close()} className="h-10 rounded-xl border border-slate-200 px-4 text-sm font-semibold text-slate-600">Cancel</button><button type="submit" disabled={statusForm.processing || presenceForm.processing || verificationForm.processing} className="h-10 rounded-xl bg-[#6c4dff] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60">{statusForm.processing || presenceForm.processing || verificationForm.processing ? 'Saving…' : 'Confirm change'}</button></div>
             </form>
         </dialog>
         <dialog ref={exportDialog} aria-labelledby="export-title" className="admin-dialog admin-dialog--medium" onClose={() => setExportOpen(false)} onClick={(event) => { if (event.target === event.currentTarget) exportDialog.current?.close(); }}>
-            <div className="admin-dialog__content"><div className="flex items-start justify-between gap-4"><div className="min-w-0"><h2 id="export-title" className="text-lg font-semibold text-[#24134b]">Export user list</h2><p className="mt-1 text-sm text-slate-500">Exports at most 5,000 matching rows. Contact details are excluded. This access is recorded.</p></div><button type="button" aria-label="Close export dialog" onClick={() => exportDialog.current?.close()} className="rounded-lg p-2 text-slate-400 hover:bg-slate-100"><X className="size-4" /></button></div><form noValidate method="post" action="/admin/users/export" target="_blank" onSubmit={submitExport} className="mt-5 space-y-4"><input type="hidden" name="_token" value={document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ?? ''} />{Object.entries({ search: search.trim(), status, account_type: accountType, from, to, sort: filters.sort ?? 'created_at', direction: filters.direction ?? 'desc', presence }).filter(([, value]) => value).map(([key, value]) => <input key={key} type="hidden" name={key} value={value} />)}<label className="grid gap-1.5 text-sm font-medium text-slate-700">Reason for export <span className="text-xs font-normal text-slate-500">Required for the audit record; do not include sensitive user information.</span><textarea name="reason" aria-invalid={Boolean(exportReasonError)} minLength={10} maxLength={1000} value={exportReason} onChange={(event) => { setExportReason(event.target.value); setExportReasonError(''); }} className="min-h-24 rounded-xl border border-slate-200 p-3 text-sm font-normal outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-100" placeholder="Describe the operational purpose" />{exportReasonError && <p role="alert" className="text-xs text-rose-700">{exportReasonError}</p>}</label><div className="admin-dialog__actions"><button type="button" onClick={() => exportDialog.current?.close()} className="h-10 rounded-xl px-4 text-sm font-semibold text-slate-600 hover:bg-slate-50">Cancel</button><button type="submit"  className="h-10 rounded-xl bg-[#6c4dff] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">Download CSV</button></div></form></div>
+            <div className="admin-dialog__content"><div className="flex items-start justify-between gap-4"><div className="min-w-0"><h2 id="export-title" className="text-lg font-semibold text-[#24134b]">Export user list</h2><p className="mt-1 text-sm text-slate-500">Exports at most 5,000 matching rows. Contact details are excluded. This access is recorded.</p></div><button type="button" aria-label="Close export dialog" onClick={() => exportDialog.current?.close()} className="rounded-lg p-2 text-slate-400 hover:bg-slate-100"><X className="size-4" /></button></div><form noValidate method="post" action="/admin/users/export" target="_blank" onSubmit={submitExport} className="mt-5 space-y-4"><input type="hidden" name="_token" value={document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ?? ''} />{Object.entries({ search: search.trim(), status, account_type: accountType, from, to, sort: sorting.sort === 'rating' ? 'order_number' : sorting.sort, direction: sorting.sort === 'rating' ? 'asc' : sorting.direction, presence }).filter(([, value]) => value).map(([key, value]) => <input key={key} type="hidden" name={key} value={value} />)}<label className="grid gap-1.5 text-sm font-medium text-slate-700">Reason for export <span className="text-xs font-normal text-slate-500">Required for the audit record; do not include sensitive user information.</span><textarea name="reason" aria-invalid={Boolean(exportReasonError)} maxLength={1000} value={exportReason} onChange={(event) => { setExportReason(event.target.value); setExportReasonError(''); }} className="min-h-24 rounded-xl border border-slate-200 p-3 text-sm font-normal outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-100" placeholder="Describe the operational purpose" />{exportReasonError && <p role="alert" className="text-xs text-rose-700">{exportReasonError}</p>}</label><div className="admin-dialog__actions"><button type="button" onClick={() => exportDialog.current?.close()} className="h-10 rounded-xl px-4 text-sm font-semibold text-slate-600 hover:bg-slate-50">Cancel</button><button type="submit"  className="h-10 rounded-xl bg-[#6c4dff] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">Download CSV</button></div></form></div>
         </dialog>
     </div></AdminLayout>;
 }

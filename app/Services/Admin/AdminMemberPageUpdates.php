@@ -8,7 +8,8 @@ use App\Events\MemberPageUpdated;
 
 final class AdminMemberPageUpdates
 {
-    private const RESOURCES = ['home', 'presence', 'profiles'];
+    /** Everything a member's own communication save already tells the opposite role (boys' likes, chat and calls pages follow her status too). */
+    private const RESOURCES = ['home', 'presence', 'profiles', 'profile', 'explore', 'favorites', 'likes', 'chat', 'calls', 'stories', 'spotlight'];
 
     public function broadcastForAccountTypes(?string $previousType, ?string $currentType): void
     {

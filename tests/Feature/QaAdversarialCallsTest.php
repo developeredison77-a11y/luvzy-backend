@@ -520,12 +520,12 @@ final class QaAdversarialCallsTest extends TestCase
         $this->travelTo($this->t0->copy()->addSeconds(600));
         $this->actingAs($boy)->postJson("/api/v1/calls/{$call->id}/heartbeat")->assertOk()->assertJsonPath('data.call.status', 'ended')->assertJsonPath('data.call.end_reason', 'connection_lost');
 
-        // Minute 2 was prepaid at +45 s and had started when staleness was detected, so it is kept; ended_at is the last sign of life.
+        // Minute 2 was prepaid at +45 s but starts at +60 s, after the last sign of life (+45 s = ended_at), so it is refunded.
         $row = $call->fresh();
-        $this->assertSame(2, $row->billed_minutes);
-        $this->assertSame(80, $row->coins_charged);
+        $this->assertSame(1, $row->billed_minutes);
+        $this->assertSame(40, $row->coins_charged);
         $this->assertEquals($this->t0->copy()->addSeconds(45), $row->ended_at);
-        $this->assertSame(920, $this->coinBalance($boy));
+        $this->assertSame(960, $this->coinBalance($boy));
     }
 
     public function test_staleness_threshold_is_strictly_greater_than_sixty_seconds(): void

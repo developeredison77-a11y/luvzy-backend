@@ -123,6 +123,15 @@ return [
         'service_account_json' => env('GOOGLE_PLAY_SERVICE_ACCOUNT_JSON'),
     ],
 
+    // FCM HTTP v1 pushes (incoming-call ring). Off by default; credentials is a service-account JSON file path, never inlined.
+    'fcm' => [
+        'enabled' => (bool) env('FCM_ENABLED', false),
+        'project_id' => env('FIREBASE_PROJECT_ID'),
+        'credentials' => env('FIREBASE_CREDENTIALS'),
+        // Base of the signed Decline URL sent to phones; falls back to APP_URL when unset.
+        'public_base_url' => env('FCM_PUBLIC_BASE_URL'),
+    ],
+
     'coin_purchases' => [
         'dummy_enabled' => (bool) env('COIN_PURCHASES_DUMMY_ENABLED', in_array(env('APP_ENV', 'production'), ['local', 'testing'], true)),
     ],

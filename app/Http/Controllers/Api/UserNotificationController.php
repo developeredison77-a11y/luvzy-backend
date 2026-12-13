@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\NotificationDelivery;
 use App\Models\UserNotification;
 use App\Services\Notifications\MemberNotificationService;
 use App\Services\Notifications\NotificationCategories;
 use App\Services\Notifications\NotificationPeople;
+use App\Services\Notifications\NotificationPushPayload;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -18,6 +20,7 @@ final class UserNotificationController extends Controller
     /**
      * The member's inbox, newest first. `category` limits it to one Notifications page tab; `meta.counts` gives every
      * tab's total, and each item carries its `category` and, when the viewer may see them, the `person` it is about.
+     * A notification past its `expires_at` is hidden everywhere (list, counts, unread).
      */
     public function index(Request $request, NotificationPeople $people): JsonResponse
     {
@@ -27,14 +30,14 @@ final class UserNotificationController extends Controller
         ]);
         $user = $request->user();
         $category = $filters['category'] ?? NotificationCategories::ALL;
-        $page = NotificationCategories::scope($user->notifications(), $category)->latest('created_at')->latest('id')->paginate(20);
+        $page = NotificationCategories::scope($user->notifications()->unexpired(), $category)->latest('created_at')->latest('id')->paginate(20);
 
         $personIds = $page->getCollection()->map(fn (UserNotification $notification): ?int => NotificationPeople::personId($notification->data))->filter()->values()->all();
         $cards = $people->cards($user, $personIds);
 
-        $counts = [NotificationCategories::ALL => $user->notifications()->count()];
+        $counts = [NotificationCategories::ALL => $user->notifications()->unexpired()->count()];
         foreach (array_slice(NotificationCategories::tabs(), 1) as $tab) {
-            $counts[$tab] = NotificationCategories::scope($user->notifications(), $tab)->count();
+            $counts[$tab] = NotificationCategories::scope($user->notifications()->unexpired(), $tab)->count();
         }
 
         return response()->json([
@@ -42,7 +45,7 @@ final class UserNotificationController extends Controller
             'meta' => [
                 'current_page' => $page->currentPage(),
                 'last_page' => $page->lastPage(),
-                'unread_count' => $user->notifications()->whereNull('read_at')->count(),
+                'unread_count' => $user->notifications()->unexpired()->whereNull('read_at')->count(),
                 'counts' => $counts,
             ],
         ]);
@@ -63,13 +66,60 @@ final class UserNotificationController extends Controller
         return response()->json(['message' => __('notifications.toast.all_read')]);
     }
 
+    /**
+     * The client reports that the member opened the notification (from the push or the inbox) or tapped it. Owner only.
+     * Each timestamp on the delivery is set once; a repeat changes nothing. A notification without a delivery row
+     * (written before delivery tracking) is accepted and recorded as nothing.
+     */
+    public function engagement(Request $request, UserNotification $notification): JsonResponse
+    {
+        abort_unless($notification->user_id === $request->user()->id, 404);
+        $data = $request->validate([
+            'event' => ['required', 'string', Rule::in(['opened', 'clicked'])],
+            'source' => ['sometimes', 'nullable', 'string', Rule::in(['push', 'inbox'])],
+        ]);
+        $column = $data['event'] === 'opened' ? 'opened_at' : 'clicked_at';
+
+        $recorded = NotificationDelivery::query()
+            ->where('user_notification_id', $notification->id)
+            ->where('user_id', $notification->user_id)
+            ->whereNull($column)
+            ->update([$column => now(), 'updated_at' => now()]) > 0;
+
+        return response()->json(['data' => ['event' => $data['event'], 'recorded' => $recorded]]);
+    }
+
+    /** The member's notification switches: all in-app notifications, and promotional offers. */
+    public function showPreferences(Request $request): JsonResponse
+    {
+        return response()->json($this->preferencesPayload($request));
+    }
+
+    /**
+     * Either switch, or both. The offers switch (`promotional_notifications_enabled`) never changes
+     * `notifications_enabled`: transactional notifications follow only the latter.
+     */
     public function preferences(Request $request): JsonResponse
     {
-        $data = $request->validate(['notifications_enabled' => ['required', 'boolean']]);
+        $data = $request->validate([
+            'notifications_enabled' => ['required_without:promotional_notifications_enabled', 'boolean'],
+            'promotional_notifications_enabled' => ['required_without:notifications_enabled', 'boolean'],
+        ]);
         $profile = $request->user()->profile()->firstOrCreate([], ['account_type' => null]);
-        $profile->forceFill(['notifications_enabled' => $data['notifications_enabled']])->save();
+        $profile->forceFill(array_intersect_key($data, array_flip(['notifications_enabled', 'promotional_notifications_enabled'])))->save();
 
-        return response()->json(['notifications_enabled' => $profile->notifications_enabled]);
+        return response()->json($this->preferencesPayload($request));
+    }
+
+    /** @return array{notifications_enabled: bool, promotional_notifications_enabled: bool} */
+    private function preferencesPayload(Request $request): array
+    {
+        $profile = $request->user()->profile()->first();
+
+        return [
+            'notifications_enabled' => $profile === null ? true : (bool) $profile->notifications_enabled,
+            'promotional_notifications_enabled' => $profile === null ? true : (bool) $profile->promotional_notifications_enabled,
+        ];
     }
 
     /** @param array<int, array<string, mixed>> $cards */
@@ -77,6 +127,7 @@ final class UserNotificationController extends Controller
     {
         $personId = NotificationPeople::personId($notification->data);
         $text = MemberNotificationService::render($notification);
+        $data = is_array($notification->data) ? $notification->data : [];
 
         return [
             'id' => $notification->id,
@@ -85,6 +136,10 @@ final class UserNotificationController extends Controller
             'type' => $notification->type,
             'category' => NotificationCategories::of($notification->type),
             'data' => $notification->data,
+            'image' => is_string($data['image_url'] ?? null) ? $data['image_url'] : null,
+            'link' => NotificationPushPayload::safeLink(is_string($data['link'] ?? null) ? $data['link'] : null),
+            'template_key' => $notification->template_key,
+            'expires_at' => $notification->expires_at?->toISOString(),
             'person' => $personId !== null ? ($cards[$personId] ?? null) : null,
             'read_at' => $notification->read_at?->toISOString(),
             'created_at' => $notification->created_at?->toISOString(),

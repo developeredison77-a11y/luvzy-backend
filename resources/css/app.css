@@ -288,3 +288,7 @@ form span.text-rose-700 {
 @media (max-width: 767px) {
     #main-content .admin-users-page .admin-table-toolbar > label:not(:has(input[type="search"])) { min-width: 0; }
 }
+
+/* Admin sidebar: still scrolls (wheel, touch, keyboard) but shows no scroll bar. */
+.admin-sidebar-scroll { scrollbar-width: none; -ms-overflow-style: none; }
+.admin-sidebar-scroll::-webkit-scrollbar { display: none; }

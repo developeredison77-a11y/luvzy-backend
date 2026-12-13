@@ -7,6 +7,7 @@ namespace App\Services\Notifications;
 use App\Models\User;
 use App\Services\HostCallPricingService;
 use App\Services\Legal\HostTermsService;
+use App\Support\MemberPhoto;
 use Illuminate\Support\Facades\DB;
 use Throwable;
 
@@ -117,7 +118,7 @@ final class NotificationPeople
             'bio' => $profile?->bio ?? '',
             'work' => $profile?->occupation ?? '',
             'interests' => $profile?->interests ?? [],
-            'photo' => $person->profile_image_path ? route('api.website.home.profile-photo', ['user' => $person->id]) : null,
+            'photo' => MemberPhoto::url($person),
             'role' => $profile?->account_type,
             'online' => $profile?->account_type === 'boy' || (! $hostTermsLocked && $person->presence_status === 'online'),
             'verified' => true,

@@ -4,15 +4,18 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Events\MemberPageUpdated;
 use App\Models\HostCallPlan;
 use App\Models\SpotlightBooking;
 use App\Models\User;
 use App\Models\UserNotification;
 use App\Services\Legal\LegalDocumentService;
+use App\Support\MemberPhoto;
 use Database\Seeders\HostCallPlanSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -122,6 +125,20 @@ final class UntestedApiRoutesTest extends TestCase
         $this->getJson('/api/v1/notifications')->assertOk()->assertJsonPath('meta.unread_count', 0);
     }
 
+    public function test_read_all_tells_the_members_devices_so_the_badge_resets_in_real_time(): void
+    {
+        $me = $this->member('boy', 'Arjun');
+        $this->notification($me);
+        Sanctum::actingAs($me);
+
+        foreach (['/api/v1/notifications/read-all', '/api/mobile/v1/notifications/read-all'] as $path) {
+            Event::fake([MemberPageUpdated::class]);
+            $this->patchJson($path)->assertOk();
+            Event::assertDispatched(MemberPageUpdated::class, fn (MemberPageUpdated $event): bool => $event->userId === $me->id
+                && in_array('notifications', $event->resources, true));
+        }
+    }
+
     // ---- GET /api/v1/home/profile/photo/status ----
 
     public function test_photo_status_requires_authentication(): void
@@ -144,7 +161,7 @@ final class UntestedApiRoutesTest extends TestCase
         $response = $this->actingAs($me)->getJson('/api/v1/home/profile/photo/status')->assertOk()
             ->assertJsonPath('status', 'rejected')
             ->assertJsonPath('reason', 'Face not visible')
-            ->assertJsonPath('photo', route('api.website.home.profile-photo', ['user' => $me->id]));
+            ->assertJsonPath('photo', MemberPhoto::url($me->fresh()));
 
         $this->assertStringNotContainsString('other-secret-reason', $response->getContent());
         $this->assertStringNotContainsString((string) route('api.website.home.profile-photo', ['user' => $other->id]), $response->getContent());
@@ -211,7 +228,7 @@ final class UntestedApiRoutesTest extends TestCase
 
         $this->assertSame($primary->streamedContent(), $alias->streamedContent());
         $this->assertSame('webp-bytes', $alias->streamedContent());
-        $this->assertStringContainsString('no-store', (string) $alias->headers->get('Cache-Control'));
+        $this->assertStringContainsString('no-cache', (string) $alias->headers->get('Cache-Control'));
         $this->assertSame('nosniff', $alias->headers->get('X-Content-Type-Options'));
     }
 
@@ -248,7 +265,7 @@ final class UntestedApiRoutesTest extends TestCase
         $response = $this->actingAs($boy)->get("/api/v1/spotlight/bookings/{$booking->id}/photo")->assertOk();
 
         $this->assertSame('spotlight-bytes', $response->streamedContent());
-        $this->assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control'));
+        $this->assertStringContainsString('no-cache', (string) $response->headers->get('Cache-Control'));
     }
 
     public function test_spotlight_photo_is_not_served_to_same_category_viewers_including_the_owner(): void
@@ -308,7 +325,7 @@ final class UntestedApiRoutesTest extends TestCase
     {
         $user = User::factory()->acceptedHostTermsIf($type === 'girl')->create(['name' => $name]);
         $plan = $type === 'girl' ? ['host_call_plan_id' => HostCallPlan::query()->where('slug', 'friendly')->value('id')] : [];
-        $user->forceFill(['status' => 'active', 'is_verified' => true, 'presence_status' => 'online', 'chat_enabled' => true, 'profile_image_path' => 'users/'.$name.'.webp', ...$plan])->save();
+        $user->forceFill(['status' => 'active', 'is_verified' => true, 'presence_status' => 'online', 'last_seen_at' => now(), 'chat_enabled' => true, 'profile_image_path' => 'users/'.$name.'.webp', ...$plan])->save();
         $user->profile()->create(['account_type' => $type, 'date_of_birth' => now()->subYears(24)->toDateString(), 'city' => 'Kochi', 'notifications_enabled' => true]);
 
         return $user->refresh();

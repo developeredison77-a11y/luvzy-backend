@@ -30,7 +30,7 @@ final class SaveHostCallPlanRequest extends FormRequest
             'is_active' => ['required', 'boolean'],
             'is_default' => ['required', 'boolean'],
             'sort_order' => ['required', 'integer', 'min:0', 'max:1000000'],
-            'reason' => ['required', 'string', 'min:10', 'max:1000'],
+            'reason' => ['required', 'string', 'max:1000'],
         ];
     }
 }

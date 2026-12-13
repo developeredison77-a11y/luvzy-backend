@@ -30,7 +30,10 @@ final class MobileApiRoutesTest extends TestCase
     private const PHONE = '+919876543299';
 
     /** Website routes that intentionally have no mobile twin (website sign-in, legacy password auth, webhooks). */
-    private const WEBSITE_ONLY = '#^api/v1/(website/auth/|website/location/|auth/|payments/|agora/)#';
+    private const WEBSITE_ONLY = '#^api/v1/(website/auth/|auth/|payments/|agora/)#';
+
+    /** Mobile routes that intentionally have no website twin (push device registration, signed lock-screen decline). */
+    private const MOBILE_ONLY = '#^api/mobile/v1/(devices$|push/)#';
 
     // ---------------------------------------------------------------- route table
 
@@ -40,7 +43,7 @@ final class MobileApiRoutesTest extends TestCase
         $mobile = [];
         foreach (Route::getRoutes() as $route) {
             $uri = $route->uri();
-            if (str_starts_with($uri, 'api/mobile/v1/')) {
+            if (str_starts_with($uri, 'api/mobile/v1/') && preg_match(self::MOBILE_ONLY, $uri) !== 1) {
                 $mobile[$this->key($route, $this->canonicalUri($uri))] = $route;
             } elseif (str_starts_with($uri, 'api/v1/') && preg_match(self::WEBSITE_ONLY, $uri) !== 1) {
                 $website[$this->key($route, $uri)] = $route;

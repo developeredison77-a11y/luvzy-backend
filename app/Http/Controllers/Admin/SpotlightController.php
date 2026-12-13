@@ -145,7 +145,7 @@ final class SpotlightController extends Controller
 
     public function block(Request $request, AdminAuditService $audit): RedirectResponse
     {
-        $data = $request->validate(['date' => ['required', 'date_format:Y-m-d'], 'gender' => ['required', 'in:boy,girl'], 'reason' => ['required', 'string', 'min:5', 'max:255']]);
+        $data = $request->validate(['date' => ['required', 'date_format:Y-m-d'], 'gender' => ['required', 'in:boy,girl'], 'reason' => ['required', 'string', 'max:255']]);
         if ($data['date'] <= now(SpotlightSetting::query()->findOrFail(1)->timezone ?: 'UTC')->toDateString()) {
             throw ValidationException::withMessages(['date' => 'Only future calendar dates can be blocked.']);
         }
@@ -179,7 +179,7 @@ final class SpotlightController extends Controller
 
     public function cancel(Request $request, SpotlightBooking $booking, SpotlightBookingService $service, AdminAuditService $audit): RedirectResponse
     {
-        $data = $request->validate(['reason' => ['required', 'string', 'min:10', 'max:500']]);
+        $data = $request->validate(['reason' => ['required', 'string', 'max:500']]);
         $complimentary = $booking->payment_status === SpotlightBookingService::COMPLIMENTARY || $booking->coins_charged === 0;
         DB::transaction(function () use ($request, $booking, $service, $audit, $data, $complimentary): void {
             $cancelled = $service->cancel($booking, $request->user('admin'), $data['reason']);
@@ -196,7 +196,7 @@ final class SpotlightController extends Controller
             'user_id' => ['required', 'integer', 'exists:users,id'],
             'dates' => ['required', 'array', 'min:1', 'max:30'],
             'dates.*' => ['required', 'date_format:Y-m-d', 'distinct'],
-            'reason' => ['required', 'string', 'min:10', 'max:500'],
+            'reason' => ['required', 'string', 'max:500'],
         ]);
         $girl = User::query()->findOrFail($data['user_id']);
         $booking = DB::transaction(function () use ($request, $service, $audit, $girl, $data): SpotlightBooking {

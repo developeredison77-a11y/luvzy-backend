@@ -13,9 +13,11 @@ use App\Http\Requests\Api\Website\Auth\VerifyPhoneLinkOtpRequest;
 use App\Models\User;
 use App\Services\Api\Website\Auth\WebsiteOtpAuthService;
 use App\Services\Auth\CustomerRegistrationService;
+use App\Services\Auth\MemberAccountLock;
 use App\Services\Auth\SmsOtpDeliveryFailed;
 use App\Services\Auth\SmsOtpNotConfigured;
 use App\Services\Legal\HostTermsService;
+use App\Support\MemberPhoto;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
@@ -29,6 +31,7 @@ final class WebsiteOtpAuthController extends Controller
         $user = $registration->registerWithVerifiedPhone($request->validated(), 'website');
         Auth::guard('web')->login($user);
         $request->session()->regenerate();
+        app(MemberAccountLock::class)->markSession($request, $user);
 
         return response()->json(['user' => $this->userPayload($user)], 201);
     }
@@ -67,6 +70,7 @@ final class WebsiteOtpAuthController extends Controller
 
         Auth::guard('web')->login($user);
         $request->session()->regenerate();
+        app(MemberAccountLock::class)->markSession($request, $user);
 
         return response()->json(['user' => $this->userPayload($user)]);
     }
@@ -75,13 +79,8 @@ final class WebsiteOtpAuthController extends Controller
     {
         return response()->json([
             'challenge_id' => $challengeId,
-            'message' => $linking
-                ? ($this->auth->demoOtpEnabled()
-                    ? __('auth.api.code_demo_linking')
-                    : __('auth.api.code_sent_linking'))
-                : ($this->auth->demoOtpEnabled()
-                    ? __('auth.api.code_demo')
-                    : __('auth.api.code_sent')),
+            // The demo code (demo OTP mode) is never shown to members: the normal message is used.
+            'message' => $linking ? __('auth.api.code_sent_linking') : __('auth.api.code_sent'),
         ], 202);
     }
 
@@ -102,6 +101,8 @@ final class WebsiteOtpAuthController extends Controller
 
         Auth::guard('web')->login($user);
         $request->session()->regenerate();
+        // A member who is not active signs in to the Deactivated page only (a lock session, see MemberAccountLock).
+        app(MemberAccountLock::class)->markSession($request, $user);
 
         return response()->json(['user' => $this->userPayload($user)]);
     }
@@ -117,9 +118,7 @@ final class WebsiteOtpAuthController extends Controller
             'profile_type' => $profile?->account_type,
             'date_of_birth' => $profile?->date_of_birth?->toDateString(),
             'city' => $profile?->city,
-            'photo' => $user->profile_image_path !== null
-                ? route('api.website.home.profile-photo', ['user' => $user->id])
-                : null,
+            'photo' => MemberPhoto::url($user),
             'notifications_enabled' => (bool) $profile?->notifications_enabled,
             // False when an administrator has hidden the member from Explore.
             'explore_visible' => (bool) ($user->explore_visible ?? true),
@@ -129,6 +128,8 @@ final class WebsiteOtpAuthController extends Controller
             'host_terms' => app(HostTermsService::class)->status($user),
             // Girls only: which of video calls, audio calls and chat she accepts; null for boys.
             'communication' => $user->communicationSettings(),
+            // `deactivated` / `unverified` while the member is locked (see MemberAccountLock), else null.
+            'account_lock' => app(MemberAccountLock::class)->lockFor($user),
         ];
     }
 }

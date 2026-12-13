@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Middleware;
 
+use App\Models\Story;
 use App\Models\StoryReport;
 use App\Models\SupportMessage;
 use App\Models\User;
@@ -78,6 +79,7 @@ final class HandleInertiaRequests extends Middleware
                 $canReviewWithdrawals = $permissions->contains('withdrawals.review');
                 $canReviewProfilePhotos = $permissions->contains('users.profile.moderate');
                 $canAnswerSupport = $permissions->contains('support.manage');
+                $canReviewStories = $permissions->contains('stories.approve') || $permissions->contains('stories.reject');
 
                 return [
                     'userReports' => $canReviewReports
@@ -85,6 +87,15 @@ final class HandleInertiaRequests extends Middleware
                         : null,
                     'storyReports' => $canReviewReports
                         ? StoryReport::query()->whereIn('status', ['open', 'under_review'])->count()
+                        : null,
+                    // New stories wait for an admin; the badge counts the ones still pending.
+                    'pendingStories' => $canReviewStories
+                        ? Story::query()->where('status', 'pending')->count()
+                        : null,
+                    // Active hosts (girls) still waiting for an admin to verify them.
+                    'pendingHostVerifications' => $permissions->contains('users.update')
+                        ? User::query()->where('status', 'active')->where('is_verified', false)
+                            ->whereHas('profile', fn ($profile) => $profile->where('account_type', 'girl'))->count()
                         : null,
                     'profileImageReviews' => $canReviewProfilePhotos
                         ? User::query()->whereNotNull('pending_profile_image_path')->count()

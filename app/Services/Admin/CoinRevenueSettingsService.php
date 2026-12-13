@@ -6,6 +6,7 @@ namespace App\Services\Admin;
 
 use App\Models\CoinRevenueSettingRevision;
 use App\Models\OperationalExpense;
+use App\Services\Wallet\EarningsMaturationService;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 
@@ -70,6 +71,7 @@ final class CoinRevenueSettingsService
             'gateway_razorpay' => $this->currentValue('gateway.razorpay'),
             'default_host_commission_percent' => $this->currentValue('finance.default_host_commission_percent'),
             'minimum_settlement_minor' => $this->currentValue('finance.minimum_settlement_minor'),
+            'earnings_hold_days' => app(EarningsMaturationService::class)->holdDays(),
             'sale_tax_percent' => $this->currentValue('tax.customer_sale_percent'),
             'sale_tax_basis' => $this->currentValue('tax.customer_sale_basis'),
             'agora_audio' => $this->currentValue('agora.audio.standard'),

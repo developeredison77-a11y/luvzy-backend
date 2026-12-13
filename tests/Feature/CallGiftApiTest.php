@@ -252,7 +252,7 @@ final class CallGiftApiTest extends TestCase
 
         $before = $this->show($boy, $call);
         $this->assertSame(
-            ['can_send' => true, 'min_coins' => 50, 'max_sendable' => 300, 'reserve_coins' => 100, 'packages' => [100, 300, 500], 'limit' => 'balance', 'daily_remaining' => 2000, 'pair_remaining' => 1000],
+            ['can_send' => true, 'min_coins' => 50, 'max_sendable' => 300, 'reserve_coins' => 100, 'packages' => [100, 300, 500], 'manual_max' => 1000000, 'limit' => 'balance', 'daily_remaining' => 2000, 'pair_remaining' => 1000],
             array_diff_key($before['gift_options'], ['resets_at' => 0]),
         );
         $this->assertSame(['coins_sent' => 0], $before['gifts']);
@@ -294,7 +294,7 @@ final class CallGiftApiTest extends TestCase
         $hostView = $response->json('data.call');
         $this->assertTrue($hostView['gift_request']['mine']);
         $this->assertNull($hostView['billing']);
-        $this->assertSame(['can_request', 'min_coins', 'max_coins', 'packages', 'cooldown_until'], array_keys($hostView['gift_options']));
+        $this->assertSame(['can_request', 'min_coins', 'max_coins', 'packages', 'manual_max', 'cooldown_until'], array_keys($hostView['gift_options']));
         $this->assertSame(['coins_received', 'earnings'], array_keys($hostView['gifts']));
         $this->assertStringNotContainsString('balance', $response->getContent());
         $this->assertStringNotContainsString('max_sendable', $response->getContent());

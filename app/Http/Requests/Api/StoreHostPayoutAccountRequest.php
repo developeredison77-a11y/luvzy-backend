@@ -22,4 +22,17 @@ final class StoreHostPayoutAccountRequest extends FormRequest
             'ifsc_code' => ['required', 'string', 'regex:/^[A-Za-z]{4}0[A-Za-z0-9]{6}$/'],
         ];
     }
+
+    /** @return array<string, string> */
+    public function messages(): array
+    {
+        return [
+            'account_holder_name.required' => __('earnings.payout_validation.holder_required'),
+            'bank_name.required' => __('earnings.payout_validation.bank_required'),
+            'account_number.required' => __('earnings.payout_validation.number_required'),
+            'account_number.regex' => __('earnings.payout_validation.number_format'),
+            'ifsc_code.required' => __('earnings.payout_validation.ifsc_required'),
+            'ifsc_code.regex' => __('earnings.payout_validation.ifsc_format'),
+        ];
+    }
 }

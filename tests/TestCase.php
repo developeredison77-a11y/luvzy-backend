@@ -3,12 +3,24 @@
 namespace Tests;
 
 use App\Models\AdminUser;
+use App\Models\Story;
+use App\Models\StorySetting;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
+use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 
 abstract class TestCase extends BaseTestCase
 {
+    protected function tearDown(): void
+    {
+        // Symfony keeps trusted hosts in a static. A test that runs requests as production (TrustHosts then sets it) must not
+        // make later tests reject their hosts with a 400.
+        Request::setTrustedHosts([]);
+        parent::tearDown();
+    }
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -23,5 +35,23 @@ abstract class TestCase extends BaseTestCase
         return $this->actingAs($admin, 'admin')->withSession([
             'admin_password_fingerprint' => Auth::guard('admin')->hashPasswordForCookie($admin->getAuthPassword()),
         ]);
+    }
+
+    /**
+     * Publishes a pending story the way an admin approval does (status, approval time, expiry = approval + lifetime),
+     * without the admin request. Every new story starts pending, so tests that need a live story call this after upload.
+     */
+    protected function approveStory(Story|int $story, ?\DateTimeInterface $at = null): Story
+    {
+        $story = $story instanceof Story ? $story : Story::query()->findOrFail($story);
+        $at = Carbon::instance($at ?? now('UTC'));
+        $story->forceFill([
+            'status' => 'approved',
+            'approved_at' => $at,
+            'published_at' => $at,
+            'expires_at' => $at->copy()->addDays(StorySetting::current()->expiration_days),
+        ])->save();
+
+        return $story->refresh();
     }
 }

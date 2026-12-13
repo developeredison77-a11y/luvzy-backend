@@ -19,8 +19,8 @@ export default function SpotlightBookingShow({ booking, profile, pricingSnapshot
     const [busy, setBusy] = useState(false);
     const [confirmError, setConfirmError] = useState<string | undefined>();
     const cancel = () => {
-        const reason = window.prompt('Cancellation reason (at least 10 characters):');
-        if (!reason || reason.trim().length < 10) return;
+        const reason = window.prompt('Cancellation reason:');
+        if (!reason || reason.trim().length === 0) return;
         setConfirmError(undefined);
         setPendingReason(reason);
     };

@@ -150,7 +150,7 @@ final class MoneyHardeningTest extends TestCase
 
         // Only an admin who may approve withdrawals can release, with a reason, and it is audited.
         $this->actingAsAdmin($this->admin('customer-support'))->patch("/admin/users/{$girl->id}/earnings-hold", ['earnings_held' => false, 'reason' => 'Payment reviewed, fine.'])->assertForbidden();
-        $this->actingAsAdmin($finance)->patch("/admin/users/{$girl->id}/earnings-hold", ['earnings_held' => false, 'reason' => 'short'])->assertSessionHasErrors('reason');
+        $this->actingAsAdmin($finance)->patch("/admin/users/{$girl->id}/earnings-hold", ['earnings_held' => false, 'reason' => ''])->assertSessionHasErrors('reason');
         $this->actingAsAdmin($finance)->patch("/admin/users/{$girl->id}/earnings-hold", ['earnings_held' => false, 'reason' => 'Payment reviewed with the bank, legitimate.'])->assertRedirect();
         $this->assertNull($girl->fresh()->earnings_held_at);
         $this->assertDatabaseHas('admin_audit_logs', ['action' => 'users.earnings_hold_released', 'subject_id' => (string) $girl->id]);

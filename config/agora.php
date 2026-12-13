@@ -40,4 +40,13 @@ return [
 
     // A participant silent for this many seconds ends an ongoing call with "connection_lost".
     'heartbeat_stale' => (int) env('CALL_HEARTBEAT_STALE_SECONDS', 60),
+
+    // Callee reachability (App\Services\Calls\CalleeReachability): a host can be called while she is switched
+    // online on an active, verified account. The windows below no longer gate that rule: the fresh window only sets how
+    // recent a web-session row must be for CalleeReachability::hasLiveSession (logout), the push window is unused.
+    'callee_fresh_window_minutes' => max(1, (int) env('CALL_CALLEE_FRESH_WINDOW_MINUTES', 15)),
+
+    // Backgrounded window: with a push device registered on a live token, activity (an API call or a device
+    // registration) within this many hours keeps her callable, because FCM can wake her app.
+    'callee_push_window_hours' => max(1, (int) env('CALL_CALLEE_PUSH_WINDOW_HOURS', 24)),
 ];

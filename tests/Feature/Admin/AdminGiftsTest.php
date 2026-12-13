@@ -259,14 +259,14 @@ final class AdminGiftsTest extends TestCase
         $this->get('/admin/gifts')->assertInertia(fn (Assert $page) => $page
             ->where('caps.min', 50)
             ->where('caps.perSender', 2000)->where('caps.perPair', 1000)
-            ->where('caps.defaults', ['perSender' => 2000, 'perPair' => 1000])
+            ->where('caps.defaults', ['manualMax' => 1000000, 'perSender' => 2000, 'perPair' => 1000])
             ->where('caps.lastChange', null)->where('caps.history', []));
 
         $this->patch('/admin/gifts/settings', $this->settingsPayload())->assertRedirect();
 
         $this->get('/admin/gifts')->assertInertia(fn (Assert $page) => $page
             ->where('caps.perSender', 3000)->where('caps.perPair', 1500)
-            ->where('caps.defaults', ['perSender' => 2000, 'perPair' => 1000])
+            ->where('caps.defaults', ['manualMax' => 1000000, 'perSender' => 2000, 'perPair' => 1000])
             ->where('caps.lastChange.by', 'Finance Operator finance-manager')
             ->where('caps.lastChange.reason', 'Raise the caps for the festival week')
             ->has('caps.lastChange.at')
@@ -284,7 +284,7 @@ final class AdminGiftsTest extends TestCase
         $this->patch('/admin/gifts/settings', $this->settingsPayload(['per_sender_coins' => 0, 'per_pair_coins' => 0]))->assertSessionHasErrors(['per_sender_coins', 'per_pair_coins']);
         $this->patch('/admin/gifts/settings', $this->settingsPayload(['per_sender_coins' => 1000001, 'per_pair_coins' => 1000]))->assertSessionHasErrors('per_sender_coins');
         $this->patch('/admin/gifts/settings', ['per_sender_coins' => 3000, 'per_pair_coins' => 1500])->assertSessionHasErrors('reason');
-        $this->patch('/admin/gifts/settings', $this->settingsPayload(['reason' => 'short']))->assertSessionHasErrors('reason');
+        $this->patch('/admin/gifts/settings', $this->settingsPayload(['reason' => '']))->assertSessionHasErrors('reason');
         $this->patch('/admin/gifts/settings', $this->settingsPayload(['per_pair_coins' => 3000]))->assertSessionHasNoErrors();
 
         $this->assertSame(2, CoinRevenueSettingRevision::query()->where('category', 'call_gifts')->count());
@@ -378,7 +378,7 @@ final class AdminGiftsTest extends TestCase
         $this->loginAs('super-admin');
 
         $this->post('/admin/gifts/export', [])->assertSessionHasErrors('reason');
-        $this->post('/admin/gifts/export', ['reason' => 'short'])->assertSessionHasErrors('reason');
+        $this->post('/admin/gifts/export', ['reason' => ''])->assertSessionHasErrors('reason');
         $this->assertSame(0, AdminAuditLog::query()->where('action', 'gifts.export')->count());
 
         $session = CallSession::query()->first();

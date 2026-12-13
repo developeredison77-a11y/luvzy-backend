@@ -14,7 +14,7 @@ info:
     - Mutating member requests may return a `toast` object for UI feedback.
     - Media URLs in payloads (photos, story media) are absolute, bearer-authorised and opaque: use them as given. They may point at the shared `/api/v1` media routes, which stay stable while any mobile API version is live.
     - Optional header `X-Client-Platform: android|ios` is informational only (never a security boundary).
-    - Realtime: Laravel Reverb private channels authorised at `POST /api/broadcasting/auth` with the same bearer token.
+    - Realtime: Laravel Reverb private channels authorised at `POST /api/broadcasting/auth` with the same bearer token. `member.page.updated` carries `resources` (names to refetch) and, for a presence change, an optional per-recipient `members: [{id, online}]` on the recipient's own `App.Models.User.{id}` channel (see docs/realtime.md).
     - Coin purchases are disabled in the app (server flags + compile-time lock). Paid Agora calling stays behind `AGORA_PAID_ENFORCEMENT_VERIFIED`.
 servers:
   -
@@ -318,7 +318,7 @@ paths:
       description: 'Handled by `AppAuthController@register`. Website twin: `/api/v1/app/auth/register`.'
       x-route-name: mobile.api.app.auth.register
       x-rate-limit:
-        - customer-auth
+        - customer-register
       security: []
       requestBody:
         required: true
@@ -959,6 +959,90 @@ paths:
       externalDocs:
         description: 'Payload details'
         url: ../payments-and-calls-api.md
+  '/calls/{call}/rating':
+    post:
+      tags:
+        - Calls
+      operationId: api_calls_rating_store
+      summary: 'Calls rating store'
+      description: 'Handled by `CallRatingController@store`. Website twin: `/api/v1/calls/{call}/rating`.'
+      x-route-name: mobile.api.calls.rating.store
+      x-rate-limit:
+        - api
+        - '20,1,calls-rating'
+      parameters:
+        -
+          name: call
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../payments-and-calls-api.md
+  '/calls/{call}/rating/skip':
+    post:
+      tags:
+        - Calls
+      operationId: api_calls_rating_skip
+      summary: 'Calls rating skip'
+      description: 'Handled by `CallRatingController@skip`. Website twin: `/api/v1/calls/{call}/rating/skip`.'
+      x-route-name: mobile.api.calls.rating.skip
+      x-rate-limit:
+        - api
+        - '20,1,calls-rating'
+      parameters:
+        -
+          name: call
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../payments-and-calls-api.md
   '/calls/{call}/reject':
     post:
       tags:
@@ -1366,6 +1450,51 @@ paths:
           $ref: '#/components/responses/ValidationError'
         '429':
           $ref: '#/components/responses/TooManyRequests'
+  /devices:
+    post:
+      tags:
+        - Devices
+      operationId: api_app_devices_store
+      summary: 'Devices store'
+      description: 'Handled by `PushDeviceController@store`. Mobile only (no website twin).'
+      x-route-name: mobile.api.app.devices.store
+      x-rate-limit:
+        - push-devices
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - fid
+                - platform
+              properties:
+                fid:
+                  type: string
+                  minLength: 8
+                  maxLength: 255
+                  description: 'Firebase registration id of this install (never returned by the API)'
+                platform:
+                  type: string
+                  enum:
+                    - android
+                app_version:
+                  type: string
+                  maxLength: 32
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
   '/documents/{document}':
     get:
       tags:
@@ -1374,6 +1503,8 @@ paths:
       summary: 'Documents show'
       description: 'Handled by `DocumentController@__invoke`. Website twin: `/api/v1/documents/{document}`.'
       x-route-name: mobile.documents.show
+      x-rate-limit:
+        - '60,1'
       security: []
       parameters:
         -
@@ -1869,6 +2000,7 @@ paths:
       x-route-name: mobile.api.website.home.presence
       x-rate-limit:
         - api
+        - '20,1,presence'
       requestBody:
         required: false
         content:
@@ -2972,6 +3104,32 @@ paths:
       externalDocs:
         description: 'Payload details'
         url: ../host-earnings-api.md
+  /host/ratings:
+    get:
+      tags:
+        - Host
+      operationId: api_host_ratings_index
+      summary: 'Host ratings index'
+      description: 'Handled by `CallRatingController@hostIndex`. Website twin: `/api/v1/host/ratings`.'
+      x-route-name: mobile.api.host.ratings.index
+      x-rate-limit:
+        - api
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../host-earnings-api.md
   /host/withdrawals:
     post:
       tags:
@@ -3060,6 +3218,28 @@ paths:
         description: 'Payload details'
         url: ../host-earnings-api.md
   /notification-preferences:
+    get:
+      tags:
+        - 'Notification preferences'
+      operationId: get_notification_preferences
+      summary: 'UserNotificationController showPreferences'
+      description: 'Handled by `UserNotificationController@showPreferences`. Website twin: `/api/v1/notification-preferences`.'
+      x-route-name: mobile.
+      x-rate-limit:
+        - api
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
     patch:
       tags:
         - 'Notification preferences'
@@ -3148,6 +3328,47 @@ paths:
       externalDocs:
         description: 'Payload details'
         url: ../notifications-and-customer-auth.md
+  '/notifications/{notification}/engagement':
+    post:
+      tags:
+        - Notifications
+      operationId: post_notifications_notification_engagement
+      summary: 'UserNotificationController engagement'
+      description: 'Handled by `UserNotificationController@engagement`. Website twin: `/api/v1/notifications/{notification}/engagement`.'
+      x-route-name: mobile.
+      x-rate-limit:
+        - '120,1,notification-engagement'
+      parameters:
+        -
+          name: notification
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../notifications-and-customer-auth.md
   '/notifications/{notification}/read':
     patch:
       tags:
@@ -3189,6 +3410,46 @@ paths:
       externalDocs:
         description: 'Payload details'
         url: ../notifications-and-customer-auth.md
+  '/push/calls/{call}/decline/{user}':
+    post:
+      tags:
+        - Push
+      operationId: api_app_calls_push_decline
+      summary: 'Calls push decline'
+      description: 'Handled by `CallPushDeclineController@__invoke`. Mobile only (no website twin).'
+      x-route-name: mobile.api.app.calls.push-decline
+      x-rate-limit:
+        - push-decline
+      security: []
+      parameters:
+        -
+          name: call
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+        -
+          name: user
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
   /safety/blocked:
     get:
       tags:

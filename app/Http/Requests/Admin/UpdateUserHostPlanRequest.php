@@ -19,7 +19,7 @@ final class UpdateUserHostPlanRequest extends FormRequest
     {
         return [
             'plan_id' => ['required', 'integer', 'min:1'],
-            'reason' => ['required', 'string', 'min:5', 'max:500'],
+            'reason' => ['required', 'string', 'max:500'],
         ];
     }
 

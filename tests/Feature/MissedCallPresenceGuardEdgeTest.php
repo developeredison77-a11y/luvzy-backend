@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Jobs\BroadcastMemberPresence;
 use App\Models\CallSession;
 use App\Models\User;
 use App\Models\UserNotification;
+use App\Services\Calls\CallService;
 use App\Services\Calls\MissedCallPresenceGuard;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Routing\Middleware\ThrottleRequests;
+use Illuminate\Support\Facades\Queue;
 use Tests\Feature\Concerns\CallFixtures;
 use Tests\TestCase;
 
@@ -136,5 +139,75 @@ final class MissedCallPresenceGuardEdgeTest extends TestCase
         $id = $this->actingAs($boy)->postJson('/api/v1/calls', ['type' => 'video', 'callee_id' => $girl->id, 'idempotency_key' => $this->key()])->json('data.call.id');
         $this->assertFalse(app(MissedCallPresenceGuard::class)->afterMissed(CallSession::query()->findOrFail($id)));
         $this->assertSame('online', $girl->fresh()->presence_status);
+    }
+
+    /** A ringing call whose ring already ran out, as several simultaneous callers would leave it for the sweeper. */
+    private function expiredRing(User $boy, User $girl): CallSession
+    {
+        return CallSession::query()->forceCreate([
+            'caller_id' => $boy->id, 'callee_id' => $girl->id, 'type' => 'video', 'mode' => 'direct',
+            'status' => CallSession::STATUS_RINGING, 'ring_expires_at' => now()->subSecond(),
+            'idempotency_key' => $this->key(), 'channel_name' => 'ch-expired-'.$this->keys,
+        ]);
+    }
+
+    public function test_three_calls_timing_out_in_the_same_sweep_give_one_offline_switch_one_notice_and_one_presence_broadcast(): void
+    {
+        Queue::fake([BroadcastMemberPresence::class]);
+        $girl = $this->girl();
+        foreach ([$this->boy(1000), $this->boy(1000), $this->boy(1000)] as $boy) {
+            $this->expiredRing($boy, $girl);
+        }
+        $totals = app(CallService::class)->sweep();
+
+        $this->assertSame(3, $totals['missed']);
+        $this->assertSame('offline', $girl->fresh()->presence_status);
+        $this->assertSame(1, $this->notices($girl), 'Streak 3 triggers exactly once even though three checks ran back to back.');
+        Queue::assertPushed(BroadcastMemberPresence::class, 1);
+
+        // A repeated sweep and a repeated guard run for the last call change nothing.
+        app(CallService::class)->sweep();
+        $last = CallSession::query()->where('callee_id', $girl->id)->orderByDesc('id')->firstOrFail();
+        $this->assertFalse(app(MissedCallPresenceGuard::class)->afterMissed($last));
+        $this->assertSame(1, $this->notices($girl));
+        Queue::assertPushed(BroadcastMemberPresence::class, 1);
+    }
+
+    public function test_two_misses_swept_together_do_not_switch_her_offline_and_the_third_does_once(): void
+    {
+        $girl = $this->girl();
+        $boy = $this->boy(1000);
+        foreach (range(1, 2) as $i) {
+            $this->expiredRing($boy, $girl);
+        }
+        app(CallService::class)->sweep();
+        $this->assertSame('online', $girl->fresh()->presence_status);
+        $this->assertSame(0, $this->notices($girl));
+
+        $this->expiredRing($boy, $girl);
+        app(CallService::class)->sweep();
+        $this->assertSame('offline', $girl->fresh()->presence_status);
+        $this->assertSame(1, $this->notices($girl));
+    }
+
+    public function test_an_offline_girl_gets_no_incoming_call_until_she_switches_back_online_herself(): void
+    {
+        $boy = $this->boy(1000);
+        $girl = $this->girl();
+        foreach (range(1, 3) as $i) {
+            $this->ringOut($boy, $girl);
+        }
+        $this->assertSame('offline', $girl->fresh()->presence_status);
+
+        $this->actingAs($boy)->postJson('/api/v1/calls', ['type' => 'video', 'callee_id' => $girl->id, 'idempotency_key' => $this->key()])->assertStatus(409);
+        $this->assertSame(3, CallSession::query()->where('callee_id', $girl->id)->count(), 'No call row was created for the offline girl.');
+
+        // Time passing never switches her back on.
+        $this->travel(2)->days();
+        $this->assertSame('offline', $girl->fresh()->presence_status);
+
+        // She switches herself back on (the request also records her activity, which a bare database flip would not).
+        $this->actingAs($girl->fresh())->patchJson('/api/v1/home/presence', ['online' => true])->assertOk();
+        $this->actingAs($boy)->postJson('/api/v1/calls', ['type' => 'video', 'callee_id' => $girl->id, 'idempotency_key' => $this->key()])->assertCreated();
     }
 }

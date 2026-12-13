@@ -4,14 +4,18 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Observers\CallSessionPushObserver;
 use Carbon\CarbonImmutable;
 use DateTimeInterface;
+use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Facades\Date;
 
+#[ObservedBy(CallSessionPushObserver::class)]
 final class CallSession extends Model
 {
     public const STATUS_RINGING = 'ringing';
@@ -96,6 +100,11 @@ final class CallSession extends Model
                 ? null
                 : ($value instanceof DateTimeInterface ? CarbonImmutable::instance($value) : CarbonImmutable::parse($value))->format('Y-m-d H:i:s.u'),
         );
+    }
+
+    public function rating(): HasOne
+    {
+        return $this->hasOne(CallRating::class, 'call_session_id');
     }
 
     public function caller(): BelongsTo

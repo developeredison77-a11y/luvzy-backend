@@ -300,7 +300,7 @@ final class QaStoriesRound2Test extends TestCase
         $blocked = $this->member('girl');
         $other = $this->member('girl');
         foreach ([$blocked, $other] as $girl) {
-            $girl->forceFill(['presence_status' => 'online', 'profile_image_path' => 'user-profile-images/x.jpg', 'video_call_enabled' => true, 'audio_call_enabled' => true])->save();
+            $girl->forceFill(['presence_status' => 'online', 'last_seen_at' => now(), 'profile_image_path' => 'user-profile-images/x.jpg', 'video_call_enabled' => true, 'audio_call_enabled' => true])->save();
             UserInteraction::query()->create(['user_id' => $viewer->id, 'target_user_id' => $girl->id, 'type' => 'like']);
             Interest::query()->create(['user_id' => $girl->id, 'target_user_id' => $viewer->id]);
             CommunityPost::query()->create(['user_id' => $girl->id, 'body' => 'post by '.$girl->id]);
@@ -345,8 +345,8 @@ final class QaStoriesRound2Test extends TestCase
         // The blocked girl must not see the viewer either (symmetry from her side).
         $boy = $this->member('boy');
         $girl = $this->member('girl');
-        $girl->forceFill(['presence_status' => 'online'])->save();
-        $boy->forceFill(['presence_status' => 'online'])->save();
+        $girl->forceFill(['presence_status' => 'online', 'last_seen_at' => now()])->save();
+        $boy->forceFill(['presence_status' => 'online', 'last_seen_at' => now()])->save();
         UserInteraction::query()->create(['user_id' => $boy->id, 'target_user_id' => $girl->id, 'type' => 'block']);
 
         $this->asMember($girl);
@@ -359,7 +359,7 @@ final class QaStoriesRound2Test extends TestCase
     {
         $boy = $this->member('boy');
         $girl = $this->member('girl');
-        $girl->forceFill(['presence_status' => 'online'])->save();
+        $girl->forceFill(['presence_status' => 'online', 'last_seen_at' => now()])->save();
 
         foreach (['like', 'interest', 'follow'] as $type) {
             // Existing relationship made before the block.
@@ -411,7 +411,7 @@ final class QaStoriesRound2Test extends TestCase
 
         $boy = $this->member('boy');
         $girl = $this->member('girl');
-        $girl->forceFill(['presence_status' => 'online'])->save();
+        $girl->forceFill(['presence_status' => 'online', 'last_seen_at' => now()])->save();
         $key = $this->asMember($boy)->getJson('/api/v1/home/active-profiles')->assertOk()->json('data.0.profile_key');
         $this->assertNotNull($key);
         $this->putJson("/api/v1/home/active-profiles/{$key}/like", ['active' => true])->assertOk();
@@ -435,7 +435,7 @@ final class QaStoriesRound2Test extends TestCase
     {
         $viewer = $this->member('boy');
         $girl = $this->member('girl');
-        $girl->forceFill(['presence_status' => 'online'])->save();
+        $girl->forceFill(['presence_status' => 'online', 'last_seen_at' => now()])->save();
         UserInteraction::query()->create(['user_id' => $viewer->id, 'target_user_id' => $girl->id, 'type' => 'like']);
 
         $row = $this->asMember($viewer)->getJson('/api/v1/home/favorites')->assertOk()->json('data.0');

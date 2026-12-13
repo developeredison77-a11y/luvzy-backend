@@ -10,13 +10,14 @@ use Illuminate\Support\Facades\DB;
 /**
  * Keeps only recent member notifications (`user_notifications`): rows older than --days (default 15) are deleted,
  * read or unread, system or campaign. Campaign delivery numbers are stored on the campaign and its runs, so admin
- * statistics are unaffected. Deletes in small id-ordered batches so a large backlog never locks the table for long.
+ * statistics are unaffected. Delivery rows (`notification_deliveries`, the push statistics) are kept longer:
+ * --delivery-days (default 90). Deletes in small id-ordered batches so a large backlog never locks the table for long.
  */
 final class PruneOldNotifications extends Command
 {
-    protected $signature = 'notifications:prune {--days=15 : Keep notifications from this many most recent days}';
+    protected $signature = 'notifications:prune {--days=15 : Keep notifications from this many most recent days} {--delivery-days=90 : Keep delivery statistics rows for this many days}';
 
-    protected $description = 'Delete member notifications older than the retention period (default 15 days)';
+    protected $description = 'Delete member notifications (15 days) and delivery statistics rows (90 days) older than the retention period';
 
     private const BATCH = 1000;
 
@@ -25,6 +26,13 @@ final class PruneOldNotifications extends Command
         $days = (int) $this->option('days');
         if ($days < 1) {
             $this->error('--days must be 1 or more.');
+
+            return self::INVALID;
+        }
+
+        $deliveryDays = (int) $this->option('delivery-days');
+        if ($deliveryDays < 1) {
+            $this->error('--delivery-days must be 1 or more.');
 
             return self::INVALID;
         }
@@ -39,7 +47,16 @@ final class PruneOldNotifications extends Command
             }
         } while ($ids->count() === self::BATCH);
 
-        $this->info("Removed {$deleted} notifications older than {$days} days (before {$cutoff->toDateTimeString()}).");
+        $deliveryCutoff = now()->subDays($deliveryDays);
+        $deliveries = 0;
+        do {
+            $ids = DB::table('notification_deliveries')->where('created_at', '<', $deliveryCutoff)->orderBy('id')->limit(self::BATCH)->pluck('id');
+            if ($ids->isNotEmpty()) {
+                $deliveries += DB::table('notification_deliveries')->whereIn('id', $ids->all())->delete();
+            }
+        } while ($ids->count() === self::BATCH);
+
+        $this->info("Removed {$deleted} notifications older than {$days} days (before {$cutoff->toDateTimeString()}) and {$deliveries} delivery rows older than {$deliveryDays} days.");
 
         return self::SUCCESS;
     }

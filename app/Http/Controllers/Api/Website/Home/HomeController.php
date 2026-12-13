@@ -19,22 +19,27 @@ use App\Models\StorySetting;
 use App\Models\User;
 use App\Models\UserInteraction;
 use App\Models\UserProfile;
+use App\Services\Calls\CalleeReachability;
+use App\Services\Calls\CallService;
 use App\Services\HostCallPricingService;
 use App\Services\Legal\HostTermsService;
 use App\Services\Notifications\GirlOnlineAlerts;
 use App\Services\Notifications\MemberNotificationService;
+use App\Services\Realtime\PresencePayload;
 use App\Services\Safety\UserBlockService;
 use App\Services\Stories\StoryAccessService;
+use App\Support\MemberPhoto;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
-use Symfony\Component\HttpFoundation\StreamedResponse;
+use Symfony\Component\HttpFoundation\Response;
 
 final class HomeController extends Controller
 {
@@ -50,8 +55,9 @@ final class HomeController extends Controller
             ->where('status', 'active')
             ->where('explore_visible', true)
             ->when($targetType !== 'boy', function (Builder $query): void {
-                $query->where(fn (Builder $eligible) => $eligible->where('is_paid_host', false)->orWhereHas('hostCallPlan'))
-                    ->where('presence_status', 'online');
+                $query->where(fn (Builder $eligible) => $eligible->where('is_paid_host', false)->orWhereHas('hostCallPlan'));
+                // Online means reachable now: switched online on an active, verified account (one rule with call creation).
+                app(CalleeReachability::class)->scope($query);
                 // A host who has not accepted the current Host Terms is locked out of the app: she is offline.
                 app(HostTermsService::class)->whereAcceptedCurrent($query);
             })
@@ -99,7 +105,7 @@ final class HomeController extends Controller
                     'profile_key' => $profileKey,
                     'name' => $person->name,
                     'age' => $person->displayAge(),
-                    'photo' => $person->profile_image_path ? route('api.website.home.active-profiles.photo', ['profileKey' => $profileKey]) : null,
+                    'photo' => MemberPhoto::route('api.website.home.active-profiles.photo', $person, ['profileKey' => $profileKey]),
                     'online' => true,
                     'verified' => $person->profile?->account_type === 'boy' ? true : $person->is_verified,
                     'is_paid_host' => $person->is_paid_host,
@@ -143,8 +149,9 @@ final class HomeController extends Controller
             ->where('users.is_verified', true)
             ->whereKeyNot($viewer->id)
             ->when($targetType !== 'boy', function (Builder $query): void {
-                $query->where(fn (Builder $eligible) => $eligible->where('is_paid_host', false)->orWhereHas('hostCallPlan'))
-                    ->where('presence_status', 'online');
+                $query->where(fn (Builder $eligible) => $eligible->where('is_paid_host', false)->orWhereHas('hostCallPlan'));
+                // Online means reachable now: switched online on an active, verified account (one rule with call creation).
+                app(CalleeReachability::class)->scope($query);
                 // A host who has not accepted the current Host Terms is locked out of the app: she is offline.
                 app(HostTermsService::class)->whereAcceptedCurrent($query);
             })
@@ -159,6 +166,8 @@ final class HomeController extends Controller
 
         // The list keeps every favorite the member saved; `id` (and can_open) only say whether the profile can
         // actually be opened right now, i.e. whether GET /home/profiles/{id} would answer 200 for this viewer.
+        $this->preloadReachable($profiles);
+
         return response()->json(['data' => $profiles->map(function (User $person) use ($viewer): array {
             $profileKey = $this->profileKey($person);
             // Also false for every favorite when the viewer's own profile is incomplete (the endpoint answers 403).
@@ -172,8 +181,8 @@ final class HomeController extends Controller
                 'name' => $person->name,
                 'age' => $person->displayAge(),
                 'city' => $this->profileCity($person) ?? '',
-                'photo' => $person->profile_image_path ? route('api.website.home.active-profiles.photo', ['profileKey' => $profileKey]) : null,
-                'online' => $person->profile?->account_type === 'boy' || $person->presence_status === 'online',
+                'photo' => MemberPhoto::route('api.website.home.active-profiles.photo', $person, ['profileKey' => $profileKey]),
+                'online' => $person->profile?->account_type === 'boy' || $this->girlReachable($person),
                 'verified' => $person->is_verified,
                 'role' => $person->profile?->account_type,
             ];
@@ -241,6 +250,7 @@ final class HomeController extends Controller
             ->unique()
             ->all();
 
+        $this->preloadReachable($profiles->getCollection());
         $data = $profiles->getCollection()->map(function (User $person) use ($likedBackIds): array {
             $receivedAt = $person->getAttribute('received_at');
 
@@ -274,7 +284,7 @@ final class HomeController extends Controller
             ->where(fn (Builder $query) => $query->where('is_paid_host', false)->orWhereHas('hostCallPlan'))
             ->where('is_verified', true)
             ->where($availabilityColumn, true)
-            ->where('presence_status', 'online')
+            ->tap(fn (Builder $query) => app(CalleeReachability::class)->scope($query))
             ->whereKeyNot($viewer->id)
             ->whereNotNull('profile_image_path')
             ->whereHas('profile', function (Builder $query): void {
@@ -311,7 +321,7 @@ final class HomeController extends Controller
                     'profile_key' => $profileKey,
                     'name' => $girl->name,
                     'age' => $girl->displayAge(),
-                    'photo' => route('api.website.home.random-call-profile-photo', ['profileKey' => $profileKey, 'mode' => $mode]),
+                    'photo' => MemberPhoto::route('api.website.home.random-call-profile-photo', $girl, ['profileKey' => $profileKey, 'mode' => $mode]),
                     'is_paid_host' => $girl->is_paid_host,
                     'coins_per_minute_video' => $plan ? $pricing->getVideoRate($girl) : null,
                     'coins_per_minute_audio' => $plan ? $pricing->getAudioRate($girl) : null,
@@ -325,7 +335,7 @@ final class HomeController extends Controller
         ]);
     }
 
-    public function randomCallProfilePhoto(RandomCallModeRequest $request, string $profileKey): StreamedResponse
+    public function randomCallProfilePhoto(RandomCallModeRequest $request, string $profileKey): Response
     {
         $mode = $request->validated('mode', 'video');
         $availabilityColumn = $mode === 'audio' ? 'audio_call_enabled' : 'video_call_enabled';
@@ -347,10 +357,7 @@ final class HomeController extends Controller
         );
         abort_if($this->isBlockedEitherWay($viewer, $girl), 404);
 
-        return Storage::disk('local')->response($girl->profile_image_path, null, [
-            'Cache-Control' => 'private, no-store',
-            'X-Content-Type-Options' => 'nosniff',
-        ], 'inline');
+        return MemberPhoto::response($request, $girl->profile_image_path);
     }
 
     public function activeProfileLike(Request $request, string $profileKey): JsonResponse
@@ -444,7 +451,7 @@ final class HomeController extends Controller
         return response()->json(['active' => $data['active']]);
     }
 
-    public function activeProfilePhoto(Request $request, string $profileKey): StreamedResponse
+    public function activeProfilePhoto(Request $request, string $profileKey): Response
     {
         $viewer = $request->user();
         abort_unless($this->mayBrowseActiveProfiles($viewer), 403);
@@ -467,10 +474,7 @@ final class HomeController extends Controller
         );
         abort_if($this->isBlockedEitherWay($viewer, $person), 404);
 
-        return Storage::disk('local')->response($person->profile_image_path, null, [
-            'Cache-Control' => 'private, no-store',
-            'X-Content-Type-Options' => 'nosniff',
-        ], 'inline');
+        return MemberPhoto::response($request, $person->profile_image_path);
     }
 
     public function show(Request $request): JsonResponse
@@ -501,7 +505,7 @@ final class HomeController extends Controller
         $peopleCount = (clone $eligibleUsers)->count();
         $onlineCount = $counterpart === 'boy'
             ? (clone $eligibleUsers)->count()
-            : (clone $eligibleUsers)->where('presence_status', 'online')->count();
+            : app(CalleeReachability::class)->scope(clone $eligibleUsers)->count();
         $people = $eligibleUsers->orderByDesc('presence_status')->orderByDesc('users.created_at')->limit(90)->get()
             ->filter(fn (User $person): bool => $this->hasUsableCity($this->profileCity($person)))
             ->take(30)
@@ -556,11 +560,12 @@ final class HomeController extends Controller
                 'comments' => fn ($query) => $query->with('user:id,name')->tap(fn ($comments) => $this->excludeBlocked($comments, $user, 'story_comments.user_id'))->latest()->limit(20),
             ])
             ->withCount('reactions')
-            ->latest()
+            // Stories go live at approval, so newest means most recently published, not most recently uploaded.
+            ->orderByDesc('published_at')->orderByDesc('id')
             ->limit(40)
             ->get();
         $posts = CommunityPost::query()
-            ->whereHas('user', fn ($query) => $query->where('status', 'active'))
+            ->whereHas('user', fn ($query) => $query->where('status', 'active')->where('is_verified', true))
             ->whereHas('user.profile', fn ($query) => $query
                 ->where(fn ($age) => UserProfile::whereAgeAllowed($age)))
             ->when(! $viewerEligible, fn ($query) => $query->whereRaw('1 = 0'))
@@ -574,6 +579,8 @@ final class HomeController extends Controller
             ->where('asset_type', 'coins')
             ->where('is_active', true)
             ->sum('balance_units');
+
+        $this->preloadReachable($people->concat($receivedInterests));
 
         return response()->json([
             'profile' => $this->profilePayload($user),
@@ -614,6 +621,8 @@ final class HomeController extends Controller
             'favorites_only' => ['sometimes', 'boolean'],
             'mutual_only' => ['sometimes', 'boolean'],
             'online_only' => ['sometimes', 'boolean'],
+            // `recommended` (default) is the admin display order (`order_number`); `recent` is newest members first.
+            'sort' => ['nullable', 'in:recommended,recent'],
             'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
             'page' => ['sometimes', 'integer', 'min:1'],
         ]);
@@ -666,7 +675,7 @@ final class HomeController extends Controller
         // Online/Offline switch and always count as online, so for a girl this is the whole list.
         // A host who has not accepted the current Host Terms keeps a stored 'online' presence but is not offered.
         if ($request->boolean('online_only') && $targetType === 'girl') {
-            $eligible->where('users.presence_status', 'online');
+            app(CalleeReachability::class)->scope($eligible);
             app(HostTermsService::class)->whereAcceptedCurrent($eligible);
         }
 
@@ -676,10 +685,9 @@ final class HomeController extends Controller
                 ->where(fn (Builder $theirs) => $this->whereLikes($theirs, 'users.id', (int) $viewer->id, 'theirs'));
         }
 
-        // The website no longer exposes City or Interest selectors, so avoid an
-        // unpaginated profile read just to build unused filter options.
-        $cities = collect();
-        $interests = collect();
+        // City and Interest choices for the app's Explore filters: shared per counterpart role and cached,
+        // so a page load never reads every profile.
+        ['cities' => $cities, 'interests' => $interests] = $this->exploreFilterOptions($targetType);
 
         $query = (clone $eligible)->with(['profile', 'hostCallPlan']);
         if (isset($filters['q']) && trim($filters['q']) !== '') {
@@ -720,7 +728,12 @@ final class HomeController extends Controller
             });
         }
 
-        $profiles = $query->orderBy('users.order_number')->orderBy('users.id')->paginate($filters['per_page'] ?? 8);
+        if (($filters['sort'] ?? 'recommended') === 'recent') {
+            $query->orderByDesc('users.created_at')->orderByDesc('users.id');
+        } else {
+            $query->orderBy('users.order_number')->orderBy('users.id');
+        }
+        $profiles = $query->paginate($filters['per_page'] ?? 8);
         // The viewer's own like / interest per card, so Explore shows the same heart and Interest state as Home.
         $pageIds = $profiles->getCollection()->modelKeys();
         // Hosts on this page who have not accepted the current Host Terms (one query): no chat or calls on their card.
@@ -729,6 +742,7 @@ final class HomeController extends Controller
             ->whereIn('target_user_id', $pageIds)->pluck('target_user_id')->map(fn ($id): int => (int) $id)->all();
         $interestIds = Interest::query()->where('user_id', $viewer->id)
             ->whereIn('target_user_id', $pageIds)->pluck('target_user_id')->map(fn ($id): int => (int) $id)->all();
+        $this->preloadReachable($profiles->getCollection());
         $profiles->getCollection()->transform(fn (User $person): array => array_merge(
             $this->profilePayload($person, in_array((int) $person->id, $lockedHostIds, true)),
             ['verified' => true],
@@ -925,6 +939,10 @@ final class HomeController extends Controller
         $before = $request->user()->presence_status;
         $request->user()->forceFill(['presence_status' => $online ? 'online' : 'offline', 'last_seen_at' => now()])->save();
         app(GirlOnlineAlerts::class)->presenceChanged($request->user(), $before, $online ? 'online' : 'offline');
+        // A host who goes offline stops every ring that is still waiting for her (the caller and her devices are told).
+        if (! $online) {
+            app(CallService::class)->endRingingCallsFor($request->user());
+        }
 
         return response()->json(['online' => $online]);
     }
@@ -932,12 +950,35 @@ final class HomeController extends Controller
     public function updateCommunication(UpdateCommunicationSettingsRequest $request): JsonResponse
     {
         $data = $request->validated();
-        $user = $request->user();
-        $user->forceFill([
-            'video_call_enabled' => (bool) $data['video_call_enabled'],
-            'audio_call_enabled' => (bool) $data['audio_call_enabled'],
-            'chat_enabled' => (bool) $data['chat_enabled'],
-        ])->save();
+        $expected = is_array($data['expected'] ?? null) ? $data['expected'] : [];
+
+        // The row is locked so a stale client cannot overwrite settings changed elsewhere (another device, an admin).
+        $stale = false;
+        $user = DB::transaction(function () use ($request, $data, $expected, &$stale): User {
+            $locked = User::query()->lockForUpdate()->findOrFail($request->user()->getKey());
+            foreach ($expected as $key => $value) {
+                if ((bool) $locked->getAttribute($key) !== (bool) $value) {
+                    $stale = true;
+
+                    return $locked;
+                }
+            }
+            $locked->forceFill([
+                'video_call_enabled' => (bool) $data['video_call_enabled'],
+                'audio_call_enabled' => (bool) $data['audio_call_enabled'],
+                'chat_enabled' => (bool) $data['chat_enabled'],
+            ])->save();
+
+            return $locked;
+        });
+        if ($stale) {
+            return response()->json([
+                'message' => __('errors.communication.stale_settings'),
+                'code' => 'stale_settings',
+                'communication' => $user->communicationSettings(),
+                'changed' => false,
+            ], 409);
+        }
 
         return response()->json([
             'communication' => $user->communicationSettings(),
@@ -977,7 +1018,7 @@ final class HomeController extends Controller
         ]], 201);
     }
 
-    public function profilePhoto(Request $request, User $user): StreamedResponse
+    public function profilePhoto(Request $request, User $user): Response
     {
         $viewer = $request->user();
         abort_unless($viewer->status === 'active', 403);
@@ -990,10 +1031,7 @@ final class HomeController extends Controller
         // A photo file removed from disk is a 404, not a 500.
         abort_unless(Storage::disk('local')->exists($user->profile_image_path), 404);
 
-        return Storage::disk('local')->response($user->profile_image_path, null, [
-            'Cache-Control' => 'private, no-store',
-            'X-Content-Type-Options' => 'nosniff',
-        ], 'inline');
+        return MemberPhoto::response($request, $user->profile_image_path);
     }
 
     /** True when $fromId has liked $toId or shown interest in them (both count as "interested"). */
@@ -1022,6 +1060,25 @@ final class HomeController extends Controller
     }
 
     /** A host who has not accepted the current Host Terms is reported offline whatever her stored presence says. */
+    /** @var array<int,bool> reachable-now answers for the members of this request's lists */
+    private array $reachableCache = [];
+
+    /** One server rule for "online": see CalleeReachability. Looked up once per member and request. */
+    private function girlReachable(User $user): bool
+    {
+        return $this->reachableCache[(int) $user->getKey()] ??= app(CalleeReachability::class)->isReachable($user);
+    }
+
+    /** @param iterable<User> $users answers for a whole list in one query */
+    private function preloadReachable(iterable $users): void
+    {
+        $girls = collect($users)->filter(fn (User $user): bool => $user->profile?->account_type !== 'boy');
+        $reachable = app(CalleeReachability::class)->reachableIds($girls);
+        foreach ($girls as $girl) {
+            $this->reachableCache[(int) $girl->getKey()] = isset($reachable[(int) $girl->getKey()]);
+        }
+    }
+
     private function profilePayload(User $user, bool $hostTermsLocked = false): array
     {
         $profile = $user->profile;
@@ -1035,9 +1092,9 @@ final class HomeController extends Controller
             'bio' => $profile?->bio ?? '',
             'work' => $profile?->occupation ?? '',
             'interests' => $profile?->interests ?? [],
-            'photo' => $user->profile_image_path ? route('api.website.home.profile-photo', ['user' => $user->id]) : null,
+            'photo' => MemberPhoto::url($user),
             'role' => $profile?->account_type,
-            'online' => $user->profile?->account_type === 'boy' || (! $hostTermsLocked && $user->presence_status === 'online'),
+            'online' => $user->profile?->account_type === 'boy' || (! $hostTermsLocked && $this->girlReachable($user)),
             'verified' => $user->profile?->account_type === 'boy' ? $user->is_verified : $user->phone_verified_at !== null,
             'is_paid_host' => $user->is_paid_host,
         ];
@@ -1149,15 +1206,56 @@ final class HomeController extends Controller
         $query->whereNotNull('city')->whereRaw("TRIM(city) <> ''");
     }
 
+    /**
+     * The City and Interest choices Explore offers for one counterpart role, among members of that role who can
+     * appear in Explore (active, verified, visible, allowed age): the 500 cities with the most members, and the 100
+     * most common interests that at least two members share (interests are free text, so one member's own entry is
+     * never shown to everyone). Viewer-specific rules (blocks, scopes) are left out on purpose: a choice that yields
+     * no rows for one viewer only shows an empty list. Fresh for ten minutes per role, then served stale for up to
+     * thirty while one request rebuilds it in the background, so an expiry never makes every request rescan.
+     *
+     * @return array{cities: list<string>, interests: list<string>}
+     */
+    private function exploreFilterOptions(string $targetType): array
+    {
+        return Cache::flexible('explore:filter-options:'.$targetType, [600, 1800], function () use ($targetType): array {
+            $profiles = UserProfile::query()
+                ->where('account_type', $targetType)
+                ->whereHas('user', fn (Builder $user) => $user
+                    ->where('status', 'active')
+                    ->where('is_verified', true)
+                    ->where('explore_visible', true)
+                    ->where(fn (Builder $query) => $query->where('is_paid_host', false)->orWhereHas('hostCallPlan')));
+            UserProfile::whereAgeAllowed($profiles);
+
+            $cities = (clone $profiles)->whereNotNull('city')
+                ->select('city')->selectRaw('count(*) as members')->groupBy('city')
+                ->orderByDesc('members')->orderBy('city')->limit(500)->pluck('city')
+                ->map(fn ($city): string => trim((string) $city))
+                ->filter(fn (string $city): bool => $this->hasUsableCity($city))
+                ->unique()->sort(fn (string $a, string $b): int => strnatcasecmp($a, $b))->values()->all();
+
+            $counts = [];
+            foreach ((clone $profiles)->whereNotNull('interests')->select(['id', 'interests'])->lazyById(500) as $profile) {
+                foreach ((array) $profile->interests as $interest) {
+                    $name = is_string($interest) ? trim($interest) : '';
+                    if ($name !== '' && mb_strlen($name) <= 100) {
+                        $counts[$name] = ($counts[$name] ?? 0) + 1;
+                    }
+                }
+            }
+            $counts = array_filter($counts, fn (int $members): bool => $members >= 2);
+            arsort($counts);
+            $interests = array_map('strval', array_keys(array_slice($counts, 0, 100, true)));
+            sort($interests, SORT_NATURAL | SORT_FLAG_CASE);
+
+            return ['cities' => $cities, 'interests' => $interests];
+        });
+    }
+
     private function hasUsableCity(?string $city): bool
     {
-        if ($city === null) {
-            return false;
-        }
-
-        $normalized = preg_replace('/\A[\s\p{Z}]+|[\s\p{Z}]+\z/u', '', $city);
-
-        return $normalized !== null && $normalized !== '';
+        return PresencePayload::hasUsableCity($city);
     }
 
     private function profileCity(User $user): ?string

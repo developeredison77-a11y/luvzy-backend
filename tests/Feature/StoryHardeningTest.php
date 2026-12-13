@@ -475,18 +475,24 @@ final class StoryHardeningTest extends TestCase
         $this->assertSame([$story->id], collect($this->getJson('/api/v1/home')->json('stories'))->pluck('id')->all());
     }
 
-    public function test_prune_retains_media_of_an_expired_soft_deleted_story_but_prunes_other_expired_media(): void
+    public function test_prune_purges_expired_and_soft_deleted_stories_but_keeps_an_expired_reported_one(): void
     {
         $owner = $this->member('girl');
+        $reporter = $this->member('boy');
         $trashed = $this->storyRow($owner, ['expires_at' => now()->subDay()]);
         $trashed->delete();
         $plain = $this->storyRow($owner, ['expires_at' => now()->subDay()]);
+        $reported = $this->storyRow($owner, ['expires_at' => now()->subDay()]);
+        StoryReport::query()->create(['story_id' => $reported->id, 'reporter_user_id' => $reporter->id, 'category' => 'spam', 'status' => 'open', 'priority' => 'normal']);
 
         $this->artisan('website:prune-expired-stories')->assertSuccessful();
 
-        Storage::disk('local')->assertExists($trashed->media_path);
-        $this->assertNotNull(Story::withTrashed()->findOrFail($trashed->id)->media_path);
-        $this->assertNull(Story::query()->findOrFail($plain->id)->media_path);
+        Storage::disk('local')->assertMissing($trashed->media_path);
+        Storage::disk('local')->assertMissing($plain->media_path);
+        $this->assertNull(Story::withTrashed()->find($trashed->id));
+        $this->assertNull(Story::withTrashed()->find($plain->id));
+        Storage::disk('local')->assertExists($reported->media_path);
+        $this->assertSame($reported->media_path, Story::query()->findOrFail($reported->id)->media_path);
     }
 
     // ---------------------------------------------------------------- R10, R7, U1, U2, U3
@@ -509,7 +515,7 @@ final class StoryHardeningTest extends TestCase
             ->where('analytics.summary.reportedStories', 1)->where('analytics.summary.totalStories', 1));
     }
 
-    public function test_instant_publish_history_row_is_labelled_as_the_system(): void
+    public function test_a_freshly_uploaded_story_shows_as_pending_with_no_history_and_the_lifetime_to_apply(): void
     {
         $owner = $this->member('girl');
         $story = $this->asMember($owner)->post('/api/v1/home/stories', ['media' => UploadedFile::fake()->image('a.jpg')], self::JSON)
@@ -517,7 +523,9 @@ final class StoryHardeningTest extends TestCase
         $this->loginAdmin('content-moderator');
 
         $this->get("/admin/stories/{$story}")->assertOk()->assertInertia(fn ($page) => $page
-            ->where('story.history.0.actor', 'System (instant publish)')
+            ->where('story.status', 'pending')
+            ->where('story.history', [])
+            ->where('story.lifetimeDays', (int) StorySetting::current()->expiration_days)
             ->where('story.mediaAvailable', true));
     }
 
@@ -525,13 +533,11 @@ final class StoryHardeningTest extends TestCase
     {
         $owner = $this->member('girl');
         $story = $this->storyRow($owner, ['expires_at' => now()->subDay()]);
-        $this->artisan('website:prune-expired-stories')->assertSuccessful();
-        $this->assertNull($story->fresh()->media_path);
+        Storage::disk('local')->delete($story->media_path);
         $this->loginAdmin('content-moderator');
 
         $this->get("/admin/stories/{$story->id}")->assertOk()->assertInertia(fn ($page) => $page->where('story.mediaAvailable', false));
         $this->get("/admin/stories/{$story->id}/media")->assertNotFound();
-        $this->get('/admin/stories')->assertInertia(fn ($page) => $page->where('stories.data.0.mediaAvailable', false));
     }
 
     public function test_chat_conversations_accept_an_empty_search_parameter(): void
@@ -597,7 +603,7 @@ final class StoryHardeningTest extends TestCase
     private function online(string $type, array $attributes = []): User
     {
         $user = $this->member($type);
-        $user->forceFill(['presence_status' => 'online', 'profile_image_path' => 'profiles/x.jpg', 'video_call_enabled' => true] + $attributes)->save();
+        $user->forceFill(['presence_status' => 'online', 'last_seen_at' => now(), 'profile_image_path' => 'profiles/x.jpg', 'video_call_enabled' => true] + $attributes)->save();
 
         return $user;
     }

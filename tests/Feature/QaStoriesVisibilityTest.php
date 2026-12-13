@@ -123,10 +123,10 @@ final class QaStoriesVisibilityTest extends TestCase
         $this->patch("/admin/stories/{$story->id}/visibility", ['hidden' => true, 'reason' => 'Look again'])->assertRedirect();
         $this->delete("/admin/stories/{$story->id}", ['reason' => 'Clear policy violation'])->assertRedirect();
 
-        // Admin may still open it and its media (withTrashed routes).
-        $this->get("/admin/stories/{$story->id}")->assertOk();
-        $this->get("/admin/stories/{$story->id}/media")->assertOk();
-        // Mutations on a trashed story are 404, never 500, and write no audit rows.
+        // The story is gone for good: its detail page and media are 404 for admins too.
+        $this->get("/admin/stories/{$story->id}")->assertNotFound();
+        $this->get("/admin/stories/{$story->id}/media")->assertNotFound();
+        // Mutations on a deleted story are 404, never 500, and write no audit rows.
         $before = AdminAuditLog::query()->count();
         $this->patch("/admin/stories/{$story->id}/visibility", ['hidden' => false])->assertNotFound();
         $this->patch("/admin/stories/{$story->id}/visibility", ['hidden' => true])->assertNotFound();
@@ -134,20 +134,18 @@ final class QaStoriesVisibilityTest extends TestCase
         $this->delete("/admin/stories/{$story->id}", ['reason' => 'Clear policy violation'])->assertNotFound();
         $this->assertSame($before, AdminAuditLog::query()->count());
 
-        $row = Story::withTrashed()->findOrFail($story->id);
-        $this->assertNotNull($row->hidden_at);
-        $this->assertNotNull($row->deleted_at);
+        $this->assertNull(Story::withTrashed()->find($story->id));
     }
 
-    public function test_double_delete_writes_one_audit_row_and_keeps_the_first_deleter(): void
+    public function test_double_delete_writes_one_audit_row_and_the_second_is_not_found(): void
     {
         [, , $story] = $this->liveStory();
-        $first = $this->loginAdmin('content-moderator');
+        $this->loginAdmin('content-moderator');
         $this->delete("/admin/stories/{$story->id}", ['reason' => 'First removal reason'])->assertRedirect();
         $this->delete("/admin/stories/{$story->id}", ['reason' => 'Second removal reason'])->assertNotFound();
 
         $this->assertSame(1, AdminAuditLog::query()->where('action', 'stories.deleted')->count());
-        $this->assertSame($first->id, Story::withTrashed()->find($story->id)->deleted_by);
+        $this->assertNull(Story::withTrashed()->find($story->id));
     }
 
     // ------------------------------------------------------------ delete reason validation
@@ -159,7 +157,7 @@ final class QaStoriesVisibilityTest extends TestCase
             'missing' => [null, false],
             'empty' => ['', false],
             'blank spaces' => ['          ', false],
-            '9 chars' => ['123456789', false],
+            '9 chars' => ['123456789', true],
             '10 chars' => ['1234567890', true],
             '1000 chars' => [str_repeat('a', 1000), true],
             '1001 chars' => [str_repeat('a', 1001), false],
@@ -178,7 +176,7 @@ final class QaStoriesVisibilityTest extends TestCase
         if ($accepted) {
             $response->assertRedirect();
             $response->assertSessionHasNoErrors();
-            $this->assertSoftDeleted('stories', ['id' => $story->id]);
+            $this->assertNull(Story::withTrashed()->find($story->id));
             $this->assertSame(1, AdminAuditLog::query()->where('action', 'stories.deleted')->count());
         } else {
             $response->assertSessionHasErrors('reason');
@@ -250,7 +248,7 @@ final class QaStoriesVisibilityTest extends TestCase
         }
         $this->assertSame('Check later', $rows[0]->reason);
         $this->assertSame('Clear policy violation', $rows[2]->reason);
-        $this->assertNull(Story::withTrashed()->find($story->id)->hidden_at);
+        $this->assertNull(Story::withTrashed()->find($story->id));
     }
 
     // ------------------------------------------------------------ no leaks after delete
@@ -288,28 +286,68 @@ final class QaStoriesVisibilityTest extends TestCase
         $this->get('/admin/story-reports')->assertOk();
         $this->get("/admin/story-reports/{$report->id}")->assertOk()->assertInertia(fn ($p) => $p->where('report.reportedUserId', $owner->id));
 
+        // An admin delete is permanent: the story and its reports are removed, so the pages simply show nothing.
         $this->delete("/admin/stories/{$story->id}", ['reason' => 'Clear policy violation'])->assertRedirect();
-        $this->get('/admin/story-reports')->assertOk()->assertInertia(fn ($p) => $p->where('reports.total', 1));
-        $this->get("/admin/story-reports/{$report->id}")->assertOk()->assertInertia(fn ($p) => $p->where('report.storyId', $story->id));
+        $this->get('/admin/story-reports')->assertOk()->assertInertia(fn ($p) => $p->where('reports.total', 0));
+        $this->get("/admin/story-reports/{$report->id}")->assertNotFound();
         $this->get('/admin/dashboard')->assertOk();
-        $this->get('/admin/stories?deleted=only')->assertOk()->assertInertia(fn ($p) => $p->where('stories.total', 1));
+        $this->get('/admin/stories?deleted=only')->assertOk()->assertInertia(fn ($p) => $p->where('stories.total', 0));
         $this->get('/admin/stories?deleted=without')->assertOk()->assertInertia(fn ($p) => $p->where('stories.total', 0));
         $this->get('/admin/stories?deleted=bogus')->assertStatus(302);
     }
 
     // ------------------------------------------------------------ upload hardening
 
-    public function test_daily_cap_counts_soft_deleted_and_hidden_stories(): void
+    public function test_daily_cap_counts_hidden_stories_and_an_owner_or_admin_delete_frees_its_upload(): void
     {
         StorySetting::current()->forceFill(['daily_submission_limit' => 2])->save();
         $owner = $this->member('girl');
         $deleted = $this->storyRow($owner);
         $hidden = $this->storyRow($owner);
-        $deleted->delete();
         $hidden->forceFill(['hidden_at' => now()])->save();
 
+        // Both count: the cap is reached.
         $this->asMember($owner)->post('/api/v1/home/stories', ['media' => UploadedFile::fake()->image('a.jpg')], self::JSON)->assertStatus(429);
-        $this->assertSame(2, Story::withTrashed()->where('user_id', $owner->id)->count());
+
+        // The member deletes one: its upload is free again; the hidden one still counts.
+        $this->asMember($owner)->deleteJson("/api/v1/home/stories/{$deleted->id}")->assertOk();
+        $this->asMember($owner)->post('/api/v1/home/stories', ['media' => UploadedFile::fake()->image('b.jpg')], self::JSON)->assertCreated();
+        $this->asMember($owner)->post('/api/v1/home/stories', ['media' => UploadedFile::fake()->image('c.jpg')], self::JSON)->assertStatus(429);
+
+        // An admin deletion purges the row, so it no longer counts either (only hidden or removed rows still do).
+        StorySetting::current()->forceFill(['daily_submission_limit' => 3])->save();
+        $adminDeleted = $this->storyRow($owner);
+        $this->asMember($owner)->post('/api/v1/home/stories', ['media' => UploadedFile::fake()->image('d.jpg')], self::JSON)->assertStatus(429);
+        $this->loginAdmin('content-moderator');
+        $this->delete("/admin/stories/{$adminDeleted->id}", ['reason' => 'Clear policy violation'])->assertRedirect();
+        $this->assertNull(Story::withTrashed()->find($adminDeleted->id));
+        $this->asMember($owner)->post('/api/v1/home/stories', ['media' => UploadedFile::fake()->image('e.jpg')], self::JSON)->assertCreated();
+    }
+
+    public function test_settings_report_the_daily_cap_and_what_is_left_today(): void
+    {
+        StorySetting::current()->forceFill(['daily_submission_limit' => 2])->save();
+        $owner = $this->member('girl');
+
+        $this->asMember($owner)->getJson('/api/v1/home/stories/settings')->assertOk()
+            ->assertJsonPath('daily_submission_limit', 2)
+            ->assertJsonPath('submissions_remaining_today', 2);
+
+        // Yesterday's story does not count; today's does.
+        $this->storyRow($owner)->forceFill(['created_at' => now('UTC')->subDay()->startOfDay()])->save();
+        $this->storyRow($owner);
+        $this->asMember($owner)->getJson('/api/v1/home/stories/settings')->assertOk()
+            ->assertJsonPath('submissions_remaining_today', 1);
+
+        $last = $this->storyRow($owner);
+        $this->asMember($owner)->getJson('/api/v1/home/stories/settings')->assertOk()
+            ->assertJsonPath('submissions_remaining_today', 0);
+        $this->asMember($owner)->post('/api/v1/home/stories', ['media' => UploadedFile::fake()->image('a.jpg')], self::JSON)->assertStatus(429);
+
+        // Deleting one gives its upload back.
+        $this->asMember($owner)->deleteJson("/api/v1/home/stories/{$last->id}")->assertOk();
+        $this->asMember($owner)->getJson('/api/v1/home/stories/settings')->assertOk()
+            ->assertJsonPath('submissions_remaining_today', 1);
     }
 
     /** @return array<string, array{string, string, string}> */
@@ -345,6 +383,7 @@ final class QaStoriesVisibilityTest extends TestCase
 
         $id = $this->asMember($owner)->post('/api/v1/home/stories', ['media' => UploadedFile::fake()->image('a.jpg'), 'caption' => $xss], self::JSON)
             ->assertCreated()->json('data.id');
+        $this->approveStory($id);
 
         $caption = Story::query()->findOrFail($id)->caption;
         $this->assertIsString($caption);
@@ -369,7 +408,7 @@ final class QaStoriesVisibilityTest extends TestCase
         $this->postJson("/api/v1/home/stories/{$story->id}/comments", ['body' => '<b></b>'])->assertStatus(422);
     }
 
-    public function test_instant_publish_stores_approved_story_visible_to_eligible_viewer_even_when_review_is_required(): void
+    public function test_new_story_is_pending_and_visible_to_the_eligible_viewer_only_once_approved(): void
     {
         StorySetting::current()->forceFill(['media_review_required' => true])->save();
         $owner = $this->member('girl');
@@ -377,6 +416,8 @@ final class QaStoriesVisibilityTest extends TestCase
 
         $id = $this->asMember($owner)->post('/api/v1/home/stories', ['media' => UploadedFile::fake()->image('a.jpg')], self::JSON)->assertCreated()->json('data.id');
 
+        $this->asMember($viewer)->getJson('/api/v1/home/stories')->assertOk()->assertJsonMissing(['id' => $id]);
+        $this->approveStory($id);
         $this->asMember($viewer)->getJson('/api/v1/home/stories')->assertOk()->assertJsonPath('data.0.id', $id);
         $this->getJson('/api/v1/home')->assertOk()->assertJsonPath('stories.0.id', $id);
     }
@@ -461,7 +502,7 @@ final class QaStoriesVisibilityTest extends TestCase
         $viewer = $this->member('boy');
         $girls = [$this->member('girl'), $this->member('girl'), $this->member('girl')];
         foreach ($girls as $girl) {
-            $girl->forceFill(['presence_status' => 'online'])->save();
+            $girl->forceFill(['presence_status' => 'online', 'last_seen_at' => now()])->save();
             UserInteraction::query()->create(['user_id' => $viewer->id, 'target_user_id' => $girl->id, 'type' => 'like']);
         }
 

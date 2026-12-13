@@ -21,6 +21,7 @@ use App\Models\WithdrawalRequest;
 use App\Services\Admin\WithdrawalReviewService;
 use App\Services\Notifications\MemberNotificationService;
 use App\Services\Payments\CoinPurchaseService;
+use Database\Seeders\NotificationTemplateSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -35,15 +36,19 @@ final class MemberNotificationEventsTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_story_approval_by_a_reviewer_notifies_the_owner_once_and_automatic_publishing_does_not(): void
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed(NotificationTemplateSeeder::class);
+    }
+
+    public function test_story_approval_by_a_reviewer_notifies_the_owner_once(): void
     {
         $owner = $this->member('girl');
         $reviewed = $this->story($owner, ['approved_by' => $this->admin()->id]);
-        $automatic = $this->story($owner);
 
         event(new StoryApproved($reviewed));
         event(new StoryApproved($reviewed));
-        event(new StoryApproved($automatic));
 
         $rows = UserNotification::query()->where('user_id', $owner->id)->get();
         $this->assertCount(1, $rows);
@@ -54,7 +59,7 @@ final class MemberNotificationEventsTest extends TestCase
         $this->assertNull($rows[0]->read_at);
     }
 
-    public function test_story_rejection_notifies_the_owner_without_leaking_the_admin_reason(): void
+    public function test_story_rejection_notifies_the_owner_with_the_reason_and_nobody_else(): void
     {
         $owner = $this->member('girl');
         $story = $this->story($owner, ['status' => 'rejected', 'rejection_reason' => 'Internal reviewer note']);
@@ -63,7 +68,7 @@ final class MemberNotificationEventsTest extends TestCase
 
         $notification = UserNotification::query()->where('user_id', $owner->id)->sole();
         $this->assertSame('story.rejected', $notification->type);
-        $this->assertStringNotContainsString('Internal reviewer note', $notification->message);
+        $this->assertSame('Your story was not approved. Reason: Internal reviewer note', $notification->message);
         $this->assertSame(0, UserNotification::query()->where('user_id', '!=', $owner->id)->count());
     }
 
@@ -209,8 +214,8 @@ final class MemberNotificationEventsTest extends TestCase
         $rows = $this->inbox($host)->orderBy('id')->get();
         $this->assertCount(2, $rows);
         $this->assertSame(['withdrawal.approved', 'withdrawal.rejected'], $rows->pluck('type')->all());
-        $this->assertSame('Your withdrawal request of INR 500.25 was approved.', $rows[0]->message);
-        $this->assertSame(['withdrawal_id' => $approved->id], $rows[0]->data);
+        $this->assertSame('Your withdrawal of INR 500.25 is now approved.', $rows[0]->message);
+        $this->assertSame(['withdrawal_id' => $approved->id, 'link' => '/earnings'], $rows[0]->data);
         $this->assertStringNotContainsString('Details do not match', $rows[1]->message);
     }
 
@@ -233,10 +238,10 @@ final class MemberNotificationEventsTest extends TestCase
 
         $notification = UserNotification::query()->sole();
         $this->assertSame($buyer->id, $notification->user_id);
-        $this->assertSame('110 coins were added to your wallet.', $notification->message);
+        $this->assertSame('110 coins successfully added to your wallet.', $notification->message);
         $this->assertSame('wallet.coins_added', $notification->type);
         $this->actingAs($buyer)->getJson('/api/v1/notifications')->assertOk()
-            ->assertJsonPath('data.0.title', 'Coins added')
+            ->assertJsonPath('data.0.title', 'Purchase successful')
             ->assertJsonPath('data.0.type', 'wallet.coins_added')
             ->assertJsonPath('data.0.data.coins', 110)
             ->assertJsonPath('meta.unread_count', 1);

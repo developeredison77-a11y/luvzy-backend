@@ -7,6 +7,7 @@ namespace Tests\Feature;
 use App\Events\MemberPageUpdated;
 use App\Models\AdminRole;
 use App\Models\AdminUser;
+use App\Models\Interest;
 use App\Models\Story;
 use App\Models\StorySetting;
 use App\Models\User;
@@ -14,6 +15,7 @@ use App\Models\UserInteraction;
 use Database\Seeders\AdminAccessSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
@@ -56,21 +58,37 @@ final class StoryDynamicTest extends TestCase
         $this->get(route('api.website.home.story-media', ['story' => $story->id]))->assertOk();
     }
 
-    public function test_following_feed_uses_follow_interactions_and_not_likes(): void
+    public function test_following_feed_lists_favourites_liked_or_sent_interest_and_not_follows(): void
     {
         Storage::fake('local');
         $viewer = $this->member('boy');
         $followed = $this->member('girl');
         $liked = $this->member('girl');
-        $followedStory = $this->publishedStory($followed);
+        $other = $this->member('girl');
+        $this->publishedStory($followed);
         $likedStory = $this->publishedStory($liked);
+        $otherStory = $this->publishedStory($other);
         UserInteraction::query()->create(['user_id' => $viewer->id, 'target_user_id' => $followed->id, 'type' => 'follow']);
         UserInteraction::query()->create(['user_id' => $viewer->id, 'target_user_id' => $liked->id, 'type' => 'like']);
 
-        $this->actingAs($viewer)->getJson('/api/v1/home/stories?filter=all')->assertOk()->assertJsonCount(2, 'data');
+        $this->actingAs($viewer)->getJson('/api/v1/home/stories?filter=all')->assertOk()->assertJsonCount(3, 'data');
         $this->getJson('/api/v1/home/stories?filter=following')->assertOk()
             ->assertJsonCount(1, 'data')
-            ->assertJsonPath('data.0.id', $followedStory->id);
+            ->assertJsonPath('data.0.id', $likedStory->id)
+            ->assertJsonPath('data.0.is_following', true);
+        $all = collect($this->getJson('/api/v1/home/stories?filter=all')->json('data'))->keyBy('id');
+        $this->assertFalse($all[$otherStory->id]['is_following']);
+
+        // A girl's favourites are the boys she sent interest to.
+        $girl = $this->member('girl');
+        $boy = $this->member('boy');
+        $boyStory = $this->publishedStory($boy);
+        $this->publishedStory($this->member('boy'));
+        Interest::query()->create(['user_id' => $girl->id, 'target_user_id' => $boy->id]);
+        $this->actingAs($girl)->getJson('/api/mobile/v1/home/stories?filter=following')->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $boyStory->id)
+            ->assertJsonPath('data.0.is_following', true);
     }
 
     public function test_story_feed_cursor_paginates_without_duplicates(): void
@@ -87,6 +105,23 @@ final class StoryDynamicTest extends TestCase
         $lastPage = $this->getJson('/api/v1/home/stories?cursor='.urlencode($cursor))->assertOk()->assertJsonCount(1, 'data');
         $this->assertNotSame($firstPage->json('data.0.id'), $lastPage->json('data.0.id'));
         $lastPage->assertJsonPath('next_cursor', null);
+    }
+
+    public function test_comments_with_the_same_timestamp_list_newest_id_first(): void
+    {
+        Storage::fake('local');
+        $viewer = $this->member('boy');
+        $story = $this->publishedStory($this->member('girl'));
+        $this->actingAs($viewer);
+        foreach (['one', 'two', 'three'] as $key) {
+            $this->postJson("/api/v1/home/stories/{$story->id}/comments", ['body' => 'Comment '.$key, 'idempotency_key' => 'tie-'.$key])->assertCreated();
+        }
+        DB::table('story_comments')->update(['created_at' => now()->startOfSecond()]);
+
+        $ids = collect($this->getJson("/api/v1/home/stories/{$story->id}/comments")->assertOk()->json('data.data'))->pluck('id')->all();
+
+        $this->assertCount(3, $ids);
+        $this->assertSame($ids, collect($ids)->sortDesc()->values()->all());
     }
 
     public function test_story_views_reactions_comments_replies_and_reports_are_persisted_and_scoped(): void
@@ -164,7 +199,7 @@ final class StoryDynamicTest extends TestCase
         $this->get(route('api.website.home.story-media', ['story' => $expired->id]))->assertNotFound();
     }
 
-    public function test_owner_can_delete_their_story_and_private_media_is_removed(): void
+    public function test_owner_delete_purges_the_story_and_its_private_media(): void
     {
         Storage::fake('local');
         $owner = $this->member('girl');
@@ -174,9 +209,8 @@ final class StoryDynamicTest extends TestCase
 
         Event::assertDispatched(MemberPageUpdated::class, fn (MemberPageUpdated $event): bool => $event->userId === $owner->id && in_array('stories', $event->resources, true));
         Event::assertDispatched(MemberPageUpdated::class, fn (MemberPageUpdated $event): bool => $event->userId === 0 && $event->audienceRole === 'boy' && in_array('stories', $event->resources, true));
-        $this->assertSame('removed', $story->fresh()->status);
-        $this->assertNull($story->fresh()->media_path);
-        Storage::disk('local')->assertMissing($story->getOriginal('media_path'));
+        $this->assertNull(Story::withTrashed()->find($story->id));
+        Storage::disk('local')->assertMissing($story->media_path);
         $this->getJson("/api/v1/home/stories/{$story->id}")->assertNotFound();
     }
 

@@ -1,3 +1,65 @@
+## 2026-12-13 — No location at sign-up; the city starts as Kochi (supersedes the 2026-12-07 city suggestion)
+
+- **Decision (owner):** registration never reads the device or browser location. The website and the app show an editable City field that starts as "Kochi"; the member can change it. A blank or missing city is still saved as `UserProfile::DEFAULT_CITY` ("Kochi").
+- **Removed:** `POST /api/v1/website/location/city` and `POST /api/mobile/v1/location/city` (`LocationController`, `ResolveCityRequest`, `NearestCityResolver`, `config/location.php`, throttle `location-resolve`), the website `geolocation.ts` and `customerApi.resolveCity`, the app `ApproximateLocationChannel`, `SuggestCity` and its fakes, and Android `ACCESS_COARSE_LOCATION`.
+- **Privacy:** the privacy policy now says LUVZY does not access or collect device location. Play Console Data safety: remove "Approximate location".
+
+## 2026-12-12 — Notification management: 40 templates, 6 automatic, delivery tracking and push
+
+Supersedes the 2026-11-10 "Notification draft boundary" (drafts only, no send) and the 2026-11-12 "in-app delivery only" rules in both notification campaign entries. Push is now used for the six automatic types and for campaigns.
+
+- **Templates:** 40 default templates, seeded by `NotificationTemplateSeeder` (`App\Services\Notifications\NotificationTemplateCatalog`). Keys are unique; an existing row, including a soft-deleted one, is never overwritten, so admin edits survive re-seeding. Split: 6 automatic (transactional) and 34 campaign-only. "Call Request" (#13) is the automatic `incoming_call`; there is no separate Incoming Call template.
+- **Automatic types (only these 6 fire from backend events):** `new_message`, `incoming_call`, `missed_call`, `purchase_success`, `withdrawal_update`, `account_verification`. The other 34 templates are sent only by an admin campaign (manual or scheduled). Nothing triggers them from activity, presence or marketing jobs.
+- **Existing activity rows outside the 6 stay in-app only.** Online alerts, likes, interests, matches, story notices, host plan, photo review, report outcome, rating, Spotlight and support rows keep writing inbox rows. They are never pushed and are not tied to templates (decision Q2).
+- **Hierarchy (`AutomaticNotificationPolicy::decide`, evaluated in this order):**
+  1. Global master off: denied (`master_off`). Absolute.
+  2. Template soft-deleted or disabled: denied (`type_off`). Absolute. A template row that was never seeded counts as enabled for everyone, with fallback text.
+  3. Per-user override (`user_notification_overrides`; global switches in `notification_automatic_settings`): when present, it decides. It can lift a boys/girls "off", but it never bypasses steps 1 or 2.
+  4. Boys/girls: allowed only when the global boys/girls flag AND the template's boys/girls flag are both on (`audience_off`). Other account types are allowed.
+  5. Member's own `notifications_enabled` off: denied (`user_opted_out`). Applies to inbox rows and to every type except the incoming-call push (below).
+- **Master switch is its own column.** Turning it off and on again restores each per-type and per-audience flag exactly; nothing rewrites those flags.
+- **Incoming-call gating (`CallSessionPushObserver`):**
+  - A denied incoming push is recorded as a `skipped` delivery row with the reason. Nothing is sent.
+  - `user_opted_out` does NOT block the push or the ring. The in-app notification switch governs inbox rows only.
+  - Never gated: the `call.cancel` push, call creation and accept, billing, and the in-app ring (Reverb and polling). An incoming call writes no inbox row.
+  - A policy-denied missed call is not a presence signal: `MissedCallPresenceGuard` skips it, so it does not count toward the 3-consecutive-miss auto-offline rule.
+  - **Reachability (decided, orchestrator 2026-12-12):** `CalleeReachability` deliberately does not read the incoming-call policy, to keep the call path unchanged. A girl whose incoming push is denied stays reachable; with the app open she still rings in-app, with the app closed she will not ring and the call ends as missed. Such policy-denied misses are ignored by `MissedCallPresenceGuard`, so they never trip the 3-missed-calls auto-offline rule. The admin page warns: "When off, members whose app is closed will not ring; those calls will be missed." Revisit only if the owner wants the switch to hide girls from listings.
+- **Push text is generic.** New message: "New message" / "You have a new message" (no sender name, no message body). Missed call, purchase and withdrawal pushes name no amount, order id, payment id or sender. Verification names the status only. Push data carries only ids, title, body, optional https image and an allowlisted deep link.
+- **Delivery statuses** (`notification_deliveries`): `queued`, `sending`, `accepted`, `failed`, `skipped`, plus engagement `opened` and `clicked` (set once each, via `POST /api/v1/notifications/{id}/engagement`). `accepted` means FCM answered 2xx. **`delivered` is never written or displayed.** Skip reasons include the policy reasons above, `no_device` and `fcm_disabled`.
+- **Queues:** `push` (incoming-call pushes, `SendCallPush`), `default` (automatic notification pushes), `push-bulk` (campaigns, always last). Workers run `--queue=push,default,push-bulk`.
+- **Campaigns:** `transactional` purpose is allowed only for System-category templates (the request validator refuses it otherwise), because transactional bypasses the offers switch. Campaigns do not call the automatic policy. They use `CampaignDeliveryGuard`: active status, `notifications_enabled`, `promotional_notifications_enabled` for promotional sends, audience filters, quiet hours in `Asia/Kolkata` (`NOTIFICATIONS_QUIET_HOURS_TIMEZONE`; schedules stay UTC), at most 3 promotional sends per user per 24 h, a 12 h same-template dedupe window, and expiry.
+- **Promotional opt-out is separate.** `promotional_notifications_enabled` blocks promotional campaigns only. It never disables transactional pushes or inbox rows. `notifications_enabled` gates all in-app notifications.
+- **Retention:** `user_notifications` kept 15 days; `notification_deliveries` kept 90 days (`notifications:prune`, daily 03:40, `--days=15`, `--delivery-days=90`).
+- **Stale sweep:** `notifications:sweep-stale-pushes` runs every 10 minutes. A push still `queued` or `sending` after 60 minutes is marked `failed` with `fcm_error = stale`. A lost campaign push is re-dispatched once before that.
+
+# 2026-12-10 — Calls only ring a girl who is reachable now; manual gift maximum; admin call ratings
+
+## Offline call restriction (server-side presence)
+
+- **Problem:** `CallService` checked only the stored `presence_status`. A girl who toggled online and then logged out, lost her session or was inactive for days stayed callable, so a boy could ring a dead phone (ghost call plus a push that nobody could answer). An FCM token existing proves nothing about presence.
+- **Rule (one predicate, `App\Services\Calls\CalleeReachability`):** a girl is reachable when ALL hold:
+  1. `users.presence_status = 'online'` (her own switch; a token or push device alone never counts),
+  2. `users.status = 'active'` and `users.is_verified = 1` (suspended and unverified accounts are refused as before; Host Terms, call-type switches, plan, blocks and busy state keep their own checks),
+  3. a live session: a non-expired Sanctum token (`expires_at` in the future and younger than `sanctum.expiration`, 30 days), or a web session row in the `sessions` table. When `session.driver` is not `database` a web login cannot be verified, so that half is not required,
+  4. recent server-observed activity: `users.last_seen_at` within `agora.callee_fresh_window_minutes` (default 15, foreground), OR a push device registered on a live token with activity (`users.last_seen_at` or `push_devices.last_seen_at`) within `agora.callee_push_window_hours` (default 24, backgrounded app that FCM can wake).
+- **Why these numbers:** `last_seen_at` is touched by every member API request, at most once a minute, and not at all while a girl is offline. A foreground app therefore keeps it under a minute old, and 15 minutes absorbs a short network gap or a paused tab. A backgrounded or closed app stops calling the API, but FCM can wake it, so she must stay callable for as long as her install is plausibly alive: 24 hours is a deliberate limit, far shorter than the 30-day token life, so a phone that nobody has opened for a day or more is not rung. Both windows are configurable (`CALL_CALLEE_FRESH_WINDOW_MINUTES`, `CALL_CALLEE_PUSH_WINDOW_HOURS`).
+- **Where it applies:** direct and random call creation (`pairProblem`, `randomCandidateQuery`) answering the existing 409 "This host is offline right now."; call accept (a ringing call whose host stopped being reachable is failed with `end_reason = ineligible`, no billing, 409); the Explore/Online listings, counts and Home "online" flags (`HomeController`), the Spotlight card flag and the realtime presence patch (`PresencePayload`). Who is listed is unchanged except that an unreachable girl shows as offline and is left out of "online only".
+- **Going offline while it rings:** `CallService::endRingingCallsFor()` fails every ringing call of the host (status `failed`, `end_reason = ineligible`, nothing billed). The existing `call.cancel` push (CallSession observer) then clears her devices and both open apps are told. It runs when she switches offline (member presence endpoint), when an admin sets her offline, after the missed-call guard sets her offline, and on logout when no live session is left. Forced logout, suspension and unverification already ended calls through `MemberSessionTerminator`. The status is `failed` (not `missed`) so the missed-call guard never counts it; the app maps `ineligible` to "not connected" (`_endReason` in `active_call_bloc.dart`), so no new end reason is needed.
+- **Stale pushes:** `SendCallPush` already drops an `incoming` push when the call is not ringing or its ring expired, and the push ttl equals the remaining ring seconds, so a stale push cannot ring a phone after the call closed.
+- **Known limit:** a girl who only uses the website without a mobile install and keeps a tab open without any request for more than 15 minutes is treated as away until her next request. Admin-created web sessions share the `sessions` table; a collision with an admin id can only keep a web-only girl's session check true.
+
+## Gift maximum (send and request)
+
+- **Decision (owner, 2026-12-11, replaces the 2026-12-10 "manual max 50, packages exempt" rule):** one maximum caps EVERY gift amount, typed or package, for a boy's send, a girl's request and the accept of a request: `gifts.manual_max_coins`, admin-editable, default 1000 (`call_gifts.manual_max_coins`). The minimum stays 50. The reserve (the boy keeps 100), daily caps and request cooldown are unchanged.
+- **Packages:** no exemption any more. `GiftAmountPolicy::packages()` lists only the configured packages (100, 300, 500) at or under the maximum, so an admin who lowers the maximum below a package hides it in the apps and the server refuses it. Request creation, direct send and request accept all use `allows()`; an old request above today's maximum is refused at accept with a 422 that names `manual_max`, and can still be accepted with a smaller `coins`.
+- **Validation:** the three gift requests only accept a JSON integer (string, float, null, array refused with 422), 1 to 1,000,000; the service then applies the minimum, maximum, reserve and caps (422).
+- **Setting:** stored as a revision of `gifts.manual_max_coins` (category `call_gifts`) in the coin-revenue settings store, edited on Admin > Gifts with `gifts.settings.manage`, a reason, recent MFA, an audit row (`gifts.caps_updated`) and a revision only when the value changes. Allowed range: the minimum gift up to 10,000.
+- **API:** `gift_options.manual_max` (caller and host) is the overall maximum; `gift_options.packages` is filtered by it; the host's `max_coins` equals the maximum.
+
+## Admin call ratings
+
+- Read-only: the call list has a Rating column and filter (`rating` = rated, 1-5, skipped, unrated) and a ratings summary; the call detail shows stars, comment, skipped, rater and rated host; a girl's user detail shows count, average, skipped, star distribution and the latest ratings (skips are never averaged). All under the existing `calls.view` / `users.view` permissions. No moderation (hide or delete) action exists for ratings, so none was added.
+
 # 2026-12-07 — Website sign-up suggests the nearest city; every member has a city (supersedes the 2026-11-21 removal of location)
 
 - **Problem:** a website member who registered without a city was invisible to girls (`HomeController::hasUsableCity`) and blocked from Spotlight (`SpotlightBookingService`, `Website/SpotlightController`), and the website never detected a location.
@@ -173,7 +235,9 @@
 
 ## 2026-11-12 — Notification campaign delivery
 
-- User authorized customer account and inbox integration for both Flutter and website. Use in-app delivery only; no push provider exists. Audiences are all active opted-in users, opted-in `boy`/`girl` profiles, or one searched opted-in user. Schedule immediately, once, daily until cancelled, or daily through a selected UTC range.
+> SUPERSEDED in part 2026-12-12 (see that entry): the in-app-only delivery rule no longer holds. Push now runs for automatic types and campaigns.
+
+- User authorized customer account and inbox integration for both Flutter and website. Use in-app delivery only (no push provider existed then; FCM was added on 2026-12-10 for incoming calls only — see that entry). Audiences are all active opted-in users, opted-in `boy`/`girl` profiles, or one searched opted-in user. Schedule immediately, once, daily until cancelled, or daily through a selected UTC range.
 - Use Sanctum stateful HttpOnly sessions and CSRF for the website; 30-day revocable Sanctum bearer tokens in Flutter secure storage. Historical decision superseded by phone OTP sign-in and OTP-first registration; email/password remains only for existing-account phone linking and legacy auth endpoints. Registration requires adult consent and defaults in-app notification consent to off. Preserve other prototype workflows as local.
 
 ## 2026-11-12 — Consistent field-level validation UX
@@ -251,6 +315,8 @@
 
 ## 2026-11-10 — Notification draft boundary
 
+> SUPERSEDED 2026-12-12: campaigns and automatic notifications can now be sent (see that entry). The drafts-only boundary no longer holds.
+
 - Store only in-app title/message drafts, reflecting the prototype's notification surface. No recipient, schedule, campaign, delivery, or engagement state is represented.
 - A draft cannot be sent or scheduled from the admin. Only the Super Admin role receives `notifications.templates.manage` initially; the permission remains configurable through role management.
 - Create/update requires an operational reason and audit record. Audit before/after values retain title, content length, and a SHA-256 content fingerprint while excluding message text.
@@ -258,7 +324,9 @@
 
 ## 2026-11-12 — Notification campaigns require delivery and recurrence decisions
 
-- User delegated channel choice and explicitly approved both clients. Use an in-app inbox only (no push provider exists), application timezone UTC, and immediate, one-time, and daily date-range campaign modes.
+> SUPERSEDED in part 2026-12-12: the "in-app inbox only" channel rule is replaced by in-app plus push (see that entry).
+
+- User delegated channel choice and explicitly approved both clients. Use an in-app inbox only (no push provider existed then; FCM now covers incoming calls only — see 2026-12-10), application timezone UTC, and immediate, one-time, and daily date-range campaign modes.
 - Add Sanctum auth/inbox API as required for client delivery. Website uses stateful HttpOnly session cookies; Flutter uses revocable bearer tokens in secure device storage. Keep unrelated prototype workflows local. Revalidate target users at delivery and allow recipients to disable in-app notification preference.
 
 ## 2026-11-10 — Story reporting and sort semantics
@@ -1053,3 +1121,47 @@ Successful story uploads and nested story writes share the same `stories` invali
 
 ## 2026-11-24T20:02:59+00:00 — Delegation provider authorization
 User authorized Claude team for remaining implementation and independent reviews after Codex delegation became unavailable. Continue without repeated provider confirmation.
+
+## 2026-12-08 — Per-recipient presence patch on `member.page.updated`
+- Apps with paged listings need to know which loaded rows went online/offline. Today's resource hints stay exactly as they are (shared `App.Members.{role}` channel and the member's own channel), so old apps and the website are unaffected.
+- New event `MemberPresencePatched` (same wire name `member.page.updated`, payload `{resources: [], members: [{id, online}]}`) goes only to each eligible recipient's private `App.Models.User.{id}` channel. The shared channel is not used for it because it also reaches members who blocked the girl, or whom she blocked.
+- Recipients: active opposite-role members seen within 24 hours who are not blocked either way. Sent only when the member is listable to the opposite role (same predicate as Explore/Online now plus usable city and current Host Terms for girls), so a hidden, unverified or locked member leaks nothing.
+- Triggers: member presence PATCH (girls), admin presence change, missed-call auto-offline. Delivered by a queued, unique-until-processing job in chunks of 100 channels. Cost scales with recently active opposite-role members; the 24-hour window is the bound.
+
+## 2026-12-10 — Incoming calls via FCM and native Android ringing
+- Owner provided Firebase project `luvzy-d69f6` (Android app `com.luvzy.luvzy_app`) and an FCM service-account key kept outside the repos; the backend reads it through `FIREBASE_CREDENTIALS` (path only). Sending is off unless `FCM_ENABLED=true`.
+- Girls' devices register with `POST /api/mobile/v1/devices` (Firebase Installation ID, or a classic token on old Play Services). Rows cascade from the Sanctum token, so logout, forced logout and account deletion remove them; one row per token, at most 5 per member; expired tokens are skipped.
+- A `CallSession` observer queues `SendCallPush` on the `push` queue after commit: a HIGH-priority data message `call.incoming` {call_id, call_type, caller_name, ring_seconds, decline_url} when a call starts ringing, and a NORMAL `call.cancel` when it leaves ringing. Workers must listen to `--queue=push,default`.
+- Android: a native FirebaseMessagingService posts a CallStyle notification with a full-screen intent and an insistent ringtone (works with the app killed); Answer opens the app into the existing accept flow; Decline posts a short-lived signed URL from native code (owner-approved exception to "all HTTP through DioApiClient"); the ring ends on answer, decline, cancel push, the ring deadline or app dismiss. No MANAGE_OWN_CALLS, no phoneCall foreground service, no Telecom, no battery-optimization exemption. minSdk raised to 24 (owner decision).
+- Lock-screen privacy: notification is VISIBILITY_PRIVATE with a nameless public version; the app shows over the keyguard only while launched for a call.
+- Play release needs the USE_FULL_SCREEN_INTENT declaration (calling) in Play Console and Data safety / privacy policy updates for device push IDs; the production application ID must be registered in Firebase before release.
+
+
+## Callee push reachability window (owner, 2026-12-11)
+
+- A girl whose Online switch is on stays callable for up to 24 hours after her last app activity when a push device sits on a live login (`CALL_CALLEE_PUSH_WINDOW_HOURS`, default 24). The owner chose to keep 24 hours: more calls reach her with the app closed; a dead or forgotten phone is switched offline by the 3-missed-calls rule.
+
+## OTP per-IP daily cap (owner, 2026-12-11)
+
+- `OTP_REQUESTER_ALL_NUMBERS_DAILY_LIMIT` (codes per 24 h for one IP or IPv6 /64 across all numbers) defaults to 500 so users behind a shared carrier IP (CGNAT) are not blocked; the owner may tune it later.
+
+## Account lock pages: Deactivated and Unverified (owner, 2026-12-11)
+
+- Deactivation (status not active) and admin removal of verification still sign the member out of every device at once (MemberSessionTerminator, `member.session.ended`, no toast). The new pages appear when the member signs in again.
+- Phone OTP sign-in (website and app) now succeeds for a non-active member (self-closed `suspended` included) into a LOCK SESSION: website session key `member_lock_session`, app token named `luvzy-mobile-locked`, both written server-side by `MemberAccountLock`. Legacy email/password login and phone-link still refuse non-active accounts.
+- `EnsureActiveMember`: a lock session passes only the support chat, `auth/me`, `auth/logout` and `broadcasting/auth`; every other route answers 403 `account_deactivated`. Any other session of a non-active member (predates the deactivation, actingAs, old token) keeps the 401 `account_inactive`, revoke and call end. Her own photo is not allowlisted: `HomeController::profilePhoto` refuses a non-active viewer anyway.
+- Unverified: `User::verificationRemovedByAdmin()` = not verified AND an `admin_audit_logs` row `users.verification_changed` for the user (the admin toggle is the only writer of `is_verified` after registration). Boys and girls. A new girl has no such row and keeps the waiting page (`verification_pending`). Locked routes answer 403 `account_unverified` with the existing `EnsureVerifiedMember` allowlist (support, deletion, Host Terms acceptance, me/logout, own photo). No migration; a stored column can replace the predicate later.
+- Precedence: deactivated, unverified, pending, host terms. `account_lock` (`null|deactivated|unverified`) is added to every `user` payload (sign-in, registration, `auth/me`).
+- Realtime: re-activation (`UserStatusService`) sends `member.page.updated ['account']` on the member's own channel (verification toggle already did). The `App.Members.{role}` channel additionally requires an active, not-unverified member; the own channel stays open to locked members.
+
+## 2026-12-13 — Story admin approval (supersedes "Instant story publishing", 2026-11-20)
+
+- **D1 Mandatory approval.** Every new story is `pending` and invisible to other members until an admin approves it. No toggle; `story_settings.media_review_required` stays profile-photo only.
+- **Countdown.** `expires_at = approval time + expiration_days`; upload sets `approved_at`, `published_at`, `expires_at` to null. Rejected stories are never public. Approval is refused when the media file is missing.
+- **D2 Stale pending.** Pending longer than `STORIES_PENDING_MAX_AGE_DAYS` (default 7, 0 = never) is auto-rejected by the hourly prune with reason "Not reviewed within N days"; the owner gets an in-app notice.
+- **D3 Rejected retention.** Rejected stories are purged (row, media, history) `STORIES_REJECTED_RETENTION_DAYS` (default 30, 0 = keep) after rejection via `StoryPurger`; the admin audit log row stays.
+- **D4 Reason shown.** The admin's rejection reason is shown to the owner (in-app notice and own story on website/app); API field `rejection_reason`, owner only.
+- **D5 No backfill.** Stories already live from instant publishing run to their own expiry.
+- **Realtime.** The upload hint goes to the owner only; approval sends the audience refresh. Admin sidebar shows a pending-stories badge.
+- **Review follow-ups (2026-12-13).** An approval needs no typed reason (reject and remove still do). The system auto-reject writes a `stories.auto_rejected` admin audit row (no admin) that outlives the purge. The rejected purge also removes stories an admin hid. The owner sees a rejection reason only when the story was rejected on or after `stories.rejection_reason_visible_from` (env `STORIES_REJECTION_REASON_VISIBLE_FROM`, default 2026-12-13 00:00 UTC), because earlier reasons were internal notes. The inbox notice shortens a long reason; the full text stays on the story. Home orders stories by `published_at`.
+

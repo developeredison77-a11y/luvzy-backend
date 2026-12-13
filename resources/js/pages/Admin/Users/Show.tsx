@@ -1,8 +1,11 @@
 import AdminLayout from '@/components/admin/AdminLayout';
+import AdminTablePagination from '@/components/admin/AdminTablePagination';
 import AdminConfirmDialog from '@/components/admin/AdminConfirmDialog';
 import { AdminDetailField, AdminDetailPage, AdminDetailSection } from '@/components/admin/AdminDetailPage';
 import UserProfileAvatar from '@/components/admin/UserProfileAvatar';
-import { Head, Link, useForm } from '@inertiajs/react';
+import { useAdminUserUpdates, useThrottledRun } from '@/components/admin/useAdminUserUpdates';
+import { affectsUser } from '@/components/admin/userUpdates';
+import { Head, Link, router, useForm } from '@inertiajs/react';
 import { Activity, Ban, BookImage, Check, Clock3, CreditCard, Flag, Landmark, MessageCircle, Pencil, Phone, ShieldCheck, Sparkles, UserRound, Video, Wallet } from 'lucide-react';
 import { useRef, useState, type ReactNode } from 'react';
 
@@ -31,7 +34,7 @@ type Details = {
         payoutAccount: { bankName: string | null; last4: string | null; verificationStatus: string | null } | null;
         recent: Recent<{ id: number; reference: string; amountMinor: number; currency: string; status: string; requestedAt: string | null }>;
     } | null;
-    calls: { count: number; answeredCount: number; billedMinutes: number; coinsSpent: number; earningsPaise: number; recent: Recent<{ id: number; type: string; status: string; direction: string; otherUser: { id: number; name: string } | null; billedMinutes: number; active: boolean; createdAt: string | null }> } | null;
+    calls: { ratings: { count: number; average: number | null; skippedCount: number; distribution: Record<string, number>; recent: { id: number; callId: number; stars: number; comment: string | null; rater: { id: number; name: string } | null; createdAt: string | null }[] } | null; count: number; answeredCount: number; billedMinutes: number; coinsSpent: number; earningsPaise: number; recent: Recent<{ id: number; type: string; status: string; direction: string; otherUser: { id: number; name: string } | null; billedMinutes: number; active: boolean; createdAt: string | null }> } | null;
     chats: { conversations: number; messagesSent: number; messagesReceived: number } | null;
     stories: { count: number; byStatus: Record<string, number>; recent: Recent<{ id: number; mediaType: string; status: string; caption: string | null; createdAt: string | null }> } | null;
     reports: { against: number; openAgainst: number; made: number; storyReportsMade: number; recent: Recent<{ id: number; role: string; category: string; status: string; priority: string; createdAt: string | null }> } | null;
@@ -46,6 +49,8 @@ type Props = {
         statusHistory: { from: string; to: string; reason: string; actor: string; createdAt: string | null }[];
     };
     details: Details;
+    /** Every star rating this host received; null for members who are not hosts or without calls.view. */
+    ratingList: RatingList | null;
     filters: Record<string, string>;
     can: { suspend: boolean; managePresence: boolean; manageVerification: boolean; manageNotifications: boolean; manageExploreVisibility: boolean; manageEarningsHold?: boolean; manageCoinSpending?: boolean; edit: boolean };
 };
@@ -56,6 +61,32 @@ const number = (value: number) => new Intl.NumberFormat('en-IN').format(value);
 const money = (minor: number, currency = 'INR') => new Intl.NumberFormat('en-IN', { style: 'currency', currency }).format(minor / 100);
 const label = (value: string | null | undefined) => value ? value.replace(/[_-]+/g, ' ') : '—';
 const linkClass = 'font-semibold text-violet-700 hover:text-violet-900 hover:underline';
+
+type RatingList = {
+    data: { id: number; callId: number; stars: number; comment: string | null; rater: { id: number; name: string; accountType: string | null } | null; createdAt: string | null }[];
+    from: number | null; to: number | null; total: number; per_page: number; current_page: number; last_page: number;
+};
+
+/** All star ratings a host received, newest first, with who rated (linked to their member page) and the call. */
+function RatingsTable({ ratings }: { ratings: RatingList | null }) {
+    if (!ratings) return null;
+    return <div className="mt-4" data-testid="all-ratings">
+        <h3 className="text-sm font-semibold text-[#24134b]">All ratings <span className="font-normal text-slate-400">({number(ratings.total)})</span></h3>
+        {ratings.data.length === 0 ? <p className="mt-2 text-sm text-slate-500">No ratings yet.</p> : <div className="mt-2 overflow-hidden rounded-xl border border-slate-100">
+            <div role="region" aria-label="All ratings. Scroll horizontally to view all columns." tabIndex={0} className="overflow-x-auto"><table className="w-full min-w-[640px] border-collapse text-left text-sm">
+                <thead className="bg-slate-50/70"><tr className="text-[10px] font-bold uppercase tracking-[.12em] text-slate-400"><th scope="col" className="px-4 py-3">Stars</th><th scope="col" className="px-4 py-3">Rated by</th><th scope="col" className="px-4 py-3">Comment</th><th scope="col" className="px-4 py-3">Call</th><th scope="col" className="px-4 py-3">Date</th></tr></thead>
+                <tbody className="divide-y divide-slate-100">{ratings.data.map((rating) => <tr key={rating.id}>
+                    <td className="whitespace-nowrap px-4 py-3" aria-label={`${rating.stars} out of 5 stars`}><span aria-hidden="true" className="text-amber-500">{'★'.repeat(rating.stars)}</span><span aria-hidden="true" className="text-slate-300">{'★'.repeat(5 - rating.stars)}</span></td>
+                    <td className="px-4 py-3">{rating.rater ? <Link href={`/admin/users/${rating.rater.id}${rating.rater.accountType ? `?account_type=${rating.rater.accountType}` : ''}`} className={linkClass}>{rating.rater.name}</Link> : <span className="text-slate-400">Deleted member</span>}{rating.rater && <span className="block text-[11px] text-slate-400">User #{rating.rater.id}</span>}</td>
+                    <td className="max-w-[320px] px-4 py-3 text-slate-600">{rating.comment ? <span className="whitespace-pre-wrap break-words">“{rating.comment}”</span> : <span className="text-slate-400">—</span>}</td>
+                    <td className="whitespace-nowrap px-4 py-3"><Link href={`/admin/calls/${rating.callId}`} className={linkClass}>Call #{rating.callId}</Link></td>
+                    <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-500">{formatDate(rating.createdAt)}</td>
+                </tr>)}</tbody>
+            </table></div>
+            <AdminTablePagination pagination={ratings} pageParam="ratings_page" perPageParam="ratings_per_page" label="Ratings pages" />
+        </div>}
+    </div>;
+}
 
 function hostTermsLabel(terms: { status: 'accepted' | 'required'; currentVersion: string; acceptedVersion: string | null; acceptedAt: string | null }) {
     if (terms.status === 'accepted') return `Accepted · v${terms.currentVersion} · ${formatDate(terms.acceptedAt)}`;
@@ -169,8 +200,8 @@ function describeChange(change: Change, user: Props['user'], currentPresence: st
         body: user.profile?.accountType === 'girl'
             ? (verifying
                 ? <>She can use LUVZY straight away: her waiting page opens Home, she gets a “Your profile is verified” notification and she can be listed on the website.</>
-                : <>She is signed back to the verification waiting page and cannot use Home, Explore, chats, calls, wallet or earnings until she is verified again. Any ringing or ongoing call of hers is ended.</>)
-            : (verifying ? <>The member is marked as verified and can be listed on the website.</> : <>The verified mark is removed. Unverified members are hidden from Home and Explore on the website.</>),
+                : <>She is signed out on every device. When she signs in again she sees the Account unverified page and cannot use Home, Explore, chats, calls, wallet or earnings until she is verified again. Any ringing or ongoing call of hers is ended.</>)
+            : (verifying ? <>The member is marked as verified and can be listed on the website.</> : <>He is signed out on every device and hidden from other members. When he signs in again he sees the Account unverified page until he is verified again. Any ringing or ongoing call of his is ended.</>),
         confirm: verifying ? 'Verify user' : 'Remove verification',
         tone: verifying ? 'primary' as const : 'danger' as const,
     };
@@ -179,7 +210,7 @@ function describeChange(change: Change, user: Props['user'], currentPresence: st
 const changeUrl: Record<ChangeKind, string> = { account: 'status', presence: 'presence', verification: 'verification', notifications: 'notifications', explore: 'explore-visibility', earningsHold: 'earnings-hold', coinSpending: 'coin-spending' };
 const changeField: Record<ChangeKind, string> = { account: 'status', presence: 'presence', verification: 'is_verified', notifications: 'notifications_enabled', explore: 'explore_visible', earningsHold: 'earnings_held', coinSpending: 'coin_spending_paused' };
 
-export default function UserShow({ user, details, filters, can }: Props) {
+export default function UserShow({ user, details, ratingList, filters, can }: Props) {
     const dialog = useRef<HTMLDialogElement>(null);
     const nextStatus = user.status === 'active' ? 'suspended' : 'active';
     const form = useForm({ reason: '' });
@@ -192,14 +223,19 @@ export default function UserShow({ user, details, filters, can }: Props) {
     // Each change asks for a reason first, then hands over to a confirmation; nothing is sent until it is confirmed.
     const [change, setChange] = useState<Change | null>(null);
     const [confirming, setConfirming] = useState(false);
+    const [reasonOpen, setReasonOpen] = useState(false);
+    // Live updates: held while the reason or confirm dialog is open, then run once it closes.
+    const requestReload = useThrottledRun(() => router.reload({ only: ['user', 'details', 'ratingList'] }), reasonOpen || confirming);
+    useAdminUserUpdates((event) => { if (affectsUser(event, user.id)) requestReload(); });
     const wording = change ? describeChange(change, user, account.presenceStatus) : null;
     const openChange = (next: Change) => {
         setChange(next);
         form.setData('reason', '');
         form.clearErrors();
+        setReasonOpen(true);
         dialog.current?.showModal();
     };
-    const reopenReasonDialog = () => { if (!dialog.current?.open) dialog.current?.showModal(); };
+    const reopenReasonDialog = () => { if (!dialog.current?.open) { setReasonOpen(true); dialog.current?.showModal(); } };
     const submit = (event: React.FormEvent<HTMLFormElement>) => {
         event.preventDefault();
         setConfirming(true);
@@ -358,6 +394,14 @@ export default function UserShow({ user, details, filters, can }: Props) {
                     {isGirl ? <AdminDetailField label="Earned from calls">{money(calls.earningsPaise)}</AdminDetailField> : <AdminDetailField label="Coins spent on calls">{number(calls.coinsSpent)}</AdminDetailField>}
                 </Fields>
                 <RecentList title="Latest calls" items={calls.recent} empty="No calls yet." row={(call) => <><span className="min-w-0"><Link href={`/admin/calls/${call.id}`} className={`${linkClass} capitalize`}>{call.direction} {call.type} call</Link>{call.otherUser && <> with <Link href={`/admin/users/${call.otherUser.id}`} className={linkClass}>{call.otherUser.name}</Link></>}</span><span className="flex items-center gap-2 text-xs text-slate-500">{number(call.billedMinutes)} min <Badge>{label(call.status)}</Badge> {formatDate(call.createdAt)}</span></>} />
+                {calls.ratings && <div className="mt-4 border-t border-slate-100 pt-4" data-testid="call-ratings">
+                    <Fields>
+                        <AdminDetailField label="Average rating">{calls.ratings.average === null ? 'No ratings yet' : `${calls.ratings.average.toFixed(2)} / 5`}</AdminDetailField>
+                        <AdminDetailField label="Ratings">{number(calls.ratings.count)} rated · {number(calls.ratings.skippedCount)} skipped</AdminDetailField>
+                        <AdminDetailField label="Stars">{[5, 4, 3, 2, 1].map((stars) => `${stars}★ ${number(calls.ratings!.distribution[stars] ?? 0)}`).join(' · ')}</AdminDetailField>
+                    </Fields>
+                    <RatingsTable ratings={ratingList} />
+                </div>}
             </> : <Restricted permission="calls.view" />}
         </AdminDetailSection>
 
@@ -398,9 +442,9 @@ export default function UserShow({ user, details, filters, can }: Props) {
         </AdminDetailSection>
     </AdminDetailPage>
 
-    <dialog ref={dialog} aria-labelledby="user-status-dialog-title" onClose={() => form.clearErrors()} className="admin-dialog">
+    <dialog ref={dialog} aria-labelledby="user-status-dialog-title" onClose={() => { setReasonOpen(false); form.clearErrors(); }} className="admin-dialog">
         <form noValidate onSubmit={submit} className="admin-dialog__content"><p className="text-xs font-bold uppercase tracking-wider text-violet-700">Confirm account change</p><h2 id="user-status-dialog-title" aria-describedby={decisionError ? 'user-status-error' : undefined} className="mt-2 text-xl font-semibold text-[#24134b]">{wording?.heading}</h2>{decisionError && <p id="user-status-error" role="alert" className="text-xs text-rose-700">{decisionError}</p>}<p className="mt-2 text-sm leading-6 text-slate-500">{wording?.help}</p>
-            <label htmlFor="reason" className="mb-2 mt-5 block text-sm font-semibold text-slate-700">Reason <span className="text-rose-600">*</span></label><textarea id="reason" minLength={10} maxLength={1000} rows={4} aria-invalid={Boolean(form.errors.reason)} value={form.data.reason} onChange={(event) => form.setData('reason', event.target.value)} className="w-full resize-y rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-100" placeholder="Describe the operational reason (10–1000 characters)." />{form.errors.reason && <p role="alert" className="text-xs text-rose-700">{form.errors.reason}</p>}
+            <label htmlFor="reason" className="mb-2 mt-5 block text-sm font-semibold text-slate-700">Reason <span className="text-rose-600">*</span></label><textarea id="reason" maxLength={1000} rows={4} aria-invalid={Boolean(form.errors.reason)} value={form.data.reason} onChange={(event) => form.setData('reason', event.target.value)} className="w-full resize-y rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-100" placeholder="Describe the operational reason (10–1000 characters)." />{form.errors.reason && <p role="alert" className="text-xs text-rose-700">{form.errors.reason}</p>}
             <div className="admin-dialog__actions mt-5"><button type="button" onClick={() => dialog.current?.close()} className="h-10 rounded-xl border border-slate-200 px-4 text-sm font-semibold text-slate-600">Cancel</button><button type="submit" disabled={form.processing} className="h-10 rounded-xl bg-[#6c4dff] px-4 text-sm font-semibold text-white disabled:opacity-60">{form.processing ? 'Saving…' : 'Confirm'}</button></div>
         </form>
     </dialog>

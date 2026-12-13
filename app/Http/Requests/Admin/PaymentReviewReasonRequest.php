@@ -17,6 +17,6 @@ final class PaymentReviewReasonRequest extends FormRequest
 
     public function rules(): array
     {
-        return ['reason' => ['required', 'string', 'min:10', 'max:1000']];
+        return ['reason' => ['required', 'string', 'max:1000']];
     }
 }

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\Website;
 
-use App\Events\StoryApproved;
 use App\Events\StoryCommented;
 use App\Events\StoryReacted;
 use App\Events\StoryReplied;
@@ -27,6 +26,7 @@ use App\Services\Media\MediaMetadataStripper;
 use App\Services\Stories\StoryAccessService;
 use App\Services\Stories\StoryFeedService;
 use App\Services\Stories\StoryMediaInspector;
+use App\Services\Stories\StoryPurger;
 use App\Services\Stories\StoryUploadLimits;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
@@ -56,6 +56,7 @@ final class StoryController extends Controller
     {
         abort_unless($request->user()->status === 'active', 403);
         $settings = StorySetting::current();
+        $dailyLimit = (int) $settings->daily_submission_limit;
 
         return response()->json([
             'enabled' => $settings->enabled,
@@ -65,6 +66,10 @@ final class StoryController extends Controller
             'eligible' => app(StoryAccessService::class)->mayDiscover($request->user()),
             // Effective limits: the configured story limits capped by what PHP will actually accept.
             ...$limits->forMembers($settings),
+            // The daily upload cap and what is left of it today, so apps can hide "Add story" once it is used up.
+            // Counted the same way as the upload check below: a story the member deleted gives its upload back.
+            'daily_submission_limit' => $dailyLimit,
+            'submissions_remaining_today' => max(0, $dailyLimit - $this->submittedToday($request->user())),
         ]);
     }
 
@@ -103,28 +108,20 @@ final class StoryController extends Controller
                 }
 
                 $isVideo = str_starts_with((string) $file->getMimeType(), 'video/');
-                // Stories are published instantly. Admins moderate afterwards (hide, show, delete); the
+                // Every story waits for an admin. Approval (StoryModerationService) sets published_at and
+                // expires_at, so the expiry countdown starts at approval, not at upload. The
                 // media_review_required setting only governs member profile photos.
-                $publishedAt = now('UTC');
                 $story = $lockedOwner->stories()->create([
                     'media_type' => $isVideo ? 'video' : 'image',
                     'media_size_bytes' => $clean->size(),
                     'media_path' => $storedPath,
                     'caption' => $request->validated('caption') ? trim($request->validated('caption')) : null,
-                    'status' => 'approved',
-                    'approved_at' => $publishedAt,
-                    'published_at' => $publishedAt,
-                    'expires_at' => $publishedAt->copy()->addDays($settings->expiration_days),
+                    'status' => 'pending',
+                    'approved_at' => null,
+                    'published_at' => null,
+                    'expires_at' => null,
                 ]);
                 event(new StorySubmitted($story));
-                StoryStatusHistory::query()->create([
-                    'story_id' => $story->id,
-                    'admin_user_id' => null,
-                    'from_status' => 'pending',
-                    'to_status' => 'approved',
-                    'reason' => 'Published instantly. Member stories are not held for review.',
-                ]);
-                event(new StoryApproved($story));
 
                 return $story;
             });
@@ -144,10 +141,26 @@ final class StoryController extends Controller
         ], 201);
     }
 
+    /**
+     * Stories posted today. A story the owner deletes is purged, so it frees its upload. Hidden, reported and
+     * moderator-removed stories still count (an owner-deleted one that was hidden or reported is kept, so it counts
+     * too), so moderation cannot be dodged by re-posting. An admin delete purges the story, so it no longer counts.
+     */
+    private function submittedToday(User $owner): int
+    {
+        return $owner->stories()->withTrashed()
+            ->where('created_at', '>=', now('UTC')->startOfDay())
+            ->where(fn ($query) => $query->where('status', '!=', 'removed')
+                ->orWhereNotNull('hidden_at')
+                ->orWhereHas('reports')
+                ->orWhereDoesntHave('statusHistories', fn ($history) => $history
+                    ->where('to_status', 'removed')->whereNull('admin_user_id')))
+            ->count();
+    }
+
     private function assertWithinDailyLimit(User $owner, StorySetting $settings): void
     {
-        $submittedToday = $owner->stories()->withTrashed()->where('created_at', '>=', now('UTC')->startOfDay())->count();
-        if ($submittedToday >= $settings->daily_submission_limit) {
+        if ($this->submittedToday($owner) >= $settings->daily_submission_limit) {
             throw new HttpException(429, __('errors.stories.daily_limit'));
         }
     }
@@ -171,13 +184,19 @@ final class StoryController extends Controller
         ]);
     }
 
-    public function destroy(Request $request, Story $story): JsonResponse
+    public function destroy(Request $request, Story $story, StoryPurger $purger): JsonResponse
     {
         abort_unless($story->user_id === $request->user()->id, 404);
         abort_if($story->status === 'removed', 404);
 
-        DB::transaction(function () use ($story): void {
-            $locked = Story::query()->lockForUpdate()->findOrFail($story->id);
+        // A reported or hidden story stays (status removed, media kept) until an administrator reviews and deletes it.
+        // The purger re-checks that under its own row lock, so a report landing meanwhile is not lost.
+        DB::transaction(function () use ($story, $purger): void {
+            $locked = Story::query()->lockForUpdate()->find($story->id);
+            abort_if($locked === null || $locked->status === 'removed', 404);
+            if ($purger->purge($locked)) {
+                return;
+            }
             $before = $locked->status;
             $locked->forceFill(['status' => 'removed'])->save();
             StoryStatusHistory::query()->create([
@@ -188,12 +207,6 @@ final class StoryController extends Controller
                 'reason' => 'Deleted by story owner.',
             ]);
         });
-        if ($story->media_path !== null) {
-            $disk = Storage::disk('local');
-            if ($disk->delete($story->media_path) || ! $disk->exists($story->media_path)) {
-                $story->forceFill(['media_path' => null])->save();
-            }
-        }
 
         return response()->json(['message' => __('stories.api.story_deleted')]);
     }
@@ -239,7 +252,7 @@ final class StoryController extends Controller
             ->tap(fn ($query) => $access->excludeBlocked($query, $request->user(), 'story_comments.user_id'))
             ->with('user:id,name')
             ->addSelect(['replies_count' => $this->visibleRepliesCount($access, $request->user())])
-            ->latest()->paginate(20);
+            ->latest()->latest('id')->paginate(20);
 
         return response()->json(['data' => $comments->through(fn (StoryComment $comment): array => $this->commentPayload($comment, $request->user()))]);
     }

@@ -73,6 +73,43 @@ final class HostEarningsApiTest extends TestCase
         $this->getJson('/api/v1/host/earnings/chart?period=year')->assertUnprocessable()->assertJsonValidationErrors('period');
     }
 
+    public function test_growth_compares_with_the_previous_period_up_to_the_same_time(): void
+    {
+        // Saturday 12 Dec 2026, 05:41 in Asia/Kolkata (00:11 UTC): today has only just started.
+        $this->travelTo(Carbon::parse('2026-12-12 00:11:00', 'UTC'));
+        $host = $this->makeHost();
+        $wallet = $this->makeEarningsWallet($host, 0);
+
+        $entries = [
+            ['2026-12-11 22:00:00', 150],  // 03:30 IST today
+            ['2026-12-10 21:30:00', 100],  // 03:00 IST yesterday: before the same time
+            ['2026-12-11 10:00:00', 900],  // 15:30 IST yesterday: after the same time
+        ];
+        foreach ($entries as $index => [$at, $units]) {
+            DB::table('wallet_ledger_entries')->insert([
+                'wallet_account_id' => $wallet->id, 'direction' => 'credit', 'units' => $units, 'balance_after' => 0,
+                'idempotency_key' => "growth-test-{$index}", 'reference_type' => 'call_minute_earning', 'reference_id' => '7',
+                'reason' => 'Test entry', 'created_at' => $at,
+            ]);
+        }
+
+        $this->actingAs($host)->getJson('/api/v1/host/earnings/statistics')->assertOk()
+            ->assertJsonPath('data.today.amount', '1.50')
+            ->assertJsonPath('data.today.previous_period_amount', '1.00')
+            ->assertJsonPath('data.today.growth_percentage', 50);
+
+        // Nothing earned yet today: compared with yesterday up to 05:41, not all of yesterday.
+        DB::table('wallet_ledger_entries')->where('idempotency_key', 'growth-test-0')->delete();
+        $this->getJson('/api/v1/host/earnings/statistics')->assertOk()
+            ->assertJsonPath('data.today.amount', '0.00')
+            ->assertJsonPath('data.today.previous_period_amount', '1.00')
+            ->assertJsonPath('data.today.growth_percentage', -100);
+        DB::table('wallet_ledger_entries')->where('idempotency_key', 'growth-test-1')->delete();
+        $this->getJson('/api/v1/host/earnings/statistics')->assertOk()
+            ->assertJsonPath('data.today.previous_period_amount', '0.00')
+            ->assertJsonPath('data.today.growth_percentage', null);
+    }
+
     public function test_statistics_chart_and_transactions_aggregate_ledger_earnings_in_india_time(): void
     {
         // Thursday 19 Nov 2026, 12:00 in Asia/Kolkata (06:30 UTC).
@@ -110,14 +147,16 @@ final class HostEarningsApiTest extends TestCase
         $this->getJson('/api/v1/host/earnings/statistics')->assertOk()
             ->assertJsonPath('data.basis', 'finalized host interaction earnings')
             ->assertJsonPath('data.today.amount', '3.40')
-            ->assertJsonPath('data.today.previous_period_amount', '2.00')
-            ->assertJsonPath('data.today.growth_percentage', 70)
+            // Like-for-like: yesterday until 12:00 IST had no earnings (the 22:30 one is later).
+            ->assertJsonPath('data.today.previous_period_amount', '0.00')
+            ->assertJsonPath('data.today.growth_percentage', null)
             ->assertJsonPath('data.this_week.amount', '8.40')
             ->assertJsonPath('data.this_week.previous_period_amount', '4.00')
             ->assertJsonPath('data.this_week.growth_percentage', 110)
             ->assertJsonPath('data.this_month.amount', '12.40')
-            ->assertJsonPath('data.this_month.previous_period_amount', '10.00')
-            ->assertJsonPath('data.this_month.growth_percentage', 24);
+            // October until the 19th, 12:00 IST: the 20 October earning is later.
+            ->assertJsonPath('data.this_month.previous_period_amount', '0.00')
+            ->assertJsonPath('data.this_month.growth_percentage', null);
 
         $week = $this->getJson('/api/v1/host/earnings/chart?period=7d')->assertOk()
             ->assertJsonPath('data.total_earnings', '8.40')->assertJsonCount(7, 'data.points');
@@ -339,6 +378,22 @@ final class HostEarningsApiTest extends TestCase
             ->assertJsonPath('data.is_eligible', false);
         $this->postJson('/api/v1/host/withdrawals', $this->withdrawalPayload($payout, 'host-withdrawal:legacy-pending'))
             ->assertUnprocessable()->assertJsonValidationErrors('withdrawal');
+    }
+
+    public function test_withdrawals_with_the_same_request_time_list_newest_id_first(): void
+    {
+        $this->seed(AdminAccessSeeder::class);
+        $host = $this->makeHost(verified: true);
+        $this->makeEarningsWallet($host, 100_000);
+        $payout = $this->makeVerifiedPayoutAccount($host);
+        $this->actingAs($host)->postJson('/api/v1/host/withdrawals', $this->withdrawalPayload($payout, 'host-withdrawal:unique-key-0001'))->assertCreated();
+        $this->postJson('/api/v1/host/withdrawals', $this->withdrawalPayload($payout, 'host-withdrawal:unique-key-0002'))->assertCreated();
+        WithdrawalRequest::query()->update(['requested_at' => now()->startOfSecond()]);
+
+        $ids = collect($this->getJson('/api/v1/host/withdrawals')->assertOk()->json('data.data'))->pluck('id')->all();
+
+        $this->assertCount(2, $ids);
+        $this->assertSame($ids, collect($ids)->sortDesc()->values()->all());
     }
 
     private function makeHost(bool $verified = true): User

@@ -38,6 +38,15 @@ final class StoreUserReportRequest extends FormRequest
         ];
     }
 
+    /** @return array<string, string> */
+    public function messages(): array
+    {
+        return [
+            'category.required' => __('validation.safety.report_category'),
+            'category.in' => __('validation.safety.report_category'),
+        ];
+    }
+
     /** The conversation must be between the reporter and the reported member, and every message must be one they sent. */
     public function after(): array
     {

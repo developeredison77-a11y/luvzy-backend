@@ -8,6 +8,7 @@
 use App\Http\Controllers\Api\AccountController;
 use App\Http\Controllers\Api\CallController;
 use App\Http\Controllers\Api\CallGiftController;
+use App\Http\Controllers\Api\CallRatingController;
 use App\Http\Controllers\Api\ChatController;
 use App\Http\Controllers\Api\HostCallPlanController;
 use App\Http\Controllers\Api\HostEarningsController;
@@ -49,6 +50,7 @@ Route::middleware(['auth:sanctum', 'member.active', 'member.last-seen', 'member.
         Route::put('/selection', [HostCallPlanController::class, 'select'])->middleware('throttle:6,1,host-plan-select')->name('select');
     });
     Route::prefix('host')->name('api.host.')->middleware('throttle:api')->group(function (): void {
+        Route::get('/ratings', [CallRatingController::class, 'hostIndex'])->name('ratings.index');
         Route::get('/earnings/overview', [HostEarningsController::class, 'overview'])->name('earnings.overview');
         Route::get('/earnings/statistics', [HostEarningsController::class, 'statistics'])->name('earnings.statistics');
         Route::get('/earnings/chart', [HostEarningsController::class, 'chart'])->name('earnings.chart');
@@ -73,6 +75,8 @@ Route::middleware(['auth:sanctum', 'member.active', 'member.last-seen', 'member.
     Route::get('/notifications', [UserNotificationController::class, 'index'])->middleware('throttle:api');
     Route::patch('/notifications/read-all', [UserNotificationController::class, 'readAll'])->middleware('throttle:api');
     Route::patch('/notifications/{notification}/read', [UserNotificationController::class, 'read'])->whereNumber('notification')->middleware('throttle:api');
+    Route::post('/notifications/{notification}/engagement', [UserNotificationController::class, 'engagement'])->whereNumber('notification')->middleware('throttle:120,1,notification-engagement');
+    Route::get('/notification-preferences', [UserNotificationController::class, 'showPreferences'])->middleware('throttle:api');
     Route::patch('/notification-preferences', [UserNotificationController::class, 'preferences'])->middleware('throttle:api');
     Route::prefix('home')->name('api.website.home.')->middleware('throttle:api')->group(function (): void {
         Route::get('/', [HomeController::class, 'show'])->name('show');
@@ -89,7 +93,7 @@ Route::middleware(['auth:sanctum', 'member.active', 'member.last-seen', 'member.
         Route::get('/random-call-profiles', [HomeController::class, 'randomCallProfiles'])->name('random-call-profiles');
         Route::get('/random-call-profiles/{profileKey}/photo', [HomeController::class, 'randomCallProfilePhoto'])->withoutMiddleware('throttle:api')->middleware('throttle:member-media')->name('random-call-profile-photo');
         Route::get('/profiles/{member}', [HomeController::class, 'profile'])->where('member', '[A-Za-z0-9-]{1,80}')->name('profile');
-        Route::patch('/presence', [HomeController::class, 'presence'])->name('presence');
+        Route::patch('/presence', [HomeController::class, 'presence'])->middleware('throttle:20,1,presence')->name('presence');
         // Each change refreshes every online boy's pages, so keep the rate low (a person flips a few switches at most).
         Route::patch('/communication', [HomeController::class, 'updateCommunication'])->middleware('throttle:20,1,communication')->name('communication.update');
         Route::patch('/profile', [HomeController::class, 'updateProfile'])->name('profile.update');
@@ -139,7 +143,7 @@ Route::middleware(['auth:sanctum', 'member.active', 'member.verified', 'member.p
 });
 
 // Agora audio/video calls, call history and per-minute billing.
-Route::prefix('calls')->name('api.calls.')->middleware(['auth:sanctum', 'member.active', 'member.verified', 'member.page-updates', 'throttle:api'])->group(function (): void {
+Route::prefix('calls')->name('api.calls.')->middleware(['auth:sanctum', 'member.active', 'member.last-seen', 'member.verified', 'member.page-updates', 'throttle:api'])->group(function (): void {
     // Numeric throttles carry a prefix so their counters are not shared with other routes' numeric limits.
     // A 15s heartbeat from one participant is 4/min; the limits below leave generous headroom for retries.
     Route::get('/config', [CallController::class, 'config'])->name('config');
@@ -154,6 +158,9 @@ Route::prefix('calls')->name('api.calls.')->middleware(['auth:sanctum', 'member.
     Route::post('/{call}/heartbeat', [CallController::class, 'heartbeat'])->whereNumber('call')->middleware('throttle:30,1,calls-heartbeat')->name('heartbeat');
     Route::post('/{call}/end', [CallController::class, 'end'])->whereNumber('call')->middleware('throttle:20,1,calls-action')->name('end');
     Route::post('/{call}/token', [CallController::class, 'token'])->whereNumber('call')->middleware('throttle:20,1,calls-action')->name('token');
+    // The caller rates the host once per completed call (or skips). Only for the caller, once, 409 on a repeat.
+    Route::post('/{call}/rating', [CallRatingController::class, 'store'])->whereNumber('call')->middleware('throttle:20,1,calls-rating')->name('rating.store');
+    Route::post('/{call}/rating/skip', [CallRatingController::class, 'skip'])->whereNumber('call')->middleware('throttle:20,1,calls-rating')->name('rating.skip');
     // In-call gifts. The service announces to both participants itself, so these names are on the page-update skip list.
     Route::post('/{call}/gifts', [CallGiftController::class, 'store'])->whereNumber('call')->middleware('throttle:20,1,calls-gift')->name('gifts.store');
     Route::post('/{call}/gift-requests', [CallGiftController::class, 'storeRequest'])->whereNumber('call')->middleware('throttle:10,1,calls-gift-request')->name('gift-requests.store');

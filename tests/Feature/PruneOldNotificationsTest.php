@@ -30,6 +30,22 @@ final class PruneOldNotificationsTest extends TestCase
         $this->artisan('notifications:prune')->expectsOutputToContain('Removed 0 notifications')->assertSuccessful();
     }
 
+    public function test_it_keeps_delivery_statistics_for_90_days(): void
+    {
+        $member = User::factory()->create();
+        $row = fn (\DateTimeInterface $at): int => DB::table('notification_deliveries')->insertGetId([
+            'user_id' => $member->id, 'source' => 'automatic', 'in_app_status' => 'stored', 'push_status' => 'accepted', 'created_at' => $at, 'updated_at' => $at,
+        ]);
+        $old = $row(now()->subDays(91));
+        $recent = $row(now()->subDays(60));
+
+        $this->artisan('notifications:prune')->expectsOutputToContain('1 delivery rows older than 90 days')->assertSuccessful();
+
+        $this->assertSame([$recent], DB::table('notification_deliveries')->pluck('id')->map(fn ($id): int => (int) $id)->all());
+        $this->assertNotContains($old, DB::table('notification_deliveries')->pluck('id')->all());
+        $this->artisan('notifications:prune', ['--delivery-days' => 0])->assertFailed();
+    }
+
     public function test_it_deletes_a_backlog_larger_than_one_batch(): void
     {
         $member = User::factory()->create();

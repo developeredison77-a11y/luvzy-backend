@@ -1,5 +1,5 @@
 import { Link, router, usePage } from '@inertiajs/react';
-import { BanknoteArrowDown, Bell, BellRing, Camera, ClipboardList, Coins, FileWarning, LayoutDashboard, LayoutGrid, KeyRound, LogOut, Menu, Moon, Search, Settings, Shield, UserRound, Users, WalletCards, type LucideIcon, X, BadgeDollarSign, Sparkles, PhoneCall, ReceiptText, Mail, Webhook, Gift } from 'lucide-react';
+import { BanknoteArrowDown, Bell, BellRing, Camera, ClipboardList, Coins, FileWarning, LayoutDashboard, LayoutGrid, KeyRound, LogOut, Menu, Moon, Search, Settings, Shield, UserRound, Users, WalletCards, type LucideIcon, X, BadgeDollarSign, Sparkles, PhoneCall, ReceiptText, Mail, Webhook, Gift, Zap } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import FlashToast from '@/components/admin/FlashToast';
 import type { SharedPageProps } from '@/types/admin';
@@ -11,12 +11,12 @@ const navigationGroups: NavigationGroup[] = [
     { label: 'Overview', items: [{ label: 'Dashboard', href: '/admin/dashboard', Icon: LayoutDashboard, permission: 'dashboard.view' }] },
     { label: 'User Management', items: [
         { label: 'Users', href: '/admin/users', Icon: Users, permission: 'users.view' },
-        { label: 'Stories & Moderation', href: '/admin/stories', Icon: Camera, permission: 'stories.view' },
+        { label: 'Stories & Moderation', href: '/admin/stories', Icon: Camera, permission: 'stories.view', badge: 'pendingStories' },
         { label: 'Profile Photo Review', href: '/admin/profile-image-reviews', Icon: Camera, permission: 'users.profile.moderate', badge: 'profileImageReviews' },
         { label: 'Story Settings', href: '/admin/stories/settings', Icon: Settings, permission: 'stories.settings.manage' },
     ] },
     { label: 'Host Management', items: [
-        { label: 'Hosts', href: '/admin/hosts', Icon: UserRound, permission: 'users.view' },
+        { label: 'Hosts', href: '/admin/hosts', Icon: UserRound, permission: 'users.view', badge: 'pendingHostVerifications' },
         { label: 'Host Plans', href: '/admin/host-plans', Icon: BadgeDollarSign, permission: 'host_plans.manage' },
         { label: 'Calls', href: '/admin/calls', Icon: PhoneCall, permission: 'calls.view' },
     ] },
@@ -36,7 +36,8 @@ const navigationGroups: NavigationGroup[] = [
         { label: 'Coin Economy & Revenue', href: '/admin/coin-economy', Icon: BadgeDollarSign, permission: 'coin_revenue.manage' },
     ] },
     { label: 'Administration', items: [
-        { label: 'Notification Drafts', href: '/admin/notification-templates', Icon: BellRing, permission: 'notifications.templates.manage' },
+        { label: 'Automatic Notifications', href: '/admin/notifications/automatic', Icon: Zap, permission: 'notifications.automatic.manage' },
+        { label: 'Campaigns & Templates', href: '/admin/notification-templates', Icon: BellRing, permission: 'notifications.templates.manage' },
         { label: 'Administrators', href: '/admin/administrators', Icon: Shield, permission: 'admins.manage' },
         { label: 'Audit Logs', href: '/admin/audit-logs', Icon: ClipboardList, permission: 'audit_logs.view' },
     ] },
@@ -241,7 +242,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             <a href="#main-content" className="sr-only z-50 rounded-lg bg-white px-4 py-2 text-sm font-semibold text-violet-900 focus:not-sr-only focus:fixed focus:left-4 focus:top-4">Skip to main content</a>
             <aside className={`fixed inset-y-0 left-0 z-40 hidden flex-col bg-gradient-to-b from-[#17131f] via-[#261d39] to-[#312344] text-white ring-1 ring-white/10 transition-[width] duration-200 lg:inset-y-3 lg:left-3 lg:flex lg:rounded-2xl ${collapsed ? 'w-[76px]' : 'w-[252px]'}`}>
                 <div className={`flex h-[76px] shrink-0 items-center border-b border-white/10 px-5 ${collapsed ? 'justify-center' : ''}`}><AdminBrand compact={collapsed} /></div>
-                <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-5">{renderNavigation(collapsed)}</div>
+                <div className="admin-sidebar-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain py-5">{renderNavigation(collapsed)}</div>
                 <div className={`border-t border-white/10 p-3 ${collapsed ? 'flex justify-center' : ''}`}>
                     <div className={`flex min-w-0 items-center rounded-xl bg-white/6 ${collapsed ? 'flex-col gap-2 p-2' : 'gap-3 p-2.5'}`}>
                         <span title={collapsed ? `${name} · ${auth.admin?.email ?? ''}` : undefined} aria-label={collapsed ? `Signed in as ${name}, ${auth.admin?.email ?? ''}` : undefined} className="grid size-9 shrink-0 place-items-center rounded-full bg-violet-200 text-xs font-bold text-violet-950">{initials || 'A'}</span>
@@ -255,7 +256,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                 <button type="button" aria-label="Close navigation" onClick={() => setMobileOpen(false)} className="absolute inset-0 bg-[#171128]/55" />
                 <aside id="admin-mobile-navigation" role="dialog" aria-modal="true" aria-label="Admin navigation" className="relative flex h-full w-[min(84vw,300px)] flex-col bg-gradient-to-b from-[#17131f] via-[#261d39] to-[#312344] text-white shadow-2xl">
                     <div className="flex h-[76px] items-center justify-between border-b border-white/10 px-5"><AdminBrand /><button ref={mobileCloseButtonRef} type="button" aria-label="Close navigation" onClick={() => setMobileOpen(false)} className="grid size-11 shrink-0 place-items-center rounded-lg transition-colors hover:bg-white/10"><X aria-hidden="true" className="size-5" /></button></div>
-                    <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-5">{renderNavigation(false)}</div>
+                    <div className="admin-sidebar-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain py-5">{renderNavigation(false)}</div>
                     <div className="mt-auto flex min-w-0 items-center gap-3 border-t border-white/10 p-4">
                         <span className="grid size-9 shrink-0 place-items-center rounded-full bg-violet-200 text-xs font-bold text-violet-950">{initials || 'A'}</span>
                         <div className="min-w-0 flex-1"><p className="truncate text-xs font-semibold">{name}</p><p className="truncate text-[11px] text-white/55">{auth.admin?.email}</p></div>

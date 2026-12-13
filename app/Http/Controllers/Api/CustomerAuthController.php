@@ -9,11 +9,16 @@ use App\Http\Requests\Api\App\Auth\LoginCustomerRequest;
 use App\Http\Requests\Api\Legacy\RegisterCustomerRequest;
 use App\Models\User;
 use App\Services\Auth\CustomerRegistrationService;
+use App\Services\Auth\MemberAccountLock;
+use App\Services\Calls\CalleeReachability;
+use App\Services\Calls\CallService;
 use App\Services\Legal\HostTermsService;
+use App\Support\MemberPhoto;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\RateLimiter;
 use Laravel\Sanctum\PersonalAccessToken;
 
 final class CustomerAuthController extends Controller
@@ -28,11 +33,21 @@ final class CustomerAuthController extends Controller
     public function login(LoginCustomerRequest $request): JsonResponse
     {
         $data = $request->validated();
-        $user = User::query()->where('email', mb_strtolower($data['email']))->first();
+        $email = mb_strtolower($data['email']);
+        // Lockout per account, whatever IPs the guesses come from.
+        $lockKey = 'legacy-login-failed:'.hash('sha256', $email);
+        $maxFailures = max(1, (int) config('auth.legacy_login_failed_limit', 10));
+        if (RateLimiter::tooManyAttempts($lockKey, $maxFailures)) {
+            return response()->json(['message' => __('errors.auth.login_locked')], 429, ['Retry-After' => RateLimiter::availableIn($lockKey)]);
+        }
+        $user = User::query()->where('email', $email)->first();
 
         if (! $user || ! Hash::check($data['password'], $user->password) || $user->status !== 'active') {
+            RateLimiter::hit($lockKey, 86400);
+
             return response()->json(['message' => __('errors.auth.invalid_credentials')], 422);
         }
+        RateLimiter::clear($lockKey);
 
         return $this->authenticate($request, $user);
     }
@@ -44,6 +59,7 @@ final class CustomerAuthController extends Controller
 
     public function logout(Request $request): JsonResponse
     {
+        $member = $request->user();
         $accessToken = $request->user()->currentAccessToken();
         if ($accessToken instanceof PersonalAccessToken) {
             $accessToken->delete();
@@ -55,6 +71,15 @@ final class CustomerAuthController extends Controller
             }
         }
 
+        // A host with no live session left cannot answer: her waiting rings stop now instead of ringing a signed-out phone.
+        try {
+            if ($member instanceof User && ! app(CalleeReachability::class)->hasLiveSession($member)) {
+                app(CallService::class)->endRingingCallsFor($member);
+            }
+        } catch (\Throwable $exception) {
+            report($exception);
+        }
+
         return response()->json(['message' => __('auth.api.signed_out')]);
     }
 
@@ -63,6 +88,7 @@ final class CustomerAuthController extends Controller
         if ($request->hasSession()) {
             Auth::guard('web')->login($user);
             $request->session()->regenerate();
+            app(MemberAccountLock::class)->markSession($request, $user);
 
             return response()->json(['user' => $this->userPayload($user)], $status);
         }
@@ -83,9 +109,7 @@ final class CustomerAuthController extends Controller
             'profile_type' => $profile?->account_type,
             'date_of_birth' => $profile?->date_of_birth?->toDateString(),
             'city' => $profile?->city,
-            'photo' => $user->profile_image_path !== null
-                ? route('api.website.home.profile-photo', ['user' => $user->id])
-                : null,
+            'photo' => MemberPhoto::url($user),
             'notifications_enabled' => (bool) $profile?->notifications_enabled,
             // False when an administrator has hidden the member from Explore.
             'explore_visible' => (bool) ($user->explore_visible ?? true),
@@ -95,6 +119,8 @@ final class CustomerAuthController extends Controller
             'host_terms' => app(HostTermsService::class)->status($user),
             // Girls only: which of video calls, audio calls and chat she accepts; null for boys.
             'communication' => $user->communicationSettings(),
+            // `deactivated` / `unverified` while the member is locked (see MemberAccountLock), else null.
+            'account_lock' => app(MemberAccountLock::class)->lockFor($user),
         ];
     }
 }

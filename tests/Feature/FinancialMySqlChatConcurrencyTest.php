@@ -21,7 +21,7 @@ final class FinancialMySqlChatConcurrencyTest extends TestCase
 
     public function test_chat_send_race_consumes_last_allowance_message_once(): void
     {
-        // No coins: the second message cannot pay for a new package, so only the one leftover message is consumed.
+        // No coins: one message takes the prepaid leftover, the other opens a new unpaid pack (it needs no coins until it completes).
         [$boy, , $conversation] = $this->chat(20, 10, 0);
         $grant = $this->includedGrant($conversation);
         $grant->forceFill(['messages_used' => 19])->save();
@@ -32,17 +32,17 @@ final class FinancialMySqlChatConcurrencyTest extends TestCase
             ['chat-send', ['conversation_id' => $conversation->id, 'sender_id' => $boy->id, 'body' => 'hello two', 'key' => 'k2-'.bin2hex(random_bytes(4))]],
         ]);
 
-        sort($results);
-        $this->assertSame(['http:409', 'ok'], $results);
+        $this->assertSame(['ok', 'ok'], $results);
         $this->assertSame(20, (int) $grant->fresh()->messages_used);
-        $this->assertSame(1, ChatMessage::query()->where('conversation_id', $conversation->id)->count());
+        $this->assertSame(2, ChatMessage::query()->where('conversation_id', $conversation->id)->count());
+        $this->assertSame(2, ChatMessageAllowanceGrant::query()->where('conversation_id', $conversation->id)->count());
         $this->assertSame(0, $this->coins($boy->id));
         $this->assertSame($ledgerBefore, $this->ledgerCount($boy->id));
     }
 
-    public function test_chat_send_race_with_no_prepaid_messages_charges_one_package_once(): void
+    public function test_chat_send_race_with_no_prepaid_messages_opens_one_pack_and_charges_nothing(): void
     {
-        // No grant yet and coins for several packages: two different-key sends must share ONE automatic package.
+        // No grant yet: two different-key sends must share ONE new pack, and neither completes it, so nothing is debited.
         [$boy, , $conversation] = $this->chat(20, 10, 100);
         $ledgerBefore = $this->ledgerCount($boy->id);
         $debitsBefore = $this->debitCount($boy->id);
@@ -53,14 +53,35 @@ final class FinancialMySqlChatConcurrencyTest extends TestCase
         ]);
 
         $this->assertSame(['ok', 'ok'], $results);
-        $this->assertSame($debitsBefore + 1, $this->debitCount($boy->id), 'Exactly one ledger debit.');
-        $this->assertSame($ledgerBefore + 1, $this->ledgerCount($boy->id));
-        $this->assertSame(90, $this->coins($boy->id));
+        $this->assertSame($debitsBefore, $this->debitCount($boy->id), 'No debit before the pack is complete.');
+        $this->assertSame($ledgerBefore, $this->ledgerCount($boy->id));
+        $this->assertSame(100, $this->coins($boy->id));
         $grants = ChatMessageAllowanceGrant::query()->where('conversation_id', $conversation->id)->get();
         $this->assertCount(1, $grants);
         $this->assertSame('extension', $grants->first()->grant_type);
         $this->assertSame(2, (int) $grants->first()->messages_used);
         $this->assertSame(2, ChatMessage::query()->where('conversation_id', $conversation->id)->count());
+    }
+
+    public function test_chat_completing_send_race_debits_the_pack_once(): void
+    {
+        // An open pack with 1 message left: the first send completes and pays it, the other opens the next pack.
+        [$boy, $girl, $conversation] = $this->chat(20, 10, 100);
+        $grant = $this->includedGrant($conversation);
+        $grant->forceFill(['grant_type' => 'extension', 'paid_at' => null, 'price_coins' => 10, 'coins_charged' => 0, 'messages_used' => 19])->save();
+
+        $results = $this->race([
+            ['chat-send', ['conversation_id' => $conversation->id, 'sender_id' => $boy->id, 'body' => 'hello one', 'key' => 'c1-'.bin2hex(random_bytes(4))]],
+            ['chat-send', ['conversation_id' => $conversation->id, 'sender_id' => $boy->id, 'body' => 'hello two', 'key' => 'c2-'.bin2hex(random_bytes(4))]],
+        ]);
+
+        $this->assertSame(['ok', 'ok'], $results);
+        $this->assertSame(90, $this->coins($boy->id));
+        $this->assertSame(1, WalletLedgerEntry::query()->where('reference_type', 'chat_message_allowance')->where('reference_id', (string) $grant->id)->where('direction', 'debit')->count());
+        $this->assertSame(1, WalletLedgerEntry::query()->where('reference_type', 'chat_extension_earning')->where('reference_id', (string) $grant->id)->count());
+        $this->assertSame(20, (int) $grant->fresh()->messages_used);
+        $this->assertSame(2, ChatMessage::query()->where('conversation_id', $conversation->id)->count());
+        $this->assertSame(2, ChatMessageAllowanceGrant::query()->where('conversation_id', $conversation->id)->count());
     }
 
     public function test_chat_send_same_key_race_creates_one_message(): void
@@ -152,7 +173,7 @@ final class FinancialMySqlChatConcurrencyTest extends TestCase
 
     public function test_call_minute_and_auto_charging_chat_send_race_on_exhausting_wallet(): void
     {
-        $plan = $this->plan(chatLimit: 20, chatCoins: 40, videoRate: 40);
+        $plan = $this->plan(chatLimit: 1, chatCoins: 40, videoRate: 40);
         $boy = $this->boy(90);
         $girl = $this->girl($plan->id);
         $conversation = $this->openConversation($boy, $girl);
@@ -169,7 +190,7 @@ final class FinancialMySqlChatConcurrencyTest extends TestCase
         foreach ($results as $result) {
             $this->assertNotContains($result, ['deadlock', 'lock-timeout']);
         }
-        // 50 coins pay for one 40-coin spend only: the call minute or the automatic package, never both.
+        // 50 coins pay for one 40-coin spend only: the call minute or the one-message pack (its completing message), never both.
         $this->assertSame($debitsBefore + 1, $this->debitCount($boy->id), 'Exactly one new debit.');
         $this->assertSame(10, $this->coins($boy->id));
         $this->assertGreaterThanOrEqual(0, $this->coins($boy->id));
@@ -231,6 +252,8 @@ final class FinancialMySqlChatConcurrencyTest extends TestCase
                 'messages_granted' => (int) $plan->chat_message_limit,
                 'messages_used' => 0,
                 'coins_charged' => 0,
+                'price_coins' => 0,
+                'paid_at' => now(),
                 'idempotency_key' => 'included-'.$conversation->id,
             ],
         );

@@ -223,7 +223,7 @@ final class HostCallPlanManagementTest extends TestCase
         $host->profile->forceFill(['date_of_birth' => now()->subYears(25)->toDateString(), 'city' => 'Test City'])->save();
         $host->forceFill([
             'is_verified' => true,
-            'presence_status' => 'online',
+            'presence_status' => 'online', 'last_seen_at' => now(),
             'profile_image_path' => 'user-profile-images/'.$host->id.'/sample.png',
         ])->save();
         $plan = HostCallPlan::query()->where('slug', 'friendly')->firstOrFail();

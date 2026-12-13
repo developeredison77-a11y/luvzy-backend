@@ -410,14 +410,16 @@ final class ChatMoneySecurityTest extends TestCase
         $this->assertSame(10, $this->coins($boy));
         $this->send($boy, $c, 'allow-0000000000003', 'Hello')->assertCreated();
         $this->send($boy, $c, 'allow-0000000000004', 'Hello again')->assertCreated();
-        foreach (range(5, 9) as $i) {
+        // The paid pack is used up: the next message opens a new, unpaid pack; its completing message needs coins he no longer has.
+        $this->send($boy, $c, 'allow-0000000000005', 'Next pack')->assertCreated();
+        foreach (range(6, 9) as $i) {
             $this->send($boy, $c, 'allow-000000000000'.$i, 'Still here')->assertStatus(409);
         }
-        $this->assertSame(1, $this->rows('chat_message_allowance_grants'));
-        $this->assertSame(2, (int) DB::table('chat_message_allowance_grants')->value('messages_used'));
+        $this->assertSame(2, $this->rows('chat_message_allowance_grants'));
+        $this->assertSame([2, 1], DB::table('chat_message_allowance_grants')->orderBy('id')->pluck('messages_used')->map(fn ($v): int => (int) $v)->all());
         $this->assertSame(0, (int) DB::table('chat_message_allowance_grants')->whereColumn('messages_used', '>', 'messages_granted')->count());
-        $this->assertSame(2, $this->rows('chat_messages'));
-        $this->assertSame(0, $this->coins($boy)); // charged for one package only; later sends are refused for lack of coins
+        $this->assertSame(3, $this->rows('chat_messages'));
+        $this->assertSame(0, $this->coins($boy)); // charged for one pack only; the completing message of the next is refused for lack of coins
     }
 
     public function test_the_extensions_route_is_throttled_to_six_a_minute(): void

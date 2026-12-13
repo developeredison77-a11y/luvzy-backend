@@ -23,7 +23,8 @@ final class AttachApiActionToast
 
     public function attach(Request $request, Response $response): void
     {
-        if (! str_starts_with(ApiRoutes::canonicalPath($request), 'api/v1/') || ! $response instanceof JsonResponse) {
+        $path = ApiRoutes::canonicalPath($request);
+        if (! str_starts_with($path, 'api/v1/') || ! $response instanceof JsonResponse) {
             return;
         }
 

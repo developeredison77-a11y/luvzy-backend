@@ -7,7 +7,11 @@ return [
     // Coins the sender must keep after a gift.
     'reserve_coins' => (int) env('CALL_GIFT_RESERVE_COINS', 100),
 
-    // Quick-pick amounts shown by the apps.
+    // Largest gift or gift request, in coins: one cap for every amount, packages included. An admin revision of
+    // gifts.manual_max_coins overrides it at once.
+    'manual_max_coins' => (int) env('CALL_GIFT_MANUAL_MAX_COINS', 1000),
+
+    // Quick-pick amounts shown by the apps; a package above the maximum is hidden and refused.
     'packages' => [100, 300, 500],
 
     // Seconds a gift request stays answerable.

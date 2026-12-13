@@ -136,6 +136,27 @@ return [
 
     'demo_otp_enabled' => (bool) env('LUVZY_DEMO_OTP', false),
     'otp_phone_hourly_limit' => (int) env('OTP_PHONE_HOURLY_LIMIT', 10),
-    'otp_global_hourly_limit' => (int) env('OTP_GLOBAL_HOURLY_LIMIT', 0),
+    // App-wide cap on SMS codes per hour to numbers without an active account (cost control, warns at 80% and when hit);
+    // 0 disables it. Numbers of active accounts are exempt, so it cannot be used to block existing members.
+    'otp_global_hourly_limit' => (int) env('OTP_GLOBAL_HOURLY_LIMIT', 20000),
+    // Hard caps are per (phone, requester IP): codes per 24 h, and verification attempts per 24 h (a lockout for that IP only).
+    'otp_requester_daily_limit' => (int) env('OTP_REQUESTER_DAILY_LIMIT', 20),
+    // Codes per 24 h for one requester IP (IPv6 /64) across ALL phone numbers; 0 disables it. Owner default 500 (2026-12-11):
+    // high enough for carrier-grade NAT, where many real users share one public IP.
+    'otp_requester_all_numbers_daily_limit' => (int) env('OTP_REQUESTER_ALL_NUMBERS_DAILY_LIMIT', 500),
+    'otp_phone_failed_limit' => (int) env('OTP_PHONE_FAILED_LIMIT', 10),
+    // Per phone across every requester there is no hard lock (a stranger could lock the owner out). Only a generous
+    // ceiling on codes per 24 h (not applied to the number of an active account), and a soft brake: after this many wrong codes in 24 h, one verification per interval
+    // and every further wrong code voids its challenge.
+    'otp_phone_daily_ceiling' => (int) env('OTP_PHONE_DAILY_CEILING', 50),
+    'otp_phone_brake_threshold' => (int) env('OTP_PHONE_BRAKE_THRESHOLD', 10),
+    'otp_phone_brake_interval' => (int) env('OTP_PHONE_BRAKE_INTERVAL', 60),
+    // Reserved for a human/device check (Play Integrity, Turnstile): see App\Services\Auth\OtpHumanCheck. Null = none.
+    'otp_human_check_provider' => env('OTP_HUMAN_CHECK_PROVIDER'),
+    // An unconsumed code younger than this is never cancelled by a newer request (so a stranger cannot void the owner's code).
+    'otp_keep_pending_seconds' => (int) env('OTP_KEEP_PENDING_SECONDS', 120),
+    // Legacy email/password sign-in and sign-up (no phone verification). No client uses it; off unless re-enabled.
+    'legacy_email_auth_enabled' => (bool) env('LEGACY_EMAIL_AUTH_ENABLED', false),
+    'legacy_login_failed_limit' => (int) env('LEGACY_LOGIN_FAILED_LIMIT', 10),
 
 ];

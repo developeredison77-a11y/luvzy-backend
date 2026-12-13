@@ -27,7 +27,7 @@ final class ExportPaymentsRequest extends FormRequest
             'platform' => ['sometimes', 'nullable', 'in:website,android,ios'],
             'from' => ['sometimes', 'nullable', 'date_format:Y-m-d', 'before_or_equal:today'],
             'to' => ['sometimes', 'nullable', 'date_format:Y-m-d', 'before_or_equal:today', 'after_or_equal:from'],
-            'reason' => ['required', 'string', 'min:10', 'max:1000'],
+            'reason' => ['required', 'string', 'max:1000'],
         ];
     }
 

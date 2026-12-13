@@ -205,7 +205,7 @@ final class AdminMfaController extends Controller
     public function reset(Request $request, AdminUser $admin): RedirectResponse
     {
         $actor = $this->admin();
-        $data = $request->validate(['reason' => ['required', 'string', 'min:10', 'max:1000']]);
+        $data = $request->validate(['reason' => ['required', 'string', 'max:1000']]);
         if ($actor->is($admin)) {
             $this->audit->record($request, 'admin.mfa.reset', 'denied', $actor, AdminUser::class, $admin->getKey(), $data['reason']);
             throw ValidationException::withMessages(['reason' => 'You cannot reset your own two-factor authentication.']);

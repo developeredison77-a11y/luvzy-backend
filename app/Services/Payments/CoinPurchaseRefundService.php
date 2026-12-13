@@ -8,6 +8,7 @@ use App\Models\AdminUser;
 use App\Models\CoinPurchase;
 use App\Models\CoinPurchaseRefund;
 use App\Services\Admin\AdminAuditService;
+use App\Services\Wallet\MemberWalletService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -23,8 +24,9 @@ use Illuminate\Validation\ValidationException;
  *  2. The same idempotency key replays the stored request and never calls Razorpay again.
  *  3. The same key is forwarded as Razorpay's `X-Refund-Idempotency` header.
  *
- * Coins are NOT clawed back here: the `refund.processed` webhook (RazorpayWebhookProcessor) applies the refund
- * to the purchase and debits the member's wallet exactly once. The local row id is sent as `notes.local_refund_id`
+ * Coins are held (taken out of the buyer's wallet) when the refund is requested so they cannot be spent meanwhile; the
+ * `refund.processed` webhook (RazorpayWebhookProcessor) applies the refund to the purchase and settles the clawback exactly
+ * once, and `refund.failed` credits the held coins back. The local row id is sent as `notes.local_refund_id`
  * so `refund.processed` / `refund.failed` settle this row (processed, or failed with its reservation released)
  * even for rows still `creating` or `unknown` because the gateway response was lost.
  */
@@ -33,6 +35,8 @@ final class CoinPurchaseRefundService
     public function __construct(
         private readonly RazorpayClient $razorpay,
         private readonly AdminAuditService $audit,
+        private readonly RefundSettlementService $settlement,
+        private readonly MemberWalletService $wallets,
     ) {}
 
     public function isConfigured(): bool
@@ -99,7 +103,14 @@ final class CoinPurchaseRefundService
                 throw new RazorpayRefundOutcomeUnknown('Razorpay returned an unexpected refund.');
             }
         } catch (RazorpayGatewayException $exception) {
-            $refund->forceFill(['status' => CoinPurchaseRefund::FAILED, 'failure_message' => $exception->getMessage()])->save();
+            DB::transaction(function () use ($refund, $locked, $exception): void {
+                $purchaseRow = CoinPurchase::query()->lockForUpdate()->findOrFail($locked->getKey());
+                $row = CoinPurchaseRefund::query()->lockForUpdate()->findOrFail($refund->getKey());
+                $row->forceFill(['status' => CoinPurchaseRefund::FAILED, 'failure_message' => $exception->getMessage()])->save();
+                // The gateway refused it: the coins held at request time are spendable again.
+                $this->settlement->releaseHold($purchaseRow, $row);
+                $refund->setRawAttributes($row->getAttributes(), true);
+            });
             $this->audit->record($request, 'payments.refund_failed', 'failed', $admin, CoinPurchase::class, $locked->getKey(), $reason, $before, ['refund_amount_minor' => $amountMinor]);
 
             throw $exception;
@@ -172,8 +183,37 @@ final class CoinPurchaseRefundService
                 'reason' => $reason,
                 'status' => CoinPurchaseRefund::CREATING,
             ]);
+            $this->holdCoins($locked, $refund);
 
             return [$refund, $locked, false];
         });
+    }
+
+    /**
+     * Take the coins this refund will claw back out of the buyer's wallet now, so they cannot be spent while Razorpay
+     * processes it (capped at the balance; any rest is clawed back or recorded as shortfall when the refund settles).
+     * Runs under the purchase lock. Released on refund.failed, or settled into the clawback on refund.processed.
+     */
+    private function holdCoins(CoinPurchase $locked, CoinPurchaseRefund $refund): void
+    {
+        if ($locked->user_id === null || $locked->amount_minor < 1) {
+            return;
+        }
+        $owed = intdiv((int) $locked->total_coins * (int) $refund->amount_minor, (int) $locked->amount_minor);
+        $left = max(0, (int) $locked->total_coins - (int) $locked->coins_clawed_back - (int) $locked->clawback_shortfall);
+        $wallet = $this->wallets->coinWallet($locked->user_id, lock: true);
+        $hold = min($owed, $left, (int) $wallet->balance_units);
+        if ($hold < 1) {
+            return;
+        }
+        $this->wallets->debit(
+            $wallet,
+            $hold,
+            'coin-purchase:'.$locked->getKey().':refund-hold:'.$refund->getKey(),
+            'coin_purchase_refund',
+            (string) $locked->getKey(),
+            'Coins held for a refund · '.$locked->package_name,
+        );
+        $refund->forceFill(['coins_held' => $hold])->save();
     }
 }

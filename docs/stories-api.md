@@ -1,15 +1,40 @@
 # Stories — publishing, limits and admin moderation
 
-Status: implemented 2026-11-20. Member routes are under `/api/v1/home` (Sanctum, active members only).
+Status: implemented 2026-11-20; admin approval workflow 2026-12-13. Member routes are under `/api/v1/home` (Sanctum, active members only).
 
 ## Publishing
 
-Every member story upload (`POST /stories`) is published **immediately**: `status = approved`,
-`approved_at = published_at = now`, `expires_at = now + expiration_days`, `approved_by = null` (system). A
-`pending → approved` row is written to `story_status_histories` and `StorySubmitted` + `StoryApproved` fire (no owner
-notification: there is no reviewer). The `media_review_required` setting no longer affects stories; it only governs
-member **profile photos** (`ProfileImageSubmissionService`). Stories already `pending` stay reviewable in Admin (the
-"Moderation action" card on the admin story page only appears for those legacy `pending` stories).
+Every member story upload (`POST /stories`) waits for an admin (2026-12-13, supersedes instant publishing):
+`status = pending`, `approved_at = published_at = expires_at = null`. The response is `201` with
+`moderation_status = "pending"` and the story payload (`status = pending`). `StorySubmitted` fires; no history row is
+written until an admin decides. Boys and girls both post; viewers see only the opposite type.
+
+A pending or rejected story is visible to its **owner only** (feed `mine`, `GET /stories/{id}`, its media); every other
+member gets 404 (`StoryAccessService::isPublic` needs `approved` + `published_at` + a future `expires_at`). The
+`media_review_required` setting never affects stories; it only governs member **profile photos**.
+
+Admin approval (`StoryModerationService::transition`, permission `stories.approve`) is the only way a story goes live:
+`status = approved`, `approved_by`, `approved_at = published_at = now`, `expires_at = now + expiration_days`
+(**the countdown starts at approval, not upload**). Approval is refused with 422 on `status` when the media file is
+missing, and approve/reject are allowed from `pending` only (a rejected story cannot be approved, an approved one cannot
+be rejected). Rejection (`stories.reject`) needs a reason, keeps the media private and sends the owner the in-app
+notice "Your story was not approved. Reason: ...".
+
+Payload (`/api/v1` and `/api/mobile/v1`, additive): `approved_at` (ISO or null) and `rejection_reason` (the admin's
+reason, **only for the owner and only while `status = rejected`**, otherwise null). The upload toast reads "Story
+submitted. It goes live once approved."
+
+Housekeeping (`website:prune-expired-stories`, hourly):
+- Pending stories older than `STORIES_PENDING_MAX_AGE_DAYS` (config `stories.pending_max_age_days`, default 7, 0 = never)
+  are rejected by the system: history actor none, reason "Not reviewed within N days", owner notified.
+- Rejected stories are purged (row, media, history) `STORIES_REJECTED_RETENTION_DAYS` (config
+  `stories.rejected_retention_days`, default 30, 0 = keep) after the rejection. The admin audit log row stays.
+- Stories that were already live when instant publishing ended simply run to their own expiry (no backfill).
+
+Daily cap: pending and rejected stories count against it; an owner who deletes a pending story frees the slot.
+Realtime: an upload tells only the owner's own pages; the opposite audience is told when an admin approves it.
+Admin: pending count badge on "Stories & Moderation" (`navigationCounts.pendingStories`, admins with `stories.approve` or
+`stories.reject`), pending tab sorted oldest first.
 
 Order of work in `POST /stories`: member/settings checks, **daily-cap pre-check (429, before any media work)**, media
 inspection (ffprobe for videos), metadata stripping, then the owner-locked transaction that re-checks the cap and stores
@@ -17,7 +42,7 @@ the file. Stored file names are random with the extension of the stripped file (
 
 ### Safety net: automatic hide after reports
 
-Instant publishing is backed by `App\Listeners\AutoHideReportedStory` (auto-discovered, listens to `StoryReported`).
+The automatic hide is a safety net for live stories and is backed by `App\Listeners\AutoHideReportedStory` (auto-discovered, listens to `StoryReported`).
 When a story has reports from `STORIES_AUTO_HIDE_REPORT_THRESHOLD` **distinct, active** reporters (config
 `stories.auto_hide_report_threshold`, default **3**, `0` disables; dismissed reports do not count) it is hidden:
 `hidden_at = now`, `hidden_by = null` (null = the system), `hidden_reason = "Hidden automatically after reports from N
@@ -25,7 +50,7 @@ different members. An administrator should review it."`, plus a `story_status_hi
 (`admin_user_id = null`, `from_status = approved`, `to_status = hidden`). It is idempotent, never un-hides, never deletes,
 and fires **at most once per story**: if an administrator shows the story again, later reports do not re-hide it.
 Admin list rows expose `hiddenBySystem` and `hiddenReason` (Hidden badge plus an "Auto-hidden" reason line); the story page
-history shows the actor as "System (auto-hidden after reports)", the publish row as "System (instant publish)".
+history shows the actor as "System (auto-hidden after reports)", a story approved before 2026-12-13 without an admin shows "System" as approver.
 Admin hide and show both write a history row with the administrator as actor (`approved -> hidden`,
 `hidden -> approved`) so the history shows the unhide. After an administrator has shown a story again it is never
 auto-hidden again. `hiddenBySystem` in the admin payload comes from the latest hide history row (no administrator =

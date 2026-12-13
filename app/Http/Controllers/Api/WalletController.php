@@ -29,6 +29,7 @@ final class WalletController extends Controller
     private const TYPES = [
         'coin_purchase' => 'purchase',
         'coin_purchase_refund' => 'refund',
+        'coin_purchase_refund_release' => 'refund',
         'spotlight_refund' => 'refund',
         'call_minute' => 'call',
         'call_minute_reversal' => 'refund',
@@ -81,7 +82,7 @@ final class WalletController extends Controller
 
         $packageNames = CoinPurchase::query()
             ->whereIn('id', $page->getCollection()
-                ->whereIn('reference_type', ['coin_purchase', 'coin_purchase_refund'])
+                ->whereIn('reference_type', ['coin_purchase', 'coin_purchase_refund', 'coin_purchase_refund_release'])
                 ->pluck('reference_id')->filter(fn ($id): bool => ctype_digit((string) $id))->unique()->values())
             ->pluck('package_name', 'id');
 
@@ -269,7 +270,7 @@ final class WalletController extends Controller
 
         return match ($entry->reference_type) {
             'coin_purchase' => $package ? __('wallet.transactions.coin_purchase_package', ['package' => $package]) : __('wallet.transactions.coin_purchase'),
-            'coin_purchase_refund' => $package ? __('wallet.transactions.refund_adjustment_package', ['package' => $package]) : __('wallet.transactions.refund_adjustment'),
+            'coin_purchase_refund', 'coin_purchase_refund_release' => $package ? __('wallet.transactions.refund_adjustment_package', ['package' => $package]) : __('wallet.transactions.refund_adjustment'),
             default => __(self::DESCRIPTION_KEYS[$entry->reference_type] ?? ($entry->direction === 'credit' ? 'wallet.transactions.coins_added' : 'wallet.transactions.coins_used')),
         };
     }

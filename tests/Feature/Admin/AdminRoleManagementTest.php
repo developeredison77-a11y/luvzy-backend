@@ -68,7 +68,7 @@ class AdminRoleManagementTest extends TestCase
         $this->assertSame(['analytics-viewer'], $target->fresh()->roles()->pluck('slug')->all());
     }
 
-    public function test_last_super_admin_cannot_be_downgraded(): void
+    public function test_last_super_admin_cannot_be_downgraded_by_a_non_super_admin(): void
     {
         $actor = $this->createAdmin('delegator@example.test');
         $delegator = AdminRole::query()->create(['name' => 'Access Delegator', 'slug' => 'access-delegator']);
@@ -85,7 +85,7 @@ class AdminRoleManagementTest extends TestCase
         $this->patch('/admin/administrators/'.$target->id.'/role', [
             'role_id' => AdminRole::query()->where('slug', 'operations-admin')->value('id'),
             'reason' => 'Attempt to remove the final active Super Admin.',
-        ])->assertSessionHasErrors('role_id');
+        ])->assertForbidden(); // a non-super admin may not touch a Super Admin at all (the last-one rule stays as a second guard)
 
         $this->assertSame(['super-admin'], $target->fresh()->roles()->pluck('slug')->all());
     }

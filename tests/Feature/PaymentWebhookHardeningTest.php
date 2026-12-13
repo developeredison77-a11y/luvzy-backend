@@ -15,6 +15,7 @@ use App\Models\WalletAccount;
 use App\Models\WalletLedgerEntry;
 use App\Services\Payments\CoinPurchaseRefundService;
 use App\Services\Wallet\MemberWalletService;
+use Database\Seeders\NotificationTemplateSeeder;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
@@ -38,6 +39,7 @@ final class PaymentWebhookHardeningTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->seed(NotificationTemplateSeeder::class);
         config(['services.razorpay' => [
             'key_id' => 'rzp_test_publicid', 'key_secret' => self::KEY_SECRET, 'webhook_secret' => self::WEBHOOK_SECRET,
             'business_name' => 'Luvzy', 'base_url' => 'https://api.razorpay.com/v1', 'timeout' => 5,

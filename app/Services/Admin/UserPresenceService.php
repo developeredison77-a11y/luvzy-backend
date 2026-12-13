@@ -7,7 +7,9 @@ namespace App\Services\Admin;
 use App\Events\MemberPageUpdated;
 use App\Models\AdminUser;
 use App\Models\User;
+use App\Services\Calls\CallService;
 use App\Services\Notifications\GirlOnlineAlerts;
+use App\Services\Realtime\PresencePayload;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -46,9 +48,14 @@ final class UserPresenceService
                 $locked->profile?->account_type,
                 $locked->profile?->account_type,
             );
+            PresencePayload::broadcast($locked);
             // Her own open apps show the new status at once.
             event(new MemberPageUpdated((int) $locked->getKey(), ['presence', 'account']));
             DB::afterCommit(fn () => app(GirlOnlineAlerts::class)->presenceChanged($locked, $before, $presence));
+            // Offline stops every ring still waiting for her (callers and her devices are told).
+            if ($presence !== 'online') {
+                DB::afterCommit(fn () => app(CallService::class)->endRingingCallsFor($locked));
+            }
 
             return $locked;
         });

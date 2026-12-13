@@ -4,8 +4,12 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Admin;
 
+use App\Events\AdminUsersUpdated;
 use App\Events\MemberPageUpdated;
+use App\Events\MemberSessionEnded;
+use App\Exceptions\Admin\StaleMemberEditException;
 use App\Http\Controllers\Controller;
+use App\Http\Middleware\RequireRecentAdminMfa;
 use App\Http\Requests\Admin\AdminUserIndexRequest;
 use App\Http\Requests\Admin\ExportUsersRequest;
 use App\Http\Requests\Admin\ReorderUsersRequest;
@@ -17,6 +21,8 @@ use App\Http\Requests\Admin\UpdateUserPresenceRequest;
 use App\Http\Requests\Admin\UpdateUserRequest;
 use App\Http\Requests\Admin\UpdateUserStatusRequest;
 use App\Http\Requests\Admin\UpdateUserVerificationRequest;
+use App\Models\AdminUser;
+use App\Models\CallRating;
 use App\Models\HostCallPlan;
 use App\Models\User;
 use App\Services\Admin\AdminAuditService;
@@ -26,9 +32,12 @@ use App\Services\Admin\UserDisplayOrderService;
 use App\Services\Admin\UserPresenceService;
 use App\Services\Admin\UserProfileUpdateService;
 use App\Services\Admin\UserStatusService;
+use App\Services\Auth\MemberSessionTerminator;
 use App\Services\Calls\CallService;
 use App\Services\Legal\HostTermsService;
-use App\Services\Notifications\MemberNotificationService;
+use App\Services\Notifications\AutomaticNotificationDispatcher;
+use App\Services\Notifications\AutomaticNotificationKeys;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -68,23 +77,44 @@ final class UserController extends Controller
         $query = $this->userQuery($filters, $from, $to);
 
         $sortColumns = ['created_at' => 'users.created_at', 'name' => 'users.name', 'status' => 'users.status', 'order_number' => 'users.order_number'];
-        $sort = $filters['sort'] ?? null;
+        // Default: the website listing position, the view where admins move members (drag or arrows).
+        // Hosts default to newest registration first.
+        $sort = $filters['sort'] ?? ($mode === 'hosts' ? 'created_at' : 'order_number');
         $direction = $filters['direction'] ?? ($sort === 'order_number' ? 'asc' : 'desc');
         $canViewProfileImages = $request->user('admin')?->hasPermission('users.profile.view') ?? false;
         $canReorderUsers = $request->user('admin')?->hasPermission('users.update') ?? false;
-        $usersQuery = clone $query;
-        if ($sort === null) {
-            // Default: the newest accounts first.
-            $usersQuery->orderByDesc('users.id');
-        } else {
-            // `order_number` is the display order members see on the website; it is the view where rows can be moved.
-            $usersQuery->orderBy($sortColumns[$sort], $direction)->orderBy('users.id');
+        // Host ratings sit with the calls data, so they need calls.view (as on the member detail page).
+        $showRatings = $mode === 'hosts' && ($request->user('admin')?->hasPermission('calls.view') ?? false);
+        if ($sort === 'rating' && ! $showRatings) {
+            [$sort, $direction] = ['order_number', 'asc'];
         }
+        $usersQuery = clone $query;
+        if ($showRatings) {
+            // Star ratings only: a skipped prompt is not a rating and never counts toward the average.
+            $rated = static fn () => CallRating::query()->whereColumn('call_ratings.rated_user_id', 'users.id')
+                ->where('call_ratings.skipped', false)->whereNotNull('call_ratings.stars');
+            $usersQuery->addSelect([
+                'rating_average' => $rated()->selectRaw('AVG(call_ratings.stars)'),
+                'rating_count' => $rated()->selectRaw('COUNT(*)'),
+            ]);
+        }
+        $sortColumns['rating'] = 'rating_average';
+        // `order_number` is the display order members see on the website; it is the view where rows can be moved.
+        // Ties (same join second) follow the id in the same direction, so newest first stays newest first.
+        $usersQuery->orderBy($sortColumns[$sort], $direction);
+        if ($sort === 'rating') {
+            $usersQuery->orderBy('rating_count', $direction);
+        }
+        $usersQuery->orderBy('users.id', $sort === 'created_at' ? $direction : 'asc');
         $users = $usersQuery
             ->paginate((int) ($filters['per_page'] ?? 10))
             ->withQueryString()
             ->through(static fn (User $user): array => [
                 'id' => $user->id,
+                'rating' => $showRatings ? [
+                    'average' => $user->rating_average === null ? null : round((float) $user->rating_average, 2),
+                    'count' => (int) $user->rating_count,
+                ] : null,
                 'name' => $user->name ?: 'Unnamed user',
                 'accountType' => $user->profile?->account_type,
                 'profileImageUrl' => $canViewProfileImages && $user->profile_image_path !== null
@@ -93,6 +123,7 @@ final class UserController extends Controller
                 'status' => $user->status,
                 'presenceStatus' => $user->profile?->account_type === 'boy' ? 'online' : $user->presence_status,
                 'isVerified' => $user->is_verified,
+                'orderNumber' => (int) $user->order_number,
             ]);
 
         $isUnfilteredManualOrder = $canReorderUsers
@@ -116,73 +147,80 @@ final class UserController extends Controller
             }
         }
 
-        $summaryQuery = clone $query;
-        $summaryQuery->reorder();
-        $summary = [
-            'matchingUsers' => (clone $summaryQuery)->count('users.id'),
-            // The Hosts list counts girl accounts only; an account with no profile record has no type, so it is not a host.
-            'newUsers' => User::query()->whereBetween('created_at', [$from, $to])
-                ->when($mode === 'hosts', fn ($builder) => $builder->whereHas('profile', fn ($profile) => $profile->where('account_type', 'girl')))
-                ->count(),
-            'suspendedUsers' => (clone $summaryQuery)->where('users.status', 'suspended')->count('users.id'),
-            'profilesMissing' => $mode === 'hosts' ? 0 : User::query()->whereDoesntHave('profile')->count(),
-        ];
+        // Heavy and only needed on a full load: a closure lets Inertia partial reloads (`only`) skip all of it.
+        $analytics = function () use ($query, $mode, $filters, $from, $to): array {
+            $summaryQuery = clone $query;
+            $summaryQuery->reorder();
+            $summary = [
+                'matchingUsers' => (clone $summaryQuery)->count('users.id'),
+                // The Hosts list counts girl accounts only; an account with no profile record has no type, so it is not a host.
+                'newUsers' => User::query()->whereBetween('created_at', [$from, $to])
+                    ->when($mode === 'hosts', fn ($builder) => $builder->whereHas('profile', fn ($profile) => $profile->where('account_type', 'girl')))
+                    ->count(),
+                'suspendedUsers' => (clone $summaryQuery)->where('users.status', 'suspended')->count('users.id'),
+                'profilesMissing' => $mode === 'hosts' ? 0 : User::query()->whereDoesntHave('profile')->count(),
+            ];
 
-        $registrationCounts = User::query()
-            ->selectRaw('DATE(created_at) as day, COUNT(*) as total')
-            ->whereBetween('created_at', [$from, $to])
-            ->when($filters['account_type'] ?? null, fn ($builder, string $type) => $builder->whereHas('profile', fn ($profile) => $profile->where('account_type', $type)))
-            ->groupBy('day')->pluck('total', 'day');
-        $trend = [];
-        for ($date = $from->copy()->startOfDay(); $date->lte($to->copy()->startOfDay()); $date->addDay()) {
-            $key = $date->toDateString();
-            $trend[] = ['date' => $key, 'registrations' => (int) ($registrationCounts[$key] ?? 0)];
-        }
+            $registrationCounts = User::query()
+                ->selectRaw('DATE(created_at) as day, COUNT(*) as total')
+                ->whereBetween('created_at', [$from, $to])
+                ->when($filters['account_type'] ?? null, fn ($builder, string $type) => $builder->whereHas('profile', fn ($profile) => $profile->where('account_type', $type)))
+                ->groupBy('day')->pluck('total', 'day');
+            $trend = [];
+            for ($date = $from->copy()->startOfDay(); $date->lte($to->copy()->startOfDay()); $date->addDay()) {
+                $key = $date->toDateString();
+                $trend[] = ['date' => $key, 'registrations' => (int) ($registrationCounts[$key] ?? 0)];
+            }
 
-        $segments = (clone $query)
-            ->reorder()
-            ->leftJoin('user_profiles as segment_profiles', 'segment_profiles.user_id', '=', 'users.id')
-            ->toBase()
-            ->select([])
-            ->selectRaw("COALESCE(segment_profiles.account_type, 'not_set') as segment, COUNT(DISTINCT users.id) as total")
-            ->groupBy('segment')->pluck('total', 'segment')
-            ->map(static fn ($count, $segment): array => ['segment' => $segment, 'count' => (int) $count])->values();
+            $segments = (clone $query)
+                ->reorder()
+                ->leftJoin('user_profiles as segment_profiles', 'segment_profiles.user_id', '=', 'users.id')
+                ->toBase()
+                ->select([])
+                ->selectRaw("COALESCE(segment_profiles.account_type, 'not_set') as segment, COUNT(DISTINCT users.id) as total")
+                ->groupBy('segment')->pluck('total', 'segment')
+                ->map(static fn ($count, $segment): array => ['segment' => $segment, 'count' => (int) $count])->values();
 
-        $coverageRow = (clone $query)
-            ->reorder()
-            ->leftJoin('user_profiles as coverage_profiles', 'coverage_profiles.user_id', '=', 'users.id')
-            ->toBase()
-            ->select([])
-            ->selectRaw('COUNT(DISTINCT users.id) AS population')
-            ->selectRaw('COUNT(DISTINCT CASE WHEN coverage_profiles.user_id IS NOT NULL THEN users.id END) AS profile_record')
-            ->selectRaw("COUNT(DISTINCT CASE WHEN NULLIF(TRIM(coverage_profiles.account_type), '') IS NOT NULL THEN users.id END) AS account_type")
-            ->selectRaw('COUNT(DISTINCT CASE WHEN coverage_profiles.date_of_birth IS NOT NULL THEN users.id END) AS date_of_birth')
-            ->selectRaw("COUNT(DISTINCT CASE WHEN NULLIF(TRIM(coverage_profiles.city), '') IS NOT NULL THEN users.id END) AS city")
-            ->selectRaw("COUNT(DISTINCT CASE WHEN NULLIF(TRIM(coverage_profiles.occupation), '') IS NOT NULL THEN users.id END) AS occupation")
-            ->selectRaw("COUNT(DISTINCT CASE WHEN NULLIF(TRIM(coverage_profiles.bio), '') IS NOT NULL THEN users.id END) AS bio")
-            ->first();
+            $coverageRow = (clone $query)
+                ->reorder()
+                ->leftJoin('user_profiles as coverage_profiles', 'coverage_profiles.user_id', '=', 'users.id')
+                ->toBase()
+                ->select([])
+                ->selectRaw('COUNT(DISTINCT users.id) AS population')
+                ->selectRaw('COUNT(DISTINCT CASE WHEN coverage_profiles.user_id IS NOT NULL THEN users.id END) AS profile_record')
+                ->selectRaw("COUNT(DISTINCT CASE WHEN NULLIF(TRIM(coverage_profiles.account_type), '') IS NOT NULL THEN users.id END) AS account_type")
+                ->selectRaw('COUNT(DISTINCT CASE WHEN coverage_profiles.date_of_birth IS NOT NULL THEN users.id END) AS date_of_birth')
+                ->selectRaw("COUNT(DISTINCT CASE WHEN NULLIF(TRIM(coverage_profiles.city), '') IS NOT NULL THEN users.id END) AS city")
+                ->selectRaw("COUNT(DISTINCT CASE WHEN NULLIF(TRIM(coverage_profiles.occupation), '') IS NOT NULL THEN users.id END) AS occupation")
+                ->selectRaw("COUNT(DISTINCT CASE WHEN NULLIF(TRIM(coverage_profiles.bio), '') IS NOT NULL THEN users.id END) AS bio")
+                ->first();
 
-        $profileCoverage = collect(['population', 'profile_record', 'account_type', 'date_of_birth', 'city', 'occupation', 'bio'])
-            ->mapWithKeys(static fn (string $field): array => [$field => (int) ($coverageRow->{$field} ?? 0)])
-            ->all();
+            $profileCoverage = collect(['population', 'profile_record', 'account_type', 'date_of_birth', 'city', 'occupation', 'bio'])
+                ->mapWithKeys(static fn (string $field): array => [$field => (int) ($coverageRow->{$field} ?? 0)])
+                ->all();
 
-        return Inertia::render('Admin/Users/Index', [
-            'users' => $users,
-            'ordering' => $ordering,
-            'filters' => $filters,
-            'mode' => $mode,
-            'analytics' => [
+            return [
                 'summary' => $summary,
                 'trend' => $trend,
                 'accountTypes' => $segments,
                 'profileCoverage' => $profileCoverage,
                 'range' => ['from' => $from->toDateString(), 'to' => $to->toDateString()],
-            ],
+            ];
+        };
+
+        return Inertia::render('Admin/Users/Index', [
+            'users' => $users,
+            'ordering' => $ordering,
+            'filters' => $filters,
+            'sorting' => ['sort' => $sort, 'direction' => $direction],
+            'mode' => $mode,
+            'analytics' => $analytics,
             'can' => [
                 'suspend' => $request->user('admin')?->hasPermission('users.suspend') ?? false,
                 'managePresence' => $request->user('admin')?->hasPermission('users.update') ?? false,
                 'manageVerification' => $request->user('admin')?->hasPermission('users.update') ?? false,
                 'reorderUsers' => $mode === 'users' && $canReorderUsers,
+                'viewRatings' => $showRatings,
                 'viewProfileImages' => $canViewProfileImages,
                 'edit' => ($request->user('admin')?->hasPermission('users.update') ?? false)
                     && ($request->user('admin')?->hasPermission('users.profile.view') ?? false),
@@ -237,20 +275,57 @@ final class UserController extends Controller
     private function userQuery(array $filters, Carbon $from, Carbon $to): Builder
     {
         return User::query()
-            ->select(['users.id', 'users.name', 'users.profile_image_path', 'users.status', 'users.presence_status', 'users.created_at', 'users.is_verified'])
+            ->select(['users.id', 'users.name', 'users.profile_image_path', 'users.status', 'users.presence_status', 'users.created_at', 'users.is_verified', 'users.order_number'])
             ->with('profile:id,user_id,account_type')
             ->when($filters['search'] ?? null, function ($builder, string $search): void {
                 $term = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $search);
                 $pattern = '%'.$term.'%';
-                $builder->where(static fn ($nested) => $nested
-                    ->where('users.name', 'like', $pattern)
-                    ->orWhere('users.email', 'like', $pattern));
+                // Email is contact data: searched only for admins who may see it (otherwise this would be an email oracle).
+                $canSearchEmail = request()->user('admin')?->hasPermission('users.contact.view') === true;
+                $builder->where(static fn ($nested) => $canSearchEmail
+                    ? $nested->where('users.name', 'like', $pattern)->orWhere('users.email', 'like', $pattern)
+                    : $nested->where('users.name', 'like', $pattern));
             })
             ->when($filters['status'] ?? null, fn ($builder, string $status) => $builder->where('users.status', $status))
             ->when($filters['account_type'] ?? null, fn ($builder, string $type) => $builder->whereHas('profile', fn ($profile) => $profile->where('account_type', $type)))
             ->when($filters['presence'] ?? null, fn ($builder, string $presence) => $presence === 'online' ? $builder->where('users.presence_status', 'online') : $builder->where(fn ($query) => $query->whereNull('users.presence_status')->orWhere('users.presence_status', '!=', 'online')))
             ->when($filters['from'] ?? null, fn ($builder) => $builder->where('users.created_at', '>=', $from))
             ->when($filters['to'] ?? null, fn ($builder) => $builder->where('users.created_at', '<=', $to));
+    }
+
+    /**
+     * Every star rating a host received (newest first, paginated with its own ratings_page / ratings_per_page so it
+     * never clashes with the list filters kept in the URL). Skipped prompts are not ratings and are left out. Ratings
+     * sit with the calls data, so they need calls.view, the same rule as the summary in the calls section.
+     */
+    private function hostRatingList(Request $request, User $user, ?AdminUser $admin): ?LengthAwarePaginator
+    {
+        if ($user->profile?->account_type !== 'girl' || ! ($admin?->hasPermission('calls.view') ?? false)) {
+            return null;
+        }
+        $perPage = (int) $request->query('ratings_per_page', 10);
+        $perPage = in_array($perPage, [10, 25, 50, 100], true) ? $perPage : 10;
+
+        return CallRating::query()
+            ->where('rated_user_id', $user->getKey())
+            ->where('skipped', false)
+            ->whereNotNull('stars')
+            ->with(['rater:id,name', 'rater.profile:id,user_id,account_type'])
+            ->orderByDesc('id')
+            ->paginate($perPage, ['id', 'call_session_id', 'rater_user_id', 'stars', 'comment', 'created_at'], 'ratings_page')
+            ->withQueryString()
+            ->through(static fn (CallRating $rating): array => [
+                'id' => (int) $rating->id,
+                'callId' => (int) $rating->call_session_id,
+                'stars' => (int) $rating->stars,
+                'comment' => $rating->comment,
+                'rater' => $rating->rater === null ? null : [
+                    'id' => (int) $rating->rater->id,
+                    'name' => $rating->rater->name ?: 'Unnamed user',
+                    'accountType' => $rating->rater->profile?->account_type,
+                ],
+                'createdAt' => $rating->created_at?->toISOString(),
+            ]);
     }
 
     private static function csvSafeText(string $value): string
@@ -287,7 +362,9 @@ final class UserController extends Controller
                     'createdAt' => $history->created_at?->toISOString(),
                 ])->values(),
             ],
-            'details' => $details->details($user, $admin),
+            // Closures: Inertia partial reloads (`only`) skip these heavy props.
+            'details' => fn () => $details->details($user, $admin),
+            'ratingList' => fn () => $this->hostRatingList($request, $user, $admin),
             'filters' => $request->filters(),
             'can' => [
                 'suspend' => $admin?->hasPermission('users.suspend') ?? false,
@@ -368,31 +445,79 @@ final class UserController extends Controller
         ]);
     }
 
-    public function update(UpdateUserRequest $request, User $user, UserProfileUpdateService $service): RedirectResponse
+    public function update(UpdateUserRequest $request, User $user, UserProfileUpdateService $service): \Symfony\Component\HttpFoundation\Response
     {
         $validated = $request->validated();
-        $orderService = app(UserDisplayOrderService::class);
-        $movesPosition = isset($validated['display_position']) && (int) $validated['display_position'] !== (int) $user->order_number;
-        $service->update(
-            $request,
-            $request->user('admin'),
-            $user,
-            array_merge(
-                ['name' => $validated['name']],
-                array_intersect_key($validated, array_flip(['phone_number', 'host_call_plan_id', 'video_call_enabled', 'audio_call_enabled', 'chat_enabled', 'is_paid_host', 'account_type', 'date_of_birth', 'city', 'occupation', 'bio'])),
-            ),
-            $validated['reason'],
-            $request->file('profile_image'),
-            allowUnchanged: $movesPosition,
-        );
-        if ($movesPosition) {
-            $orderService->setPosition($request, $request->user('admin'), $user, (int) $validated['display_position'], $validated['reason']);
+        $expected = is_array($validated['expected'] ?? null) ? $validated['expected'] : [];
+        // The phone number is the member's login: moving it needs a fresh MFA check (the same step-up as wallet adjustments).
+        // The route-bound member is read before the service's lock, so it cannot prove the phone is unchanged. The step-up is
+        // skipped only when the form says the phone was loaded as exactly the submitted value; the service's locked stale
+        // check then rejects the save if it changed underneath.
+        if (array_key_exists('phone_number', $validated)) {
+            $unchanged = array_key_exists('phone_number', $expected)
+                && trim((string) $expected['phone_number']) === trim((string) $validated['phone_number']);
+            if (! $unchanged) {
+                $passed = new \Symfony\Component\HttpFoundation\Response('', 204);
+                $stepUp = app(RequireRecentAdminMfa::class)->handle($request, static fn () => $passed);
+                if ($stepUp !== $passed) {
+                    return $stepUp;
+                }
+            }
         }
-
+        $orderService = app(UserDisplayOrderService::class);
         $filters = array_intersect_key($request->query(), array_flip(['search', 'status', 'account_type', 'from', 'to', 'sort', 'direction', 'per_page']));
         $url = route('admin.users.show', $user->getKey());
         if ($filters !== []) {
             $url .= '?'.http_build_query($filters);
+        }
+        $staleRedirect = fn () => redirect()
+            ->to(route('admin.users.edit', $user->getKey()).($filters !== [] ? '?'.http_build_query($filters) : ''))
+            ->with('error', 'This member was changed by someone else while you were editing. The latest details are loaded; review and save again.');
+
+        // A listing position moved by someone else since the form loaded is stale too: compare with a fresh order_number before anything is written.
+        if (array_key_exists('display_position', $expected)) {
+            $freshPosition = (string) (int) User::query()->whereKey($user->getKey())->value('order_number');
+            if (trim((string) $expected['display_position']) !== $freshPosition) {
+                return $staleRedirect();
+            }
+        }
+        $movesPosition = isset($validated['display_position']) && (int) $validated['display_position'] !== (int) $user->order_number;
+        try {
+            $service->update(
+                $request,
+                $request->user('admin'),
+                $user,
+                array_intersect_key($validated, array_flip(['name', 'phone_number', 'host_call_plan_id', 'video_call_enabled', 'audio_call_enabled', 'chat_enabled', 'is_paid_host', 'account_type', 'date_of_birth', 'city', 'occupation', 'bio'])),
+                $validated['reason'],
+                $request->file('profile_image'),
+                allowUnchanged: $movesPosition,
+                expected: $expected,
+            );
+        } catch (StaleMemberEditException) {
+            return $staleRedirect();
+        }
+        if ($movesPosition) {
+            try {
+                $orderService->setPosition(
+                    $request,
+                    $request->user('admin'),
+                    $user,
+                    (int) $validated['display_position'],
+                    $validated['reason'],
+                    array_key_exists('display_position', $expected) ? (int) trim((string) $expected['display_position']) : null,
+                );
+            } catch (StaleMemberEditException) {
+                // The other changes (if any) were already saved in their own transaction; say so, so the admin does not
+                // think nothing was recorded.
+                $savedOther = array_intersect_key($validated, array_flip(['name', 'phone_number', 'host_call_plan_id', 'video_call_enabled', 'audio_call_enabled', 'chat_enabled', 'is_paid_host', 'account_type', 'date_of_birth', 'city', 'occupation', 'bio'])) !== []
+                    || $request->hasFile('profile_image');
+
+                return $savedOther
+                    ? redirect()
+                        ->to(route('admin.users.edit', $user->getKey()).($filters !== [] ? '?'.http_build_query($filters) : ''))
+                        ->with('error', 'The other changes were saved, but the listing position was changed by someone else meanwhile. The latest position is loaded; review it and save again.')
+                    : $staleRedirect();
+            }
         }
 
         return redirect()->to($url)->with('success', 'User details updated and recorded.');
@@ -498,20 +623,34 @@ final class UserController extends Controller
             // verification is removed is sent back to it.
             event(new MemberPageUpdated((int) $locked->getKey(), ['account']));
 
+            if (! $next) {
+                // Verification removed: sign the member out everywhere, after this change is committed.
+                app(MemberSessionTerminator::class)->terminateAfterCommit($locked, MemberSessionEnded::CODE_VERIFICATION_REMOVED);
+            }
+
             return $locked;
         });
 
+        if ($changed !== null) {
+            // Boys and girls, on every change. When verification was removed the member was just signed out and her push devices
+            // are gone, so the dispatcher records the push as skipped (no_device); the inbox row is still stored.
+            app(AutomaticNotificationDispatcher::class)->send(
+                AutomaticNotificationKeys::ACCOUNT_VERIFICATION,
+                $changed,
+                ['status' => $next ? 'verified' : 'not verified'],
+                ['path' => '/home', 'link' => '/home'],
+                null,
+                null,
+                false,
+                $next ? 'account.verified' : 'account.unverified',
+                $next
+                    ? ['title' => 'notifications.profile_verified.title', 'message' => 'notifications.profile_verified.message']
+                    : ['title' => 'notifications.profile_unverified.title', 'message' => 'notifications.profile_unverified.message'],
+            );
+        }
+
         if ($changed !== null && mb_strtolower(trim((string) $changed->profile?->account_type)) === 'girl') {
-            if ($next) {
-                app(MemberNotificationService::class)->notifyKey(
-                    $changed,
-                    'notifications.profile_verified.title',
-                    'notifications.profile_verified.message',
-                    [],
-                    'account.verified',
-                    ['path' => '/home'],
-                );
-            } else {
+            if (! $next) {
                 // Without verification she cannot take part in calls: end any ringing or ongoing call (billing settled).
                 try {
                     app(CallService::class)->endActiveCallsFor($changed, 'ineligible');
@@ -650,6 +789,17 @@ final class UserController extends Controller
                     ->implode(' ').' END';
                 DB::table('users')->whereIn('id', $chunk)->update(['order_number' => DB::raw($case)]);
             }
+
+            // The query builder bypasses the User observer. The event carries every id whose stored order_number changed
+            // (renumbering to 1..N can change rows that did not move in the list), or none (refresh all) when many changed.
+            $storedOrder = $users->mapWithKeys(static fn (User $user): array => [(int) $user->id => $user->order_number === null ? null : (int) $user->order_number])->all();
+            $changedIds = [];
+            foreach ($orderedIds as $index => $id) {
+                if ($storedOrder[$id] !== $index + 1) {
+                    $changedIds[] = $id;
+                }
+            }
+            AdminUsersUpdated::dispatch($changedIds, ['order_number']);
 
             $audit->record(
                 $request,

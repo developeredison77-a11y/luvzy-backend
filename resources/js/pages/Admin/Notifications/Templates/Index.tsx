@@ -1,142 +1,133 @@
-import AdminConfirmDialog from '@/components/admin/AdminConfirmDialog';
 import AdminLayout from '@/components/admin/AdminLayout';
-import AdminDatePicker from '@/components/admin/AdminDatePicker';
 import AdminTablePagination from '@/components/admin/AdminTablePagination';
-import { Head, Link, router, useForm } from '@inertiajs/react';
-import { BellRing, CalendarDays, Pencil, Plus, X, Send, Users, Clock3, Search } from 'lucide-react';
-import { useEffect, useRef, useState, type FormEvent, type SyntheticEvent } from 'react';
+import CampaignDialog from '@/components/admin/notifications/CampaignDialog';
+import CampaignHistory from '@/components/admin/notifications/CampaignHistory';
+import NotificationPreview from '@/components/admin/notifications/NotificationPreview';
+import TemplateDialog from '@/components/admin/notifications/TemplateDialog';
+import { Badge, inputClass, Modal, number, primaryButton, ReasonDialog, secondaryButton, titleCase, Toggle, type CampaignRow, type TemplateOptions, type TemplateRow } from '@/components/admin/notifications/shared';
+import { Head, Link, router } from '@inertiajs/react';
+import { BellRing, Copy, Eye, Pencil, Plus, Search, Send, Trash2, Zap } from 'lucide-react';
+import { useState, type FormEvent } from 'react';
 
-type Template = { id: number; channel: 'in_app'; title: string; message: string; createdAt: string | null; updatedAt: string | null };
 type Props = {
-    templates: { data: Template[]; links: { url: string | null; label: string; active: boolean }[]; from: number | null; to: number | null; total: number };
+    templates: { data: TemplateRow[]; from: number | null; to: number | null; total: number; per_page: number; current_page: number; last_page: number };
     filters: Record<string, string>;
-    analytics: { draftTemplates: number; createdInRange: number; updatedInRange: number; deliveryAnalyticsAvailable: true; eligibleRecipients: number };
-    campaignTemplates: { id: number; title: string }[];
-    campaigns: Campaign[];
+    analytics: { draftTemplates: number; createdInRange: number; updatedInRange: number; eligibleRecipients: number; automaticTemplates: number };
+    automaticTemplates: { id: number; key: string; title: string; enabled: boolean; category: string | null }[];
+    campaignTemplates: TemplateRow[];
+    campaigns: CampaignRow[];
+    options: TemplateOptions;
+    canManageAutomatic: boolean;
 };
-type Campaign = { id: number; title: string; audienceType: string; profileType: string | null; scheduleType: string; scheduledAt: string | null; startsOn: string | null; endsOn: string | null; nextRunAt: string | null; status: string; deliveredCount: number; runsCount: number };
-type Recipient = { id: number; name: string; email: string; profile_type: string | null };
 
-const number = (value: number) => new Intl.NumberFormat('en-IN').format(value);
-const date = (value: string | null) => value ? new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium' }).format(new Date(value)) : '—';
+type RowAction = { kind: 'toggle' | 'duplicate' | 'delete'; template: TemplateRow };
+type Tab = 'templates' | 'campaigns';
 
-export default function NotificationTemplates({ templates, filters, analytics, campaignTemplates, campaigns }: Props) {
-    const dialog = useRef<HTMLDialogElement>(null);
+const SAMPLE_NAME = 'Riya';
+const fill = (text: string) => text.replace(/\{name\}/g, SAMPLE_NAME);
+const stamp = (value: string | null) => value ? new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium' }).format(new Date(value)) : '—';
+
+function TemplatePreviewModal({ template, onClose }: { template: TemplateRow; onClose: () => void }) {
+    const versions = [
+        { caption: 'Base', title: template.title, message: template.message },
+        { caption: 'As a boy', title: template.titleBoys || template.title, message: template.messageBoys || template.message },
+        { caption: 'As a girl', title: template.titleGirls || template.title, message: template.messageGirls || template.message },
+    ];
+    return <Modal size="xwide" eyebrow="Preview · sample member Riya" title={template.title} onClose={onClose}>
+        <div className="mt-5 grid gap-6 md:grid-cols-3">{versions.map((version) => <NotificationPreview key={version.caption} caption={version.caption} title={fill(version.title)} message={fill(version.message)} imageUrl={template.imageUrl} deepLink={template.deepLink} />)}</div>
+        <div className="admin-dialog__actions mt-6 border-t border-slate-100 pt-4"><button type="button" onClick={onClose} className={secondaryButton}>Close</button></div>
+    </Modal>;
+}
+
+export default function NotificationTemplates({ templates, filters, analytics, automaticTemplates, campaignTemplates, campaigns, options, canManageAutomatic }: Props) {
+    const [tab, setTab] = useState<Tab>('templates');
     const [search, setSearch] = useState(filters.search ?? '');
-    const [from, setFrom] = useState(filters.from ?? '');
-    const [to, setTo] = useState(filters.to ?? '');
-    const [editing, setEditing] = useState<number | null>(null);
-    const form = useForm({ title: '', message: '', reason: '' });
-    const campaignDialog = useRef<HTMLDialogElement>(null);
-    const cancelDialog = useRef<HTMLDialogElement>(null);
-    const [campaignSearch, setCampaignSearch] = useState('');
-    const [recipients, setRecipients] = useState<Recipient[]>([]);
-    const [selectedRecipient, setSelectedRecipient] = useState<Recipient | null>(null);
-    const [recipientCount, setRecipientCount] = useState<number | null>(null);
-    const [cancelId, setCancelId] = useState<number | null>(null);
-    const campaignForm = useForm({ template_id: '', audience_type: 'all', profile_type: '', target_user_id: '', schedule_type: 'immediate', scheduled_at: '', starts_on: '', ends_on: '', daily_send_time: '09:00', reason: '' });
-    const cancelForm = useForm({ reason: '' });
-    // Every send, cancel and save asks for confirmation first; nothing is sent until the administrator confirms.
-    const [confirming, setConfirming] = useState<null | 'template' | 'campaign' | 'cancel'>(null);
-    // Escape inside the confirmation must not also close the dialog underneath it.
-    const confirmGuard = useRef(false);
-    const openConfirm = (next: NonNullable<typeof confirming>) => { confirmGuard.current = true; setConfirming(next); };
-    const closeConfirm = () => { setConfirming(null); window.setTimeout(() => { confirmGuard.current = false; }, 0); };
-    const keepOpenWhileConfirming = (event: SyntheticEvent) => { if (confirmGuard.current) event.preventDefault(); };
-    const reasonText = (value: string) => value.trim() ? ` Reason: “${value.trim()}”` : '';
+    const [editing, setEditing] = useState<TemplateRow | 'new' | null>(null);
+    const [sending, setSending] = useState<{ templateId: number | null } | null>(null);
+    const [previewing, setPreviewing] = useState<TemplateRow | null>(null);
+    const [action, setAction] = useState<RowAction | null>(null);
+    const [processing, setProcessing] = useState(false);
+    const [actionError, setActionError] = useState('');
 
-    useEffect(() => {
-        if (campaignForm.data.audience_type !== 'individual' || campaignSearch.trim().length < 2) { setRecipients([]); return; }
-        const timer = window.setTimeout(() => fetch(`/admin/notification-campaigns/recipients?search=${encodeURIComponent(campaignSearch.trim())}`, { headers: { Accept: 'application/json' }, credentials: 'same-origin' }).then((response) => response.ok ? response.json() : Promise.reject()).then((payload: { data: Recipient[] }) => setRecipients(payload.data)).catch(() => setRecipients([])), 250);
-        return () => window.clearTimeout(timer);
-    }, [campaignSearch, campaignForm.data.audience_type]);
-    useEffect(() => {
-        if (campaignForm.data.audience_type === 'individual' && !campaignForm.data.target_user_id) { setRecipientCount(0); return; }
-        if (campaignForm.data.audience_type === 'profile_type' && !campaignForm.data.profile_type) { setRecipientCount(0); return; }
-        const params = new URLSearchParams({ audience_type: campaignForm.data.audience_type, profile_type: campaignForm.data.profile_type, target_user_id: campaignForm.data.target_user_id });
-        fetch(`/admin/notification-campaigns/recipient-count?${params}`, { headers: { Accept: 'application/json' }, credentials: 'same-origin' }).then((response) => response.ok ? response.json() : Promise.reject()).then((payload: { count: number }) => setRecipientCount(payload.count)).catch(() => setRecipientCount(null));
-    }, [campaignForm.data.audience_type, campaignForm.data.profile_type, campaignForm.data.target_user_id]);
-
-    const applyFilters = (event?: FormEvent) => {
-        event?.preventDefault();
-        router.get('/admin/notification-templates', { search: search.trim(), from, to, per_page: filters.per_page ?? '10', sort: filters.sort, direction: filters.direction }, { preserveState: true, preserveScroll: true, replace: true });
+    const query = (next: Record<string, string>) => {
+        const merged = { search: search.trim(), category: filters.category, purpose: filters.purpose, enabled: filters.enabled, per_page: filters.per_page, ...next };
+        router.get('/admin/notification-templates', Object.fromEntries(Object.entries(merged).filter(([, value]) => value)), { preserveState: true, preserveScroll: true, replace: true });
     };
-    const clearFilters = () => router.get('/admin/notification-templates', {}, { replace: true });
-    const openCampaign = () => { campaignForm.reset(); campaignForm.clearErrors(); setCampaignSearch(''); setRecipients([]); setSelectedRecipient(null); setRecipientCount(analytics.eligibleRecipients); campaignDialog.current?.showModal(); };
-    const scheduleCampaign = (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); openConfirm('campaign'); };
-    const sendCampaign = () => campaignForm.post('/admin/notification-campaigns', { preserveScroll: true, onSuccess: () => { closeConfirm(); campaignDialog.current?.close(); }, onError: () => closeConfirm() });
-    const cancelCampaign = (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); if (!cancelId) return; openConfirm('cancel'); };
-    const sendCancel = () => { if (!cancelId) return; cancelForm.patch(`/admin/notification-campaigns/${cancelId}/cancel`, { preserveScroll: true, onSuccess: () => { closeConfirm(); cancelDialog.current?.close(); setCancelId(null); cancelForm.reset(); }, onError: () => closeConfirm() }); };
-    const campaignTemplateTitle = campaignTemplates.find((item) => String(item.id) === campaignForm.data.template_id)?.title ?? 'selected template';
-    const campaignAudienceText = (() => {
-        const { audience_type: audience, profile_type: profile } = campaignForm.data;
-        if (audience === 'individual') return selectedRecipient ? `${selectedRecipient.name} (#${selectedRecipient.id})` : 'one user';
-        const about = recipientCount === null ? '' : ` (about ${number(recipientCount)})`;
-        return audience === 'profile_type' ? `${profile || 'selected'} profiles${about}` : `all opted-in users${about}`;
-    })();
-    const campaignScheduleText = (() => {
-        const { schedule_type: type, scheduled_at: at, starts_on: start, ends_on: end, daily_send_time: time } = campaignForm.data;
-        if (type === 'once') return at ? `on ${at.replace('T', ' ')} UTC` : 'on a date you have not chosen yet';
-        if (type === 'daily') return `every day from ${start || 'a start date you have not chosen yet'} at ${time} UTC until cancelled`;
-        if (type === 'daily_range') return `every day from ${start || 'a start date you have not chosen yet'} to ${end || 'an end date you have not chosen yet'} at ${time} UTC`;
-        return 'right away';
-    })();
-    const sendsNow = campaignForm.data.schedule_type === 'immediate';
-    const cancelTitle = campaigns.find((campaign) => campaign.id === cancelId)?.title ?? `#${cancelId ?? ''}`;
-    const openCreate = () => {
-        setEditing(null);
-        form.setData({ title: '', message: '', reason: '' });
-        form.clearErrors();
-        dialog.current?.showModal();
+    const applySearch = (event: FormEvent) => { event.preventDefault(); query({ search: search.trim() }); };
+    const hasFilters = Boolean(filters.search || filters.category || filters.purpose || filters.enabled);
+
+    const runAction = (reason: string) => {
+        if (!action) return;
+        const { kind, template } = action;
+        const options = {
+            preserveScroll: true,
+            onStart: () => { setProcessing(true); setActionError(''); },
+            onSuccess: () => setAction(null),
+            onError: (errors: Record<string, string>) => setActionError(errors.reason ?? errors.template ?? Object.values(errors)[0] ?? 'The change could not be saved.'),
+            onFinish: () => setProcessing(false),
+        };
+        if (kind === 'toggle') router.patch(`/admin/notification-templates/${template.id}/toggle`, { reason }, options);
+        else if (kind === 'duplicate') router.post(`/admin/notification-templates/${template.id}/duplicate`, { reason }, options);
+        else router.delete(`/admin/notification-templates/${template.id}`, { ...options, data: { reason } });
     };
-    const openEdit = (template: Template) => {
-        setEditing(template.id);
-        form.setData({ title: template.title, message: template.message, reason: '' });
-        form.clearErrors();
-        dialog.current?.showModal();
-    };
-    const save = (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); openConfirm('template'); };
-    const sendTemplate = () => {
-        const options = { preserveScroll: true, onSuccess: () => { closeConfirm(); dialog.current?.close(); form.reset(); }, onError: () => closeConfirm() };
-        if (editing) form.patch(`/admin/notification-templates/${editing}`, options);
-        else form.post('/admin/notification-templates', options);
-    };
-    const sortUrl = (column: string) => {
-        const direction = filters.sort === column && filters.direction === 'asc' ? 'desc' : 'asc';
-        const params = new URLSearchParams({ ...filters, sort: column, direction });
-        return `/admin/notification-templates?${params.toString()}`;
-    };
+    const startAction = (kind: RowAction['kind'], template: TemplateRow) => { setActionError(''); setAction({ kind, template }); };
+    const actionText = action && ({
+        toggle: { title: action.template.enabled ? `Disable “${action.template.title}”?` : `Enable “${action.template.title}”?`, description: action.template.enabled ? 'It can no longer be picked for new campaigns. Campaigns already created keep their own copy.' : 'It can be picked for new campaigns again.', label: action.template.enabled ? 'Disable' : 'Enable', tone: action.template.enabled ? 'danger' : 'primary' },
+        duplicate: { title: `Duplicate “${action.template.title}”?`, description: 'The copy is created switched off. Nothing is sent.', label: 'Duplicate', tone: 'primary' },
+        delete: { title: `Delete “${action.template.title}”?`, description: 'The template is removed from the list. Campaigns already sent keep their copy of the text.', label: 'Delete template', tone: 'danger' },
+    } as const)[action.kind];
 
-    return <AdminLayout><Head title="Notification drafts" /><div className="space-y-6">
-        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end"><div><p className="text-sm font-medium text-[#705caa]">Customer communications</p><h1 className="mt-1 text-3xl font-semibold tracking-[-.035em] text-[#24134b]">Notification campaigns</h1><p className="mt-2 max-w-2xl text-sm text-slate-500">Create in-app campaigns for opted-in active users. Configure audience and delivery time.</p></div><div className="flex flex-wrap gap-2"><button type="button" onClick={openCampaign} className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-[#6c4dff] px-4 text-sm font-semibold text-white hover:bg-[#5438e5]"><Send className="size-4" />New campaign</button><button type="button" onClick={openCreate} className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-violet-200 bg-white px-4 text-sm font-semibold text-violet-800"><Plus className="size-4" />New draft</button></div></div>
+    return <AdminLayout><Head title="Campaigns & templates" /><div className="min-w-0 space-y-6">
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+            <div><p className="text-sm font-medium text-[#705caa]">Customer communications</p><h1 className="mt-1 text-3xl font-semibold tracking-[-.035em] text-[#24134b]">Campaigns &amp; templates</h1><p className="mt-2 max-w-2xl text-sm text-slate-500">Write reusable notifications and send them to a chosen audience, now or on a schedule. Each one is saved in the member's notification centre and sent as a push.</p></div>
+            <div className="flex flex-wrap gap-2"><button type="button" onClick={() => setSending({ templateId: null })} className={primaryButton}><Send aria-hidden="true" className="size-4" />Send campaign</button><button type="button" onClick={() => setEditing('new')} className={secondaryButton}><Plus aria-hidden="true" className="size-4" />New template</button></div>
+        </div>
 
-        <section aria-label="Notification metrics" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{[['Available drafts', analytics.draftTemplates], ['Eligible opted-in users', analytics.eligibleRecipients], ['Created in range', analytics.createdInRange], ['Updated in range', analytics.updatedInRange]].map(([label, value]) => <article key={String(label)} className="rounded-2xl border border-[#e9e5f5] bg-white p-4 shadow-sm"><p className="text-xs font-medium text-slate-500">{String(label)}</p><p className="mt-3 text-2xl font-semibold text-[#24134b]">{number(Number(value))}</p></article>)}</section>
+        <aside aria-label="Automatic notifications" className="flex flex-col gap-3 rounded-2xl border border-violet-100 bg-violet-50/60 p-4 sm:flex-row sm:items-center">
+            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-white text-violet-700"><Zap aria-hidden="true" className="size-5" /></span>
+            <div className="min-w-0 flex-1"><h2 className="text-sm font-semibold text-[#24134b]">Automatic notifications are managed separately</h2>
+                <p className="mt-0.5 text-xs text-slate-600">{analytics.automaticTemplates} system notifications ({automaticTemplates.map((item) => item.title).join(', ')}) are sent by real events such as a new message or a payment. Their switches and text are not part of campaigns, and they cannot be deleted. Campaigns never depend on them.</p></div>
+            {canManageAutomatic ? <Link href="/admin/notifications/automatic" className={`${secondaryButton} shrink-0`}>Open automatic notifications</Link> : <span className="text-xs text-slate-500">You do not have access to the automatic settings.</span>}
+        </aside>
 
-        <section className="overflow-hidden rounded-2xl border border-[#e9e5f5] bg-white shadow-sm"><div className="border-b border-slate-100 px-5 py-4"><h2 className="text-base font-semibold text-[#24134b]">Recent campaigns</h2><p className="mt-1 text-xs text-slate-500">Delivery is limited to active users who enabled in-app notifications.</p></div><div className="admin-table-scroll overflow-x-auto"><table className="w-full min-w-[850px] text-left"><thead className="bg-slate-50/70 text-[10px] font-bold uppercase tracking-[.12em] text-slate-400"><tr><th className="px-5 py-3">Campaign</th><th className="px-4 py-3">Audience</th><th className="px-4 py-3">Schedule</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Delivered</th><th className="px-5 py-3 text-right">Action</th></tr></thead><tbody className="divide-y divide-slate-100">{campaigns.map((campaign) => <tr key={campaign.id}><td className="px-5 py-4"><p className="text-sm font-semibold text-slate-800">{campaign.title}</p><p className="mt-1 text-[11px] text-slate-400">Campaign #{campaign.id}</p></td><td className="px-4 py-4 text-sm text-slate-600">{campaign.audienceType === 'all' ? 'All opted-in users' : campaign.audienceType === 'profile_type' ? `${campaign.profileType} profiles` : 'Individual user'}</td><td className="px-4 py-4 text-xs text-slate-600">{campaign.scheduleType === 'daily_range' ? `Daily · ${campaign.startsOn} – ${campaign.endsOn}` : campaign.scheduleType === 'daily' ? `Daily · from ${campaign.startsOn}` : campaign.scheduleType === 'once' ? date(campaign.scheduledAt) : 'Immediate'}</td><td className="px-4 py-4"><span className="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold capitalize text-slate-700">{campaign.status}</span></td><td className="px-4 py-4 text-sm text-slate-600">{number(campaign.deliveredCount)}</td><td className="px-5 py-4 text-right">{['scheduled', 'queued'].includes(campaign.status) && <button type="button" onClick={() => { setCancelId(campaign.id); cancelForm.reset(); cancelDialog.current?.showModal(); }} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-50">Cancel</button>}</td></tr>)}{campaigns.length === 0 && <tr><td colSpan={6} className="px-5 py-10 text-center text-sm text-slate-400">No campaigns yet.</td></tr>}</tbody></table></div></section>
+        <section aria-label="Notification metrics" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{([['Campaign templates', analytics.draftTemplates], ['Eligible members now', analytics.eligibleRecipients], ['Templates created (14 days)', analytics.createdInRange], ['Templates updated (14 days)', analytics.updatedInRange]] as const).map(([label, value]) => <article key={label} className="rounded-2xl border border-[#e9e5f5] bg-white p-4 shadow-sm"><p className="text-xs font-medium text-slate-500">{label}</p><p className="mt-3 text-2xl font-semibold text-[#24134b]">{number(value)}</p></article>)}</section>
 
-        <section className="overflow-hidden rounded-2xl border border-[#e9e5f5] bg-white shadow-sm admin-table-panel"><form noValidate onSubmit={applyFilters} className="admin-table-toolbar flex flex-wrap items-end gap-3 border-b border-slate-100 p-4">
-            <label className="grid gap-1.5 text-[11px] font-semibold text-slate-500"><span>Search</span><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search" className="h-11 rounded-xl border border-[#e9e5f5] bg-white px-3 text-[13px] font-medium text-[#3b3156] shadow-sm placeholder:text-slate-400 focus-visible:outline-violet-300" /></label><label className="grid gap-1.5 text-[11px] font-semibold text-slate-500">From<AdminDatePicker ariaLabel="From date" value={from} max={to || undefined} onChange={setFrom} /></label>
-            <label className="grid gap-1.5 text-[11px] font-semibold text-slate-500">Created to<AdminDatePicker ariaLabel="Created to" value={to} min={from || undefined} max={new Date().toISOString().slice(0, 10)} onChange={setTo} /></label>
-            
-            <div className="admin-table-toolbar-actions"><button type="submit" className="h-10 rounded-xl bg-[#6c4dff] px-4 text-sm font-semibold text-white">Apply</button><button type="button" onClick={clearFilters} className="h-10 rounded-xl border border-slate-200 px-4 text-sm font-semibold text-slate-600">Clear</button></div>
-        </form>
-        <div role="region" aria-label="Notification drafts table. Scroll horizontally to view all columns." tabIndex={0} className="admin-table-scroll overflow-x-auto"><table className="w-full min-w-[720px] text-left"><thead className="bg-slate-50/70 text-[10px] font-bold uppercase tracking-[.12em] text-slate-400"><tr><th className="px-5 py-3"><Link href={sortUrl('title')} preserveScroll className="inline-flex min-h-9 items-center rounded-md hover:text-violet-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-500">Template</Link></th><th className="px-4 py-3">Message preview</th><th className="px-4 py-3">Channel</th><th className="px-4 py-3"><Link href={sortUrl('updated_at')} preserveScroll className="inline-flex min-h-9 items-center rounded-md hover:text-violet-800 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-500">Updated</Link></th><th className="px-5 py-3 text-right">Actions</th></tr></thead><tbody className="divide-y divide-slate-100">{templates.data.map((template) => <tr key={template.id} className="hover:bg-violet-50/35"><td className="px-5 py-4"><p className="text-sm font-semibold text-slate-800">{template.title}</p><p className="mt-1 text-[11px] text-slate-400">Draft · #{template.id}</p></td><td className="max-w-[420px] px-4 py-4"><p className="line-clamp-2 whitespace-pre-wrap text-sm text-slate-600">{template.message}</p></td><td className="px-4 py-4"><span className="rounded-full bg-violet-50 px-2.5 py-1 text-[11px] font-semibold text-violet-800">In app</span></td><td className="px-4 py-4 text-sm text-slate-500">{date(template.updatedAt)}</td><td className="px-5 py-4 text-right"><div className="inline-flex items-center gap-1"><button type="button" onClick={() => openEdit(template)} aria-label={`Edit ${template.title}`} title="Edit draft" className="admin-table-action"><Pencil aria-hidden="true" className="size-4" /></button></div></td></tr>)}{templates.data.length === 0 && <tr><td colSpan={5} className="px-6 py-14 text-center"><span className="mx-auto grid size-11 place-items-center rounded-2xl bg-violet-50 text-violet-600"><BellRing className="size-5" /></span><p className="mt-3 text-sm font-semibold text-slate-700">No notification drafts found</p><p className="mt-1 text-xs text-slate-400">No demo notifications are stored as real templates. Add approved copy to start a draft library.</p></td></tr>}</tbody></table></div>
-        <AdminTablePagination pagination={templates} /></section>
+        <div role="tablist" aria-label="Campaigns and templates" className="inline-flex gap-1 rounded-xl bg-slate-100 p-1">
+            {([['templates', 'Campaign templates'], ['campaigns', 'Campaign history']] as const).map(([id, label]) => <button key={id} type="button" role="tab" id={`tab-${id}`} aria-selected={tab === id} aria-controls={`panel-${id}`} onClick={() => setTab(id)} className={`h-10 rounded-lg px-4 text-sm font-semibold ${tab === id ? 'bg-white text-violet-800 shadow-sm' : 'text-slate-500 hover:text-slate-800'}`}>{label}</button>)}
+        </div>
 
-        <div className="flex items-start gap-3 rounded-xl border border-violet-100 bg-violet-50/60 px-4 py-3 text-xs leading-5 text-violet-900/70"><CalendarDays className="mt-0.5 size-4 shrink-0 text-violet-600" /><p>Campaigns create in-app inbox messages only. Push notifications require a separately configured provider. Run the Laravel scheduler and queue worker for scheduled delivery.</p></div>
+        {tab === 'campaigns' ? <div id="panel-campaigns" role="tabpanel" aria-labelledby="tab-campaigns"><CampaignHistory initial={campaigns} refreshKey={campaigns} /></div> : <section id="panel-templates" role="tabpanel" aria-labelledby="tab-templates" className="overflow-hidden rounded-2xl border border-[#e9e5f5] bg-white shadow-sm admin-table-panel">
+            <form noValidate onSubmit={applySearch} className="admin-table-toolbar flex flex-wrap items-end gap-3 border-b border-slate-100 p-4">
+                <label className="grid gap-1.5 text-[11px] font-semibold text-slate-500">Search<span className="relative"><Search aria-hidden="true" className="pointer-events-none absolute left-3 top-3.5 size-4 text-slate-400" /><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Title or message" className={`${inputClass} w-56 pl-9`} /></span></label>
+                <label className="grid gap-1.5 text-[11px] font-semibold text-slate-500">Category<select value={filters.category ?? ''} onChange={(event) => query({ category: event.target.value })} className={`${inputClass} w-40`}><option value="">All</option>{options.categories.map((item) => <option key={item} value={item}>{titleCase(item)}</option>)}</select></label>
+                <label className="grid gap-1.5 text-[11px] font-semibold text-slate-500">Purpose<select value={filters.purpose ?? ''} onChange={(event) => query({ purpose: event.target.value })} className={`${inputClass} w-40`}><option value="">All</option>{options.purposes.map((item) => <option key={item} value={item}>{titleCase(item)}</option>)}</select></label>
+                <label className="grid gap-1.5 text-[11px] font-semibold text-slate-500">Status<select value={filters.enabled ?? ''} onChange={(event) => query({ enabled: event.target.value })} className={`${inputClass} w-36`}><option value="">All</option><option value="1">Enabled</option><option value="0">Disabled</option></select></label>
+                <div className="admin-table-toolbar-actions"><button type="submit" className={primaryButton}>Search</button>{hasFilters && <button type="button" onClick={() => { setSearch(''); router.get('/admin/notification-templates', {}, { replace: true }); }} className={secondaryButton}>Clear</button>}</div>
+            </form>
+            <div role="region" aria-label="Campaign templates table. Scroll horizontally to view all columns." tabIndex={0} className="admin-table-scroll overflow-x-auto">
+                <table className="w-full min-w-[960px] text-left"><thead className="bg-slate-50/70 text-[10px] font-bold uppercase tracking-[.12em] text-slate-400"><tr><th scope="col" className="px-5 py-3">Template</th><th scope="col" className="px-4 py-3">Message</th><th scope="col" className="px-4 py-3">Purpose</th><th scope="col" className="px-4 py-3">Enabled</th><th scope="col" className="px-4 py-3">Delivery</th><th scope="col" className="px-5 py-3 text-right">Actions</th></tr></thead>
+                    <tbody className="divide-y divide-slate-100">{templates.data.map((template) => <tr key={template.id} className="align-top hover:bg-violet-50/35">
+                        <td className="px-5 py-4"><p className="text-sm font-semibold text-slate-800">{template.title}</p><p className="mt-1 text-[11px] text-slate-400">{titleCase(template.category)} · #{template.id} · {stamp(template.updatedAt)}</p>{(template.titleBoys || template.titleGirls) && <p className="mt-1"><Badge tone="violet">Boys/girls versions</Badge></p>}</td>
+                        <td className="max-w-[360px] px-4 py-4"><p className="line-clamp-2 whitespace-pre-wrap text-sm text-slate-600">{template.message}</p></td>
+                        <td className="px-4 py-4"><Badge tone={template.purpose === 'promotional' ? 'amber' : 'green'}>{titleCase(template.purpose)}</Badge></td>
+                        <td className="px-4 py-3"><Toggle checked={template.enabled} label={`${template.enabled ? 'Disable' : 'Enable'} ${template.title}`} onChange={() => startAction('toggle', template)} /></td>
+                        <td className="px-4 py-4 text-xs text-slate-600"><span className="block">{number(template.stats.stored)} stored</span><span className="block">{number(template.stats.accepted)} accepted by FCM · {number(template.stats.failed)} failed</span><span className="block">{number(template.stats.opened)} opened · {number(template.stats.clicked)} clicked</span></td>
+                        <td className="px-5 py-3 text-right"><div className="inline-flex items-center gap-1">
+                            <button type="button" disabled={!template.enabled} onClick={() => setSending({ templateId: template.id })} aria-label={`Send ${template.title} as a campaign`} title={template.enabled ? 'Send as a campaign' : 'Enable the template to send it'} className="admin-table-action disabled:opacity-40"><Send aria-hidden="true" className="size-4" /></button>
+                            <button type="button" onClick={() => setPreviewing(template)} aria-label={`Preview ${template.title}`} title="Preview" className="admin-table-action"><Eye aria-hidden="true" className="size-4" /></button>
+                            <button type="button" onClick={() => setEditing(template)} aria-label={`Edit ${template.title}`} title="Edit" className="admin-table-action"><Pencil aria-hidden="true" className="size-4" /></button>
+                            <button type="button" onClick={() => startAction('duplicate', template)} aria-label={`Duplicate ${template.title}`} title="Duplicate" className="admin-table-action"><Copy aria-hidden="true" className="size-4" /></button>
+                            {template.deletable && <button type="button" onClick={() => startAction('delete', template)} aria-label={`Delete ${template.title}`} title="Delete" className="admin-table-action text-rose-600"><Trash2 aria-hidden="true" className="size-4" /></button>}
+                        </div></td></tr>)}
+                        {templates.data.length === 0 && <tr><td colSpan={6} className="px-6 py-14 text-center"><span className="mx-auto grid size-11 place-items-center rounded-2xl bg-violet-50 text-violet-600"><BellRing aria-hidden="true" className="size-5" /></span><p className="mt-3 text-sm font-semibold text-slate-700">{hasFilters ? 'No templates match these filters' : 'No campaign templates yet'}</p><p className="mt-1 text-xs text-slate-400">{hasFilters ? 'Change or clear the filters.' : 'Run the notification template seeder or create one with New template.'}</p></td></tr>}
+                    </tbody></table></div>
+            <AdminTablePagination pagination={templates} />
+        </section>}
     </div>
 
-    <dialog ref={dialog} onCancel={keepOpenWhileConfirming} onClose={() => form.clearErrors()} aria-labelledby="template-dialog-title" className="admin-dialog admin-dialog--medium"><form noValidate onSubmit={save} className="admin-dialog__content"><div className="flex items-start justify-between"><div><p className="text-xs font-bold uppercase tracking-wider text-violet-700">In-app · template</p><h2 id="template-dialog-title" className="mt-1 text-xl font-semibold text-[#24134b]">{editing ? 'Edit notification draft' : 'Create notification draft'}</h2></div><button type="button" aria-label="Close" onClick={() => dialog.current?.close()} className="rounded-lg p-2 text-slate-400 hover:bg-slate-100"><X className="size-4" /></button></div>
-        <div className="mt-5 space-y-4"><label className="grid gap-1.5 text-xs font-semibold text-slate-600">Title<input minLength={2} maxLength={160} aria-invalid={Boolean(form.errors.title)} value={form.data.title} onChange={(event) => form.setData('title', event.target.value)} className="h-11 rounded-lg border border-slate-200 px-3 text-sm font-normal outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-100" />{form.errors.title && <small role="alert" className="text-rose-700">{form.errors.title}</small>}</label><label className="grid gap-1.5 text-xs font-semibold text-slate-600">Message<textarea minLength={2} maxLength={1000} rows={5} aria-invalid={Boolean(form.errors.message)} value={form.data.message} onChange={(event) => form.setData('message', event.target.value)} className="resize-y rounded-lg border border-slate-200 px-3 py-2 text-sm font-normal outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-100" />{form.errors.message && <small role="alert" className="text-rose-700">{form.errors.message}</small>}</label><label className="grid gap-1.5 text-xs font-semibold text-slate-600">Reason for change <span className="font-normal text-rose-600">Required · 10–1000 characters</span><textarea minLength={10} maxLength={1000} rows={3} aria-invalid={Boolean(form.errors.reason)} value={form.data.reason} onChange={(event) => form.setData('reason', event.target.value)} className="resize-y rounded-lg border border-slate-200 px-3 py-2 text-sm font-normal outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-100" placeholder="Why is this template being added or changed?" />{form.errors.reason && <small role="alert" className="text-rose-700">{form.errors.reason}</small>}</label></div>
-        <div className="mt-5 flex flex-col-reverse justify-between gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-center"><p className="text-xs text-slate-400">Saving stores reusable copy only.</p><div className="admin-dialog__actions"><button type="button" onClick={() => dialog.current?.close()} className="h-10 rounded-lg border border-slate-200 px-4 text-sm font-semibold text-slate-600">Cancel</button><button disabled={form.processing} className="h-10 rounded-lg bg-[#6c4dff] px-4 text-sm font-semibold text-white disabled:opacity-60">{form.processing ? 'Saving…' : 'Save draft'}</button></div></div>
-    </form>
-    {confirming === 'template' && <AdminConfirmDialog title={editing ? `Update draft “${form.data.title.trim()}”?` : `Create draft “${form.data.title.trim()}”?`} description={`Saves reusable copy only, nothing is sent. Message: “${form.data.message.trim().length > 80 ? `${form.data.message.trim().slice(0, 80)}…` : form.data.message.trim()}”.${reasonText(form.data.reason)}`} confirmLabel={editing ? 'Update draft' : 'Create draft'} tone="primary" processing={form.processing} onConfirm={sendTemplate} onCancel={closeConfirm} />}
-    </dialog>
-    <dialog ref={campaignDialog} onCancel={keepOpenWhileConfirming} aria-labelledby="campaign-dialog-title" className="admin-dialog admin-dialog--wide"><form noValidate onSubmit={scheduleCampaign} className="admin-dialog__content"><div className="flex items-start justify-between"><div><p className="text-xs font-bold uppercase tracking-wider text-violet-700">In-app delivery · UTC</p><h2 id="campaign-dialog-title" className="mt-1 text-xl font-semibold text-[#24134b]">Create campaign</h2></div><button type="button" aria-label="Close" onClick={() => campaignDialog.current?.close()} className="rounded-lg p-2 text-slate-400 hover:bg-slate-100"><X className="size-4" /></button></div><div className="mt-5 grid gap-4 sm:grid-cols-2"><label className="grid gap-1.5 text-xs font-semibold text-slate-600">Notification template<select value={campaignForm.data.template_id} onChange={(e) => campaignForm.setData('template_id', e.target.value)} className="h-11 rounded-lg border border-slate-200 px-3 text-sm"><option value="">Choose a template</option>{campaignTemplates.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}</select>{campaignForm.errors.template_id && <small role="alert" className="text-rose-700">{campaignForm.errors.template_id}</small>}</label><label className="grid gap-1.5 text-xs font-semibold text-slate-600">Audience<select value={campaignForm.data.audience_type} onChange={(e) => campaignForm.setData({ ...campaignForm.data, audience_type: e.target.value, target_user_id: '' })} className="h-11 rounded-lg border border-slate-200 px-3 text-sm"><option value="all">All opted-in users</option><option value="profile_type">Profile type</option><option value="individual">One user</option></select></label>{campaignForm.data.audience_type === 'profile_type' && <label className="grid gap-1.5 text-xs font-semibold text-slate-600">Profile type<select value={campaignForm.data.profile_type} onChange={(e) => campaignForm.setData('profile_type', e.target.value)} className="h-11 rounded-lg border border-slate-200 px-3 text-sm"><option value="">Choose type</option><option value="boy">Boy</option><option value="girl">Girl</option></select></label>}{campaignForm.data.audience_type === 'individual' && <div className="relative grid gap-1.5 text-xs font-semibold text-slate-600 sm:col-span-2"><label htmlFor="campaign-user-search">Search opted-in user</label><div className="relative"><Search className="absolute left-3 top-3 size-4 text-slate-400" /><input id="campaign-user-search" value={campaignSearch} onChange={(e) => setCampaignSearch(e.target.value)} placeholder="Type at least 2 characters" className="h-11 w-full rounded-lg border border-slate-200 pl-9 pr-3 text-sm" /></div>{selectedRecipient && <div className="flex items-center justify-between gap-3 rounded-lg border border-violet-200 bg-violet-50 px-3 py-2"><span className="min-w-0 text-xs text-violet-950"><strong className="block truncate">{selectedRecipient.name}</strong><span className="block truncate text-violet-800">{selectedRecipient.email} · #{selectedRecipient.id}</span></span><button type="button" onClick={() => { campaignForm.setData('target_user_id', ''); setSelectedRecipient(null); setCampaignSearch(''); }} className="shrink-0 text-xs font-semibold text-violet-800 underline">Change</button></div>}{recipients.length > 0 && <div className="max-h-40 overflow-y-auto rounded-lg border border-slate-200">{recipients.map((recipient) => <button key={recipient.id} type="button" onClick={() => { campaignForm.setData('target_user_id', String(recipient.id)); setSelectedRecipient(recipient); setRecipients([]); }} className="block w-full border-b border-slate-100 px-3 py-2 text-left hover:bg-violet-50"><span className="block text-sm">{recipient.name} · #{recipient.id}</span><span className="text-xs text-slate-500">{recipient.email} · {recipient.profile_type ?? 'No profile type'}</span></button>)}</div>}{campaignForm.errors.target_user_id && <small role="alert" className="text-rose-700">{campaignForm.errors.target_user_id}</small>}</div>}<label className="grid gap-1.5 text-xs font-semibold text-slate-600">Delivery<select value={campaignForm.data.schedule_type} onChange={(e) => campaignForm.setData('schedule_type', e.target.value)} className="h-11 rounded-lg border border-slate-200 px-3 text-sm"><option value="immediate">Send immediately</option><option value="once">Schedule on one date</option><option value="daily">Every day until cancelled</option><option value="daily_range">Every day during a date range</option></select></label>{campaignForm.data.schedule_type === 'once' && <label className="grid gap-1.5 text-xs font-semibold text-slate-600">Date and time (UTC)<input type="datetime-local" value={campaignForm.data.scheduled_at} onChange={(e) => campaignForm.setData('scheduled_at', e.target.value)} className="h-11 rounded-lg border border-slate-200 px-3 text-sm" />{campaignForm.errors.scheduled_at && <small role="alert" className="text-rose-700">{campaignForm.errors.scheduled_at}</small>}</label>}{['daily', 'daily_range'].includes(campaignForm.data.schedule_type) && <><label className="grid gap-1.5 text-xs font-semibold text-slate-600">Start date (UTC)<input type="date" value={campaignForm.data.starts_on} onChange={(e) => campaignForm.setData('starts_on', e.target.value)} className="h-11 rounded-lg border border-slate-200 px-3 text-sm" /></label>{campaignForm.data.schedule_type === 'daily_range' && <label className="grid gap-1.5 text-xs font-semibold text-slate-600">End date (UTC)<input type="date" value={campaignForm.data.ends_on} onChange={(e) => campaignForm.setData('ends_on', e.target.value)} className="h-11 rounded-lg border border-slate-200 px-3 text-sm" />{campaignForm.errors.ends_on && <small role="alert" className="text-rose-700">{campaignForm.errors.ends_on}</small>}</label>}<label className="grid gap-1.5 text-xs font-semibold text-slate-600">Send time (UTC)<input type="time" value={campaignForm.data.daily_send_time} onChange={(e) => campaignForm.setData('daily_send_time', e.target.value)} className="h-11 rounded-lg border border-slate-200 px-3 text-sm" /></label></> }<label className="grid gap-1.5 text-xs font-semibold text-slate-600 sm:col-span-2">Reason for sending · required<input value={campaignForm.data.reason} onChange={(e) => campaignForm.setData('reason', e.target.value)} maxLength={1000} className="h-11 rounded-lg border border-slate-200 px-3 text-sm" placeholder="Purpose and approval basis (10–1000 characters)" />{campaignForm.errors.reason && <small role="alert" className="text-rose-700">{campaignForm.errors.reason}</small>}</label></div><div className="mt-4 flex items-center gap-2 rounded-lg bg-violet-50 px-3 py-2 text-sm text-violet-900"><Users className="size-4" /><span>Estimated eligible recipients: {recipientCount === null ? '—' : number(recipientCount)}</span><Clock3 className="ml-auto size-4" /><span>In-app inbox</span></div>{campaignForm.errors.audience_type && <p role="alert" className="mt-2 text-xs text-rose-700">{campaignForm.errors.audience_type}</p>}{campaignForm.errors.profile_type && <p role="alert" className="mt-2 text-xs text-rose-700">{campaignForm.errors.profile_type}</p>}{campaignForm.errors.starts_on && <p role="alert" className="mt-2 text-xs text-rose-700">{campaignForm.errors.starts_on}</p>}{campaignForm.errors.daily_send_time && <p role="alert" className="mt-2 text-xs text-rose-700">{campaignForm.errors.daily_send_time}</p>}<div className="mt-5 flex justify-end gap-2 border-t border-slate-100 pt-4"><button type="button" onClick={() => campaignDialog.current?.close()} className="h-10 rounded-lg border border-slate-200 px-4 text-sm font-semibold text-slate-600">Close</button><button disabled={campaignForm.processing} className="h-10 rounded-lg bg-[#6c4dff] px-4 text-sm font-semibold text-white disabled:opacity-60">{campaignForm.processing ? 'Scheduling…' : 'Confirm campaign'}</button></div></form>
-    {confirming === 'campaign' && <AdminConfirmDialog title={sendsNow ? `Send campaign “${campaignTemplateTitle}”?` : `Schedule campaign “${campaignTemplateTitle}”?`} description={`Sends the in-app message to ${campaignAudienceText} ${campaignScheduleText}.${sendsNow ? ' Messages that have been sent cannot be recalled.' : ''}${reasonText(campaignForm.data.reason)}`} confirmLabel={sendsNow ? 'Send campaign' : 'Schedule campaign'} tone={sendsNow ? 'danger' : 'primary'} processing={campaignForm.processing} onConfirm={sendCampaign} onCancel={closeConfirm} />}
-    </dialog>
-    <dialog ref={cancelDialog} onCancel={keepOpenWhileConfirming} aria-labelledby="cancel-campaign-title" className="admin-dialog admin-dialog--medium"><form noValidate onSubmit={cancelCampaign} className="admin-dialog__content"><h2 id="cancel-campaign-title" className="text-lg font-semibold text-[#24134b]">Cancel scheduled campaign?</h2><label className="mt-4 grid gap-1.5 text-xs font-semibold text-slate-600">Reason · required<textarea rows={3} value={cancelForm.data.reason} onChange={(e) => cancelForm.setData('reason', e.target.value)} className="rounded-lg border border-slate-200 p-3 text-sm" />{cancelForm.errors.reason && <small role="alert" className="text-rose-700">{cancelForm.errors.reason}</small>}</label><div className="admin-dialog__actions mt-5"><button type="button" onClick={() => cancelDialog.current?.close()} className="h-10 rounded-lg border border-slate-200 px-4 text-sm font-semibold text-slate-600">Keep campaign</button><button disabled={cancelForm.processing} className="h-10 rounded-lg bg-rose-700 px-4 text-sm font-semibold text-white">Cancel campaign</button></div></form>
-    {confirming === 'cancel' && <AdminConfirmDialog title={`Cancel campaign “${cancelTitle}”?`} description={`Deliveries that have not been sent yet will be stopped.${reasonText(cancelForm.data.reason)}`} confirmLabel="Cancel campaign" tone="danger" processing={cancelForm.processing} onConfirm={sendCancel} onCancel={closeConfirm} />}
-    </dialog>
+    {editing !== null && <TemplateDialog template={editing === 'new' ? null : editing} mode="campaign" options={options} onClose={() => setEditing(null)} />}
+    {sending && <CampaignDialog templates={campaignTemplates} options={options} initialTemplateId={sending.templateId} onClose={() => setSending(null)} />}
+    {previewing && <TemplatePreviewModal template={previewing} onClose={() => setPreviewing(null)} />}
+    {action && actionText && <ReasonDialog title={actionText.title} description={actionText.description} confirmLabel={actionText.label} tone={actionText.tone} processing={processing} error={actionError} onConfirm={runAction} onCancel={() => { if (!processing) setAction(null); }} />}
     </AdminLayout>;
 }

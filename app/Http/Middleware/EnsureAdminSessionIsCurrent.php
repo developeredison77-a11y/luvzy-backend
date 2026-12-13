@@ -27,7 +27,8 @@ final class EnsureAdminSessionIsCurrent
             }
         }
 
-        if (! self::sessionIsCurrent($request, $guard->user())) {
+        // A deactivated administrator keeps no session, not even for the security and MFA pages.
+        if (! $guard->user()->is_active || ! self::sessionIsCurrent($request, $guard->user())) {
             $guard->logoutCurrentDevice();
             $request->session()->invalidate();
             $request->session()->regenerateToken();

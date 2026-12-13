@@ -491,9 +491,9 @@ return [
             'b01' => 'Camera and microphone: requested when you use video, voice or media-capture features.',
             'b02' => 'Photos or media: accessed when you select files to upload or grant the app relevant device permissions.',
             'b03' => 'Notifications: used for messages, interests, call alerts, and service information if you opt in.',
-            'b04' => 'Location: during website registration, the browser may ask to share your approximate position. We use it once, to suggest the nearest city for your profile, and we do not store, log or share the coordinates. Sharing location is optional.',
+            'b04' => 'Location: LUVZY does not access or collect your device location. Your profile city is the one you enter, and it starts as Kochi.',
             'b05' => 'Contacts: access would be requested only if a contacts-based feature is offered and you choose to use it.',
-            'p01' => 'You can adjust location permission in your browser settings. Registration can continue without location: your city then starts as Kochi, and you can change it at any time. Other device permissions can be changed in operating-system settings. Turning permissions off may limit features that need them.',
+            'p01' => 'Your city starts as Kochi, and you can change it at any time. Other device permissions can be changed in operating-system settings. Turning permissions off may limit features that need them.',
         ],
         'cookies' => [
             'title' => 'Cookies, analytics and communications',
@@ -512,7 +512,7 @@ return [
         'choices' => [
             'title' => 'Your choices and consent',
             'b01' => 'Edit supported account or profile fields and adjust who can see information where controls exist.',
-            'b02' => 'Change camera, microphone, notification, photo and location permissions through your device settings.',
+            'b02' => 'Change camera, microphone, notification and photo permissions through your device settings.',
             'b03' => 'Block or report other members using the safety features available in the app.',
             'b04' => 'Withdraw optional permissions or marketing consent using available settings or by contacting the privacy team.',
             'b05' => 'Ask for access, correction, export, erasure or other actions when available under applicable law.',

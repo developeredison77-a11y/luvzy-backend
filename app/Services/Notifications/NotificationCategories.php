@@ -19,7 +19,7 @@ final class NotificationCategories
     public const TYPES = [
         'matches' => ['member_online', 'profile.like', 'profile.interest', 'profile.match'],
         'chats' => ['chat.message'],
-        'calls' => ['call.missed'],
+        'calls' => ['call.missed', 'call.rated'],
     ];
 
     public const SYSTEM = 'system';

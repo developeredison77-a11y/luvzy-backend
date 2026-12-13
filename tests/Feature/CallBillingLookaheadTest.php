@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Models\WalletAccount;
 use App\Models\WalletLedgerEntry;
 use App\Services\Admin\WalletLedgerService;
+use App\Services\Calls\CallBillingService;
 use App\Services\Calls\CallService;
 use App\Services\Wallet\EarningsHoldService;
 use App\Services\Wallet\MemberWalletService;
@@ -366,7 +367,7 @@ final class CallBillingLookaheadTest extends TestCase
 
     // ---------------------------------------------------------------- stale
 
-    public function test_a_stale_end_keeps_a_prepaid_minute_that_had_started_when_staleness_was_detected(): void
+    public function test_a_stale_end_keeps_a_minute_when_only_the_caller_is_silent_and_the_host_keeps_beating(): void
     {
         config(['agora.heartbeat_stale' => 60]);
         [$boy, $girl, $call, $answered] = $this->ongoing();
@@ -384,8 +385,102 @@ final class CallBillingLookaheadTest extends TestCase
         $row = $call->fresh();
         $this->assertSame(CallSession::STATUS_ENDED, $row->status);
         $this->assertSame('connection_lost', $row->end_reason);
-        $this->assertTrue($row->ended_at->equalTo($answered->copy()->addSeconds(30)), 'ended_at shows the last sign of life');
-        $this->assertSame(2, $row->billed_minutes, 'minute 2 started before detection, so its media was delivered');
+        // ended_at is the latest sign of life of either side: the host's beat at +70 s (staleness is judged before the +100 s beat).
+        $this->assertTrue($row->ended_at->equalTo($answered->copy()->addSeconds(70)), 'ended_at is the latest sign of life');
+        // The host kept beating, so a caller who mutes heartbeats while media runs gets no refund (anti-abuse).
+        $this->assertSame(2, $row->billed_minutes, 'minute 2 started before the last sign of life of the host');
+        $this->assertSame(920, $this->coinBalance($boy));
+        $this->assertSame(480, $this->earningsBalance($girl));
+        $this->assertSame(0, $this->reversals($call));
+    }
+
+    public function test_a_stale_end_after_many_minutes_bills_exactly_the_minutes_started_by_the_last_heartbeat_and_is_idempotent(): void
+    {
+        config(['agora.heartbeat_stale' => 60]);
+        [$boy, $girl, $call, $answered] = $this->ongoing(1000);
+
+        // Keep both alive to +440 s, then one last heartbeat pair at +445.8 s: minute 9 is prepaid (lookahead) but starts at +480 s.
+        foreach ([20, 50, 80, 110, 140, 170, 200, 230, 260, 290, 320, 350, 380, 410, 440] as $seconds) {
+            $this->at($answered, $seconds);
+            $this->beat($boy, $call);
+            $this->beat($girl, $call);
+        }
+        $this->at($answered, 445, 800_000);
+        $this->beat($boy, $call);
+        $this->beat($girl, $call);
+        $this->assertSame(9, $call->fresh()->billed_minutes, 'minute 9 was prepaid by the lookahead');
+        $this->assertSame(1000 - 9 * 40, $this->coinBalance($boy));
+        $this->assertSame(9 * 240, $this->earningsBalance($girl));
+
+        // Both go silent; the sweeper detects it at +600 s.
+        $this->at($answered, 600);
+        $this->artisan('calls:sweep')->assertSuccessful();
+
+        $row = $call->fresh();
+        $this->assertSame('connection_lost', $row->end_reason);
+        $this->assertSame(445, $row->ended_at->timestamp - $answered->timestamp);
+        $this->assertSame((int) ceil(445.8 / 60), $row->billed_minutes, 'exactly the minutes started by the last heartbeat');
+        $this->assertSame(8, $row->billed_minutes);
+        $this->assertSame(1000 - 8 * 40, $this->coinBalance($boy));
+        $this->assertSame(8 * 240, $this->earningsBalance($girl), 'host earning of the reversed minute is clawed back');
+        $this->assertSame(320, $row->coins_charged);
+        $this->assertSame(1, $this->reversals($call));
+        $this->assertSame(1, WalletLedgerEntry::query()->where('idempotency_key', "call:{$call->id}:minute:9:reversal")->count());
+        $this->assertSame(1, WalletLedgerEntry::query()->where('idempotency_key', "call:{$call->id}:minute:9:earning:reversal")->count());
+
+        // Repeated settles change nothing.
+        $this->at($answered, 700);
+        $this->artisan('calls:sweep')->assertSuccessful();
+        app(CallBillingService::class)->settle($call->fresh());
+        app(CallBillingService::class)->reverseUnstartedMinutes(DB::transaction(fn () => app(CallBillingService::class)->lockParticipantsAndCall($call->id)), $answered->copy()->addSeconds(445));
+        $this->assertSame(1, $this->reversals($call));
+        $this->assertSame(1000 - 8 * 40, $this->coinBalance($boy));
+        $this->assertSame(8 * 240, $this->earningsBalance($girl));
+        $this->assertSame(8, $call->fresh()->billed_minutes);
+    }
+
+    public function test_a_stale_end_keeps_a_minute_when_only_the_host_is_silent_and_the_caller_keeps_beating(): void
+    {
+        config(['agora.heartbeat_stale' => 60]);
+        [$boy, $girl, $call, $answered] = $this->ongoing();
+        $this->at($answered, 30);
+        $this->beat($boy, $call);
+        $this->beat($girl, $call);
+        $this->assertSame(2, $call->fresh()->billed_minutes);
+
+        // The host's app goes silent (e.g. backgrounded); the caller keeps beating. Detected at +100 s.
+        $this->at($answered, 70);
+        $this->beat($boy, $call);
+        $this->at($answered, 100);
+        $this->beat($boy, $call);
+
+        $row = $call->fresh();
+        $this->assertSame('connection_lost', $row->end_reason);
+        $this->assertTrue($row->ended_at->equalTo($answered->copy()->addSeconds(70)));
+        $this->assertSame(2, $row->billed_minutes);
+        $this->assertSame(0, $this->reversals($call));
+        $this->assertSame(920, $this->coinBalance($boy));
+        $this->assertSame(480, $this->earningsBalance($girl), 'No clawback from the host');
+    }
+
+    public function test_a_trusted_leave_after_both_went_silent_bills_through_the_leave_time_not_the_last_heartbeat(): void
+    {
+        config(['agora.heartbeat_stale' => 60]);
+        [$boy, $girl, $call, $answered] = $this->ongoing();
+        $this->at($answered, 10);
+        $this->beat($boy, $call);
+        $this->beat($girl, $call);
+        $this->assertSame(1, $call->fresh()->billed_minutes);
+
+        // Silent for 90 s (stale), yet Agora says the caller left only at +100 s: minute 2 (from +60 s) was delivered.
+        $this->at($answered, 100);
+        app(CallService::class)->handleProviderLeave($call->channel_name, $boy->id, CallService::LEAVE_NORMAL, $answered->copy()->addSeconds(100));
+
+        $row = $call->fresh();
+        $this->assertSame(CallSession::STATUS_ENDED, $row->status);
+        $this->assertSame('hangup', $row->end_reason);
+        $this->assertSame(100, $row->ended_at->timestamp - $answered->timestamp);
+        $this->assertSame(2, $row->billed_minutes);
         $this->assertSame(920, $this->coinBalance($boy));
         $this->assertSame(480, $this->earningsBalance($girl));
         $this->assertSame(0, $this->reversals($call));

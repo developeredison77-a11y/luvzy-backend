@@ -69,6 +69,24 @@ final class GirlOnlineAlertsTest extends TestCase
         $this->assertSame(1203, DB::table('user_notifications')->where('type', GirlOnlineAlerts::TYPE)->distinct()->count('user_id'));
     }
 
+    public function test_boys_whose_verification_an_admin_removed_are_not_notified(): void
+    {
+        $girl = $this->member('girl', 'Meera Shah', 'offline');
+        $ok = $this->member('boy', 'Arjun');
+        $removed = $this->member('boy', 'Removed', verified: false);
+        DB::table('admin_audit_logs')->insert([
+            'action' => 'users.verification_changed', 'subject_type' => User::class, 'subject_id' => (string) $removed->id, 'result' => 'succeeded',
+            'before_values' => json_encode(['is_verified' => true]), 'after_values' => json_encode(['is_verified' => false]), 'created_at' => now(),
+        ]);
+        // Never verified and never touched by an admin: still a recipient.
+        $legacy = $this->member('boy', 'Legacy', verified: false);
+
+        $this->actingAs($girl)->patchJson('/api/v1/home/presence', ['online' => true])->assertOk();
+
+        $notified = DB::table('user_notifications')->where('type', GirlOnlineAlerts::TYPE)->pluck('user_id')->map(fn ($id): int => (int) $id)->sort()->values()->all();
+        $this->assertSame(collect([$ok->id, $legacy->id])->sort()->values()->all(), $notified);
+    }
+
     public function test_boys_who_switched_notifications_off_are_skipped(): void
     {
         $girl = $this->member('girl', 'Meera Shah', 'offline');

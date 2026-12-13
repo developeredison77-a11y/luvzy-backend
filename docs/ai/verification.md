@@ -1,3 +1,68 @@
+## Notification management (2026-12-12): how to verify
+
+Status: the commands below are the checks to run. This docs pass did not run them. Record real results in a new entry here when run.
+
+### Backend tests
+
+Run from `luvzy-backend`. Each filter or file targets one area:
+
+```sh
+php artisan test --compact --filter=NotificationTemplateSeederTest
+php artisan test --compact --filter=AutomaticNotificationPolicyTest
+php artisan test --compact --filter=AutomaticNotificationDispatcherTest
+php artisan test --compact --filter=NotificationPushTest
+php artisan test --compact --filter=CampaignDeliveryTest
+php artisan test --compact --filter=AutomaticTrigger
+php artisan test --compact --filter=AdminAutomaticNotificationTest
+php artisan test --compact --filter=CallPushTest
+php artisan test --compact --filter=MissedCallPresence
+```
+
+- `AutomaticTrigger` matches `AutomaticTriggerMessagePurchaseTest`, `AutomaticTriggerCallsTest` and `AutomaticTriggerAccountTest`.
+- `CallPushTest` and the `MissedCallPresence*` tests guard the call path that these changes must not regress.
+- Also run `vendor/bin/pint --test` on changed PHP files and `php artisan route:list --path=notification -v` to confirm the admin and member routes and their middleware.
+
+### Seeder
+
+```sh
+php artisan db:seed --class=NotificationTemplateSeeder --force
+```
+
+Expect 40 `notification_templates` rows (6 `automatic`, 34 `campaign`). Re-running must not change existing rows, including edited or soft-deleted ones. Writing to the dev database needs the user's approval first.
+
+### Real-device checklist (Android 13+ and older)
+
+Use a real Android device with Play Services, `FCM_ENABLED=true`, valid `FIREBASE_CREDENTIALS`, and the queue worker running with `--queue=push,default,push-bulk`.
+
+1. **Permission flow.** The explanation screen appears before the native prompt. Check each path:
+   - grant: the prompt is accepted and the app reports `notifications_permission = granted`;
+   - deny: the app keeps working, does not block registration, and does not re-prompt on every launch;
+   - permanent deny (deny twice, or "Don't ask again"): the app offers the app-settings route. Confirm it does not show the native prompt again.
+2. **Push states.** Send one `new_message` or a campaign push, then check the tray:
+   - foreground, background, and killed (swipe away) each show the notification with the right channel;
+   - the image push shows the image (https, jpg/png/webp);
+   - tapping the notification opens the deep link (for example `/chats/{id}`).
+3. **Incoming call with the app killed.** The call push still rings, and the call's `call.cancel` push still clears it. Turning off the admin Incoming Call switch must stop the ring push, but not the call itself.
+4. **Screenshots.** The app sets `FLAG_SECURE` on every build, so `adb exec-out screencap` returns a black image. Dump the view hierarchy instead:
+
+   ```sh
+   adb shell uiautomator dump /sdcard/window.xml
+   adb pull /sdcard/window.xml <LOCAL_DIR>/window.xml
+   ```
+
+5. **Status check.** After each push, confirm the `notification_deliveries` row reads `accepted` or `failed`, never `delivered`.
+
+### iOS: not verifiable here
+
+No Mac or Apple credentials are available. The repo has `PERMISSION_NOTIFICATIONS=1` in `ios/Podfile` only. Still required outside this repo:
+
+- upload an APNs key to Firebase;
+- enable the Push Notifications and Background Modes capabilities in Xcode;
+- handle iOS FCM messages (foreground presentation and tap handling);
+- test the permission prompt, delivery, and images on a device.
+
+Until these are done, iOS push is unverified and must not be reported as working.
+
 ## 2026-11-27 — AI translation draft batch
 
 - English source: 3,519 keys. `php artisan i18n:validate`: 180 files, 0 errors, 0 warnings after fixing Bengali literal 18 preservation. `php artisan i18n:sync --dry-run`: no DB updates. New 833 draft rows imported in local DB; draft counts match files for all 12 non-English languages. No runtime UI or linguistic quality verification in this batch.

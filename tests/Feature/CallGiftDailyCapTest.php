@@ -175,7 +175,7 @@ final class CallGiftDailyCapTest extends TestCase
 
         $view = $this->actingAs($girl)->getJson("/api/v1/calls/{$call->id}")->assertOk();
         $this->assertCapFieldsAbsent($view->getContent());
-        $this->assertSame(['can_request', 'min_coins', 'max_coins', 'packages', 'cooldown_until'], array_keys($view->json('data.call.gift_options')));
+        $this->assertSame(['can_request', 'min_coins', 'max_coins', 'packages', 'manual_max', 'cooldown_until'], array_keys($view->json('data.call.gift_options')));
 
         $below = $this->actingAs($girl)->postJson("/api/v1/calls/{$call->id}/gift-requests", ['coins' => 49])->assertStatus(422);
         $this->assertCapFieldsAbsent($below->getContent());

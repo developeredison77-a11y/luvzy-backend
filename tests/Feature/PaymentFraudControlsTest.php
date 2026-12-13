@@ -224,7 +224,7 @@ final class PaymentFraudControlsTest extends TestCase
 
         // Recent MFA: a reason is required, then the restriction is lifted and audited.
         $this->verifiedSession($finance, 30);
-        $this->post($url, ['reason' => 'short'])->assertSessionHasErrors('reason');
+        $this->post($url, ['reason' => ''])->assertSessionHasErrors('reason');
         $this->assertNull($restriction->fresh()->lifted_at);
         $this->post($url, ['reason' => $reason])->assertSessionHasNoErrors();
         $lifted = $restriction->fresh();

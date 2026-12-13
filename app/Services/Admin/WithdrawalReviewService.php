@@ -5,14 +5,17 @@ declare(strict_types=1);
 namespace App\Services\Admin;
 
 use App\Models\AdminUser;
+use App\Models\HostPayoutAccount;
 use App\Models\User;
 use App\Models\WalletAccount;
 use App\Models\WithdrawalRequest;
 use App\Models\WithdrawalStatusHistory;
 use App\Services\HostWithdrawalService;
-use App\Services\Notifications\MemberNotificationService;
+use App\Services\Notifications\AutomaticNotificationDispatcher;
+use App\Services\Notifications\AutomaticNotificationKeys;
 use App\Services\Wallet\CallEarningsReceivableService;
 use App\Services\Wallet\MemberWalletService;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -20,6 +23,11 @@ use Throwable;
 
 final class WithdrawalReviewService
 {
+    /** Human wording of each status in the inbox text. */
+    private const STATUS_WORDS = ['approved' => 'approved', 'rejected' => 'rejected', 'completed' => 'completed', 'failed' => 'failed'];
+
+    private const NOTIFICATION_KEYS = ['approved' => 'approved', 'rejected' => 'rejected', 'completed' => 'paid', 'failed' => 'failed'];
+
     public function transition(Request $request, AdminUser $actor, WithdrawalRequest $withdrawal, string $to, string $reason): WithdrawalRequest
     {
         if ($to === 'approved' && ! $actor->hasPermission('withdrawals.approve')) {
@@ -27,6 +35,7 @@ final class WithdrawalReviewService
         }
 
         $reviewed = DB::transaction(function () use ($request, $actor, $withdrawal, $to, $reason): WithdrawalRequest {
+            $verifierException = false;
             $locked = WithdrawalRequest::query()->lockForUpdate()->findOrFail($withdrawal->getKey());
             if ($locked->status !== 'pending' || ! in_array($to, ['approved', 'rejected'], true)) {
                 throw ValidationException::withMessages(['status' => 'This withdrawal request cannot transition from its current status.']);
@@ -36,6 +45,25 @@ final class WithdrawalReviewService
                 // A refunded or charged-back payment paid this host: release the hold on her account first.
                 if ($host?->earnings_held_at !== null) {
                     throw ValidationException::withMessages(['status' => 'This host\'s earnings are on hold for a payment review. Release the hold on her account before approving.']);
+                }
+                // The host or her bank details may have changed since she asked: a suspended host, or an account whose
+                // verification was withdrawn or reset by a details change, is not paid.
+                if ($host !== null && $host->status !== 'active') {
+                    throw ValidationException::withMessages(['status' => 'This host account is not active. Restore it before approving a withdrawal.']);
+                }
+                $payoutAccount = $locked->payout_account_id !== null ? HostPayoutAccount::query()->lockForUpdate()->find($locked->payout_account_id) : null;
+                if ($payoutAccount !== null && $payoutAccount->verification_status !== 'verified') {
+                    throw ValidationException::withMessages(['status' => 'The payout account is no longer verified. Verify it again before approving a withdrawal.']);
+                }
+                // Separation of duties: the admin who verified the bank account cannot also approve paying it, unless
+                // no other active admin can approve withdrawals (then the exception is written to the audit log).
+                $verifierException = false;
+                if ($payoutAccount !== null && (int) $payoutAccount->verified_by_admin_id === (int) $actor->getKey()) {
+                    $others = AdminUser::query()->where('is_active', true)->whereKeyNot($actor->getKey())->get()->contains(fn (AdminUser $admin): bool => $admin->hasPermission('withdrawals.approve'));
+                    if ($others) {
+                        throw ValidationException::withMessages(['status' => 'You verified this payout account, so another administrator must approve this withdrawal.']);
+                    }
+                    $verifierException = true;
                 }
                 // Wallet lock first, then locking receivable reads: a plain read would reuse the stale REPEATABLE READ snapshot.
                 $wallet = $host ? WalletAccount::query()->where('user_id', $host->getKey())->where('asset_type', 'earnings')->lockForUpdate()->first() : null;
@@ -85,7 +113,7 @@ final class WithdrawalReviewService
                 $locked->getKey(),
                 $reason,
                 $before,
-                ['status' => $to],
+                ['status' => $to] + ($verifierException ? ['separation_of_duties_exception' => 'verifier_is_only_active_approver'] : []),
             );
 
             return $locked;
@@ -94,6 +122,76 @@ final class WithdrawalReviewService
         $this->notifyHost($reviewed, $to);
 
         return $reviewed;
+    }
+
+    /**
+     * Record the outcome of the manual transfer for an approved request: `completed` (paid, with the bank/UTR reference)
+     * or `failed` (the transfer bounced; the held funds go back to the host's available balance). Only an approved request
+     * can settle, once: the row is locked, the status moves away from `approved`, and the reference is unique, so a second
+     * operator cannot record or pay the same request again.
+     */
+    public function settle(Request $request, AdminUser $actor, WithdrawalRequest $withdrawal, string $to, string $reason, ?string $settlementReference): WithdrawalRequest
+    {
+        if (! $actor->hasPermission('withdrawals.approve')) {
+            abort(403);
+        }
+        if (! in_array($to, ['completed', 'failed'], true)) {
+            throw ValidationException::withMessages(['status' => 'Unknown payout outcome.']);
+        }
+        $reference = $to === 'completed' ? trim((string) $settlementReference) : null;
+        if ($to === 'completed' && $reference === '') {
+            throw ValidationException::withMessages(['settlement_reference' => 'Enter the bank transfer (UTR) reference of the payout.']);
+        }
+
+        $settled = DB::transaction(function () use ($request, $actor, $withdrawal, $to, $reason, $reference): WithdrawalRequest {
+            $locked = WithdrawalRequest::query()->lockForUpdate()->findOrFail($withdrawal->getKey());
+            if ($locked->status !== 'approved') {
+                throw ValidationException::withMessages(['status' => 'Only an approved withdrawal that has not been settled yet can be marked paid or failed.']);
+            }
+            if ($reference !== null && WithdrawalRequest::query()->where('settlement_reference', $reference)->where('id', '!=', $locked->getKey())->exists()) {
+                throw ValidationException::withMessages(['settlement_reference' => 'This payout reference is already recorded on another withdrawal.']);
+            }
+
+            $before = ['status' => $locked->status, 'settlement_reference' => $locked->settlement_reference];
+            try {
+                $locked->forceFill([
+                    'status' => $to,
+                    'settlement_reference' => $reference,
+                    'completed_at' => $to === 'completed' ? now() : null,
+                ])->save();
+            } catch (UniqueConstraintViolationException) {
+                // Another request recorded the same reference between the check above and this save.
+                throw ValidationException::withMessages(['settlement_reference' => 'This payout reference is already recorded on another withdrawal.']);
+            }
+            WithdrawalStatusHistory::query()->create([
+                'withdrawal_request_id' => $locked->getKey(),
+                'admin_user_id' => $actor->getKey(),
+                'from_status' => $before['status'],
+                'to_status' => $to,
+                'reason' => $reason,
+            ]);
+            if ($to === 'failed') {
+                // The reservation was debited from her earnings wallet when she asked; a failed transfer gives it back (once).
+                app(HostWithdrawalService::class)->releaseReservation($locked);
+            }
+            app(AdminAuditService::class)->record(
+                $request,
+                'withdrawals.'.($to === 'completed' ? 'paid' : 'payout_failed'),
+                'succeeded',
+                $actor,
+                WithdrawalRequest::class,
+                $locked->getKey(),
+                $reason,
+                $before,
+                ['status' => $to, 'settlement_reference' => $reference],
+            );
+
+            return $locked;
+        });
+
+        $this->notifyHost($settled, $to);
+
+        return $settled;
     }
 
     /** After commit: a notification problem must not undo the review. The dedupe key keeps it once-only. */
@@ -106,14 +204,19 @@ final class WithdrawalReviewService
         $amount = $withdrawal->currency.' '.intdiv($withdrawal->amount_minor, 100).'.'.str_pad((string) ($withdrawal->amount_minor % 100), 2, '0', STR_PAD_LEFT);
 
         try {
-            app(MemberNotificationService::class)->notifyKey(
+            app(AutomaticNotificationDispatcher::class)->send(
+                AutomaticNotificationKeys::WITHDRAWAL_UPDATE,
                 (int) $withdrawal->user_id,
-                $status === 'approved' ? 'notifications.withdrawal_approved.title' : 'notifications.withdrawal_rejected.title',
-                $status === 'approved' ? 'notifications.withdrawal_approved.message' : 'notifications.withdrawal_rejected.message',
-                ['amount' => $amount],
-                'withdrawal.'.$status,
-                ['withdrawal_id' => $withdrawal->getKey()],
+                ['amount' => $amount, 'status' => self::STATUS_WORDS[$status] ?? $status],
+                ['withdrawal_id' => $withdrawal->getKey(), 'link' => '/earnings'],
                 'withdrawal:'.$withdrawal->getKey().':'.$status,
+                null,
+                false,
+                'withdrawal.'.$status,
+                [
+                    'title' => 'notifications.withdrawal_'.self::NOTIFICATION_KEYS[$status].'.title',
+                    'message' => 'notifications.withdrawal_'.self::NOTIFICATION_KEYS[$status].'.message',
+                ],
             );
         } catch (Throwable $exception) {
             report($exception);

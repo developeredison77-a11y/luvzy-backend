@@ -17,7 +17,7 @@ final class UpdateUserReportRequest extends FormRequest
     {
         return [
             'status' => ['required', 'in:open,under_review,resolved,dismissed'],
-            'reason' => ['required', 'string', 'min:10', 'max:1000'],
+            'reason' => ['required', 'string', 'max:1000'],
         ];
     }
 }

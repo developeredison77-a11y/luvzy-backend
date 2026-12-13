@@ -20,6 +20,8 @@ Schedule::command('website:prune-expired-stories')->hourly()->withoutOverlapping
 Schedule::command('calls:sweep')->everyMinute()->withoutOverlapping(5);
 // Members' inbox keeps the last 15 days: every night, notifications older than that are deleted.
 Schedule::command('notifications:prune --days=15')->dailyAt('03:40')->withoutOverlapping();
+// A push row stuck queued/sending for over an hour will never be sent: record it as failed (stale).
+Schedule::command('notifications:sweep-stale-pushes')->everyTenMinutes()->withoutOverlapping();
 // Settles Razorpay orders whose webhook never arrived, expires stale unpaid orders and re-queues stuck webhook events.
 Schedule::command('payments:reconcile-razorpay')->everyFiveMinutes()->withoutOverlapping(15)->onOneServer();
 // Daily provider sweep for Dashboard refunds and chargebacks whose webhook was lost (applied via the webhook's own services).

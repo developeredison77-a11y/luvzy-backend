@@ -19,7 +19,7 @@ final class UpdateUserCoinSpendingRequest extends FormRequest
     {
         return [
             'coin_spending_paused' => ['required', 'boolean'],
-            'reason' => ['required', 'string', 'min:10', 'max:1000'],
+            'reason' => ['required', 'string', 'max:1000'],
         ];
     }
 }

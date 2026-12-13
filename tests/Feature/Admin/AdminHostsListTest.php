@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Admin;
 
+use App\Models\AdminPermission;
 use App\Models\AdminRole;
 use App\Models\AdminUser;
 use App\Models\User;
@@ -100,6 +101,64 @@ final class AdminHostsListTest extends TestCase
             ->component('Admin/Users/Index')
             ->where('mode', 'users')
             ->where('users.total', 2));
+    }
+
+    public function test_hosts_list_defaults_to_newest_registration_first(): void
+    {
+        $this->actingAsAdmin($this->createAdminUser('super-admin'));
+        $older = User::factory()->create(['name' => 'Older Host', 'created_at' => now()->subDays(3), 'order_number' => 1]);
+        UserProfile::query()->create(['user_id' => $older->id, 'account_type' => 'girl']);
+        $newer = User::factory()->create(['name' => 'Newer Host', 'created_at' => now()->subDay(), 'order_number' => 2]);
+        UserProfile::query()->create(['user_id' => $newer->id, 'account_type' => 'girl']);
+
+        $this->get('/admin/hosts')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->where('sorting.sort', 'created_at')
+                ->where('sorting.direction', 'desc')
+                ->where('users.data.0.id', $newer->id)
+                ->where('users.data.1.id', $older->id));
+
+        // The members list keeps its listing-position default.
+        $this->get('/admin/users')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->where('sorting.sort', 'order_number')->where('sorting.direction', 'asc'));
+    }
+
+    public function test_navigation_counts_active_hosts_waiting_for_verification(): void
+    {
+        $make = function (string $type, bool $verified, string $status): void {
+            $user = User::factory()->create(['is_verified' => $verified, 'status' => $status]);
+            UserProfile::query()->create(['user_id' => $user->id, 'account_type' => $type]);
+        };
+        $make('girl', false, 'active');
+        $make('girl', false, 'active');
+        $make('girl', true, 'active');
+        $make('girl', false, 'suspended');
+        $make('boy', false, 'active');
+
+        $this->actingAsAdmin($this->createAdminUser('super-admin'));
+        $this->get('/admin/hosts')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->where('navigationCounts.pendingHostVerifications', 2));
+    }
+
+    public function test_pending_host_verification_count_needs_users_update(): void
+    {
+        $role = AdminRole::query()->create(['name' => 'Viewer', 'slug' => 'users-viewer']);
+        $role->permissions()->attach(AdminPermission::query()->whereIn('slug', ['dashboard.view', 'users.view'])->pluck('id'));
+        $admin = AdminUser::query()->create([
+            'name' => 'Viewer',
+            'email' => 'users-viewer@example.test',
+            'password' => Hash::make('correct-horse-battery-staple'),
+            'is_active' => true,
+        ]);
+        $admin->roles()->attach($role->id);
+        $this->actingAsAdmin($admin);
+
+        $this->get('/admin/hosts')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->where('navigationCounts.pendingHostVerifications', null));
     }
 
     private function createAdminUser(string $roleSlug): AdminUser

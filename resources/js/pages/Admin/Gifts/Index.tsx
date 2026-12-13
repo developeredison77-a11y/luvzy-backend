@@ -12,12 +12,12 @@ type GiftRow = {
     coins: number; hostPaise: number; grossPaise: number; platformPaise: number; fromRequest: boolean; requestId: number | null;
 };
 type CapChange = { by: string | null; at: string | null; reason: string | null };
-type CapHistory = CapChange & { id: number; key: 'per_sender' | 'per_pair'; value: number };
+type CapHistory = CapChange & { id: number; key: 'per_sender' | 'per_pair' | 'manual_max'; value: number };
 type Props = {
     gifts: { data: GiftRow[]; links: { url: string | null; label: string; active: boolean }[]; from: number | null; to: number | null; total: number; per_page?: number };
     filters: Record<string, string>;
     summary: { count: number; coins: number; hostPaise: number; grossPaise: number; platformPaise: number };
-    caps: { min: number; perSender: number; perPair: number; defaults: { perSender: number; perPair: number }; lastChange: CapChange | null; history: CapHistory[] };
+    caps: { min: number; manualMax: number; manualMaxCeiling: number; perSender: number; perPair: number; defaults: { manualMax: number; perSender: number; perPair: number }; lastChange: CapChange | null; history: CapHistory[] };
     can: { export: boolean; manageCaps: boolean };
 };
 
@@ -43,7 +43,7 @@ export default function GiftsIndex({ gifts, filters, summary, caps, can }: Props
     const exportDialog = useRef<HTMLDialogElement>(null);
     const [exportReason, setExportReason] = useState('');
     const [exportReasonError, setExportReasonError] = useState('');
-    const form = useForm({ per_sender_coins: String(caps.perSender), per_pair_coins: String(caps.perPair), reason: '' });
+    const form = useForm({ manual_max_coins: String(caps.manualMax), per_sender_coins: String(caps.perSender), per_pair_coins: String(caps.perPair), reason: '' });
     const [hint, setHint] = useState('');
 
     const apply = (event?: FormEvent) => {
@@ -53,9 +53,9 @@ export default function GiftsIndex({ gifts, filters, summary, caps, can }: Props
     };
     const clear = () => router.get('/admin/gifts', {}, { replace: true });
     const submitExport = (event: FormEvent<HTMLFormElement>) => {
-        if (exportReason.trim().length < 10) {
+        if (exportReason.trim().length === 0) {
             event.preventDefault();
-            setExportReasonError('Enter at least 10 characters for the export reason.');
+            setExportReasonError('Enter a reason.');
             return;
         }
         setExportReasonError('');
@@ -66,13 +66,15 @@ export default function GiftsIndex({ gifts, filters, summary, caps, can }: Props
         const perSender = Number(form.data.per_sender_coins);
         const perPair = Number(form.data.per_pair_coins);
         if (!Number.isInteger(perSender) || !Number.isInteger(perPair) || perSender < caps.min || perPair < caps.min) { setHint(`Each cap must be a whole number of at least ${caps.min} coins.`); return; }
+        const manualMax = Number(form.data.manual_max_coins);
+        if (!Number.isInteger(manualMax) || manualMax < caps.min || manualMax > caps.manualMaxCeiling) { setHint(`The maximum gift must be a whole number from ${caps.min} to ${number(caps.manualMaxCeiling)} coins.`); return; }
         if (perPair > perSender) { setHint('The per pair cap cannot be higher than the per boy cap.'); return; }
-        if (form.data.reason.trim().length < 8) { setHint('Enter at least 8 characters for the reason.'); return; }
+        if (form.data.reason.trim().length === 0) { setHint('Enter a reason.'); return; }
         setHint('');
         form.patch('/admin/gifts/settings', { preserveScroll: true, onSuccess: () => form.reset('reason') });
     };
     const personLink = (person: Person) => !person ? <span className="text-slate-400">Deleted account</span> : canViewUser ? <Link href={`/admin/users/${person.id}`} className="font-semibold text-violet-700 underline-offset-4 hover:underline">{person.name}</Link> : <span>{person.name}</span>;
-    const readOnlyCaps = [['Per boy per day', caps.perSender, caps.defaults.perSender], ['Per pair per day', caps.perPair, caps.defaults.perPair]] as const;
+    const readOnlyCaps = [['Maximum gift', caps.manualMax, caps.defaults.manualMax], ['Per boy per day', caps.perSender, caps.defaults.perSender], ['Per pair per day', caps.perPair, caps.defaults.perPair]] as const;
     const exportFields = Object.entries({ from, to, sender: sender.trim(), recipient: recipient.trim(), min_coins: minCoins.trim(), source }).filter(([, value]) => value);
     const changeText = (change: CapChange) => `${change.by ?? 'Unknown'} on ${ist(change.at)}${change.reason ? `: ${change.reason}` : ''}`;
     const fieldError = (message?: string) => message ? <span role="alert" className="text-xs font-normal text-rose-700">{message}</span> : null;
@@ -88,17 +90,18 @@ export default function GiftsIndex({ gifts, filters, summary, caps, can }: Props
             <article className={cardClass}><p className="text-xs font-medium text-slate-500">Gross value</p><p className="mt-2 text-2xl font-semibold text-[#24134b]">{amount(summary.grossPaise)}</p><p className="mt-1 text-xs text-slate-400">Coins at their call value</p></article>
         </section>
         <section aria-labelledby="gift-caps-title" className={cardClass}>
-            <h2 id="gift-caps-title" className="text-lg font-semibold text-[#24134b]">Daily gift caps</h2>
-            <p className="mt-1 text-sm text-slate-500">Most coins a boy can gift in one IST day, in total and to a single host. Changes apply to the next gift.</p>
+            <h2 id="gift-caps-title" className="text-lg font-semibold text-[#24134b]">Gift limits</h2>
+            <p className="mt-1 text-sm text-slate-500">The largest custom gift or gift request, and the most coins a boy can gift in one IST day, in total and to a single host. Changes apply to the next gift.</p>
             {can.manageCaps ? <form noValidate onSubmit={saveCaps} className="mt-4 grid gap-4 md:grid-cols-2">
+                <label className={`${labelClass} md:col-span-2`}>Maximum gift (send and request)<input type="number" inputMode="numeric" min={caps.min} max={caps.manualMaxCeiling} step={1} value={form.data.manual_max_coins} onChange={(event) => form.setData('manual_max_coins', event.target.value)} aria-invalid={Boolean(form.errors.manual_max_coins)} className={inputClass} /><span className="text-xs font-normal text-slate-500">Default {number(caps.defaults.manualMax)}. Between {caps.min} and {number(caps.manualMaxCeiling)}. Any gift or request above it is refused, and quick-pick packages above it are hidden.</span>{fieldError(form.errors.manual_max_coins)}</label>
                 <label className={labelClass}>Per boy (coins per day)<input type="number" inputMode="numeric" min={caps.min} step={1} value={form.data.per_sender_coins} onChange={(event) => form.setData('per_sender_coins', event.target.value)} aria-invalid={Boolean(form.errors.per_sender_coins)} className={inputClass} /><span className="text-xs font-normal text-slate-500">Default {number(caps.defaults.perSender)}. Minimum {caps.min}.</span>{fieldError(form.errors.per_sender_coins)}</label>
                 <label className={labelClass}>Per pair (coins per day)<input type="number" inputMode="numeric" min={caps.min} step={1} value={form.data.per_pair_coins} onChange={(event) => form.setData('per_pair_coins', event.target.value)} aria-invalid={Boolean(form.errors.per_pair_coins)} className={inputClass} /><span className="text-xs font-normal text-slate-500">Default {number(caps.defaults.perPair)}. Minimum {caps.min}, and not above the per boy cap.</span>{fieldError(form.errors.per_pair_coins)}</label>
-                <label className={`${labelClass} md:col-span-2`}>Reason for change<textarea value={form.data.reason} minLength={8} maxLength={1000} onChange={(event) => form.setData('reason', event.target.value)} aria-invalid={Boolean(form.errors.reason)} placeholder="Why are the caps changing" className="min-h-20 rounded-xl border border-[#e9e5f5] p-3 text-[13px] font-normal text-[#3b3156] focus-visible:outline-violet-300" /><span className="text-xs font-normal text-slate-500">Required for the audit record.</span>{fieldError(form.errors.reason)}</label>
+                <label className={`${labelClass} md:col-span-2`}>Reason for change<textarea value={form.data.reason} maxLength={1000} onChange={(event) => form.setData('reason', event.target.value)} aria-invalid={Boolean(form.errors.reason)} placeholder="Why are the caps changing" className="min-h-20 rounded-xl border border-[#e9e5f5] p-3 text-[13px] font-normal text-[#3b3156] focus-visible:outline-violet-300" /><span className="text-xs font-normal text-slate-500">Required for the audit record.</span>{fieldError(form.errors.reason)}</label>
                 {hint && <p role="alert" className="text-xs text-rose-700 md:col-span-2">{hint}</p>}
                 <div className="md:col-span-2"><button type="submit" disabled={form.processing} className="inline-flex h-10 items-center gap-2 rounded-xl bg-[#6c4dff] px-4 text-sm font-semibold text-white disabled:opacity-60"><Save aria-hidden="true" className="size-4" />{form.processing ? 'Saving…' : 'Save caps'}</button></div>
             </form> : <dl className="mt-4 grid gap-3 sm:grid-cols-2">{readOnlyCaps.map(([label, value, fallback]) => <div key={label} className="rounded-xl bg-slate-50 p-3"><dt className="text-xs font-medium text-slate-500">{label}</dt><dd className="mt-1 text-xl font-semibold text-[#24134b]">{number(value)} coins</dd><dd className="text-xs text-slate-400">Default {number(fallback)}</dd></div>)}</dl>}
             <p className="mt-4 text-xs text-slate-500">{caps.lastChange ? `Last changed by ${changeText(caps.lastChange)}` : 'Never changed. Defaults apply.'}</p>
-            {caps.history.length > 0 && <details className="mt-3"><summary className="cursor-pointer text-xs font-semibold text-violet-700">Change history ({caps.history.length})</summary><ul className="mt-2 space-y-1.5 text-xs text-slate-600">{caps.history.map((item) => <li key={item.id}><span className="font-semibold">{item.key === 'per_sender' ? 'Per boy' : 'Per pair'} set to {number(item.value)}</span> by {changeText(item)}</li>)}</ul></details>}
+            {caps.history.length > 0 && <details className="mt-3"><summary className="cursor-pointer text-xs font-semibold text-violet-700">Change history ({caps.history.length})</summary><ul className="mt-2 space-y-1.5 text-xs text-slate-600">{caps.history.map((item) => <li key={item.id}><span className="font-semibold">{item.key === 'per_sender' ? 'Per boy' : item.key === 'manual_max' ? 'Maximum gift' : 'Per pair'} set to {number(item.value)}</span> by {changeText(item)}</li>)}</ul></details>}
         </section>
         <section className="overflow-hidden rounded-2xl border border-[#e9e5f5] bg-white shadow-sm admin-table-panel"><form noValidate onSubmit={apply} className="admin-table-toolbar flex flex-wrap items-end gap-3 border-b border-slate-100 p-4">
             <label className={labelClass}>From (IST)<AdminDatePicker ariaLabel="From date, IST" value={from} max={to || undefined} onChange={setFrom} /></label>
@@ -117,7 +120,7 @@ export default function GiftsIndex({ gifts, filters, summary, caps, can }: Props
         {can.export && <dialog ref={exportDialog} aria-labelledby="gift-export-title" className="admin-dialog admin-dialog--medium" onClick={(event) => { if (event.target === event.currentTarget) exportDialog.current?.close(); }}>
             <div className="admin-dialog__content"><div className="flex items-start justify-between gap-4"><div className="min-w-0"><h2 id="gift-export-title" className="text-lg font-semibold text-[#24134b]">Export gifts</h2><p className="mt-1 text-sm text-slate-500">Exports at most 10,000 gifts matching the current filters. If there are more, narrow the filters (for example a shorter date range) and try again. This access is recorded.</p></div><button type="button" aria-label="Close export dialog" onClick={() => exportDialog.current?.close()} className="rounded-lg p-2 text-slate-400 hover:bg-slate-100"><X aria-hidden="true" className="size-4" /></button></div>
                 <form noValidate method="post" action="/admin/gifts/export" target="_blank" onSubmit={submitExport} className="mt-5 space-y-4"><input type="hidden" name="_token" value={document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ?? ''} />{exportFields.map(([key, value]) => <input key={key} type="hidden" name={key} value={value} />)}
-                    <label className="grid gap-1.5 text-sm font-medium text-slate-700">Reason for export <span className="text-xs font-normal text-slate-500">Required for the audit record; do not include sensitive member information.</span><textarea name="reason" aria-invalid={Boolean(exportReasonError)} minLength={10} maxLength={1000} value={exportReason} onChange={(event) => { setExportReason(event.target.value); setExportReasonError(''); }} className="min-h-24 rounded-xl border border-slate-200 p-3 text-sm font-normal outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-100" placeholder="Describe the operational purpose" />{exportReasonError && <p role="alert" className="text-xs text-rose-700">{exportReasonError}</p>}</label>
+                    <label className="grid gap-1.5 text-sm font-medium text-slate-700">Reason for export <span className="text-xs font-normal text-slate-500">Required for the audit record; do not include sensitive member information.</span><textarea name="reason" aria-invalid={Boolean(exportReasonError)} maxLength={1000} value={exportReason} onChange={(event) => { setExportReason(event.target.value); setExportReasonError(''); }} className="min-h-24 rounded-xl border border-slate-200 p-3 text-sm font-normal outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-100" placeholder="Describe the operational purpose" />{exportReasonError && <p role="alert" className="text-xs text-rose-700">{exportReasonError}</p>}</label>
                     <div className="admin-dialog__actions"><button type="button" onClick={() => exportDialog.current?.close()} className="h-10 rounded-xl px-4 text-sm font-semibold text-slate-600 hover:bg-slate-50">Cancel</button><button type="submit" className="h-10 rounded-xl bg-[#6c4dff] px-4 text-sm font-semibold text-white">Download CSV</button></div></form></div>
         </dialog>}
     </div></AdminLayout>;

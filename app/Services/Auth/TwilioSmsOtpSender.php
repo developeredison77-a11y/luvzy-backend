@@ -46,5 +46,4 @@ final class TwilioSmsOtpSender
             throw new SmsOtpDeliveryFailed('SMS provider could not complete the delivery request.', previous: $exception);
         }
     }
-
 }

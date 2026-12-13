@@ -19,7 +19,7 @@ final class AdjustWalletRequest extends FormRequest
             'direction' => ['required', 'in:credit,debit'],
             'units' => ['required', 'integer', 'min:1', 'max:1000000000000'],
             'idempotency_key' => ['required', 'uuid'],
-            'reason' => ['required', 'string', 'min:10', 'max:1000'],
+            'reason' => ['required', 'string', 'max:1000'],
         ];
     }
 }

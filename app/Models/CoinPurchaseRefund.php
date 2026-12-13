@@ -32,12 +32,12 @@ final class CoinPurchaseRefund extends Model
     /** Written only by the refund service from validated values, never straight from request input. */
     protected $fillable = [
         'coin_purchase_id', 'admin_user_id', 'idempotency_key', 'amount_minor', 'reason', 'status',
-        'provider_refund_id', 'provider_status', 'failure_message',
+        'provider_refund_id', 'provider_status', 'failure_message', 'coins_held', 'hold_released_at',
     ];
 
     protected function casts(): array
     {
-        return ['amount_minor' => 'integer'];
+        return ['amount_minor' => 'integer', 'coins_held' => 'integer', 'hold_released_at' => 'datetime'];
     }
 
     public function purchase(): BelongsTo

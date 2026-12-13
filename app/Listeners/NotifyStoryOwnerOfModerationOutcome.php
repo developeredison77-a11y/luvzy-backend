@@ -7,6 +7,7 @@ namespace App\Listeners;
 use App\Events\StoryApproved;
 use App\Events\StoryRejected;
 use App\Services\Notifications\MemberNotificationService;
+use Illuminate\Support\Str;
 
 final class NotifyStoryOwnerOfModerationOutcome
 {
@@ -14,11 +15,6 @@ final class NotifyStoryOwnerOfModerationOutcome
 
     public function handleApproved(StoryApproved $event): void
     {
-        // Stories are published instantly by the system (no reviewer): nothing to announce.
-        if ($event->story->approved_by === null) {
-            return;
-        }
-
         $this->notifications->notifyKey(
             (int) $event->story->user_id,
             'notifications.story_approved.title',
@@ -36,7 +32,8 @@ final class NotifyStoryOwnerOfModerationOutcome
             (int) $event->story->user_id,
             'notifications.story_rejected.title',
             'notifications.story_rejected.message',
-            [],
+            // The inbox cuts messages at 500 characters; shorten the reason so the whole sentence fits (the full reason stays on the story).
+            ['reason' => Str::limit((string) ($event->story->rejection_reason ?? ''), 440, '…')],
             'story.rejected',
             ['story_id' => $event->story->id],
             'story:'.$event->story->id.':rejected',

@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace App\Services\Admin;
 
+use App\Events\MemberPageUpdated;
 use App\Models\AdminUser;
 use App\Models\User;
+use App\Services\Notifications\MemberNotificationService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 final class ProfileImageReviewService
 {
@@ -57,6 +60,29 @@ final class ProfileImageReviewService
             $this->deleteOwnedImage($oldImagePath, (int) $user->getKey());
         } elseif ($decision === 'rejected' && $pendingImagePath !== null) {
             Storage::disk('local')->delete($pendingImagePath);
+        }
+
+        event(new MemberPageUpdated((int) $updated->getKey(), ['profile', 'account']));
+
+        try {
+            $approved = $decision === 'approved';
+            app(MemberNotificationService::class)->notifyKey(
+                (int) $updated->getKey(),
+                $approved ? 'notifications.profile_photo.approved_title' : 'notifications.profile_photo.rejected_title',
+                $approved ? 'notifications.profile_photo.approved_message' : 'notifications.profile_photo.rejected_message',
+                $approved ? [] : ['reason' => $reason],
+                $approved ? 'profile_photo.approved' : 'profile_photo.rejected',
+                ['path' => '/profile'],
+            );
+        } catch (Throwable $exception) {
+            // The decision is saved; a notification problem must not fail the review.
+            report($exception);
+        }
+        if ($decision === 'approved') {
+            // Boys see her new photo.
+            $updated->loadMissing('profile');
+            $type = $updated->profile?->account_type;
+            app(AdminMemberPageUpdates::class)->broadcastForAccountTypes($type, $type);
         }
 
         return $updated->fresh() ?? $updated;

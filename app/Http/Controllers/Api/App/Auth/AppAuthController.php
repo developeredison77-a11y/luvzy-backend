@@ -13,6 +13,7 @@ use App\Http\Requests\Api\App\Auth\VerifyPhoneLinkOtpRequest;
 use App\Models\User;
 use App\Services\Api\App\Auth\AppOtpAuthService;
 use App\Services\Auth\CustomerRegistrationService;
+use App\Services\Auth\MemberAccountLock;
 use App\Services\Auth\SmsOtpDeliveryFailed;
 use App\Services\Auth\SmsOtpNotConfigured;
 use App\Services\Legal\HostTermsService;
@@ -85,13 +86,8 @@ final class AppAuthController extends Controller
     {
         return response()->json([
             'challenge_id' => $challengeId,
-            'message' => $linking
-                ? ($this->auth->demoOtpEnabled()
-                    ? __('auth.api.code_demo_linking')
-                    : __('auth.api.code_sent_linking'))
-                : ($this->auth->demoOtpEnabled()
-                    ? __('auth.api.code_demo')
-                    : __('auth.api.code_sent')),
+            // The demo code (demo OTP mode) is never shown to members: the normal message is used.
+            'message' => $linking ? __('auth.api.code_sent_linking') : __('auth.api.code_sent'),
         ], 202);
     }
 
@@ -99,7 +95,7 @@ final class AppAuthController extends Controller
     {
         return response()->json([
             'user' => $this->userPayload($user),
-            'token' => $user->createToken('luvzy-mobile')->plainTextToken,
+            'token' => $user->createToken(app(MemberAccountLock::class)->tokenName($user))->plainTextToken,
         ], $status);
     }
 
@@ -123,6 +119,8 @@ final class AppAuthController extends Controller
             'host_terms' => app(HostTermsService::class)->status($user),
             // Girls only: which of video calls, audio calls and chat she accepts; null for boys.
             'communication' => $user->communicationSettings(),
+            // `deactivated` / `unverified` while the member is locked (see MemberAccountLock), else null.
+            'account_lock' => app(MemberAccountLock::class)->lockFor($user),
         ];
     }
 }

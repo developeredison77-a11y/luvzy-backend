@@ -71,7 +71,7 @@ final class LikesRealtimeTest extends TestCase
     {
         $user = User::factory()->acceptedHostTermsIf($type === 'girl')->create(['name' => $name]);
         $plan = $type === 'girl' ? ['host_call_plan_id' => HostCallPlan::query()->where('slug', 'friendly')->value('id')] : [];
-        $user->forceFill(['status' => 'active', 'is_verified' => true, 'presence_status' => 'online', 'chat_enabled' => true, 'profile_image_path' => 'users/'.$name.'.webp', ...$plan])->save();
+        $user->forceFill(['status' => 'active', 'is_verified' => true, 'presence_status' => 'online', 'last_seen_at' => now(), 'chat_enabled' => true, 'profile_image_path' => 'users/'.$name.'.webp', ...$plan])->save();
         $user->profile()->create(['account_type' => $type, 'date_of_birth' => now()->subYears(24)->toDateString(), 'city' => 'Kochi']);
 
         return $user->refresh();

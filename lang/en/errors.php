@@ -6,12 +6,19 @@ return [
         'close_withdrawal_pending' => 'You have a withdrawal request in progress. Wait until it is completed or rejected before closing your account.',
     ],
     'auth' => [
+        'account_deactivated' => 'Your account has been deactivated.',
         'account_inactive' => 'Your account is not active.',
+        'legacy_auth_removed' => 'Email sign-in has been retired. Sign in with your mobile number.',
         'invalid_credentials' => 'The provided credentials are invalid.',
         'otp_invalid' => 'The verification code is invalid or expired.',
+        'otp_brake' => 'Too many incorrect codes were entered for this number. Wait a minute and try again.',
+        'otp_daily_limit' => 'Too many verification codes were requested for this number today. Please try again tomorrow.',
+        'otp_locked' => 'Too many incorrect verification codes for this number. Please try again later.',
         'otp_unavailable' => 'Sign-in codes are temporarily unavailable. Please try again later.',
+        'login_locked' => 'Too many failed sign-in attempts. Please try again later.',
         'phone_already_registered' => 'This mobile number already has an account. Sign in instead.',
         'registration_token_invalid' => 'This registration verification has expired or is invalid. Verify your number again.',
+        'verification_removed' => 'Your account is no longer verified. Please sign in again.',
         'verify_phone_first' => 'Verify your mobile number before creating an account.',
     ],
     'calls' => [
@@ -24,6 +31,7 @@ return [
         'connection_unavailable' => 'Calls are unavailable for this connection.',
         'ended' => 'This call has ended.',
         'expired' => 'This call has expired.',
+        'gift_above_manual_max' => 'A gift can be at most :max coins.',
         'gift_amount_invalid' => 'Enter between :min and :max coins.',
         'gift_daily_cap_reached' => 'You can send up to :remaining more coins in gifts today.',
         'gift_daily_cap_reached_none' => "You've reached today's gift limit. It resets at midnight IST.",
@@ -53,6 +61,12 @@ return [
         'only_callee_can_accept' => 'Only the person being called can accept this call.',
         'only_callee_can_reject' => 'Only the person being called can reject this call.',
         'only_caller_can_cancel' => 'Only the caller can cancel this call.',
+        'rating_already_recorded' => 'You already rated or skipped this call.',
+        'rating_contact_details_blocked' => 'For your safety, sharing phone numbers, email addresses, links, or social media handles is not allowed in a rating.',
+        'rating_not_available' => 'You can rate a call after it was answered and has ended.',
+        'rating_unavailable' => 'Rating is not available for this call.',
+        'rating_window_closed' => 'The time to rate this call has passed.',
+        'rating_only_caller' => 'Only the member who started the call can rate it.',
         'remove_after_ended' => 'You can remove a call after it has ended.',
         'unavailable' => 'This call is no longer available.',
     ],
@@ -76,6 +90,9 @@ return [
         'retry_key_conflict' => 'This message retry key was already used for different text.',
         'you_blocked_messages' => 'You blocked messages from this member. Unblock to send a message.',
         'use_remaining_messages' => 'Use your remaining messages before purchasing another package.',
+    ],
+    'communication' => [
+        'stale_settings' => 'Your settings were changed elsewhere. We loaded the latest settings.',
     ],
     'generic' => [
         'not_found' => 'Not found.',
@@ -113,6 +130,9 @@ return [
     ],
     'profile' => [
         'image_pending_review' => 'A profile photo is already waiting for admin review.',
+    ],
+    'push' => [
+        'token_required' => 'Sign in with the app to register this device for notifications.',
     ],
     'spotlight' => [
         'availability_changed' => 'Availability changed. Refresh the calendar and try again.',
@@ -169,6 +189,7 @@ return [
     ],
     'verification' => [
         'pending' => 'Your profile is waiting for verification by the LUVZY team.',
+        'unverified' => 'Your account is no longer verified.',
     ],
     'wallet' => [
         'balance_out_of_range' => 'The resulting balance exceeds the supported range.',

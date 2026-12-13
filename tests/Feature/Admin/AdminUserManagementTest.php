@@ -370,7 +370,7 @@ class AdminUserManagementTest extends TestCase
             ->missing('users.data.0.profile_image_path'));
     }
 
-    public function test_the_list_shows_the_newest_users_first_and_the_display_order_on_request(): void
+    public function test_the_list_opens_in_the_listing_order_shows_positions_and_sorts_newest_first_on_request(): void
     {
         $this->loginAs('operations-admin');
         $first = User::factory()->create(['name' => 'First Joined']);
@@ -381,15 +381,26 @@ class AdminUserManagementTest extends TestCase
         DB::table('users')->where('id', $third->id)->update(['order_number' => 2]);
         DB::table('users')->where('id', $first->id)->update(['order_number' => 3]);
 
+        // Default: the listing order (the view where rows can be moved), with each row's listing position.
         $this->get('/admin/users')->assertOk()->assertInertia(fn ($page) => $page
+            ->where('sorting', ['sort' => 'order_number', 'direction' => 'asc'])
+            ->where('users.data.0.id', $second->id)
+            ->where('users.data.0.orderNumber', 1)
+            ->where('users.data.1.id', $third->id)
+            ->where('users.data.1.orderNumber', 2)
+            ->where('users.data.2.id', $first->id)
+            ->where('users.data.2.orderNumber', 3)
+            ->where('ordering', ['previousUserId' => null, 'nextUserId' => null]));
+
+        $this->get('/admin/users?sort=created_at&direction=desc')->assertOk()->assertInertia(fn ($page) => $page
+            ->where('sorting', ['sort' => 'created_at', 'direction' => 'desc'])
             ->where('users.data.0.id', $third->id)
             ->where('users.data.1.id', $second->id)
             ->where('users.data.2.id', $first->id));
 
-        $this->get('/admin/users?sort=order_number&direction=asc')->assertOk()->assertInertia(fn ($page) => $page
-            ->where('users.data.0.id', $second->id)
-            ->where('users.data.1.id', $third->id)
-            ->where('users.data.2.id', $first->id));
+        $this->get('/admin/users?sort=order_number&direction=desc')->assertOk()->assertInertia(fn ($page) => $page
+            ->where('users.data.0.id', $first->id)
+            ->where('users.data.2.id', $second->id));
 
         $this->get('/admin/users?sort=nope')->assertSessionHasErrors('sort');
     }
@@ -448,6 +459,20 @@ class AdminUserManagementTest extends TestCase
         $next = User::factory()->create();
 
         $this->assertSame($first->id + 51, (int) $next->fresh()->order_number);
+    }
+
+    public function test_admin_reason_accepts_short_text_but_still_requires_a_value(): void
+    {
+        $admin = $this->loginAs('operations-admin');
+        $user = User::factory()->create(['status' => 'active']);
+
+        $this->patch('/admin/users/'.$user->id.'/status', ['status' => 'suspended', 'reason' => '   '])
+            ->assertSessionHasErrors('reason');
+        $this->assertSame('active', $user->fresh()->status);
+
+        $this->patch('/admin/users/'.$user->id.'/status', ['status' => 'suspended', 'reason' => 'ok'])
+            ->assertSessionHasNoErrors();
+        $this->assertSame('suspended', $user->fresh()->status);
     }
 
     public function test_user_status_change_requires_reason_permission_and_writes_history_and_audit(): void

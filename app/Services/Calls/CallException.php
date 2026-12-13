@@ -89,6 +89,14 @@ final class CallException extends RuntimeException
         return new self(422, $message, $extra);
     }
 
+    /** A typed gift or request amount is above the admin-set manual maximum (quick-pick packages are exempt). */
+    public static function giftAboveManualMax(int $manualMax, array $packages): self
+    {
+        $message = __('errors.calls.gift_above_manual_max', ['max' => $manualMax]);
+
+        return new self(422, $message, ['errors' => ['coins' => [$message]], 'manual_max' => $manualMax, 'packages' => $packages]);
+    }
+
     /**
      * A daily gift cap would be exceeded. `$limit` is `daily_cap` (all recipients) or `pair_cap` (this recipient);
      * `$remaining` is what is left under that cap today; `max_sendable` is that amount, or 0 when it is below the

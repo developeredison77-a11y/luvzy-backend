@@ -17,7 +17,7 @@ final class UpdateWithdrawalStatusRequest extends FormRequest
     {
         return [
             'status' => ['required', 'in:approved,rejected'],
-            'reason' => ['required', 'string', 'min:10', 'max:1000'],
+            'reason' => ['required', 'string', 'max:1000'],
         ];
     }
 }

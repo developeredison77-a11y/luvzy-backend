@@ -11,7 +11,8 @@ use App\Models\User;
 use App\Models\UserProfile;
 use App\Services\HostCallPricingService;
 use App\Services\Legal\HostTermsService;
-use App\Services\Notifications\MemberNotificationService;
+use App\Services\Notifications\AutomaticNotificationDispatcher;
+use App\Services\Notifications\AutomaticNotificationKeys;
 use App\Services\Wallet\EarningsHoldService;
 use App\Services\Wallet\MemberWalletService;
 use App\Services\Wallet\RevenueShareCalculator;
@@ -50,6 +51,12 @@ final class CallService
     public const LEAVE_KICKED = 3;
 
     public const LEAVE_TOKEN_EXPIRED = 12;
+
+    /** end_reason of a ringing call closed because the host stopped being reachable; the app maps 'ineligible' to "not connected". */
+    public const END_REASON_CALLEE_OFFLINE = 'ineligible';
+
+    /** end_reason of a call an administrator cut from the admin Calls pages. */
+    public const END_REASON_ADMIN_ENDED = 'admin_ended';
 
     public function __construct(
         private readonly AgoraTokenService $tokens,
@@ -179,6 +186,12 @@ final class CallService
 
                 return CallException::forbidden(__('errors.calls.connection_unavailable'));
             }
+            // She went offline (or signed out) while it rang: nothing is answered, nobody is billed.
+            if (! app(CalleeReachability::class)->isReachable($callee)) {
+                $this->billing->finish($locked, CallSession::STATUS_FAILED, self::END_REASON_CALLEE_OFFLINE, now(), null);
+
+                return CallException::conflict(__('errors.calls.host_offline'));
+            }
 
             $now = now()->toImmutable();
             $locked->forceFill([
@@ -270,6 +283,38 @@ final class CallService
     }
 
     /**
+     * An administrator cuts a ringing or ongoing call. Settles exactly like a hang-up: due minutes are billed first, so the
+     * caller pays for the minutes already started and the host earns them; a ringing call fails unbilled (the CallSession
+     * observer sends the call.cancel push). Deliberately not gated by assertEnabled(): an admin must be able to close a call
+     * even when calling was switched off meanwhile. A call that is already over is a 422 and is never settled twice.
+     *
+     * @throws ValidationException when the call has already ended
+     */
+    public function endByAdmin(CallSession $call): CallSession
+    {
+        $ids = $this->participantIds($call);
+
+        $result = DB::transaction(function () use ($call, $ids): CallSession|ValidationException {
+            User::query()->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get(['id']);
+            $locked = $this->applyTimeouts((int) $call->getKey(), null, false);
+
+            return match ($locked->status) {
+                CallSession::STATUS_RINGING => $this->billing->finish($locked, CallSession::STATUS_FAILED, self::END_REASON_ADMIN_ENDED, now(), null),
+                CallSession::STATUS_ONGOING => $this->billing->finish($locked, CallSession::STATUS_ENDED, self::END_REASON_ADMIN_ENDED, now(), null),
+                default => ValidationException::withMessages(['call' => 'This call has already ended.']),
+            };
+        }, attempts: self::TRANSACTION_ATTEMPTS);
+
+        if ($result instanceof ValidationException) {
+            throw $result;
+        }
+        // Both open apps close the call at once instead of on their next poll or heartbeat.
+        $this->announceChange($ids);
+
+        return $result;
+    }
+
+    /**
      * End every ringing or ongoing call of a member who is no longer allowed to use the app (suspended or closed).
      * Due minutes are settled first, so the caller is billed exactly what was started and never more.
      */
@@ -295,6 +340,37 @@ final class CallService
                     }
                 }, attempts: self::TRANSACTION_ATTEMPTS);
             });
+    }
+
+    /**
+     * Close every call still ringing for this host (she went offline, signed out or lost access). The calls fail without
+     * being answered or billed, the existing call.cancel push (CallSession observer) takes the ring off her devices, and
+     * both open apps are told at once. Safe to call repeatedly.
+     */
+    public function endRingingCallsFor(User $callee, string $reason = self::END_REASON_CALLEE_OFFLINE): int
+    {
+        $closed = 0;
+        CallSession::query()
+            ->where('status', CallSession::STATUS_RINGING)
+            ->where('callee_id', $callee->getKey())
+            ->orderBy('id')
+            ->get(['id', 'caller_id', 'callee_id'])
+            ->each(function (CallSession $call) use ($reason, &$closed): void {
+                $ids = $this->participantIds($call);
+
+                DB::transaction(function () use ($call, $ids, $reason, &$closed): void {
+                    User::query()->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get(['id']);
+                    $locked = $this->applyTimeouts((int) $call->getKey(), null, false);
+
+                    if ($locked->status === CallSession::STATUS_RINGING) {
+                        $this->billing->finish($locked, CallSession::STATUS_FAILED, $reason, now(), null);
+                        $closed++;
+                    }
+                }, attempts: self::TRANSACTION_ATTEMPTS);
+                $this->announceChange($ids);
+            });
+
+        return $closed;
     }
 
     /**
@@ -365,19 +441,28 @@ final class CallService
             $leftAt = $now;
         }
 
-        // Locks the call, then judges the ring timeout and the connection staleness as of $leftAt (so minutes
-        // started after the leave are not billed). It may already have ended the call. A leave never prepays a minute.
-        $locked = $this->applyTimeouts((int) $known->getKey(), $leftAt, false);
+        // Locks the call, then judges the ring timeout as of $leftAt and bills minutes started up to $leftAt. Heartbeat
+        // staleness is not judged here: Agora's leave time is trusted and wins over the last heartbeat (so minutes started
+        // after the leave are not billed, and minutes up to it are). It may already have ended the call. A leave never prepays a minute.
+        $locked = $this->applyTimeouts((int) $known->getKey(), $leftAt, false, trustedLeave: true);
 
         // A trusted leave may arrive after a horizon job or terminal transition. Apply the earlier
         // event once, under the same locks used by charging, including when the call already ended.
         if ($locked->isTerminal() && $locked->answered_at !== null && $locked->ended_at !== null
             && $leftAt->gte($locked->answered_at->startOfSecond()) && $leftAt->lt($locked->ended_at)) {
+            // An admin cut is the cause of the leaves that follow it (the channel kick, the apps closing after the refresh).
+            // Agora reports whole seconds while ended_at has microseconds, so a leave in the second of the cut (or later) is
+            // that echo and changes nothing. Only a leave at least one full second before the cut is a genuine earlier leave:
+            // it may still pull ended_at and billing back, but the reason stays admin_ended and nobody is credited as the actor.
+            $adminEnded = $locked->end_reason === self::END_REASON_ADMIN_ENDED;
+            if ($adminEnded && $leftAt->gte($locked->ended_at->startOfSecond())) {
+                return $locked;
+            }
             if ($leftAt->lt($locked->answered_at)) {
                 $leftAt = CarbonImmutable::instance($locked->answered_at);
             }
             $this->billing->reconcileProviderLeave($locked, $leftAt);
-            $locked->forceFill([
+            $locked->forceFill($adminEnded ? ['ended_at' => $leftAt] : [
                 'ended_at' => $leftAt,
                 'end_reason' => $reason === self::LEAVE_NORMAL ? 'hangup' : 'connection_lost',
                 'ended_by_user_id' => $reason === self::LEAVE_NORMAL ? $uid : null,
@@ -481,7 +566,7 @@ final class CallService
             ->where(fn (Builder $query) => $query
                 ->where(fn (Builder $caller) => $caller->where('caller_id', $user->getKey())->whereNull('caller_hidden_at'))
                 ->orWhere(fn (Builder $callee) => $callee->where('callee_id', $user->getKey())->whereNull('callee_hidden_at')))
-            ->with(['caller.profile', 'callee.profile'])
+            ->with(['caller.profile', 'callee.profile', 'rating'])
             ->orderByDesc('id')
             ->paginate($perPage);
     }
@@ -707,7 +792,6 @@ final class CallService
             ->where('status', 'active')
             ->where('is_verified', true)
             ->where($column, true)
-            ->where('presence_status', 'online')
             // A member an admin hid from Explore gets no random calls either.
             ->where('explore_visible', true)
             ->where(fn (Builder $query) => $query->where('is_paid_host', false)->orWhereHas('hostCallPlan', fn (Builder $plan) => $plan->where('is_active', true)))
@@ -723,6 +807,9 @@ final class CallService
                 ->where(fn ($participant) => $participant->whereColumn('busy_calls.caller_id', 'users.id')->orWhereColumn('busy_calls.callee_id', 'users.id'))
                 ->where(fn ($open) => $open->where('busy_calls.status', CallSession::STATUS_ONGOING)
                     ->orWhere(fn ($ringing) => $ringing->where('busy_calls.status', CallSession::STATUS_RINGING)->where('busy_calls.ring_expires_at', '>', $now))));
+
+        // Online, signed in and recently active, exactly as for a direct call.
+        app(CalleeReachability::class)->scope($query);
 
         // Every candidate is a girl: one who has not accepted the current Host Terms is locked out of the app, so she is offline.
         return app(HostTermsService::class)->whereAcceptedCurrent($query);
@@ -834,7 +921,9 @@ final class CallService
         if (! $enabled) {
             return CallException::conflict($type === 'audio' ? __('errors.calls.host_not_accepting_audio') : __('errors.calls.host_not_accepting_video'));
         }
-        if ($callee->presence_status !== 'online') {
+        // Server-side presence: her online switch on an active, verified account (see CalleeReachability). A registered
+        // push device alone never makes her callable.
+        if (! app(CalleeReachability::class)->isReachable($callee)) {
             return CallException::conflict(__('errors.calls.host_offline'));
         }
         // A host locked out until she accepts the current Host Terms cannot answer: she is treated as offline.
@@ -919,7 +1008,7 @@ final class CallService
     }
 
     /** Lock participants and the call, then apply timeout and billing. Call inside a transaction. */
-    private function applyTimeouts(int $id, ?CarbonInterface $now = null, bool $fundAhead = true): CallSession
+    private function applyTimeouts(int $id, ?CarbonInterface $now = null, bool $fundAhead = true, bool $trustedLeave = false): CallSession
     {
         $now = ($now ?? now())->toImmutable();
         $call = $this->billing->lockParticipantsAndCall($id);
@@ -932,7 +1021,7 @@ final class CallService
                 return $this->billing->finish($call, CallSession::STATUS_ENDED, 'connection_lost', $now, null);
             }
 
-            return $this->billing->settle($call, $now, $fundAhead);
+            return $this->billing->settle($call, $now, $fundAhead, $trustedLeave);
         }
 
         return $call;
@@ -956,21 +1045,27 @@ final class CallService
             DB::afterCommit(function () use ($call): void {
                 try {
                     $caller = User::query()->find($call->caller_id);
-                    // Fixed catalogue text: stored in English plus its keys, so the callee's inbox shows it in their own language.
                     $audio = $call->type === 'audio';
-                    app(MemberNotificationService::class)->notifyKey(
+                    // Dispatcher: policy, inbox row (block and opt-out rules), delivery row and the generic push. The lang keys are the
+                    // fallback text; the dedupe key keeps it once-only.
+                    app(AutomaticNotificationDispatcher::class)->send(
+                        AutomaticNotificationKeys::MISSED_CALL,
                         (int) $call->callee_id,
-                        $audio ? 'notifications.calls.missed_title_audio' : 'notifications.calls.missed_title_video',
-                        match (true) {
-                            $audio && $caller !== null => 'notifications.calls.missed_message_audio_from',
-                            $audio => 'notifications.calls.missed_message_audio',
-                            $caller !== null => 'notifications.calls.missed_message_video_from',
-                            default => 'notifications.calls.missed_message_video',
-                        },
-                        $caller !== null ? ['name' => (string) $caller->name] : [],
-                        'call.missed',
-                        ['call_id' => $call->id, 'caller_id' => $call->caller_id, 'call_type' => $call->type],
+                        $caller !== null ? ['caller_name' => (string) $caller->name, 'name' => (string) $caller->name] : [],
+                        ['call_id' => $call->id, 'caller_id' => $call->caller_id, 'call_type' => $call->type, 'link' => '/calls'],
                         'call:'.$call->id.':missed',
+                        (int) $call->caller_id,
+                        false,
+                        'call.missed',
+                        [
+                            'title' => $audio ? 'notifications.calls.missed_title_audio' : 'notifications.calls.missed_title_video',
+                            'message' => match (true) {
+                                $audio && $caller !== null => 'notifications.calls.missed_message_audio_from',
+                                $audio => 'notifications.calls.missed_message_audio',
+                                $caller !== null => 'notifications.calls.missed_message_video_from',
+                                default => 'notifications.calls.missed_message_video',
+                            },
+                        ],
                     );
                 } catch (Throwable $exception) {
                     report($exception);

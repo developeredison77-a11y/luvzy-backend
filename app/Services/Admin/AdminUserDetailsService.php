@@ -41,7 +41,7 @@ final class AdminUserDetailsService
             'wallet' => $can('wallets.view') ? $this->wallet($id) : null,
             'payments' => $can('payments.view') ? $this->payments($id) : null,
             'withdrawals' => $can('withdrawals.review') && $isGirl ? $this->withdrawals($id) : null,
-            'calls' => $can('calls.view') ? $this->calls($id) : null,
+            'calls' => $can('calls.view') ? $this->calls($id, $isGirl) : null,
             'chats' => $can('conversations.view') ? $this->chats($id) : null,
             'stories' => $can('stories.view') ? $this->stories($id) : null,
             'reports' => $can('reports.review') ? $this->reports($id) : null,
@@ -263,7 +263,7 @@ final class AdminUserDetailsService
     }
 
     /** @return array<string, mixed> */
-    private function calls(int $id): array
+    private function calls(int $id, bool $isGirl = false): array
     {
         $involving = fn () => DB::table('call_sessions')->where(fn ($query) => $query->where('caller_id', $id)->orWhere('callee_id', $id));
         $recent = $involving()->orderByDesc('created_at')->orderByDesc('id')->limit(self::RECENT)
@@ -271,6 +271,7 @@ final class AdminUserDetailsService
         $names = DB::table('users')->whereIn('id', $recent->map(fn ($row): int => $this->otherParty($row, $id))->unique()->all())->pluck('name', 'id');
 
         return [
+            'ratings' => $isGirl ? $this->ratings($id) : null,
             'count' => $involving()->count(),
             'answeredCount' => $involving()->whereNotNull('answered_at')->count(),
             'billedMinutes' => (int) $involving()->sum('billed_minutes'),
@@ -284,6 +285,35 @@ final class AdminUserDetailsService
                 'otherUser' => $names->has($other = $this->otherParty($row, $id)) ? ['id' => $other, 'name' => $names->get($other) ?: 'Unnamed user'] : null,
                 'billedMinutes' => (int) $row->billed_minutes,
                 'active' => in_array($row->status, CallSession::ACTIVE_STATUSES, true),
+                'createdAt' => $this->iso($row->created_at),
+            ])->all(),
+        ];
+    }
+
+    /**
+     * What callers rated this host: average and count of star ratings (skips are counted apart, never averaged) and
+     * the latest rated calls with the caller's comment. Shown with the calls section, so it needs calls.view.
+     *
+     * @return array<string, mixed>
+     */
+    private function ratings(int $id): array
+    {
+        $rated = fn () => DB::table('call_ratings')->where('rated_user_id', $id)->where('skipped', false)->whereNotNull('stars');
+        $count = $rated()->count();
+        $recent = $rated()->orderByDesc('id')->limit(self::RECENT)->get(['id', 'call_session_id', 'rater_user_id', 'stars', 'comment', 'created_at']);
+        $names = DB::table('users')->whereIn('id', $recent->pluck('rater_user_id')->filter()->unique()->all())->pluck('name', 'id');
+
+        return [
+            'count' => $count,
+            'average' => $count > 0 ? round((float) $rated()->avg('stars'), 2) : null,
+            'skippedCount' => DB::table('call_ratings')->where('rated_user_id', $id)->where('skipped', true)->count(),
+            'distribution' => collect([1, 2, 3, 4, 5])->mapWithKeys(fn (int $stars): array => [$stars => $rated()->where('stars', $stars)->count()])->all(),
+            'recent' => $recent->map(fn ($row): array => [
+                'id' => (int) $row->id,
+                'callId' => (int) $row->call_session_id,
+                'stars' => (int) $row->stars,
+                'comment' => $row->comment,
+                'rater' => $row->rater_user_id !== null && $names->has($row->rater_user_id) ? ['id' => (int) $row->rater_user_id, 'name' => $names->get($row->rater_user_id) ?: 'Unnamed user'] : null,
                 'createdAt' => $this->iso($row->created_at),
             ])->all(),
         ];

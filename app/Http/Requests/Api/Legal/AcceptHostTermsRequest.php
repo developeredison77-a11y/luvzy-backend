@@ -20,5 +20,4 @@ final class AcceptHostTermsRequest extends FormRequest
             'accepted' => ['required', 'accepted'],
         ];
     }
-
 }

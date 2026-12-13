@@ -16,6 +16,7 @@ use App\Models\Story;
 use App\Models\StoryComment;
 use App\Models\StoryReport;
 use App\Models\StorySetting;
+use App\Models\StoryStatusHistory;
 use App\Models\User;
 use App\Models\UserInteraction;
 use App\Services\Stories\PhpUploadLimits;
@@ -46,7 +47,7 @@ final class StoryInstantPublishAndAdminVisibilityTest extends TestCase
         $this->fakePhpLimits(null, null);
     }
 
-    // ---------------------------------------------------------------- instant publishing
+    // ---------------------------------------------------------------- uploads wait for admin approval
 
     /** @return array<string, array{bool}> */
     public static function reviewSettings(): array
@@ -55,7 +56,7 @@ final class StoryInstantPublishAndAdminVisibilityTest extends TestCase
     }
 
     #[DataProvider('reviewSettings')]
-    public function test_member_story_is_published_instantly_whatever_the_review_setting(bool $reviewRequired): void
+    public function test_member_story_waits_for_approval_whatever_the_review_setting(bool $reviewRequired): void
     {
         Event::fake([StorySubmitted::class, StoryApproved::class]);
         StorySetting::current()->forceFill(['media_review_required' => $reviewRequired, 'expiration_days' => 3])->save();
@@ -64,27 +65,27 @@ final class StoryInstantPublishAndAdminVisibilityTest extends TestCase
 
         $response = $this->asMember($owner)->post('/api/v1/home/stories', [
             'media' => UploadedFile::fake()->image('moment.jpg'),
-            'caption' => 'Live right away',
+            'caption' => 'Waiting for review',
         ], self::JSON)->assertCreated()
-            ->assertJsonPath('moderation_status', 'approved')
-            ->assertJsonPath('data.status', 'approved');
+            ->assertJsonPath('moderation_status', 'pending')
+            ->assertJsonPath('data.status', 'pending')
+            ->assertJsonPath('data.approved_at', null)
+            ->assertJsonPath('data.published_at', null)
+            ->assertJsonPath('data.expires_at', null);
 
         $story = Story::query()->findOrFail($response->json('data.id'));
-        $this->assertSame('approved', $story->status);
+        $this->assertSame('pending', $story->status);
         $this->assertNull($story->approved_by);
-        $this->assertNotNull($story->approved_at);
-        $this->assertEquals($story->approved_at, $story->published_at);
-        $this->assertEquals($story->published_at->copy()->addDays(3), $story->expires_at);
+        $this->assertNull($story->approved_at);
+        $this->assertNull($story->published_at);
+        $this->assertNull($story->expires_at);
         Storage::disk('local')->assertExists($story->media_path);
-        $this->assertDatabaseHas('story_status_histories', [
-            'story_id' => $story->id, 'admin_user_id' => null, 'from_status' => 'pending', 'to_status' => 'approved',
-        ]);
+        $this->assertDatabaseMissing('story_status_histories', ['story_id' => $story->id]);
         Event::assertDispatched(StorySubmitted::class);
-        Event::assertDispatched(StoryApproved::class);
+        Event::assertNotDispatched(StoryApproved::class);
 
-        $this->asMember($viewer)->getJson('/api/v1/home/stories')->assertOk()
-            ->assertJsonFragment(['id' => $story->id, 'status' => 'approved']);
-        $this->get(route('api.website.home.story-media', ['story' => $story->id]))->assertOk();
+        $this->asMember($viewer)->getJson('/api/v1/home/stories')->assertOk()->assertJsonMissing(['id' => $story->id]);
+        $this->get(route('api.website.home.story-media', ['story' => $story->id]))->assertNotFound();
     }
 
     public function test_member_without_birth_date_or_city_can_post_and_watch_stories(): void
@@ -97,7 +98,8 @@ final class StoryInstantPublishAndAdminVisibilityTest extends TestCase
 
         $this->asMember($boy)->getJson('/api/v1/home/stories/settings')->assertOk()->assertJsonPath('eligible', true);
         $story = $this->asMember($girl)->post('/api/v1/home/stories', ['media' => UploadedFile::fake()->image('moment.jpg')], self::JSON)
-            ->assertCreated()->assertJsonPath('data.status', 'approved')->json('data.id');
+            ->assertCreated()->assertJsonPath('data.status', 'pending')->json('data.id');
+        $this->approveStory($story);
 
         $this->asMember($boy)->getJson('/api/v1/home/stories')->assertOk()->assertJsonFragment(['id' => $story]);
         $this->asMember($boy)->postJson("/api/v1/home/stories/{$story}/view")->assertOk();
@@ -120,6 +122,7 @@ final class StoryInstantPublishAndAdminVisibilityTest extends TestCase
         $viewer = $this->member('boy');
         $story = $this->asMember($owner)->post('/api/v1/home/stories', ['media' => UploadedFile::fake()->image('moment.jpg')], self::JSON)
             ->assertCreated()->json('data.id');
+        $this->approveStory($story);
         $comment = $this->asMember($viewer)->postJson("/api/v1/home/stories/{$story}/comments", ['body' => 'Lovely'])->assertCreated()->json('data.id');
         $owner->profile->forceFill(['date_of_birth' => now()->subYears(16)->toDateString()])->save();
         $this->asMember($viewer)->getJson('/api/v1/home/stories')->assertOk()->assertJsonMissing(['id' => $story]);
@@ -327,7 +330,7 @@ final class StoryInstantPublishAndAdminVisibilityTest extends TestCase
 
     // ---------------------------------------------------------------- soft delete
 
-    public function test_soft_deleted_story_is_gone_for_everyone_but_the_record_and_media_are_kept(): void
+    public function test_admin_deleted_story_is_purged_with_its_media_but_the_audit_record_stays(): void
     {
         [$owner, $viewer, $story] = $this->liveStory();
         $path = $story->media_path;
@@ -335,11 +338,8 @@ final class StoryInstantPublishAndAdminVisibilityTest extends TestCase
 
         $this->delete("/admin/stories/{$story->id}", ['reason' => 'Violates the community guidelines'])->assertRedirect();
 
-        $this->assertSoftDeleted('stories', ['id' => $story->id]);
-        $row = Story::withTrashed()->findOrFail($story->id);
-        $this->assertSame($admin->id, $row->deleted_by);
-        $this->assertSame($path, $row->media_path);
-        Storage::disk('local')->assertExists($path);
+        $this->assertNull(Story::withTrashed()->find($story->id));
+        Storage::disk('local')->assertMissing($path);
         $log = AdminAuditLog::query()->where('action', 'stories.deleted')->firstOrFail();
         $this->assertSame($admin->id, $log->admin_user_id);
         $this->assertSame('Violates the community guidelines', $log->reason);
@@ -361,22 +361,63 @@ final class StoryInstantPublishAndAdminVisibilityTest extends TestCase
         $this->assertSame(1, AdminAuditLog::query()->where('action', 'stories.deleted')->count());
     }
 
+    public function test_admin_delete_removes_a_reported_story_and_everything_linked_to_it(): void
+    {
+        [, $viewer, $story] = $this->liveStory();
+        $story->forceFill(['hidden_at' => now()])->save();
+        $report = StoryReport::query()->create(['story_id' => $story->id, 'reporter_user_id' => $viewer->id, 'category' => 'spam', 'status' => 'open', 'priority' => 'normal']);
+        DB::table('story_report_status_histories')->insert(['story_report_id' => $report->id, 'admin_user_id' => null, 'from_status' => 'open', 'to_status' => 'open', 'reason' => 'x', 'created_at' => now()]);
+        StoryStatusHistory::query()->create(['story_id' => $story->id, 'admin_user_id' => null, 'from_status' => 'approved', 'to_status' => 'approved', 'reason' => 'x']);
+        $comment = StoryComment::query()->create(['story_id' => $story->id, 'user_id' => $viewer->id, 'body' => 'hi']);
+        StoryComment::query()->create(['story_id' => $story->id, 'user_id' => $viewer->id, 'parent_id' => $comment->id, 'body' => 'reply']);
+        DB::table('story_views')->insert(['story_id' => $story->id, 'user_id' => $viewer->id, 'viewed_at' => now()]);
+        DB::table('story_reactions')->insert(['story_id' => $story->id, 'user_id' => $viewer->id, 'reaction' => 'x', 'created_at' => now(), 'updated_at' => now()]);
+        $this->loginAdmin('content-moderator');
+
+        $this->from("https://other-host.example/admin/stories/{$story->id}")->delete("/admin/stories/{$story->id}", ['reason' => 'Violates the community guidelines'])
+            ->assertRedirect(route('admin.stories.index'))->assertSessionHas('success', 'Story deleted permanently.');
+
+        $this->assertNull(Story::withTrashed()->find($story->id));
+        Storage::disk('local')->assertMissing($story->media_path);
+        foreach (['story_reports', 'story_report_status_histories', 'story_status_histories', 'story_comments', 'story_views', 'story_reactions'] as $table) {
+            $this->assertSame(0, DB::table($table)->count(), $table);
+        }
+        $audit = AdminAuditLog::query()->where('action', 'stories.deleted')->firstOrFail();
+        $this->assertSame(1, AdminAuditLog::query()->where('action', 'stories.deleted')->count());
+        $before = $audit->before_values;
+        $this->assertSame(1, $before['reports']);
+        $this->assertTrue($before['hidden']);
+        $this->assertSame('approved', $before['status']);
+        $this->assertSame($story->user_id, $before['user_id']);
+        $this->assertSame('image', $before['media_type']);
+        $this->assertArrayHasKey('caption', $before);
+        $this->assertArrayHasKey('created_at', $before);
+    }
+
+    public function test_admin_delete_from_the_list_goes_back_to_the_list(): void
+    {
+        [, , $story] = $this->liveStory();
+        $this->loginAdmin('content-moderator');
+
+        $this->from('/admin/stories?page=2')->delete("/admin/stories/{$story->id}", ['reason' => 'Violates the community guidelines'])
+            ->assertRedirect('/admin/stories?page=2');
+    }
+
     public function test_soft_delete_requires_a_reason(): void
     {
         [, , $story] = $this->liveStory();
         $this->loginAdmin('content-moderator');
 
         $this->delete("/admin/stories/{$story->id}", [])->assertSessionHasErrors('reason');
-        $this->delete("/admin/stories/{$story->id}", ['reason' => 'too short'])->assertSessionHasErrors('reason');
+        $this->delete("/admin/stories/{$story->id}", ['reason' => ''])->assertSessionHasErrors('reason');
         $this->assertNotSoftDeleted('stories', ['id' => $story->id]);
         $this->assertSame(0, AdminAuditLog::query()->where('action', 'stories.deleted')->count());
     }
 
-    public function test_prune_keeps_media_of_soft_deleted_stories_but_still_sweeps_real_orphans(): void
+    public function test_prune_purges_legacy_soft_deleted_stories_and_still_sweeps_real_orphans(): void
     {
         [, , $story] = $this->liveStory();
-        $this->loginAdmin('content-moderator');
-        $this->delete("/admin/stories/{$story->id}", ['reason' => 'Violates the community guidelines'])->assertRedirect();
+        $story->delete();
         $orphan = 'website/stories/orphan.jpg';
         Storage::disk('local')->put($orphan, 'orphan');
         $old = time() - 3 * 86400;
@@ -385,9 +426,9 @@ final class StoryInstantPublishAndAdminVisibilityTest extends TestCase
 
         $this->artisan('website:prune-expired-stories')->assertSuccessful();
 
-        Storage::disk('local')->assertExists($story->media_path);
+        Storage::disk('local')->assertMissing($story->media_path);
         Storage::disk('local')->assertMissing($orphan);
-        $this->assertNotNull(Story::withTrashed()->findOrFail($story->id)->media_path);
+        $this->assertNull(Story::withTrashed()->find($story->id));
     }
 
     // ---------------------------------------------------------------- admin permissions
@@ -461,11 +502,13 @@ final class StoryInstantPublishAndAdminVisibilityTest extends TestCase
         $this->get('/admin/stories?deleted=maybe')->assertSessionHasErrors('deleted');
     }
 
-    public function test_admin_can_still_open_and_preview_a_soft_deleted_story(): void
+    public function test_admin_can_still_open_and_preview_a_legacy_soft_deleted_story(): void
     {
         [, , $story] = $this->liveStory();
-        $this->loginAdmin('content-moderator');
-        $this->delete("/admin/stories/{$story->id}", ['reason' => 'Violates the community guidelines'])->assertRedirect();
+        $admin = $this->loginAdmin('content-moderator');
+        // A legacy row soft-deleted before deletes became permanent (the prune command purges these).
+        $story->forceFill(['deleted_by' => $admin->id])->save();
+        $story->delete();
 
         $this->get("/admin/stories/{$story->id}")->assertOk()->assertInertia(fn ($page) => $page
             ->component('Admin/Stories/Show')
@@ -479,14 +522,14 @@ final class StoryInstantPublishAndAdminVisibilityTest extends TestCase
         $this->patch("/admin/stories/{$story->id}/visibility", ['hidden' => true])->assertNotFound();
     }
 
-    public function test_story_report_pages_still_render_when_the_story_is_soft_deleted(): void
+    public function test_story_report_pages_still_render_when_the_story_is_a_legacy_soft_deleted_row(): void
     {
         [$owner, $viewer, $story] = $this->liveStory();
         $report = StoryReport::query()->create([
             'story_id' => $story->id, 'reporter_user_id' => $viewer->id, 'category' => 'spam', 'status' => 'open', 'priority' => 'normal',
         ]);
         $this->loginAdmin('content-moderator');
-        $this->delete("/admin/stories/{$story->id}", ['reason' => 'Violates the community guidelines'])->assertRedirect();
+        $story->delete();
 
         $this->get('/admin/story-reports')->assertOk()->assertInertia(fn ($page) => $page
             ->component('Admin/StoryReports/Index')
@@ -523,7 +566,7 @@ final class StoryInstantPublishAndAdminVisibilityTest extends TestCase
     {
         $viewer = $this->member('boy');
         $girl = $this->member('girl');
-        $girl->forceFill(['presence_status' => 'online'])->save();
+        $girl->forceFill(['presence_status' => 'online', 'last_seen_at' => now()])->save();
         UserInteraction::query()->create(['user_id' => $viewer->id, 'target_user_id' => $girl->id, 'type' => 'like']);
 
         $response = $this->asMember($viewer)->getJson('/api/v1/home/favorites')->assertOk()
@@ -561,7 +604,7 @@ final class StoryInstantPublishAndAdminVisibilityTest extends TestCase
         $blockedMe = $this->member('girl');
         $everyone = [$eligible, $noCity, $underage, $inactive, $unverified, $blocked, $blockedMe];
         foreach ($everyone as $girl) {
-            $girl->forceFill(['presence_status' => 'online'])->save();
+            $girl->forceFill(['presence_status' => 'online', 'last_seen_at' => now()])->save();
             UserInteraction::query()->create(['user_id' => $viewer->id, 'target_user_id' => $girl->id, 'type' => 'like']);
         }
         UserInteraction::query()->create(['user_id' => $viewer->id, 'target_user_id' => $blocked->id, 'type' => 'block']);
@@ -613,7 +656,7 @@ final class StoryInstantPublishAndAdminVisibilityTest extends TestCase
             $viewer = $this->member('boy');
             foreach (range(1, $hosts) as $ignored) {
                 $girl = $this->member('girl');
-                $girl->forceFill(['presence_status' => 'online', 'is_paid_host' => true, 'host_call_plan_id' => $planId])->save();
+                $girl->forceFill(['presence_status' => 'online', 'last_seen_at' => now(), 'is_paid_host' => true, 'host_call_plan_id' => $planId])->save();
                 UserInteraction::query()->create(['user_id' => $viewer->id, 'target_user_id' => $girl->id, 'type' => 'like']);
             }
             $this->asMember($viewer);
@@ -636,7 +679,7 @@ final class StoryInstantPublishAndAdminVisibilityTest extends TestCase
         $girl = $this->member('girl');
         $photo = UploadedFile::fake()->image('girl.jpg')->store('user-profile-images/'.$girl->id, 'local');
         $viewerPhoto = UploadedFile::fake()->image('boy.jpg')->store('user-profile-images/'.$viewer->id, 'local');
-        $girl->forceFill(['presence_status' => 'online', 'profile_image_path' => $photo, 'video_call_enabled' => true])->save();
+        $girl->forceFill(['presence_status' => 'online', 'last_seen_at' => now(), 'profile_image_path' => $photo, 'video_call_enabled' => true])->save();
         $viewer->forceFill(['profile_image_path' => $viewerPhoto])->save();
         UserInteraction::query()->create(['user_id' => $viewer->id, 'target_user_id' => $girl->id, 'type' => 'like']);
 

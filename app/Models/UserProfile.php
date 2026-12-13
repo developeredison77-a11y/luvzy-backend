@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Observers\UserProfileAdminSyncObserver;
 use Illuminate\Contracts\Database\Query\Builder as QueryBuilder;
+use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
 
+#[ObservedBy(UserProfileAdminSyncObserver::class)]
 final class UserProfile extends Model
 {
     /** City saved for a member who has none (nothing detected or given), so they can still be listed and use Spotlight. */

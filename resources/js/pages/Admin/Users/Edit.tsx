@@ -3,7 +3,9 @@ import AdminConfirmDialog from '@/components/admin/AdminConfirmDialog';
 import AdminDatePicker from '@/components/admin/AdminDatePicker';
 import { AdminDetailPage, AdminDetailSection } from '@/components/admin/AdminDetailPage';
 import UserProfileAvatar from '@/components/admin/UserProfileAvatar';
-import { Head, Link, useForm } from '@inertiajs/react';
+import { useAdminUserUpdates } from '@/components/admin/useAdminUserUpdates';
+import { affectsUser, changedFields as changedKeys } from '@/components/admin/userUpdates';
+import { Head, Link, router, useForm } from '@inertiajs/react';
 import { FileImage, FileText, ListOrdered, PhoneCall, Save, UserRound } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 
@@ -53,21 +55,26 @@ const inputClass = 'mt-1.5 block h-11 min-w-0 w-full max-w-full rounded-xl borde
 export default function UserEdit({ user, filters }: Props) {
     const [imagePreview, setImagePreview] = useState<string | null>(null);
     const positionInput = useRef<HTMLInputElement>(null);
-    const form = useForm({
+    // The values as loaded, captured once per mount: the base for "only what changed" and for the `expected` stale-save
+    // guard. A failed save keeps the form state but brings fresh props, which must not replace this snapshot.
+    const [original] = useState(() => ({
         name: user.name,
         phone_number: user.phoneNumber ?? '',
-        host_call_plan_id: user.hostCallPlanId ?? (user.isPaidHost ? user.defaultHostCallPlanId ?? '' : ''),
+        host_call_plan_id: user.hostCallPlanId ?? (user.isPaidHost ? user.defaultHostCallPlanId ?? '' : '') as number | '',
         video_call_enabled: user.videoCallEnabled,
         audio_call_enabled: user.audioCallEnabled,
         chat_enabled: user.chatEnabled,
         is_paid_host: user.isPaidHost,
-        profile_image: null as File | null,
         account_type: user.profile.accountType,
         date_of_birth: user.profile.dateOfBirth,
         city: user.profile.city,
         occupation: user.profile.occupation,
         bio: user.profile.bio,
         display_position: String(user.displayPosition),
+    }));
+    const form = useForm({
+        ...original,
+        profile_image: null as File | null,
         reason: '',
     });
     const params = new URLSearchParams(filters).toString();
@@ -97,42 +104,50 @@ export default function UserEdit({ user, filters }: Props) {
         event.preventDefault();
         setConfirming(true);
     };
+    // Live updates: refetch fresh values only when nothing here would be lost (clean form, no dialog, not saving).
+    useAdminUserUpdates((event) => {
+        if (!affectsUser(event, user.id) || form.isDirty || confirming || form.processing) return;
+        router.visit(window.location.href, { preserveState: false, preserveScroll: true, replace: true });
+    });
     const sendChanges = () => {
         form.transform((data) => {
-            // Sent only when changed, so a stale form never overwrites a switch the member turned since the page loaded.
-            // The keys are left out entirely: multipart turns `undefined` into an empty value.
-            const { video_call_enabled, audio_call_enabled, chat_enabled, ...rest } = data;
+            // Only changed fields are sent, each with the value it had when loaded (`expected`), so a stale form never
+            // overwrites something that changed since the page loaded. Keys are left out entirely: multipart turns
+            // `undefined` into an empty value. A blank listing position counts as unchanged.
+            // Only the editable member fields are compared: `reason` and `profile_image` live in the form too but are not
+            // member values, and an `expected` entry for them is refused by the server.
+            const fields = Object.keys(original) as (keyof typeof original)[];
+            const current: typeof original = { ...original, ...Object.fromEntries(fields.map((key) => [key, data[key]])), display_position: data.display_position.trim() !== '' ? data.display_position.trim() : original.display_position };
+            const keys = changedKeys(original, current, fields).filter((key) => key !== 'phone_number' || user.canManageContact);
+            const changed = Object.fromEntries(keys.map((key) => [key, current[key]]));
+            const expected = Object.fromEntries(keys.map((key) => [key, original[key]]));
             return {
-                ...rest,
-                ...(!user.canManageContact ? { phone_number: undefined } : {}),
-                // Sent only when changed, so saving other details never moves the member.
-                display_position: data.display_position.trim() !== '' && data.display_position !== String(user.displayPosition) ? data.display_position.trim() : undefined,
-                ...(video_call_enabled !== user.videoCallEnabled ? { video_call_enabled } : {}),
-                ...(audio_call_enabled !== user.audioCallEnabled ? { audio_call_enabled } : {}),
-                ...(chat_enabled !== user.chatEnabled ? { chat_enabled } : {}),
+                ...changed,
+                ...(keys.length ? { expected } : {}),
+                reason: data.reason,
+                ...(data.profile_image ? { profile_image: data.profile_image } : {}),
                 _method: 'patch',
             };
         });
-        form.post(`/admin/users/${user.id}`, { preserveScroll: true, forceFormData: true, onSuccess: () => setConfirming(false), onError: () => setConfirming(false) });
+        form.post(`/admin/users/${user.id}`, { preserveScroll: true, preserveState: 'errors', forceFormData: true, onSuccess: () => setConfirming(false), onError: () => setConfirming(false) });
     };
     const changedFields = (() => {
         const { data } = form;
-        const initialPlan = user.hostCallPlanId ?? (user.isPaidHost ? user.defaultHostCallPlanId ?? '' : '');
         return [
             data.profile_image ? 'profile photo' : null,
-            data.name !== user.name ? 'name' : null,
-            user.canManageContact && data.phone_number !== (user.phoneNumber ?? '') ? 'phone number' : null,
-            data.account_type !== user.profile.accountType ? 'account type' : null,
-            data.date_of_birth !== user.profile.dateOfBirth ? 'date of birth' : null,
-            data.city !== user.profile.city ? 'city' : null,
-            data.occupation !== user.profile.occupation ? 'occupation' : null,
-            data.bio !== user.profile.bio ? 'bio' : null,
-            data.is_paid_host !== user.isPaidHost ? 'paid host setting' : null,
-            data.host_call_plan_id !== initialPlan ? 'host calling plan' : null,
-            data.video_call_enabled !== user.videoCallEnabled ? 'video calls' : null,
-            data.audio_call_enabled !== user.audioCallEnabled ? 'audio calls' : null,
-            data.chat_enabled !== user.chatEnabled ? 'chat' : null,
-            data.display_position !== String(user.displayPosition) ? 'website listing position' : null,
+            data.name !== original.name ? 'name' : null,
+            user.canManageContact && data.phone_number !== original.phone_number ? 'phone number' : null,
+            data.account_type !== original.account_type ? 'account type' : null,
+            data.date_of_birth !== original.date_of_birth ? 'date of birth' : null,
+            data.city !== original.city ? 'city' : null,
+            data.occupation !== original.occupation ? 'occupation' : null,
+            data.bio !== original.bio ? 'bio' : null,
+            data.is_paid_host !== original.is_paid_host ? 'paid host setting' : null,
+            data.host_call_plan_id !== original.host_call_plan_id ? 'host calling plan' : null,
+            data.video_call_enabled !== original.video_call_enabled ? 'video calls' : null,
+            data.audio_call_enabled !== original.audio_call_enabled ? 'audio calls' : null,
+            data.chat_enabled !== original.chat_enabled ? 'chat' : null,
+            data.display_position !== original.display_position ? 'website listing position' : null,
         ].filter((field): field is string => field !== null);
     })();
 
@@ -225,7 +240,7 @@ export default function UserEdit({ user, filters }: Props) {
                 </AdminDetailSection>
 
                 <AdminDetailSection title="Audit reason" description="Required for the audit record. Do not include sensitive personal information." icon={<FileText aria-hidden="true" className="size-4" />}>
-                    <label className="block min-w-0 text-sm font-medium text-slate-700">Reason for change <span className="text-rose-600">*</span><textarea minLength={10} maxLength={1000} rows={4} aria-invalid={Boolean(form.errors.reason)} value={form.data.reason} onChange={(event) => form.setData('reason', event.target.value)} className={`${inputClass} h-auto min-h-28 resize-y`} placeholder="Describe the operational reason (10–1000 characters)." />{form.errors.reason && <span role="alert" className="mt-1 block break-words text-xs text-rose-700">{form.errors.reason}</span>}</label>
+                    <label className="block min-w-0 text-sm font-medium text-slate-700">Reason for change <span className="text-rose-600">*</span><textarea maxLength={1000} rows={4} aria-invalid={Boolean(form.errors.reason)} value={form.data.reason} onChange={(event) => form.setData('reason', event.target.value)} className={`${inputClass} h-auto min-h-28 resize-y`} placeholder="Describe the operational reason (10–1000 characters)." />{form.errors.reason && <span role="alert" className="mt-1 block break-words text-xs text-rose-700">{form.errors.reason}</span>}</label>
                     <div className="mt-5 grid grid-cols-2 gap-2 border-t border-slate-100 pt-4 sm:flex sm:justify-end">
                         <Link href={backHref} className="inline-flex h-11 min-w-0 items-center justify-center rounded-xl border border-slate-200 px-3 text-sm font-semibold text-slate-600 hover:bg-slate-50 sm:min-w-[112px]">Cancel</Link>
                         <button type="submit" disabled={form.processing} className="inline-flex h-11 min-w-0 items-center justify-center gap-2 rounded-xl bg-[#6c4dff] px-3 text-sm font-semibold text-white hover:bg-[#5438e5] disabled:cursor-not-allowed disabled:opacity-60 sm:min-w-[152px]"><Save aria-hidden="true" className="size-4" />{form.processing ? 'Saving…' : 'Save changes'}</button>

@@ -16,13 +16,15 @@ final class UpdateCoinRevenueSettingsRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'reason' => ['required', 'string', 'min:8', 'max:1000'],
+            'reason' => ['required', 'string', 'max:1000'],
             'effective_from' => ['required', 'date'],
             // Plain form only (e.g. 0.20, not .2 or +0.2): this exact string prices every chat pack and call.
             'inr_per_coin' => ['required', 'numeric', 'decimal:1,6', 'regex:/^(0|[1-9]\d{0,6})\.\d{1,6}$/', 'gt:0', 'max:1000000'],
             'coin_active' => ['required', 'boolean'],
             'default_host_commission_percent' => ['required', 'numeric', 'decimal:0,2', 'min:0', 'max:100'],
             'minimum_settlement_minor' => ['required', 'integer', 'min:0', 'max:1000000000000'],
+            // Days new host earnings stay pending before they can be withdrawn. Omitted: the current value is kept.
+            'earnings_hold_days' => ['sometimes', 'required', 'integer', 'min:0', 'max:90'],
             'currency_code' => ['required', 'in:INR'],
             'sale_tax_configured' => ['required', 'boolean'],
             'sale_tax_basis' => ['nullable', 'required_if:sale_tax_configured,1', 'in:inclusive,exclusive'],

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Events\MemberPageUpdated;
+use App\Events\MemberSessionEnded;
 use App\Models\CallSession;
 use App\Models\User;
 use App\Models\UserStatusHistory;
@@ -11,12 +13,20 @@ use App\Models\WithdrawalRequest;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 final class AccountDeletionTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config(['auth.legacy_email_auth_enabled' => true]);
+    }
 
     private const PHONE = '+919876543210';
 
@@ -92,7 +102,7 @@ final class AccountDeletionTest extends TestCase
         $this->assertSame('Member requested account deletion.', UserStatusHistory::query()->where('user_id', $user->id)->value('reason'));
     }
 
-    public function test_closed_account_cannot_sign_in_again_through_website_otp_app_otp_or_password(): void
+    public function test_closed_account_signs_in_again_by_otp_only_into_the_deactivated_lock_and_never_by_password(): void
     {
         $user = $this->member(['phone_number' => self::PHONE, 'email' => 'closed@example.test']);
         $this->actingAs($user)->postJson('/api/v1/account/deletion', ['confirmation' => 'DELETE'])->assertOk();
@@ -103,21 +113,25 @@ final class AccountDeletionTest extends TestCase
         foreach (['website' => $web, 'app' => []] as $client => $headers) {
             $challenge = $this->withHeaders($headers)->postJson("/api/v1/{$client}/auth/otp/request", ['phone' => self::PHONE])->assertAccepted()->json('challenge_id');
             $verified = $this->withHeaders($headers)->postJson("/api/v1/{$client}/auth/otp/verify", ['phone' => self::PHONE, 'challenge_id' => $challenge, 'otp' => '123456'])
-                ->assertAccepted()
-                ->assertJsonPath('registration_required', true)
-                ->assertJsonMissingPath('token')
-                ->assertJsonMissingPath('user');
-            $this->assertGuest('web');
+                ->assertOk()
+                ->assertJsonPath('user.id', $user->id)
+                ->assertJsonPath('user.account_lock', 'deactivated')
+                ->assertJsonMissingPath('registration_required');
 
-            // It cannot be re-registered either: the number still belongs to the closed account.
-            $this->withHeaders($headers)->postJson("/api/v1/{$client}/auth/register", [
-                'phone' => self::PHONE, 'challenge_id' => $challenge, 'registration_token' => $verified->json('registration_token'),
-                'name' => 'Again', 'city' => 'Mysuru', 'account_type' => 'boy', 'adult_consent' => true,
-            ])->assertUnprocessable()->assertJsonValidationErrors('phone');
+            if ($client === 'app') {
+                $this->assertNotEmpty($verified->json('token'));
+            } else {
+                $this->assertAuthenticatedAs($user, 'web');
+                Auth::forgetGuards();
+                $this->app['session']->flush();
+            }
         }
 
-        $this->postJson('/api/v1/auth/login', ['email' => 'closed@example.test', 'password' => 'password'])->assertUnprocessable();
+        // It is never re-registered: the number still belongs to the closed account.
         $this->assertSame(1, User::query()->where('phone_number', self::PHONE)->count());
+        // The legacy password login still refuses a closed account.
+        $this->postJson('/api/v1/auth/login', ['email' => 'closed@example.test', 'password' => 'password'])->assertUnprocessable();
+        $this->assertSame('suspended', $user->fresh()->status);
     }
 
     public function test_an_active_call_blocks_deletion(): void
@@ -163,11 +177,57 @@ final class AccountDeletionTest extends TestCase
         $this->assertSame(2, WithdrawalRequest::query()->where('user_id', $user->id)->count());
     }
 
-    private function member(array $attributes = []): User
+    public static function memberTypes(): array
+    {
+        return ['boy' => ['boy', 'girl'], 'girl' => ['girl', 'boy']];
+    }
+
+    #[DataProvider('memberTypes')]
+    public function test_deletion_signs_out_every_other_device_and_tells_the_opposite_role(string $type, string $audience): void
+    {
+        config(['session.driver' => 'database']);
+        $user = $this->member([], $type);
+        $user->createToken('this-device');
+        $user->createToken('other-device');
+        $this->sessionRow($user);
+        Event::fake([MemberSessionEnded::class, MemberPageUpdated::class]);
+
+        $this->actingAs($user)->postJson('/api/v1/account/deletion', ['confirmation' => 'DELETE'])->assertOk();
+
+        $this->assertSame('suspended', $user->fresh()->status);
+        $this->assertSame(0, $user->tokens()->count());
+        $this->assertSame(0, DB::table('sessions')->where('user_id', $user->id)->count());
+        Event::assertDispatchedTimes(MemberSessionEnded::class, 1);
+        Event::assertDispatched(MemberSessionEnded::class, fn (MemberSessionEnded $e): bool => $e->userId === $user->id && $e->code === MemberSessionEnded::CODE_ACCOUNT_INACTIVE);
+        Event::assertDispatched(MemberPageUpdated::class, fn (MemberPageUpdated $e): bool => $e->audienceRole === $audience && in_array('stories', $e->resources, true));
+    }
+
+    public function test_a_deletion_refused_because_of_a_call_pushes_no_logout(): void
+    {
+        $user = $this->member();
+        $user->createToken('other-device');
+        $this->makeCall($this->member(), $user, CallSession::STATUS_ONGOING);
+        Event::fake([MemberSessionEnded::class]);
+
+        $this->actingAs($user)->postJson('/api/v1/account/deletion', ['confirmation' => 'DELETE'])->assertUnprocessable();
+
+        Event::assertNotDispatched(MemberSessionEnded::class);
+        $this->assertSame(1, $user->tokens()->count());
+    }
+
+    private function sessionRow(User $user): void
+    {
+        DB::table('sessions')->insert([
+            'id' => Str::random(40), 'user_id' => $user->id, 'ip_address' => '127.0.0.1', 'user_agent' => 'test',
+            'payload' => base64_encode(serialize([Auth::guard('web')->getName() => $user->id])), 'last_activity' => time(),
+        ]);
+    }
+
+    private function member(array $attributes = [], string $type = 'girl'): User
     {
         $user = User::factory()->create();
         $user->forceFill(['status' => 'active', 'is_verified' => true, ...$attributes])->save();
-        $user->profile()->create(['account_type' => 'girl', 'date_of_birth' => now()->subYears(25)->toDateString(), 'city' => 'Test City']);
+        $user->profile()->create(['account_type' => $type, 'date_of_birth' => now()->subYears(25)->toDateString(), 'city' => 'Test City']);
 
         return $user;
     }

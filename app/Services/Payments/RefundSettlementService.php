@@ -64,6 +64,25 @@ final class RefundSettlementService
             $owedTotal = intdiv($locked->total_coins * $refunded, max(1, $locked->amount_minor));
             $owedNow = max(0, $owedTotal - $locked->coins_clawed_back - $locked->clawback_shortfall);
 
+            // Coins already taken out of the wallet when the refund was requested (CoinPurchaseRefundService)
+            // count toward the clawback; only the rest is debited now. A hold larger than what is owed is credited back.
+            $held = $local !== null && $local->hold_released_at === null && $locked->user_id !== null ? (int) $local->coins_held : 0;
+            $heldApplied = min($held, $owedNow);
+            if ($local !== null && $held > 0) {
+                if ($held > $heldApplied) {
+                    $this->wallets->credit(
+                        $this->wallets->coinWallet($locked->user_id, lock: true),
+                        $held - $heldApplied,
+                        'coin-purchase:'.$locked->getKey().':refund-hold:'.$local->getKey().':excess',
+                        'coin_purchase_refund_release',
+                        (string) $locked->getKey(),
+                        'Refund hold released · '.$locked->package_name,
+                    );
+                }
+                $local->forceFill(['hold_released_at' => now()])->save();
+            }
+            $owedNow -= $heldApplied;
+
             $debit = 0;
             if ($owedNow > 0 && $locked->user_id !== null) {
                 $wallet = $this->wallets->coinWallet($locked->user_id, lock: true);
@@ -84,7 +103,7 @@ final class RefundSettlementService
             $locked->forceFill([
                 'refunded_minor' => $refunded,
                 'last_refund_at' => now(),
-                'coins_clawed_back' => $locked->coins_clawed_back + $debit,
+                'coins_clawed_back' => $locked->coins_clawed_back + $heldApplied + $debit,
                 'clawback_shortfall' => $locked->clawback_shortfall + ($owedNow - $debit),
                 'applied_refund_ids' => [...$applied, $refundId],
                 'status' => $refunded >= $locked->amount_minor ? CoinPurchase::REFUNDED : CoinPurchase::PARTIALLY_REFUNDED,
@@ -128,9 +147,31 @@ final class RefundSettlementService
                 'provider_status' => 'failed',
                 'failure_message' => 'Razorpay reported that the refund failed.',
             ])->save();
+            $this->releaseHold($purchase, $local);
 
             return 'refund_failed';
         }, 3);
+    }
+
+    /**
+     * Credit back the coins held for a refund that did not happen. Once only: the credit has a unique ledger key and the
+     * row records the release. Must run inside a transaction holding the purchase and refund locks.
+     */
+    public function releaseHold(CoinPurchase $purchase, CoinPurchaseRefund $refund): void
+    {
+        if ((int) $refund->coins_held <= 0 || $refund->hold_released_at !== null || $purchase->user_id === null) {
+            return;
+        }
+        $this->wallets->credit(
+            $this->wallets->coinWallet($purchase->user_id, lock: true),
+            (int) $refund->coins_held,
+            'coin-purchase:'.$purchase->getKey().':refund-hold:'.$refund->getKey().':release',
+            'coin_purchase_refund_release',
+            (string) $purchase->getKey(),
+            'Refund did not complete; held coins returned · '.$purchase->package_name,
+        );
+        $refund->forceFill(['hold_released_at' => now()])->save();
+        $this->purchases->broadcastMemberUpdate((int) $purchase->user_id, ['wallet']);
     }
 
     /**

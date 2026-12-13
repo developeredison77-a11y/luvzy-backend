@@ -26,7 +26,7 @@ final class UpdateSpotlightSettingsRequest extends FormRequest
             'advance_days' => ['required', 'integer', 'min:1', 'max:365'],
             'timezone' => ['required', 'timezone'],
             'cancellation_policy' => ['required', 'string', 'min:10', 'max:500'],
-            'reason' => ['required', 'string', 'min:10', 'max:500'],
+            'reason' => ['required', 'string', 'max:500'],
         ];
     }
 }

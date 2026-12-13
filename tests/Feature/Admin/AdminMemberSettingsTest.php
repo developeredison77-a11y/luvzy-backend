@@ -94,7 +94,7 @@ final class AdminMemberSettingsTest extends TestCase
         $girl = $this->member('girl', 'Meera');
 
         $this->loginAs('operations-admin');
-        $this->patch('/admin/users/'.$girl->id.'/explore-visibility', ['explore_visible' => false, 'reason' => 'short'])->assertSessionHasErrors('reason');
+        $this->patch('/admin/users/'.$girl->id.'/explore-visibility', ['explore_visible' => false, 'reason' => ''])->assertSessionHasErrors('reason');
         $this->patch('/admin/users/'.$girl->id.'/notifications', ['notifications_enabled' => false])->assertSessionHasErrors('reason');
 
         $this->loginAs('content-moderator');

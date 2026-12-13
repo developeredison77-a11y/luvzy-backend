@@ -10,7 +10,9 @@ use App\Models\SpotlightBooking;
 use App\Models\SpotlightSetting;
 use App\Models\UserProfile;
 use App\Models\WalletAccount;
+use App\Services\Calls\CalleeReachability;
 use App\Services\Spotlight\SpotlightBookingService;
+use App\Support\MemberPhoto;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -18,7 +20,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
-use Symfony\Component\HttpFoundation\StreamedResponse;
+use Symfony\Component\HttpFoundation\Response;
 
 final class SpotlightController extends Controller
 {
@@ -42,18 +44,28 @@ final class SpotlightController extends Controller
         }
         $category = $this->bookings->eligibleCategory($request->user());
         $slots = DB::table('spotlight_slots')->where('gender_category', $category)->whereBetween('spotlight_date', [$validated['from'], $validated['to']])->get()->keyBy('spotlight_date');
-        $bookedDates = DB::table('spotlight_booking_dates')->join('spotlight_bookings', 'spotlight_bookings.id', '=', 'spotlight_booking_dates.booking_id')
-            ->whereBetween('spotlight_booking_dates.spotlight_date', [$validated['from'], $validated['to']])
+        // One query for the window: who holds each confirmed-booked date. Only the display name leaves the server.
+        $bookers = DB::table('spotlight_booking_dates')->join('spotlight_bookings', 'spotlight_bookings.id', '=', 'spotlight_booking_dates.booking_id')
+            ->leftJoin('users', 'users.id', '=', 'spotlight_bookings.user_id')
+            ->whereDate('spotlight_booking_dates.spotlight_date', '>=', $validated['from'])->whereDate('spotlight_booking_dates.spotlight_date', '<=', $validated['to'])
             ->where('spotlight_bookings.gender_category', $category)->where('spotlight_bookings.status', 'confirmed')
-            ->pluck('spotlight_booking_dates.spotlight_date')->all();
+            ->get(['spotlight_booking_dates.spotlight_date as date', 'spotlight_bookings.user_id as booker_id', 'users.name as current_name', 'spotlight_bookings.user_name_snapshot as snapshot_name'])
+            ->keyBy(fn ($row) => substr((string) $row->date, 0, 10));
+        $viewerId = (int) $request->user()->getKey();
         $today = now($this->bookings->settings()->timezone ?: 'UTC')->toDateString();
         $lastAllowedDate = now($this->bookings->settings()->timezone ?: 'UTC')->addDays($this->bookings->settings()->advance_days)->toDateString();
         $result = [];
         for ($date = Carbon::parse($validated['from'], 'UTC'); $date->toDateString() <= $validated['to']; $date->addDay()) {
             $key = $date->toDateString();
             $slot = $slots->get($key);
-            $status = $key < $today ? 'past' : ($key > $lastAllowedDate ? 'outside_window' : ($slot?->status === 'blocked' ? 'blocked' : ($slot?->status === 'reserved' || in_array($key, $bookedDates, true) ? 'reserved' : 'available')));
-            $result[] = ['date' => $key, 'status' => $status];
+            $status = $key < $today ? 'past' : ($key > $lastAllowedDate ? 'outside_window' : ($slot?->status === 'blocked' ? 'blocked' : ($slot?->status === 'reserved' || $bookers->has($key) ? 'reserved' : 'available')));
+            $day = ['date' => $key, 'status' => $status];
+            $booker = $bookers->get($key);
+            if ($status === 'reserved' && $booker !== null) {
+                $name = trim((string) ($booker->current_name ?: $booker->snapshot_name));
+                $day['booked_by'] = ['name' => $name !== '' ? $name : __('spotlight.api.booked_by_fallback'), 'is_you' => $booker->booker_id !== null && (int) $booker->booker_id === $viewerId];
+            }
+            $result[] = $day;
         }
 
         return response()->json(['gender_category' => $category, 'data' => $result]);
@@ -117,14 +129,14 @@ final class SpotlightController extends Controller
         return response()->json(['data' => $this->publicProfilePayload($booking)]);
     }
 
-    public function photo(Request $request, SpotlightBooking $booking): StreamedResponse
+    public function photo(Request $request, SpotlightBooking $booking): Response
     {
         $this->assertBookingCurrentlyVisible($request, $booking);
         abort_unless($booking->user?->profile_image_path, 404);
         $path = $booking->user->profile_image_path;
         abort_unless(Storage::disk('local')->exists($path), 404);
 
-        return Storage::disk('local')->response($path, null, ['Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff']);
+        return MemberPhoto::response($request, $path);
     }
 
     private function assertDatesAvailable(array $dates, string $category, SpotlightSetting $settings): void
@@ -167,8 +179,8 @@ final class SpotlightController extends Controller
         return ['id' => $user?->getKey() ?? 0, 'booking_reference' => $booking->reference, 'name' => $user?->name ?? $booking->user_name_snapshot,
             'age' => $user?->displayAge(), 'city' => $profile?->city ?? '', 'bio' => $profile?->bio ?? '', 'work' => $profile?->occupation ?? '',
             'interests' => $profile?->interests ?? [], 'gender_category' => $booking->gender_category,
-            'online' => $booking->gender_category === 'boy' || $user?->presence_status === 'online', 'verified' => (bool) $user?->is_verified,
-            'photo' => $user?->profile_image_path ? route('api.website.spotlight.photo', $booking) : null,
+            'online' => $booking->gender_category === 'boy' || ($user !== null && app(CalleeReachability::class)->isReachable($user)), 'verified' => (bool) $user?->is_verified,
+            'photo' => MemberPhoto::route('api.website.spotlight.photo', $user, ['booking' => $booking]),
             'starts_at' => $booking->dates->first()?->spotlight_date?->toDateString(), 'dates' => $booking->dates->pluck('spotlight_date')->map(fn ($date) => $date->toDateString())->all()];
     }
 

@@ -177,8 +177,10 @@ final class AdminPaymentsTest extends TestCase
             'reason' => 'Customer asked for a partial refund after a duplicate charge.',
         ]);
 
-        // Coins are only clawed back by the webhook, so nothing changed locally yet.
-        $this->assertSame(110, $this->coinBalance($member));
+        // The refunded coins are held (taken out of the wallet) at request time so they cannot be spent meanwhile;
+        // the purchase itself is only updated by the webhook.
+        $this->assertSame(83, $this->coinBalance($member));
+        $this->assertSame(27, $refund->fresh()->coins_held);
         $this->assertSame(0, $purchase->fresh()->refunded_minor);
         $this->get('/admin/payments/'.$purchase->id)->assertInertia(fn (Assert $page) => $page
             ->where('refundPendingWebhook', true)
@@ -193,6 +195,7 @@ final class AdminPaymentsTest extends TestCase
         $this->assertSame(500, $purchase->fresh()->refunded_minor);
         $this->assertSame(CoinPurchase::PARTIALLY_REFUNDED, $purchase->fresh()->status);
         $this->assertSame(27, $purchase->fresh()->coins_clawed_back);
+        $this->assertSame(83, $this->coinBalance($member));
         $this->get('/admin/payments/'.$purchase->id)->assertInertia(fn (Assert $page) => $page
             ->where('refundPendingWebhook', false)
             ->where('refunds.0.state', 'processed')
@@ -283,7 +286,7 @@ final class AdminPaymentsTest extends TestCase
         Http::fake();
 
         $this->post('/admin/payments/'.$purchase->id.'/refunds', ['amount' => 100])->assertSessionHasErrors(['reason', 'idempotency_key']);
-        $this->post('/admin/payments/'.$purchase->id.'/refunds', $this->refundPayload(['reason' => 'short']))->assertSessionHasErrors('reason');
+        $this->post('/admin/payments/'.$purchase->id.'/refunds', $this->refundPayload(['reason' => '']))->assertSessionHasErrors('reason');
         $this->post('/admin/payments/'.$purchase->id.'/refunds', $this->refundPayload(['idempotency_key' => 'not-a-uuid']))->assertSessionHasErrors('idempotency_key');
         $this->post('/admin/payments/'.$purchase->id.'/refunds', ['reason' => 'A valid reason for the refund.', 'idempotency_key' => (string) Str::uuid()])->assertSessionHasErrors('amount');
 

@@ -11,6 +11,7 @@ use App\Http\Requests\Admin\UpdateUserHostPlanRequest;
 use App\Models\AdminUser;
 use App\Models\User;
 use App\Services\Admin\AdminAuditService;
+use App\Services\Admin\AdminMemberPageUpdates;
 use App\Services\HostCallPlanSelectionService;
 use App\Services\Notifications\MemberNotificationService;
 use Illuminate\Http\RedirectResponse;
@@ -37,7 +38,7 @@ final class UserHostPlanController extends Controller
         $this->audit->record($request, 'users.host_plan_changed', 'succeeded', $admin, User::class, $host->getKey(), (string) $request->validated('reason'),
             ['host_call_plan_id' => $previous], ['host_call_plan_id' => $host->host_call_plan_id]);
         $this->notifications->notifyKey($host, 'notifications.host_plan_changed.title', 'notifications.host_plan_changed.message', ['plan' => $planName], 'host_plan.changed', ['path' => '/host-plans']);
-        $this->announce((int) $host->getKey());
+        $this->announce((int) $host->getKey(), true);
 
         return back()->with('success', 'Her plan is now '.$planName.'.');
     }
@@ -55,10 +56,14 @@ final class UserHostPlanController extends Controller
         return back()->with('success', 'Plan-change wait reset. She can switch plans now.');
     }
 
-    private function announce(int $hostId): void
+    private function announce(int $hostId, bool $pricesChanged = false): void
     {
         try {
             event(new MemberPageUpdated($hostId, self::PLAN_RESOURCES));
+            if ($pricesChanged) {
+                // Boys see her prices, so their pages refresh too.
+                app(AdminMemberPageUpdates::class)->broadcastForAccountTypes('girl', 'girl');
+            }
         } catch (Throwable $exception) {
             report($exception);
         }

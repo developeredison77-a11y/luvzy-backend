@@ -152,7 +152,7 @@ final class CoinPurchaseReportService
         $refunds = $this->refunds->refundsFor($purchase);
         $events = $this->webhookEvents($purchase);
         $ledger = WalletLedgerEntry::query()
-            ->whereIn('reference_type', ['coin_purchase', 'coin_purchase_refund'])
+            ->whereIn('reference_type', ['coin_purchase', 'coin_purchase_refund', 'coin_purchase_refund_release'])
             ->where('reference_id', (string) $purchase->getKey())
             ->orderBy('id')->get();
 

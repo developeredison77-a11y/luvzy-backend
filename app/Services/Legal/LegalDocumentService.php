@@ -42,6 +42,7 @@ final class LegalDocumentService
         if (! is_array($data)) {
             throw new LogicException("Invalid document: {$document}");
         }
+
         return $this->documents[$document] = $this->resolveConfig($data);
     }
 
@@ -56,6 +57,7 @@ final class LegalDocumentService
                 }
             }
         }
+
         return null;
     }
 
@@ -69,11 +71,13 @@ final class LegalDocumentService
             if (! in_array($key, ['legal.host_terms.version', 'legal.host_terms.sha256'], true)) {
                 throw new LogicException('Invalid document config reference.');
             }
+
             return (string) config($key);
         }
         foreach ($value as $key => $child) {
             $value[$key] = $this->resolveConfig($child);
         }
+
         return $value;
     }
 }

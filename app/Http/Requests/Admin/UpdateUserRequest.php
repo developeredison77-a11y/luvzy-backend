@@ -11,6 +11,12 @@ use Illuminate\Validation\Rule;
 
 final class UpdateUserRequest extends FormRequest
 {
+    /** Fields whose `expected[...]` value the form may send. */
+    public const EXPECTED_FIELDS = [
+        'name', 'phone_number', 'host_call_plan_id', 'video_call_enabled', 'audio_call_enabled', 'chat_enabled',
+        'is_paid_host', 'account_type', 'date_of_birth', 'city', 'occupation', 'bio', 'display_position',
+    ];
+
     public function authorize(): bool
     {
         $admin = $this->user('admin');
@@ -36,7 +42,8 @@ final class UpdateUserRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'name' => ['required', 'string', 'max:255'],
+            // Every member field is optional: the form sends only what the admin changed, so unsent fields keep the member's current values.
+            'name' => ['sometimes', 'required', 'string', 'max:255'],
             'phone_number' => ['sometimes', 'nullable', 'string', 'regex:/^\\+91[6-9]\\d{9}$/', Rule::unique('users', 'phone_number')->ignore($this->route('user')?->id)],
             'host_call_plan_id' => ['sometimes', 'nullable', 'integer', Rule::exists('host_call_plans', 'id')->whereNull('deleted_at')],
             // Optional: the form sends a switch only when the admin changed it, so a stale form never overwrites the member's own choice.
@@ -60,7 +67,24 @@ final class UpdateUserRequest extends FormRequest
                 },
             ],
             'profile_image' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120', 'dimensions:max_width=4096,max_height=4096'],
-            'reason' => ['required', 'string', 'min:10', 'max:1000'],
+            'reason' => ['required', 'string', 'max:1000'],
+            // The value each sent field had when the form loaded; a mismatch means the member changed meanwhile (stale save).
+            'expected' => [
+                'sometimes', 'array',
+                function (string $attribute, mixed $value, Closure $fail): void {
+                    if (is_array($value) && array_diff(array_keys($value), self::EXPECTED_FIELDS) !== []) {
+                        $fail('The expected values contain a field that cannot be edited.');
+                    }
+                },
+            ],
+            'expected.*' => [
+                'nullable',
+                function (string $attribute, mixed $value, Closure $fail): void {
+                    if ($value !== null && ! is_scalar($value)) {
+                        $fail('The expected value must be a plain value.');
+                    }
+                },
+            ],
         ];
     }
 

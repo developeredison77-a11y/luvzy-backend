@@ -11,6 +11,7 @@ use App\Models\HostCallPlan;
 use App\Models\OperationalExpense;
 use App\Models\User;
 use App\Models\WalletAccount;
+use App\Services\Wallet\EarningsMaturationService;
 use Database\Seeders\AdminAccessSeeder;
 use Database\Seeders\CoinRevenueSettingsSeeder;
 use Database\Seeders\HostCallPlanSeeder;
@@ -170,6 +171,27 @@ final class CoinRevenueManagementTest extends TestCase
     }
 
     /** @return array<string, mixed> */
+    public function test_earnings_hold_days_is_saved_with_the_settings_audited_and_validated(): void
+    {
+        $this->seed(CoinRevenueSettingsSeeder::class);
+        $admin = $this->loginAs('finance-manager');
+
+        $this->patch('/admin/coin-economy/settings', $this->settingsPayload(['earnings_hold_days' => 14]))->assertRedirect();
+        $this->assertDatabaseHas('coin_revenue_setting_revisions', ['setting_key' => 'finance.earnings_hold_days', 'setting_value' => '14', 'updated_by_admin_id' => $admin->id]);
+        $this->assertSame(14, app(EarningsMaturationService::class)->holdDays());
+        $this->get('/admin/coin-economy')->assertInertia(fn ($page) => $page->where('settings.earningsHoldDays', 14));
+        $this->assertDatabaseHas('admin_audit_logs', ['action' => 'coin_revenue.settings_updated', 'admin_user_id' => $admin->id]);
+
+        $this->patch('/admin/coin-economy/settings', $this->settingsPayload(['earnings_hold_days' => 400]))->assertSessionHasErrors('earnings_hold_days');
+        $this->patch('/admin/coin-economy/settings', $this->settingsPayload(['earnings_hold_days' => -1]))->assertSessionHasErrors('earnings_hold_days');
+        $this->assertSame(1, CoinRevenueSettingRevision::query()->where('setting_key', 'finance.earnings_hold_days')->count());
+
+        // Omitted: the current value is kept and no revision is written.
+        $this->patch('/admin/coin-economy/settings', $this->settingsPayload())->assertRedirect();
+        $this->assertSame(1, CoinRevenueSettingRevision::query()->where('setting_key', 'finance.earnings_hold_days')->count());
+        $this->assertSame(14, app(EarningsMaturationService::class)->holdDays());
+    }
+
     private function settingsPayload(array $overrides = []): array
     {
         return array_replace([

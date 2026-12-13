@@ -48,15 +48,16 @@ final class ChatCoinFlowTest extends TestCase
         $this->send($boy, $conversation, 'paid-0003')->assertCreated();
         $this->send($boy, $conversation, 'paid-0004')->assertCreated();
 
-        // 5 coins left, pack costs 10: refused, nothing charged or credited, still cannot send.
+        // 5 coins left, pack costs 10: the manual purchase is refused. A new pack opens free; only its completing message is blocked.
         $this->buy($boy, $conversation, 'pack-0003')->assertUnprocessable()->assertJsonPath('errors.coins.0', 'Not enough coins. You need 10 coins and have 5.');
         $this->assertSame([5, 120], $this->balances($boy, $girl));
+        $this->send($boy, $conversation, 'blocked-0001')->assertCreated();
         $this->send($boy, $conversation, 'blocked-0002')->assertStatus(409)->assertJsonPath('message', 'You need 10 coins to send more messages to this host. Your balance is 5 coins.');
         $this->assertSame([5, 120], $this->balances($boy, $girl));
         Sanctum::actingAs($boy);
         $this->getJson("/api/v1/chat/conversations/{$conversation}")->assertOk()
             ->assertJsonPath('data.messaging.limit_reached', true)->assertJsonPath('data.messaging.remaining', 0)
-            ->assertJsonPath('data.messaging.extension.coins', 10)->assertJsonPath('data.messaging.wallet_balance', 5);
+            ->assertJsonPath('data.messaging.next_charge_coins', 10)->assertJsonPath('data.messaging.wallet_balance', 5);
 
         // She can always still write to him, free.
         $this->send($girl, $conversation, 'girl-0001')->assertCreated();
@@ -74,8 +75,10 @@ final class ChatCoinFlowTest extends TestCase
         $this->assertSame([0, 0], $this->balances($boy, $girl));
         $this->assertSame(0, DB::table('chat_message_allowance_grants')->where('grant_type', 'extension')->count());
         $this->assertSame(0, DB::table('wallet_ledger_entries')->count());
-        $this->send($boy, $conversation, 'zero-0001')->assertStatus(409);
-        $this->assertSame(0, DB::table('chat_messages')->count());
+        $this->send($boy, $conversation, 'zero-0001')->assertCreated();
+        $this->send($boy, $conversation, 'zero-0002')->assertStatus(409);
+        $this->assertSame(1, DB::table('chat_messages')->count());
+        $this->assertSame(0, DB::table('wallet_ledger_entries')->count());
     }
 
     public function test_without_a_saved_coin_value_the_girl_is_paid_at_the_coin_economy_default(): void

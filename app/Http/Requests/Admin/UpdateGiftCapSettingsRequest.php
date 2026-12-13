@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Admin;
 
+use App\Services\Calls\GiftAmountPolicy;
 use Illuminate\Foundation\Http\FormRequest;
 
 final class UpdateGiftCapSettingsRequest extends FormRequest
@@ -22,7 +23,9 @@ final class UpdateGiftCapSettingsRequest extends FormRequest
         return [
             'per_sender_coins' => ['required', 'integer', 'min:'.$min, 'max:'.self::MAX_CAP_COINS],
             'per_pair_coins' => ['required', 'integer', 'min:'.$min, 'max:'.self::MAX_CAP_COINS, 'lte:per_sender_coins'],
-            'reason' => ['required', 'string', 'min:8', 'max:1000'],
+            // Largest typed gift or gift request; the quick-pick packages are exempt. Omitted = unchanged.
+            'manual_max_coins' => ['sometimes', 'required', 'integer', 'min:'.$min, 'max:'.GiftAmountPolicy::MANUAL_MAX_CEILING],
+            'reason' => ['required', 'string', 'max:1000'],
         ];
     }
 

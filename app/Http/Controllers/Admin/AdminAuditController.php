@@ -79,7 +79,8 @@ final class AdminAuditController extends Controller
                 'id' => $log->id,
                 'action' => $log->action,
                 'result' => $log->result,
-                'actor' => $log->actor?->name ?? 'Removed administrator',
+                // No admin id: a system action (for example a story auto-rejected after 7 days unreviewed).
+                'actor' => $log->admin_user_id === null ? 'System' : ($log->actor?->name ?? 'Removed administrator'),
                 'subjectType' => $log->subject_type,
                 'subjectId' => $log->subject_id,
                 'createdAt' => $log->created_at?->toISOString(),

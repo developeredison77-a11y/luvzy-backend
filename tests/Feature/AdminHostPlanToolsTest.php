@@ -174,7 +174,7 @@ final class AdminHostPlanToolsTest extends TestCase
 
         $this->patchJson("/admin/users/{$girl->id}/host-plan", ['reason' => self::REASON])->assertUnprocessable()->assertJsonValidationErrors('plan_id');
         $this->patchJson("/admin/users/{$girl->id}/host-plan", ['plan_id' => $premium->id])->assertUnprocessable()->assertJsonValidationErrors('reason');
-        $this->patchJson("/admin/users/{$girl->id}/host-plan", ['plan_id' => $premium->id, 'reason' => 'abc'])->assertUnprocessable()->assertJsonValidationErrors('reason');
+        $this->patchJson("/admin/users/{$girl->id}/host-plan", ['plan_id' => $premium->id, 'reason' => ''])->assertUnprocessable()->assertJsonValidationErrors('reason');
         $this->patchJson("/admin/users/{$girl->id}/host-plan", ['plan_id' => $premium->id, 'reason' => str_repeat('r', 501)])->assertUnprocessable()->assertJsonValidationErrors('reason');
         $this->patchJson("/admin/users/{$girl->id}/host-plan", ['plan_id' => 'abc', 'reason' => self::REASON])->assertUnprocessable()->assertJsonValidationErrors('plan_id');
         $this->assertNothingChanged($girl);
@@ -291,7 +291,7 @@ final class AdminHostPlanToolsTest extends TestCase
         $this->login('super-admin');
 
         $this->patchJson("/admin/users/{$girl->id}/host-plan-wait", [])->assertUnprocessable()->assertJsonValidationErrors('reason');
-        $this->patchJson("/admin/users/{$girl->id}/host-plan-wait", ['reason' => 'abc'])->assertUnprocessable()->assertJsonValidationErrors('reason');
+        $this->patchJson("/admin/users/{$girl->id}/host-plan-wait", ['reason' => ''])->assertUnprocessable()->assertJsonValidationErrors('reason');
         $this->patchJson("/admin/users/{$girl->id}/host-plan-wait", ['reason' => str_repeat('r', 501)])->assertUnprocessable()->assertJsonValidationErrors('reason');
         $this->assertNull($girl->fresh()->host_plan_wait_reset_at);
     }

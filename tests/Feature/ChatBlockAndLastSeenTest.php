@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Models\ChatMessage;
+use App\Models\HostCallPlan;
 use App\Models\User;
 use App\Models\UserInteraction;
 use App\Services\Legal\HostTermsService;
@@ -31,7 +32,8 @@ final class ChatBlockAndLastSeenTest extends TestCase
         $this->withoutMiddleware(ThrottleRequests::class);
         $this->bootCallFixtures();
         $this->boy = $this->boy(500, ['chat_enabled' => true, 'presence_status' => 'online']);
-        $this->girl = $this->girl(true, ['chat_enabled' => true]);
+        // This test file is about last_seen_at itself: she starts never seen, not with the fixture's recent activity.
+        $this->girl = $this->girl(true, ['chat_enabled' => true, 'last_seen_at' => null]);
         $this->conversation = (int) $this->actingAs($this->boy)->postJson('/api/v1/chat/conversations', ['participant_id' => $this->girl->id])
             ->assertOk()->json('data.id');
     }
@@ -65,16 +67,16 @@ final class ChatBlockAndLastSeenTest extends TestCase
         $this->getJson("/api/v1/chat/conversations/{$this->conversation}")->assertJsonPath('data.participant.online', false);
     }
 
-    public function test_online_means_recent_activity_and_a_host_must_also_be_available(): void
+    public function test_a_host_is_online_on_her_switch_not_activity_and_must_also_have_accepted_terms(): void
     {
         $this->girlMessages(1);
         $url = "/api/v1/chat/conversations/{$this->conversation}";
         $this->girl->forceFill(['last_seen_at' => now()->subMinutes(4)])->save();
         $this->actingAs($this->boy)->getJson($url)->assertJsonPath('data.participant.online', true);
 
-        // Stale activity: offline, but the time is still shown.
+        // Stale activity does not make a host offline, and the time is still shown.
         $this->girl->forceFill(['last_seen_at' => now()->subMinutes(6)])->save();
-        $this->getJson($url)->assertJsonPath('data.participant.online', false)
+        $this->getJson($url)->assertJsonPath('data.participant.online', true)
             ->assertJsonPath('data.participant.last_seen_at', $this->girl->fresh()->last_seen_at->toISOString());
 
         // Recent activity but her availability switch is off: offline.
@@ -87,6 +89,30 @@ final class ChatBlockAndLastSeenTest extends TestCase
         DB::table('user_agreement_acceptances')->where('user_id', $this->girl->id)->delete();
         $this->assertTrue(app(HostTermsService::class)->requiresAcceptance($this->girl->fresh()));
         $this->getJson('/api/v1/chat/conversations')->assertOk()->assertJsonPath('data.0.participant.online', false);
+    }
+
+    public function test_a_host_shows_online_only_when_she_is_callable_like_calls_and_explore(): void
+    {
+        $this->girlMessages(1);
+        $url = "/api/v1/chat/conversations/{$this->conversation}";
+        $this->actingAs($this->boy);
+
+        // Never seen (the setUp fixture) but switched online: online.
+        $this->getJson($url)->assertJsonPath('data.participant.online', true);
+
+        $this->girl->forceFill(['last_seen_at' => now()->subMinute(), 'presence_status' => 'online'])->save();
+        $this->getJson($url)->assertJsonPath('data.participant.online', true);
+        $this->getJson('/api/v1/chat/conversations')->assertOk()->assertJsonPath('data.0.participant.online', true);
+
+        // Online means switched online on an active, verified account, like calls and Explore: no token, no web session
+        // and old activity do not make her offline.
+        config(['session.driver' => 'database']);
+        $this->girl->forceFill(['last_seen_at' => now()->subDays(3)])->save();
+        $this->getJson($url)->assertJsonPath('data.participant.online', true);
+        $this->getJson('/api/v1/chat/conversations')->assertOk()->assertJsonPath('data.0.participant.online', true);
+
+        $this->girl->forceFill(['presence_status' => 'offline'])->save();
+        $this->getJson($url)->assertJsonPath('data.participant.online', false);
     }
 
     public function test_a_boy_is_online_on_activity_alone(): void
@@ -114,11 +140,10 @@ final class ChatBlockAndLastSeenTest extends TestCase
         $this->boy->forceFill(['last_seen_at' => now()->subMinute()])->save();
         $url = "/api/v1/chat/conversations/{$this->conversation}";
 
-        // No messages yet: nothing is exposed (list and detail).
+        // No messages yet: the detail hides presence; the list does not show the chat at all.
         $this->actingAs($this->boy)->getJson($url)
             ->assertJsonPath('data.participant.online', false)->assertJsonPath('data.participant.last_seen_at', null);
-        $this->getJson('/api/v1/chat/conversations')
-            ->assertJsonPath('data.0.participant.online', false)->assertJsonPath('data.0.participant.last_seen_at', null);
+        $this->getJson('/api/v1/chat/conversations')->assertOk()->assertJsonCount(0, 'data');
 
         $this->girlMessages(1);
         $this->getJson($url)->assertJsonPath('data.participant.online', true);
@@ -137,7 +162,8 @@ final class ChatBlockAndLastSeenTest extends TestCase
         $url = "/api/v1/chat/conversations/{$this->conversation}";
         $buy = fn (string $key) => $this->postJson("{$url}/extensions", ['idempotency_key' => $key]);
 
-        // With no coins the offer is shown; a block removes it.
+        // With no coins and a one-message pack (pay on completion: the only message is the charged one) the offer is shown; a block removes it.
+        HostCallPlan::query()->update(['chat_message_limit' => 1]);
         $this->fund($this->boy, 0);
         $this->actingAs($this->boy)->getJson($url)->assertJsonPath('data.messaging.extension.messages', fn ($messages) => $messages > 0);
         $this->postJson("{$url}/block", ['scope' => 'chat'])->assertOk()->assertJsonPath('data.messaging.extension', null);
@@ -279,6 +305,8 @@ final class ChatBlockAndLastSeenTest extends TestCase
 
     public function test_chat_block_stops_sending_for_both_sides_with_the_right_message_but_keeps_the_conversation(): void
     {
+        // A chat with a message: chats without one are not listed.
+        $this->girlMessages(1);
         $this->actingAs($this->boy)->postJson("/api/v1/chat/conversations/{$this->conversation}/block", ['scope' => 'chat'])
             ->assertOk()
             ->assertJsonPath('data.messaging.can_send', false)
@@ -291,7 +319,7 @@ final class ChatBlockAndLastSeenTest extends TestCase
             ->assertJsonPath('message', 'You blocked messages from this member. Unblock to send a message.');
         $this->send($this->girl, 'k-girl-000000001')->assertForbidden()
             ->assertJsonPath('message', "You can't send messages in this chat.");
-        $this->assertDatabaseCount('chat_messages', 0);
+        $this->assertDatabaseCount('chat_messages', 1);
 
         // Still listed and readable for both.
         $this->actingAs($this->boy)->getJson('/api/v1/chat/conversations')->assertOk()->assertJsonCount(1, 'data')
@@ -340,6 +368,8 @@ final class ChatBlockAndLastSeenTest extends TestCase
 
     public function test_a_chat_block_does_not_affect_calls(): void
     {
+        // Callable: online, verified and recently active (the setUp host has never been seen).
+        $this->girl->forceFill(['last_seen_at' => now()])->save();
         $this->actingAs($this->boy)->postJson("/api/v1/chat/conversations/{$this->conversation}/block", ['scope' => 'chat'])->assertOk();
 
         $this->startVideoCall($this->boy, $this->girl);

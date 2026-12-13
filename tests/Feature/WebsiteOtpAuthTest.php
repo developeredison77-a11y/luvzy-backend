@@ -27,7 +27,7 @@ final class WebsiteOtpAuthTest extends TestCase
         ]);
     }
 
-    public function test_local_demo_otp_is_disclosed_and_unknown_number_gets_registration_handoff_only_after_verification(): void
+    public function test_local_demo_otp_works_undisclosed_and_unknown_number_gets_registration_handoff_only_after_verification(): void
     {
         $challengeId = $this->requestOtp(self::PHONE);
 
@@ -342,7 +342,8 @@ final class WebsiteOtpAuthTest extends TestCase
             ->assertAccepted()
             ->assertJsonStructure(['challenge_id', 'message']);
 
-        $this->assertStringContainsString('123456', $response->json('message'));
+        // The demo code still works but is never shown to the member (owner decision).
+        $this->assertStringNotContainsString('123456', $response->json('message'));
 
         return $response->json('challenge_id');
     }

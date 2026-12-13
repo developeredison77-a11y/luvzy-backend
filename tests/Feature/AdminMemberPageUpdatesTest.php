@@ -20,7 +20,7 @@ final class AdminMemberPageUpdatesTest extends TestCase
         Event::assertDispatchedTimes(MemberPageUpdated::class, 1);
         Event::assertDispatched(MemberPageUpdated::class, fn (MemberPageUpdated $event): bool => $event->userId === 0
             && $event->audienceRole === 'boy'
-            && $event->resources === ['home', 'presence', 'profiles']
+            && $event->resources === ['home', 'presence', 'profiles', 'profile', 'explore', 'favorites', 'likes', 'chat', 'calls', 'stories', 'spotlight']
         );
     }
 

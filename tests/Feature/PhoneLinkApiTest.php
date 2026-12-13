@@ -166,14 +166,19 @@ final class PhoneLinkApiTest extends TestCase
     }
 
     #[DataProvider('clients')]
-    public function test_requesting_a_new_code_consumes_the_previous_challenge(string $client): void
+    public function test_requesting_a_new_code_consumes_a_previous_challenge_only_after_the_keep_window(string $client): void
     {
         $user = $this->account();
         $first = $this->requestLink($client, $user->email, self::PHONE);
-        $second = $this->requestLink($client, $user->email, self::PHONE);
+        Carbon::setTestNow(now()->addMinutes(3));
+        try {
+            $second = $this->requestLink($client, $user->email, self::PHONE);
 
-        $this->verifyLink($client, self::PHONE, $first, '123456')->assertUnprocessable();
-        $this->verifyLink($client, self::PHONE, $second, '123456')->assertOk();
+            $this->verifyLink($client, self::PHONE, $first, '123456')->assertUnprocessable();
+            $this->verifyLink($client, self::PHONE, $second, '123456')->assertOk();
+        } finally {
+            Carbon::setTestNow();
+        }
     }
 
     #[DataProvider('clients')]
@@ -256,6 +261,50 @@ final class PhoneLinkApiTest extends TestCase
     }
 
     /** @param array<string, mixed> $attributes */
+    #[DataProvider('clients')]
+    public function test_repeated_wrong_passwords_lock_the_account_whatever_the_ip(string $client): void
+    {
+        config(['auth.legacy_login_failed_limit' => 3]);
+        $user = $this->account();
+        foreach (['10.40.0.1', '10.40.0.2', '10.40.0.3'] as $ip) {
+            $this->withServerVariables(['REMOTE_ADDR' => $ip])->postJson("/api/v1/{$client}/auth/phone/link/request", [
+                'email' => $user->email, 'password' => 'wrong-password', 'phone' => self::PHONE,
+            ])->assertAccepted();
+        }
+
+        // Even the right password is refused from a fresh IP until the lock decays.
+        $this->withServerVariables(['REMOTE_ADDR' => '10.40.0.4'])->postJson("/api/v1/{$client}/auth/phone/link/request", [
+            'email' => $user->email, 'password' => self::PASSWORD, 'phone' => self::PHONE,
+        ])->assertStatus(429)->assertJsonPath('message', __('errors.auth.login_locked'));
+        $this->assertDatabaseCount('website_login_otp_challenges', 0);
+    }
+
+    #[DataProvider('clients')]
+    public function test_an_account_with_a_verified_phone_cannot_be_relinked_to_another_number(string $client): void
+    {
+        $user = $this->account();
+        $user->forceFill(['phone_number' => self::PHONE, 'phone_verified_at' => now()])->save();
+
+        $this->postJson("/api/v1/{$client}/auth/phone/link/request", [
+            'email' => $user->email, 'password' => self::PASSWORD, 'phone' => self::OTHER_PHONE,
+        ])->assertAccepted(); // same answer as for a wrong password: no oracle
+
+        $this->assertDatabaseCount('website_login_otp_challenges', 0);
+        $this->assertSame(self::PHONE, $user->fresh()->phone_number);
+    }
+
+    #[DataProvider('clients')]
+    public function test_an_account_with_an_unverified_phone_can_still_link(string $client): void
+    {
+        $user = $this->account();
+        $user->forceFill(['phone_number' => self::OTHER_PHONE, 'phone_verified_at' => null])->save();
+
+        $challengeId = $this->requestLink($client, $user->email, self::PHONE);
+        $this->verifyLink($client, self::PHONE, $challengeId, '123456')->assertOk();
+
+        $this->assertSame(self::PHONE, $user->fresh()->phone_number);
+    }
+
     private function account(array $attributes = []): User
     {
         return User::factory()->create(['status' => 'active', ...$attributes]);

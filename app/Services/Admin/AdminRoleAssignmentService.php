@@ -18,8 +18,18 @@ final class AdminRoleAssignmentService
             throw ValidationException::withMessages(['role_id' => 'Administrators cannot change their own role.']);
         }
 
+        // Same hierarchy as the MFA reset: nobody changes the role of an administrator who holds more access than they do
+        // (a Super Admin can only be changed by a Super Admin). The denial is audited outside the transaction so it survives.
+        if (! $this->mayChangeRoleOf($actor, $target)) {
+            app(AdminAuditService::class)->record($request, 'admins.role_assigned', 'denied', $actor, AdminUser::class, $target->getKey(), $reason);
+            abort(403);
+        }
+
         DB::transaction(function () use ($request, $actor, $target, $role, $reason): void {
             $lockedTarget = AdminUser::query()->lockForUpdate()->findOrFail($target->getKey());
+            if (! $this->mayChangeRoleOf($actor, $lockedTarget)) {
+                abort(403);
+            }
             $role = AdminRole::query()->with('permissions:id,slug')->lockForUpdate()->findOrFail($role->getKey());
             $actorIsSuperAdmin = $actor->roles()->where('slug', 'super-admin')->exists();
 
@@ -65,5 +75,21 @@ final class AdminRoleAssignmentService
                 ['roles' => [$role->slug]],
             );
         });
+    }
+
+    /** A Super Admin may change anyone; others only administrators whose current permissions are all within their own. */
+    private function mayChangeRoleOf(AdminUser $actor, AdminUser $target): bool
+    {
+        if ($actor->roles()->where('slug', 'super-admin')->exists()) {
+            return true;
+        }
+        if ($target->roles()->where('slug', 'super-admin')->exists()) {
+            return false;
+        }
+
+        $actorPermissions = $actor->roles()->with('permissions:id,slug')->get()->flatMap->permissions->pluck('slug')->unique();
+        $targetPermissions = $target->roles()->with('permissions:id,slug')->get()->flatMap->permissions->pluck('slug')->unique();
+
+        return $targetPermissions->diff($actorPermissions)->isEmpty();
     }
 }

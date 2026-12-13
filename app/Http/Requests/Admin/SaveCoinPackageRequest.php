@@ -29,7 +29,7 @@ final class SaveCoinPackageRequest extends FormRequest
             'available_until' => ['nullable', 'date', 'after_or_equal:available_from'],
             'display_order' => ['required', 'integer', 'min:0', 'max:65535', Rule::unique('coin_packages', 'display_order')->ignore($package?->id)],
             'promotional_label' => ['nullable', 'string', 'max:80'],
-            'reason' => ['required', 'string', 'min:10', 'max:1000'],
+            'reason' => ['required', 'string', 'max:1000'],
         ];
     }
 

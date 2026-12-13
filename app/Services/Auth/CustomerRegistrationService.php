@@ -25,7 +25,7 @@ final class CustomerRegistrationService
     /** `$client` is where the member signed up: `web` or `app` (null = the website). */
     public function register(array $data, ?string $client = null): User
     {
-        $user = DB::transaction(function () use ($data, $client): User {
+        $user = DB::transaction(function () use ($data): User {
             $user = User::query()->create([
                 'name' => trim($data['name']),
                 'email' => mb_strtolower($data['email']),

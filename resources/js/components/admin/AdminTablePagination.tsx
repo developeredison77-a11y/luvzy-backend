@@ -14,19 +14,24 @@ type Props = {
     pagination: PaginationData;
     /** Page size the server uses when `per_page` is absent from the URL (10 for most tables). */
     defaultPerPage?: number;
+    /** Query keys, for a second paginated table on one page (for example `ratings_page`). */
+    pageParam?: string;
+    perPageParam?: string;
+    /** Accessible name of the page navigation, unique when a page has two tables. */
+    label?: string;
 };
 
-export default function AdminTablePagination({ pagination, defaultPerPage = 10 }: Props) {
+export default function AdminTablePagination({ pagination, defaultPerPage = 10, pageParam = 'page', perPageParam = 'per_page', label = 'Table pages' }: Props) {
     const pageSize = Number(pagination.per_page ?? defaultPerPage);
     const currentPage = pagination.current_page ?? (pagination.from ? Math.floor((pagination.from - 1) / pageSize) + 1 : 1);
     const totalPages = pagination.last_page ?? Math.max(1, Math.ceil(pagination.total / pageSize));
 
     const navigate = (page: number, perPage = pageSize) => {
         const params = new URLSearchParams(window.location.search);
-        if (perPage !== defaultPerPage) params.set('per_page', String(perPage));
-        else params.delete('per_page');
-        if (page > 1) params.set('page', String(page));
-        else params.delete('page');
+        if (perPage !== defaultPerPage) params.set(perPageParam, String(perPage));
+        else params.delete(perPageParam);
+        if (page > 1) params.set(pageParam, String(page));
+        else params.delete(pageParam);
 
         router.get(window.location.pathname, Object.fromEntries(params.entries()), {
             preserveScroll: true,
@@ -50,7 +55,7 @@ export default function AdminTablePagination({ pagination, defaultPerPage = 10 }
                 <span aria-current="page" className="grid h-11 min-w-[60px] place-items-center rounded-xl border border-[#e5e0f2] bg-white px-3 font-medium tabular-nums text-slate-700 shadow-sm">{currentPage}</span>
                 <span className="whitespace-nowrap">of {totalPages}</span>
             </div>
-            <nav aria-label="Table pages" className="flex items-center gap-2">
+            <nav aria-label={label} className="flex items-center gap-2">
                 <button type="button" aria-label="First page" title="First page" disabled={currentPage <= 1} onClick={() => navigate(1)} className={buttonClass}><ChevronsLeft aria-hidden="true" className="size-4" /></button>
                 <button type="button" aria-label="Previous page" title="Previous page" disabled={currentPage <= 1} onClick={() => navigate(currentPage - 1)} className={buttonClass}><ChevronLeft aria-hidden="true" className="size-4" /></button>
                 <button type="button" aria-label="Next page" title="Next page" disabled={currentPage >= totalPages} onClick={() => navigate(currentPage + 1)} className={buttonClass}><ChevronRight aria-hidden="true" className="size-4" /></button>

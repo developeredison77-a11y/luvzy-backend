@@ -10,6 +10,8 @@ use App\Models\UserNotification;
 use App\Models\WalletLedgerEntry;
 use App\Support\Agora\AccessToken2;
 use App\Support\Agora\ServiceRtc;
+use App\Support\MemberPhoto;
+use Database\Seeders\NotificationTemplateSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\Feature\Concerns\CallFixtures;
@@ -24,6 +26,7 @@ final class CallApiTest extends TestCase
     {
         parent::setUp();
         $this->bootCallFixtures();
+        $this->seed(NotificationTemplateSeeder::class);
     }
 
     public function test_config_reports_enabled_and_exposes_only_the_public_app_id(): void
@@ -91,7 +94,7 @@ final class CallApiTest extends TestCase
             ->assertJsonPath('data.call.peer.name', 'Ananya')
             ->assertJsonPath('data.call.peer.role', 'girl')
             ->assertJsonPath('data.call.peer.age', 25)
-            ->assertJsonPath('data.call.peer.photo', route('api.website.home.profile-photo', ['user' => $girl->id]))
+            ->assertJsonPath('data.call.peer.photo', MemberPhoto::url($girl->fresh()))
             ->assertJsonPath('data.call.rate_coins_per_minute', 40)
             ->assertJsonPath('data.call.is_billable', true)
             ->assertJsonPath('data.call.billed_minutes', 0)
@@ -452,10 +455,10 @@ final class CallApiTest extends TestCase
         $notification = UserNotification::query()->firstOrFail();
         $this->assertSame($girl->id, $notification->user_id);
         $this->assertNull($notification->campaign_run_id);
-        $this->assertSame('Missed video call', $notification->title);
-        $this->assertStringContainsString($boy->name, $notification->message);
+        $this->assertSame('Missed call', $notification->title);
+        $this->assertSame('You missed a call. Someone wants to connect.', $notification->message);
 
-        $this->getJson('/api/v1/notifications')->assertOk()->assertJsonPath('data.0.title', 'Missed video call')->assertJsonPath('meta.unread_count', 1);
+        $this->getJson('/api/v1/notifications')->assertOk()->assertJsonPath('data.0.title', 'Missed call')->assertJsonPath('meta.unread_count', 1);
     }
 
     public function test_accept_fails_the_call_when_the_caller_can_no_longer_pay(): void
@@ -577,6 +580,15 @@ final class CallApiTest extends TestCase
         $this->actingAs($boy)->postJson("/api/v1/calls/{$byCaller->id}/end", ['reason' => 'connection_lost'])->assertOk()
             ->assertJsonPath('data.call.end_reason', 'connection_lost');
         $this->postJson("/api/v1/calls/{$byCaller->id}/end", ['reason' => 'because'])->assertUnprocessable()->assertJsonValidationErrors('reason');
+    }
+
+    public function test_a_call_route_keeps_an_online_girls_last_seen_fresh(): void
+    {
+        $girl = $this->girl(true, ['last_seen_at' => now()->subMinutes(30)]);
+
+        $this->actingAs($girl)->getJson('/api/v1/calls/incoming')->assertOk();
+
+        $this->assertTrue($girl->fresh()->last_seen_at->greaterThan(now()->subMinute()));
     }
 
     public function test_heartbeat_records_the_participants_last_seen_time(): void

@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace App\Services\Admin;
 
+use App\Events\MemberPageUpdated;
+use App\Events\MemberSessionEnded;
 use App\Models\AdminUser;
 use App\Models\User;
 use App\Models\UserStatusHistory;
+use App\Services\Auth\MemberSessionTerminator;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -49,6 +52,14 @@ final class UserStatusService
                 $locked->profile?->account_type,
                 $locked->profile?->account_type,
             );
+
+            if ($status !== 'active') {
+                // Instant logout on every device, after the status change is committed.
+                app(MemberSessionTerminator::class)->terminateAfterCommit($locked, MemberSessionEnded::CODE_ACCOUNT_INACTIVE);
+            } else {
+                // Re-activated: an open Deactivated Account page (website or app) opens Home at once. Own channel only.
+                event(new MemberPageUpdated((int) $locked->getKey(), ['account']));
+            }
 
             return $locked;
         });

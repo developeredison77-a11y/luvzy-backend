@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Admin;
 
 use App\Models\AdminUser;
+use App\Models\CallRating;
 use App\Models\CallSession;
 use App\Models\HostCallPlan;
 use App\Models\User;
@@ -24,10 +25,16 @@ final class CallSessionReportService
         $canSearchPhone = $admin->hasPermission('users.contact.view');
 
         return CallSession::query()
-            ->with(['caller:id,name,phone_number', 'callee:id,name,phone_number'])
+            ->with(['caller:id,name,phone_number', 'callee:id,name,phone_number', 'rating.rater:id,name', 'rating.rated:id,name'])
             ->when($filters['status'] ?? null, fn (Builder $builder, string $status) => $builder->where('status', $status))
             ->when($filters['type'] ?? null, fn (Builder $builder, string $type) => $builder->where('type', $type))
             ->when($filters['mode'] ?? null, fn (Builder $builder, string $mode) => $builder->where('mode', $mode))
+            ->when($filters['rating'] ?? null, fn (Builder $builder, string $rating) => match ($rating) {
+                'rated' => $builder->whereHas('rating', fn (Builder $query) => $query->where('skipped', false)->whereNotNull('stars')),
+                'skipped' => $builder->whereHas('rating', fn (Builder $query) => $query->where('skipped', true)),
+                'unrated' => $builder->whereDoesntHave('rating'),
+                default => $builder->whereHas('rating', fn (Builder $query) => $query->where('skipped', false)->where('stars', (int) $rating)),
+            })
             ->when($filters['search'] ?? null, function (Builder $builder, string $search) use ($canSearchPhone): void {
                 $matchesUser = function (Builder $user) use ($search, $canSearchPhone): void {
                     LikeSearch::where($user, 'name', $search);
@@ -66,6 +73,26 @@ final class CallSessionReportService
             'hostEarningsPaise' => (int) ($totals->earnings ?? 0),
             'giftCoins' => (int) ($totals->gift_coins ?? 0),
             'giftHostEarningsPaise' => (int) ($totals->gift_earnings ?? 0),
+            'ratings' => $this->ratingSummary($base),
+        ];
+    }
+
+    /**
+     * Star ratings of the calls in the date range: skipped rows are counted apart and never averaged.
+     *
+     * @param  Builder<CallSession>  $base
+     * @return array{count: int, average: float|null, skipped: int}
+     */
+    private function ratingSummary(Builder $base): array
+    {
+        $ids = (clone $base)->select('call_sessions.id');
+        $rated = fn () => CallRating::query()->whereIn('call_session_id', $ids)->where('skipped', false)->whereNotNull('stars');
+        $count = $rated()->count();
+
+        return [
+            'count' => $count,
+            'average' => $count > 0 ? round((float) $rated()->avg('stars'), 2) : null,
+            'skipped' => CallRating::query()->whereIn('call_session_id', $ids)->where('skipped', true)->count(),
         ];
     }
 
@@ -91,13 +118,31 @@ final class CallSessionReportService
             'durationSeconds' => $this->duration($call),
             'endReason' => $call->end_reason,
             'createdAt' => $call->created_at?->toISOString(),
+            'rating' => $this->rating($call),
+        ];
+    }
+
+    /** The caller's rating of the host, or null when the call was never rated or skipped. @return array<string, mixed>|null */
+    private function rating(CallSession $call): ?array
+    {
+        $rating = $call->rating;
+
+        return $rating === null ? null : [
+            'stars' => $rating->skipped ? null : $rating->stars,
+            'comment' => $rating->skipped ? null : $rating->comment,
+            'skipped' => (bool) $rating->skipped,
+            'raterId' => $rating->rater_user_id,
+            'raterName' => $this->name($rating->rater),
+            'ratedId' => $rating->rated_user_id,
+            'ratedName' => $this->name($rating->rated),
+            'createdAt' => $rating->created_at?->toISOString(),
         ];
     }
 
     /** @return array<string, mixed> */
     public function detail(CallSession $call, AdminUser $admin): array
     {
-        $call->loadMissing(['caller:id,name,phone_number,status', 'callee:id,name,phone_number,status']);
+        $call->loadMissing(['caller:id,name,phone_number,status', 'callee:id,name,phone_number,status', 'rating.rater:id,name', 'rating.rated:id,name']);
         $canViewLedger = $admin->hasPermission('wallets.view');
 
         return [
@@ -129,7 +174,7 @@ final class CallSessionReportService
                         'createdAt' => $entry->created_at?->toISOString(),
                     ])->values()
                 : null,
-            'can' => ['viewUser' => $admin->hasPermission('users.view')],
+            'can' => ['viewUser' => $admin->hasPermission('users.view'), 'endCall' => $admin->hasPermission('calls.end')],
         ];
     }
 

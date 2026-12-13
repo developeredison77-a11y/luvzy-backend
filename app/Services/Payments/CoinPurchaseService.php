@@ -10,7 +10,8 @@ use App\Models\CoinPurchase;
 use App\Models\PaymentAlert;
 use App\Models\User;
 use App\Models\WalletLedgerEntry;
-use App\Services\Notifications\MemberNotificationService;
+use App\Services\Notifications\AutomaticNotificationDispatcher;
+use App\Services\Notifications\AutomaticNotificationKeys;
 use App\Services\Wallet\MemberWalletService;
 use App\Support\ClientPlatform;
 use App\Support\PaymentSecurityLog;
@@ -628,14 +629,16 @@ final class CoinPurchaseService
     private function notifyCredited(CoinPurchase $purchase): void
     {
         try {
-            app(MemberNotificationService::class)->notifyKey(
+            app(AutomaticNotificationDispatcher::class)->send(
+                AutomaticNotificationKeys::PURCHASE_SUCCESS,
                 (int) $purchase->user_id,
-                'notifications.coins_added.title',
-                'notifications.coins_added.message',
                 ['coins' => (int) $purchase->total_coins],
-                'wallet.coins_added',
                 ['purchase_id' => $purchase->getKey(), 'coins' => $purchase->total_coins],
                 'coin-purchase:'.$purchase->getKey().':paid',
+                null,
+                false,
+                null,
+                ['title' => 'notifications.coins_added.title', 'message' => 'notifications.coins_added.message'],
             );
         } catch (Throwable $exception) {
             report($exception);

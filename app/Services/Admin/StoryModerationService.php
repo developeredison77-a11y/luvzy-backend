@@ -11,6 +11,7 @@ use App\Models\Story;
 use App\Models\StorySetting;
 use App\Models\StoryStatusHistory;
 use App\Services\Stories\StoryPageUpdates;
+use App\Services\Stories\StoryPurger;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -67,13 +68,11 @@ final class StoryModerationService
         });
     }
 
-    /** Soft delete: the row, its moderation history and its media file are kept; members can no longer reach it. */
+    /** Permanent delete: the story, its media, comments, reactions, views, reports and history are removed. Only the admin audit record stays. */
     public function softDelete(Request $request, AdminUser $actor, Story $story, string $reason): Story
     {
         return DB::transaction(function () use ($request, $actor, $story, $reason): Story {
             $locked = Story::query()->lockForUpdate()->findOrFail($story->getKey());
-            $locked->forceFill(['deleted_by' => $actor->getKey()])->save();
-            $locked->delete();
             app(StoryPageUpdates::class)->storyChanged($locked);
             app(AdminAuditService::class)->record(
                 $request,
@@ -83,16 +82,69 @@ final class StoryModerationService
                 Story::class,
                 $locked->getKey(),
                 $reason,
-                ['deleted' => false, 'status' => $locked->status],
+                [
+                    'deleted' => false,
+                    'status' => $locked->status,
+                    'user_id' => $locked->user_id,
+                    'media_type' => $locked->media_type,
+                    'caption' => $locked->caption,
+                    'reports' => $locked->reports()->count(),
+                    'hidden' => $locked->isHidden(),
+                    'created_at' => $locked->created_at?->toIso8601String(),
+                ],
                 ['deleted' => true, 'status' => $locked->status],
             );
+            app(StoryPurger::class)->purge($locked, evenIfProtected: true);
 
             return $locked;
         });
     }
 
+    /**
+     * System action for a story nobody reviewed in time (pending_max_age_days): pending -> rejected with the given
+     * reason, no administrator. Tells the owner (StoryRejected) and open pages. Returns false when the story is no
+     * longer pending (an admin decided meanwhile), so a race with a reviewer never overwrites their decision.
+     */
+    public function rejectUnreviewed(Story $story, string $reason): bool
+    {
+        return DB::transaction(function () use ($story, $reason): bool {
+            $locked = Story::query()->lockForUpdate()->find($story->getKey());
+            if ($locked === null || $locked->status !== 'pending') {
+                return false;
+            }
+            $locked->forceFill(['status' => 'rejected', 'rejection_reason' => $reason])->save();
+            StoryStatusHistory::query()->create([
+                'story_id' => $locked->getKey(),
+                'admin_user_id' => null,
+                'from_status' => 'pending',
+                'to_status' => 'rejected',
+                'reason' => $reason,
+            ]);
+            // The system has no admin, but the audit trail must outlive the story (it is purged after the retention period).
+            app(AdminAuditService::class)->record(
+                request(),
+                'stories.auto_rejected',
+                'succeeded',
+                null,
+                Story::class,
+                $locked->getKey(),
+                $reason,
+                ['status' => 'pending'],
+                ['status' => 'rejected'],
+            );
+            app(StoryPageUpdates::class)->storyChanged($locked);
+            event(new StoryRejected($locked));
+
+            return true;
+        });
+    }
+
     public function transition(Request $request, AdminUser $actor, Story $story, string $status, string $reason): Story
     {
+        // An approval needs no typed reason; the history and audit rows still get a readable line.
+        if ($status === 'approved' && trim($reason) === '') {
+            $reason = 'Approved by an administrator.';
+        }
         $updated = DB::transaction(function () use ($request, $actor, $story, $status, $reason): Story {
             $locked = Story::query()->lockForUpdate()->findOrFail($story->getKey());
             $before = $locked->status;
@@ -103,6 +155,11 @@ final class StoryModerationService
             };
             if (! $allowed) {
                 throw ValidationException::withMessages(['status' => 'This story cannot move to the selected moderation status.']);
+            }
+
+            // Never publish a story whose file is gone: members would get a broken story for its whole lifetime.
+            if ($status === 'approved' && ($locked->media_path === null || ! Storage::disk('local')->exists($locked->media_path))) {
+                throw ValidationException::withMessages(['status' => 'The media file for this story is missing, so it cannot be approved. Reject it instead.']);
             }
 
             $now = now('UTC');

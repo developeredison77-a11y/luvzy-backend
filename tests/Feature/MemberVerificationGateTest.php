@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Models\WebsiteLoginOtpChallenge;
 use App\Services\Wallet\MemberWalletService;
 use Database\Seeders\AdminAccessSeeder;
+use Database\Seeders\NotificationTemplateSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
@@ -33,7 +34,9 @@ final class MemberVerificationGateTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        config(['auth.legacy_email_auth_enabled' => true]);
         $this->seed(AdminAccessSeeder::class);
+        $this->seed(NotificationTemplateSeeder::class);
         RateLimiter::clear('support-request');
     }
 
@@ -177,10 +180,10 @@ final class MemberVerificationGateTest extends TestCase
 
         $rows = DB::table('user_notifications')->where('user_id', $girl->id)->where('type', 'account.verified')->get();
         $this->assertCount(1, $rows);
-        $this->assertSame('Your profile is verified', $rows->first()->title);
-        $this->assertSame('Welcome to LUVZY! Your profile was verified by our team. You can now explore, chat and take calls.', $rows->first()->message);
+        $this->assertSame('Verification update', $rows->first()->title);
+        $this->assertSame('Your verification status is now verified.', $rows->first()->message);
         $inbox = $this->getJson('/api/v1/notifications')->assertOk();
-        $this->assertSame('Your profile is verified', $inbox->json('data.0.title'));
+        $this->assertSame('Verification update', $inbox->json('data.0.title'));
 
         // Approving again changes nothing: no second notification and no extra page update.
         Event::fake([MemberPageUpdated::class]);
@@ -191,7 +194,7 @@ final class MemberVerificationGateTest extends TestCase
         Event::assertNotDispatched(MemberPageUpdated::class);
     }
 
-    public function test_revoking_closes_the_app_again_without_a_notification(): void
+    public function test_revoking_closes_the_app_again_and_records_a_not_verified_inbox_row(): void
     {
         $girl = $this->member('girl', true);
         $this->actingAs($girl)->getJson('/api/v1/home')->assertOk();
@@ -203,9 +206,10 @@ final class MemberVerificationGateTest extends TestCase
 
         $this->assertFalse((bool) $girl->fresh()->is_verified);
         Event::assertDispatched(MemberPageUpdated::class, static fn (MemberPageUpdated $event): bool => $event->userId === $girl->id && $event->resources === ['account']);
-        $this->assertSame(0, DB::table('user_notifications')->where('user_id', $girl->id)->count());
+        // Every verification change notifies (Automatic Notifications); the member was signed out, so only the inbox row exists.
+        $this->assertSame(['Your verification status is now not verified.'], DB::table('user_notifications')->where('user_id', $girl->id)->pluck('message')->all());
 
-        $this->asMember($girl)->getJson('/api/v1/home')->assertForbidden()->assertJsonPath('code', 'verification_pending');
+        $this->asMember($girl)->getJson('/api/v1/home')->assertForbidden()->assertJsonPath('code', 'account_unverified');
     }
 
     public function test_revoking_ends_a_ringing_and_an_ongoing_call_of_hers(): void
@@ -224,7 +228,7 @@ final class MemberVerificationGateTest extends TestCase
         $this->assertSame(0, CallSession::query()->whereIn('status', CallSession::ACTIVE_STATUSES)->count());
     }
 
-    public function test_approving_or_revoking_a_boy_sends_nothing_and_ends_no_call(): void
+    public function test_approving_or_revoking_a_boy_notifies_him(): void
     {
         $boy = $this->member('boy', false);
         $girl = $this->member('girl', true);
@@ -234,9 +238,9 @@ final class MemberVerificationGateTest extends TestCase
         $this->patch('/admin/users/'.$boy->id.'/verification', ['is_verified' => true, 'reason' => 'Approving a boy account here.'])->assertRedirect();
         $this->patch('/admin/users/'.$boy->id.'/verification', ['is_verified' => false, 'reason' => 'Revoking a boy account here.'])->assertRedirect();
 
-        $this->assertSame(0, DB::table('user_notifications')->where('user_id', $boy->id)->count());
-        $this->assertSame(CallSession::STATUS_RINGING, $call->fresh()->status);
-        $this->asMember($boy)->getJson('/api/v1/home')->assertOk();
+        $this->assertSame(2, DB::table('user_notifications')->where('user_id', $boy->id)->count());
+        $this->assertSame(CallSession::STATUS_FAILED, $call->fresh()->status);
+        $this->asMember($boy)->getJson('/api/v1/home')->assertForbidden()->assertJsonPath('code', 'account_unverified');
     }
 
     public function test_an_admin_without_the_users_update_permission_cannot_change_verification(): void

@@ -151,8 +151,8 @@ final class WebsiteHomeApiTest extends TestCase
             ->assertJsonPath('meta.last_page', 2)
             ->assertJsonCount(8, 'data')
             ->assertJsonPath('data.0.available_actions.0', 'video')
-            ->assertJsonPath('filters.cities', [])
-            ->assertJsonPath('filters.interests', [])
+            ->assertJsonPath('filters.cities', ['Delhi', 'Pune'])
+            ->assertJsonPath('filters.interests', ['Music'])
             ->assertJsonFragment(['id' => $profiles[0]->id])
             ->assertJsonMissing(['id' => $unverified->id]);
 
@@ -160,6 +160,57 @@ final class WebsiteHomeApiTest extends TestCase
             ->assertJsonPath('meta.current_page', 2)
             ->assertJsonPath('meta.last_page', 2)
             ->assertJsonCount(1, 'data');
+    }
+
+    public function test_explore_sorts_by_display_order_by_default_and_newest_first_on_request(): void
+    {
+        $viewer = $this->member('boy');
+        $oldFirst = $this->member('girl', now()->subYears(23)->toDateString());
+        $newSecond = $this->member('girl', now()->subYears(23)->toDateString());
+        $oldFirst->forceFill(['order_number' => 1, 'created_at' => now()->subDays(10)])->save();
+        $newSecond->forceFill(['order_number' => 2, 'created_at' => now()->subDay()])->save();
+
+        $ids = fn (string $url): array => array_column($this->actingAs($viewer)->getJson($url)->assertOk()->json('data'), 'id');
+
+        $this->assertSame([$oldFirst->id, $newSecond->id], $ids('/api/v1/home/explore'));
+        $this->assertSame([$oldFirst->id, $newSecond->id], $ids('/api/v1/home/explore?sort=recommended'));
+        $this->assertSame([$newSecond->id, $oldFirst->id], $ids('/api/v1/home/explore?sort=recent'));
+        $this->assertSame([$newSecond->id, $oldFirst->id], $ids('/api/mobile/v1/home/explore?sort=recent'));
+        $this->actingAs($viewer)->getJson('/api/v1/home/explore?sort=oldest')->assertUnprocessable()->assertJsonValidationErrors('sort');
+    }
+
+    public function test_explore_filter_options_list_cities_and_interests_of_visible_counterparts_only(): void
+    {
+        $viewer = $this->member('boy');
+        $pune = $this->member('girl');
+        $pune->profile->forceFill(['city' => 'Pune', 'interests' => ['Travel', 'Music']])->save();
+        $kochi = $this->member('girl');
+        $kochi->profile->forceFill(['city' => 'Kochi', 'interests' => ['Music', 'Travel', ' ', 42, 'insta @me']])->save();
+        $planless = $this->member('girl');
+        $planless->forceFill(['is_paid_host' => true, 'host_call_plan_id' => null])->save();
+        $planless->profile->forceFill(['city' => 'Planless', 'interests' => ['Planless', 'insta @me']])->save();
+        $minor = $this->member('girl', now()->subYears(17)->toDateString());
+        $minor->profile->forceFill(['city' => 'Minorville', 'interests' => ['Minor', 'insta @me']])->save();
+        $hidden = $this->member('girl');
+        $hidden->forceFill(['explore_visible' => false])->save();
+        $hidden->profile->forceFill(['city' => 'Hiddenpur', 'interests' => ['Secret']])->save();
+        $unverified = $this->member('girl');
+        $unverified->forceFill(['is_verified' => false])->save();
+        $unverified->profile->forceFill(['city' => 'Unverified Town', 'interests' => ['Unverified']])->save();
+        $suspended = $this->member('girl', null, 'suspended');
+        $suspended->profile->forceFill(['city' => 'Suspended City', 'interests' => ['Suspended']])->save();
+        $sameRole = $this->member('boy');
+        $sameRole->profile->forceFill(['city' => 'Boytown', 'interests' => ['Cricket', 'Reading']])->save();
+
+        $this->actingAs($viewer)->getJson('/api/mobile/v1/home/explore')->assertOk()
+            ->assertJsonPath('filters.cities', ['Kochi', 'Pune'])
+            ->assertJsonPath('filters.interests', ['Music', 'Travel']);
+
+        // A girl viewer gets the boys' choices.
+        $this->actingAs($pune)->getJson('/api/mobile/v1/home/explore')->assertOk()
+            ->assertJsonPath('filters.cities', ['Boytown', 'Test City'])
+            // Only interests two or more members share: Cricket is one member's own entry.
+            ->assertJsonPath('filters.interests', ['Reading']);
     }
 
     public function test_favorites_only_explore_returns_verified_counterpart_likes_and_interests(): void
@@ -177,8 +228,8 @@ final class WebsiteHomeApiTest extends TestCase
             ->assertOk()
             ->assertJsonPath('meta.total', 2)
             ->assertJsonPath('meta.last_page', 2)
-            ->assertJsonPath('filters.cities', [])
-            ->assertJsonPath('filters.interests', [])
+            ->assertJsonPath('filters.cities', ['Test City'])
+            ->assertJsonPath('filters.interests', ['Reading'])
             ->assertJsonPath('data.0.role', 'boy')
             ->assertJsonMissing(['id' => $unlikedBoy->id])
             ->assertJsonMissing(['id' => $unverifiedBoy->id]);
@@ -383,13 +434,13 @@ final class WebsiteHomeApiTest extends TestCase
         Storage::disk('local')->assertMissing($expiredPath);
         Storage::disk('local')->assertExists($pendingPath);
         Storage::disk('local')->assertExists($activePath);
-        $this->assertDatabaseHas('stories', ['id' => $expired->id, 'media_path' => null]);
+        $this->assertDatabaseMissing('stories', ['id' => $expired->id]);
         $this->assertDatabaseHas('stories', ['id' => $pending->id, 'media_path' => $pendingPath, 'status' => 'pending']);
         $this->assertDatabaseHas('stories', ['id' => $active->id]);
-        $this->assertDatabaseHas('story_status_histories', ['story_id' => $expired->id, 'reason' => 'Moderation review retained']);
+        $this->assertDatabaseMissing('story_status_histories', ['story_id' => $expired->id]);
     }
 
-    public function test_expired_story_cleanup_retains_path_when_storage_deletion_fails(): void
+    public function test_expired_story_cleanup_purges_the_row_even_when_storage_deletion_fails(): void
     {
         $viewer = $this->member('girl');
         $path = 'website/stories/retry-delete.jpg';
@@ -405,7 +456,8 @@ final class WebsiteHomeApiTest extends TestCase
 
         $this->artisan('website:prune-expired-stories')->assertExitCode(0);
 
-        $this->assertDatabaseHas('stories', ['id' => $story->id, 'media_path' => $path]);
+        // The row is gone; the file is left for the unreferenced-upload sweep.
+        $this->assertDatabaseMissing('stories', ['id' => $story->id]);
     }
 
     public function test_expired_story_cleanup_removes_stale_unreferenced_uploads(): void

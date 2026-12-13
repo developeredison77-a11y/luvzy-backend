@@ -9,6 +9,7 @@ use App\Models\CallSession;
 use App\Models\ChatConversation;
 use App\Models\Story;
 use App\Models\User;
+use App\Services\Realtime\PresencePayload;
 use App\Support\ApiRoutes;
 use Closure;
 use Illuminate\Contracts\Encryption\DecryptException;
@@ -63,6 +64,13 @@ final class BroadcastMemberPageUpdates
             } catch (Throwable $exception) {
                 report($exception);
             }
+        }
+
+        // The shared hint above stays resource-names only. A girl's presence change is also sent to each boy who can
+        // see her as `members: [{id, online}]` on his own channel, skipping blocked pairs (queued, chunked). Saving
+        // the state she already had changes nothing, so it fans out to nobody.
+        if ($audienceRole === 'boy' && $request->user()->wasChanged('presence_status') && str_starts_with('/'.ApiRoutes::canonicalPath($request), '/api/v1/home/presence')) {
+            PresencePayload::broadcast($request->user());
         }
 
         return $response;
@@ -136,8 +144,10 @@ final class BroadcastMemberPageUpdates
         $sharesContent = $path === '/api/v1/home/presence'
             || $path === '/api/v1/home/profile'
             || $path === '/api/v1/home/communication'
+            || $path === '/api/v1/host/plans/selection' // boys see her prices
             || str_starts_with($path, '/api/v1/profile-images/')
-            || $isStoryWrite;
+            // A new story waits for admin approval, so the upload tells only its owner; the audience hears when it goes live.
+            || ($isStoryWrite && $path !== '/api/v1/home/stories');
         if (! $sharesContent) {
             return null;
         }

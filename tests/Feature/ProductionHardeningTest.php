@@ -148,9 +148,9 @@ final class ProductionHardeningTest extends TestCase
         $send('10.3.0.3', '+919876500003')->assertStatus(429);
     }
 
-    public function test_no_global_otp_cap_applies_by_default(): void
+    public function test_a_sane_global_otp_cap_is_on_by_default_and_does_not_block_normal_traffic(): void
     {
-        $this->assertSame(0, (int) config('auth.otp_global_hourly_limit'));
+        $this->assertGreaterThanOrEqual(100, (int) config('auth.otp_global_hourly_limit'));
         $headers = ['Origin' => 'http://localhost:5173', 'Referer' => 'http://localhost:5173/'];
         for ($i = 1; $i <= 4; $i++) {
             $this->withHeaders($headers)->withServerVariables(['REMOTE_ADDR' => "10.4.0.$i"])

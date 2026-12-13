@@ -8,6 +8,11 @@ return [
         'view_reply' => 'View reply',
         'view_wallet' => 'View wallet',
     ],
+    'call_rated' => [
+        'message' => 'A member rated your call :stars.',
+        'message_from' => ':name rated your call :stars.',
+        'title' => 'New call rating',
+    ],
     'calls' => [
         'auto_offline_message' => 'You missed :count calls in a row, so we switched you offline. Go online again when you are ready to take calls.',
         'auto_offline_title' => 'You are offline now',
@@ -17,11 +22,6 @@ return [
         'missed_message_video_from' => 'You missed a video call from :name.',
         'missed_title_audio' => 'Missed audio call',
         'missed_title_video' => 'Missed video call',
-    ],
-    'chat' => [
-        'new_message_body' => ':excerpt',
-        'new_message_title' => 'New message from :name',
-        'new_message_title_anonymous' => 'New message from a member',
     ],
     'coins_added' => [
         'message' => ':coins coins were added to your wallet.',
@@ -93,6 +93,10 @@ return [
         'subtitle' => 'Updates, alerts and activity from your LUVZY account.',
         'types_aria' => 'Notification types',
     ],
+    'profile_unverified' => [
+        'message' => 'Your profile is no longer verified. Please contact support for help.',
+        'title' => 'Your verification was removed',
+    ],
     'profile_verified' => [
         'message' => 'Welcome to LUVZY! Your profile was verified by our team. You can now explore, chat and take calls.',
         'title' => 'Your profile is verified',
@@ -101,6 +105,10 @@ return [
         'eyebrow' => 'IN THE LOOP',
         'mark_all_read' => 'Mark all read',
         'subtitle' => 'Updates sent to your LUVZY in-app inbox.',
+    ],
+    'spotlight_booked' => [
+        'message' => "You'll be featured on :dates. :coins used.",
+        'title' => 'Featured Spotlight booked',
     ],
     'story_approved' => [
         'message' => 'Your story was approved and is now live.',
@@ -115,8 +123,19 @@ return [
         'title' => 'New reaction',
     ],
     'story_rejected' => [
-        'message' => 'Your story did not meet our guidelines and was not published.',
+        'message' => 'Your story was not approved. Reason: :reason',
         'title' => 'Story not approved',
+    ],
+    'profile_photo' => [
+        'approved_message' => 'Your new photo is now visible on your profile.',
+        'approved_title' => 'Your profile photo is approved',
+        'rejected_message' => 'Reason: :reason',
+        'rejected_title' => 'Your profile photo was not approved',
+    ],
+    'report' => [
+        'dismissed_message' => 'We reviewed your report and took no further action. Thank you for helping keep LUVZY safe.',
+        'resolved_message' => 'We reviewed your report and took action. Thank you for helping keep LUVZY safe.',
+        'title' => 'Update on your report',
     ],
     'story_reply' => [
         'title' => 'New reply',
@@ -148,6 +167,14 @@ return [
     'withdrawal_approved' => [
         'message' => 'Your withdrawal request of :amount was approved.',
         'title' => 'Withdrawal approved',
+    ],
+    'withdrawal_failed' => [
+        'message' => 'The payout of your withdrawal request of :amount could not be completed. The amount is available in your balance again.',
+        'title' => 'Withdrawal payout failed',
+    ],
+    'withdrawal_paid' => [
+        'message' => 'Your withdrawal of :amount has been paid out.',
+        'title' => 'Withdrawal paid',
     ],
     'withdrawal_rejected' => [
         'message' => 'Your withdrawal request of :amount was rejected. Any amount held for it is available in your balance again.',

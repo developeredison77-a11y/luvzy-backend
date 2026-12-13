@@ -37,6 +37,7 @@ final class HostTermsAcceptanceTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        config(['auth.legacy_email_auth_enabled' => true]);
         $this->seed(AdminAccessSeeder::class);
         $this->bootCallFixtures();
         RateLimiter::clear('host-terms-accept');
@@ -427,7 +428,7 @@ final class HostTermsAcceptanceTest extends TestCase
         $this->patch('/admin/users/'.$girl->id.'/verification', ['is_verified' => false, 'reason' => 'Photos did not match the profile.'])
             ->assertRedirect()->assertSessionHasNoErrors();
         $this->assertFalse((bool) $girl->fresh()->is_verified);
-        $this->asMember($girl)->getJson('/api/v1/home')->assertForbidden()->assertJsonPath('code', 'verification_pending');
+        $this->asMember($girl)->getJson('/api/v1/home')->assertForbidden()->assertJsonPath('code', 'account_unverified');
 
         $this->loginAdmin('operations-admin');
         $this->patch('/admin/users/'.$girl->id.'/verification', ['is_verified' => true, 'reason' => 'Photos were corrected by the member.'])

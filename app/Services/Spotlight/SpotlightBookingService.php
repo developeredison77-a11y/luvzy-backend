@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Models\WalletAccount;
 use App\Models\WalletLedgerEntry;
 use App\Services\Calls\CallService;
+use App\Services\Notifications\MemberNotificationService;
 use App\Services\Wallet\EarningsHoldService;
 use App\Services\Wallet\MemberWalletService;
 use Illuminate\Database\QueryException;
@@ -18,6 +19,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Throwable;
 
 final class SpotlightBookingService
 {
@@ -33,7 +35,7 @@ final class SpotlightBookingService
         sort($dates);
 
         try {
-            return DB::transaction(function () use ($user, $dates, $idempotencyKey): SpotlightBooking {
+            $booking = DB::transaction(function () use ($user, $dates, $idempotencyKey): SpotlightBooking {
                 // Disputes lock the buyer before the coin wallet. Take the same lock first so a new booking
                 // cannot spend after a concurrent chargeback pauses this member.
                 $user = User::query()->with('profile')->whereKey($user->getKey())->lockForUpdate()->firstOrFail();
@@ -101,6 +103,12 @@ final class SpotlightBookingService
 
                 return $booking->load('dates');
             }, 3);
+            // Only a booking created by this very call (not an idempotent replay) tells the buyer.
+            if ($booking->wasRecentlyCreated) {
+                $this->notifyBooked($user, $booking, $dates);
+            }
+
+            return $booking;
         } catch (QueryException $error) {
             $replay = SpotlightBooking::query()->where('user_id', $user->getKey())->where('idempotency_key', $idempotencyKey)->with('dates')->first();
             if ($replay) {
@@ -108,6 +116,49 @@ final class SpotlightBookingService
             }
             throw $error;
         }
+    }
+
+    /** @param list<string> $dates sorted Y-m-d */
+    private function notifyBooked(User $buyer, SpotlightBooking $booking, array $dates): void
+    {
+        try {
+            // No actor: the buyer is the only recipient, and an actor equal to the recipient would suppress it.
+            // `notifications_enabled = false` in the buyer's profile still suppresses it, like every in-app notification.
+            app(MemberNotificationService::class)->notifyKey(
+                $buyer,
+                'notifications.spotlight_booked.title',
+                'notifications.spotlight_booked.message',
+                ['dates' => $this->readableDates($dates), 'coins' => $this->coinsLabel((int) $booking->coins_charged)],
+                'spotlight.booked',
+                ['booking_id' => (int) $booking->getKey(), 'dates' => $dates],
+            );
+        } catch (Throwable $exception) {
+            // The booking is committed and paid; a failed inbox write must not turn it into an error.
+            report($exception);
+        }
+    }
+
+    /** "1 coin", "400 coins". */
+    private function coinsLabel(int $coins): string
+    {
+        return $coins === 1 ? '1 coin' : "{$coins} coins";
+    }
+
+    /** @param list<string> $dates sorted Y-m-d */
+    private function readableDates(array $dates): string
+    {
+        $currentYear = now($this->settings()->timezone ?: 'UTC')->year;
+        $format = fn (string $date): string => Carbon::parse($date, 'UTC')->format((int) substr($date, 0, 4) === $currentYear ? 'M j' : 'M j, Y');
+        $count = count($dates);
+        if ($count <= 4) {
+            $labels = array_map($format, $dates);
+            $last = array_pop($labels);
+
+            return $labels === [] ? $last : implode(', ', $labels).' and '.$last;
+        }
+        $consecutive = Carbon::parse($dates[0], 'UTC')->addDays($count - 1)->toDateString() === $dates[$count - 1];
+
+        return $count.' days, '.($consecutive ? '' : 'from ').$format($dates[0]).' to '.$format($dates[$count - 1]);
     }
 
     public function cancel(SpotlightBooking $booking, AdminUser $actor, string $reason): SpotlightBooking

@@ -3,8 +3,11 @@
 namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
+use App\Observers\UserAdminSyncObserver;
 use Database\Factories\UserFactory;
 use Illuminate\Contracts\Translation\HasLocalePreference;
+use Illuminate\Database\Eloquent\Attributes\ObservedBy;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -15,6 +18,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Laravel\Sanctum\HasApiTokens;
 
+#[ObservedBy(UserAdminSyncObserver::class)]
 class User extends Authenticatable implements HasLocalePreference
 {
     /** @use HasFactory<UserFactory> */
@@ -164,6 +168,51 @@ class User extends Authenticatable implements HasLocalePreference
         return $this->isGirlAccount();
     }
 
+    /**
+     * True when an administrator removed this member's verification (boy or girl): she is not verified AND the admin
+     * audit trail holds a `users.verification_changed` row for her. A girl who never was verified has no such row and
+     * keeps the waiting page; a user whose flag was never set (boys at sign-up, factories) is not locked. The one
+     * place that decides it, so a stored column can replace it later.
+     */
+    public function verificationRemovedByAdmin(): bool
+    {
+        $verified = array_key_exists('is_verified', $this->getAttributes())
+            ? $this->is_verified
+            : self::query()->whereKey($this->getKey())->value('is_verified');
+        if ($verified === null || (bool) $verified) {
+            return false;
+        }
+
+        return AdminAuditLog::query()
+            ->where('action', 'users.verification_changed')
+            ->where('subject_type', self::class)
+            ->where('subject_id', (string) $this->getKey())
+            ->exists();
+    }
+
+    /**
+     * Query-level twin of verificationRemovedByAdmin(): keeps members whose flag is unset or true, and those with no
+     * `users.verification_changed` audit row. Works on Eloquent and plain query builders (`$idColumn` is the users id column).
+     *
+     * @param  Builder<self>|\Illuminate\Database\Query\Builder  $query
+     */
+    public static function whereNotVerificationRemoved($query, string $idColumn = 'users.id', string $flagColumn = 'users.is_verified')
+    {
+        return $query->where(fn ($outer) => $outer
+            ->whereNull($flagColumn)
+            ->orWhere($flagColumn, true)
+            ->orWhereNotExists(fn ($audit) => $audit->from('admin_audit_logs')
+                ->where('admin_audit_logs.action', 'users.verification_changed')
+                ->where('admin_audit_logs.subject_type', self::class)
+                ->whereRaw('admin_audit_logs.subject_id = CAST('.$idColumn.' AS CHAR)')));
+    }
+
+    /** @param  Builder<self>  $query */
+    public function scopeNotVerificationRemoved($query): void
+    {
+        self::whereNotVerificationRemoved($query);
+    }
+
     /** A girl ("host") account: the one predicate for the verification gate and the Host Terms rule. */
     public function isGirlAccount(): bool
     {
@@ -270,6 +319,11 @@ class User extends Authenticatable implements HasLocalePreference
     public function hostPayoutAccount(): HasOne
     {
         return $this->hasOne(HostPayoutAccount::class);
+    }
+
+    public function pushDevices(): HasMany
+    {
+        return $this->hasMany(PushDevice::class);
     }
 
     public function walletAccounts(): HasMany

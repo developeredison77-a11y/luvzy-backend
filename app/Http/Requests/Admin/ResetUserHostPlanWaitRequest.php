@@ -17,6 +17,6 @@ final class ResetUserHostPlanWaitRequest extends FormRequest
     /** @return array<string, list<string>> */
     public function rules(): array
     {
-        return ['reason' => ['required', 'string', 'min:5', 'max:500']];
+        return ['reason' => ['required', 'string', 'max:500']];
     }
 }

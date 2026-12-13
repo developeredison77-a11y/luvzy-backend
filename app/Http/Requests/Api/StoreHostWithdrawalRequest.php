@@ -21,4 +21,13 @@ final class StoreHostWithdrawalRequest extends FormRequest
             'idempotency_key' => ['required', 'string', 'min:16', 'max:100', 'regex:/^[A-Za-z0-9._:-]+$/'],
         ];
     }
+
+    /** @return array<string, string> */
+    public function messages(): array
+    {
+        return [
+            'amount.required' => __('earnings.withdrawal_validation.amount_required'),
+            'amount.regex' => __('earnings.withdrawal_validation.amount_format'),
+        ];
+    }
 }

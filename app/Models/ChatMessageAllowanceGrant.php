@@ -14,7 +14,7 @@ final class ChatMessageAllowanceGrant extends Model
     protected $fillable = [
         'conversation_id', 'host_user_id', 'host_call_plan_id', 'wallet_ledger_entry_id',
         'grant_type', 'plan_name_snapshot', 'plan_snapshot', 'messages_granted', 'messages_used',
-        'coins_charged', 'idempotency_key', 'created_at',
+        'coins_charged', 'price_coins', 'paid_at', 'idempotency_key', 'created_at',
     ];
 
     protected function casts(): array
@@ -24,6 +24,8 @@ final class ChatMessageAllowanceGrant extends Model
             'messages_granted' => 'integer',
             'messages_used' => 'integer',
             'coins_charged' => 'integer',
+            'price_coins' => 'integer',
+            'paid_at' => 'immutable_datetime',
             'created_at' => 'immutable_datetime',
         ];
     }
@@ -46,6 +48,13 @@ final class ChatMessageAllowanceGrant extends Model
     public function walletLedgerEntry(): BelongsTo
     {
         return $this->belongsTo(WalletLedgerEntry::class);
+    }
+
+    /** An open pack: messages are being used, the coins are debited when its last message is sent. */
+    public function isUnpaid(): bool
+    {
+        // Coins already taken (a row written by the previous release during deploy) means it is paid, whatever paid_at says.
+        return $this->paid_at === null && (int) $this->coins_charged <= 0 && $this->wallet_ledger_entry_id === null;
     }
 
     public function remainingMessages(): int

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Middleware;
 
 use App\Models\User;
+use App\Services\Auth\MemberAccountLock;
 use App\Services\Calls\CallService;
 use Closure;
 use Illuminate\Http\Request;
@@ -19,12 +20,22 @@ use Throwable;
  * closed by the member). The current bearer token is revoked and any web session is invalidated,
  * so a status change takes effect immediately instead of when the credential expires. The member's ringing and
  * ongoing calls are ended (billing settled first) so a suspended account cannot keep a paid call alive.
+ *
+ * Exception: a LOCK SESSION (started by signing in while the account was not active, see MemberAccountLock) is not
+ * revoked. It may call the few allowlisted routes (support chat, account read, sign out) and every other route answers
+ * 403 `account_deactivated`, so the member can read why and contact the team. Any other session still gets the 401.
  */
 final class EnsureActiveMember
 {
     public const CODE = 'account_inactive';
 
     public const MESSAGE_KEY = 'errors.auth.account_inactive';
+
+    public const DEACTIVATED_CODE = 'account_deactivated';
+
+    public const DEACTIVATED_MESSAGE_KEY = 'errors.auth.account_deactivated';
+
+    public function __construct(private readonly MemberAccountLock $lock) {}
 
     public function handle(Request $request, Closure $next): Response
     {
@@ -36,6 +47,12 @@ final class EnsureActiveMember
             : null;
 
         if ($user instanceof User && $status !== 'active') {
+            if ($this->lock->isLockSession($request)) {
+                return $this->lock->allowsDeactivated($request)
+                    ? $next($request)
+                    : response()->json(['message' => $this->deactivatedMessage(), 'code' => self::DEACTIVATED_CODE], 403);
+            }
+
             $token = $user->currentAccessToken();
             if ($token instanceof PersonalAccessToken) {
                 $token->delete();
@@ -61,6 +78,13 @@ final class EnsureActiveMember
         $message = __(self::MESSAGE_KEY);
 
         return is_string($message) && $message !== self::MESSAGE_KEY ? $message : 'Your account is not active.';
+    }
+
+    private function deactivatedMessage(): string
+    {
+        $message = __(self::DEACTIVATED_MESSAGE_KEY);
+
+        return is_string($message) && $message !== self::DEACTIVATED_MESSAGE_KEY ? $message : 'Your account has been deactivated.';
     }
 
     /** Never lets a call-ending problem change the 401 answer. */

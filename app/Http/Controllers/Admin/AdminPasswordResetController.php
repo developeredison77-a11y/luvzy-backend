@@ -54,6 +54,7 @@ final class AdminPasswordResetController extends Controller
 
         return $status === Password::PASSWORD_RESET
             ? redirect()->route('admin.login')->with('success', 'Password updated. Sign in with your new password.')
-            : back()->withErrors(['email' => __($status)]);
+            // One message for every failure, so a bad token cannot tell whether the email belongs to an administrator.
+            : back()->withErrors(['email' => __('passwords.token')]);
     }
 }

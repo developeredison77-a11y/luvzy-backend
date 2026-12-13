@@ -9,6 +9,7 @@ use App\Models\CallSession;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Event;
 use Laravel\Sanctum\Sanctum;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Feature\Concerns\CallFixtures;
 use Tests\TestCase;
 
@@ -192,5 +193,99 @@ final class MemberCommunicationSettingsTest extends TestCase
             'callee_id' => $girl->id,
             'idempotency_key' => 'call-key-000002',
         ])->assertCreated()->assertJsonPath('data.call.peer.id', $girl->id);
+    }
+
+    // ---------------------------------------------------------------- stale-write guard (optional `expected`)
+
+    /** @return array<string, array{0: string}> */
+    public static function communicationPaths(): array
+    {
+        return ['website' => ['/api/v1/home/communication'], 'mobile' => ['/api/mobile/v1/home/communication']];
+    }
+
+    #[DataProvider('communicationPaths')]
+    public function test_a_stale_expected_value_returns_409_with_the_current_settings_and_writes_nothing(string $path): void
+    {
+        $girl = $this->girl();
+        $girl->forceFill(['audio_call_enabled' => false])->save();
+        Sanctum::actingAs($girl->fresh());
+        Event::fake([MemberPageUpdated::class]);
+
+        $this->patchJson($path, [
+            'video_call_enabled' => false,
+            'audio_call_enabled' => true,
+            'chat_enabled' => true,
+            'expected' => ['video_call_enabled' => true, 'audio_call_enabled' => true, 'chat_enabled' => true],
+        ])->assertStatus(409)
+            ->assertJsonPath('code', 'stale_settings')
+            ->assertJsonPath('message', 'Your settings were changed elsewhere. We loaded the latest settings.')
+            ->assertJsonPath('communication', ['video_call_enabled' => true, 'audio_call_enabled' => false, 'chat_enabled' => true])
+            ->assertJsonPath('changed', false);
+
+        $this->assertDatabaseHas('users', ['id' => $girl->id, 'video_call_enabled' => true, 'audio_call_enabled' => false, 'chat_enabled' => true]);
+        Event::assertNotDispatched(MemberPageUpdated::class);
+    }
+
+    #[DataProvider('communicationPaths')]
+    public function test_a_matching_expected_value_saves(string $path): void
+    {
+        $girl = $this->girl();
+        Sanctum::actingAs($girl);
+
+        $this->patchJson($path, [
+            'video_call_enabled' => false,
+            'audio_call_enabled' => true,
+            'chat_enabled' => true,
+            'expected' => ['video_call_enabled' => true, 'audio_call_enabled' => true, 'chat_enabled' => true],
+        ])->assertOk()
+            ->assertJsonPath('communication.video_call_enabled', false)
+            ->assertJsonPath('changed', true);
+
+        $this->assertDatabaseHas('users', ['id' => $girl->id, 'video_call_enabled' => false]);
+    }
+
+    public function test_expected_keys_are_each_optional_and_only_given_keys_are_compared(): void
+    {
+        $girl = $this->girl();
+        $girl->forceFill(['chat_enabled' => false])->save();
+        Sanctum::actingAs($girl->fresh());
+
+        $this->patchJson('/api/v1/home/communication', [
+            'video_call_enabled' => false,
+            'audio_call_enabled' => true,
+            'chat_enabled' => false,
+            'expected' => ['video_call_enabled' => true],
+        ])->assertOk();
+
+        $this->assertDatabaseHas('users', ['id' => $girl->id, 'video_call_enabled' => false, 'chat_enabled' => false]);
+    }
+
+    public function test_a_request_without_expected_behaves_as_before_even_when_values_differ(): void
+    {
+        $girl = $this->girl();
+        $girl->forceFill(['audio_call_enabled' => false])->save();
+        Sanctum::actingAs($girl->fresh());
+
+        $this->patchJson('/api/v1/home/communication', [
+            'video_call_enabled' => true,
+            'audio_call_enabled' => true,
+            'chat_enabled' => true,
+        ])->assertOk()->assertJsonPath('communication.audio_call_enabled', true);
+    }
+
+    public function test_expected_values_must_be_booleans(): void
+    {
+        $girl = $this->girl();
+        Sanctum::actingAs($girl);
+        $base = ['video_call_enabled' => false, 'audio_call_enabled' => true, 'chat_enabled' => true];
+
+        $this->patchJson('/api/v1/home/communication', $base + ['expected' => ['video_call_enabled' => 'maybe']])
+            ->assertUnprocessable()->assertJsonValidationErrors('expected.video_call_enabled');
+        $this->patchJson('/api/v1/home/communication', $base + ['expected' => ['chat_enabled' => ['x']]])
+            ->assertUnprocessable()->assertJsonValidationErrors('expected.chat_enabled');
+        $this->patchJson('/api/mobile/v1/home/communication', $base + ['expected' => 'nope'])
+            ->assertUnprocessable()->assertJsonValidationErrors('expected');
+
+        $this->assertDatabaseHas('users', ['id' => $girl->id, 'video_call_enabled' => true]);
     }
 }

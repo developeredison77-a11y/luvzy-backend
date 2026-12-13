@@ -14,18 +14,21 @@ use App\Models\User;
 use App\Models\UserProfile;
 use App\Models\WalletAccount;
 use App\Models\WalletLedgerEntry;
+use App\Services\Calls\CalleeReachability;
 use App\Services\Legal\HostTermsService;
-use App\Services\Notifications\MemberNotificationService;
+use App\Services\Notifications\AutomaticNotificationDispatcher;
+use App\Services\Notifications\AutomaticNotificationKeys;
 use App\Services\Safety\UserBlockService;
 use App\Services\Wallet\EarningsHoldService;
 use App\Services\Wallet\HostEarningsCreditService;
 use App\Services\Wallet\MemberWalletService;
 use App\Services\Wallet\RevenueShareCalculator;
 use App\Support\ChatContactDetailsGuard;
+use App\Support\MemberPhoto;
+use Carbon\CarbonInterface;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
@@ -45,13 +48,19 @@ final class ChatMessagingService
         private readonly EarningsHoldService $holds,
         private readonly HostTermsService $hostTerms,
         private readonly UserBlockService $blocks,
+        private readonly CalleeReachability $reachability,
     ) {}
+
+    /** @var array<int,true>|null callable (reachable) counterpart ids of the list being built, one query per list */
+    private ?array $reachableIds = null;
 
     public function conversations(User $viewer, string $search = '', int $perPage = 20): array
     {
         $this->markDelivered($viewer);
         $query = ChatConversation::query()
             ->where(fn ($pair) => $pair->where('boy_user_id', $viewer->id)->orWhere('girl_user_id', $viewer->id))
+            // Only chats with at least one message (either side): opening a chat without writing must not list it.
+            ->whereHas('messages')
             ->whereHas('boy', fn ($user) => $user->where('status', 'active')->where('is_verified', true)->where('chat_enabled', true))
             ->whereHas('girl', fn ($user) => $user->where('status', 'active')->where('is_verified', true))
             ->whereHas('boy.profile', fn ($profile) => UserProfile::whereAgeAllowed($profile->where('account_type', 'boy')))
@@ -83,9 +92,15 @@ final class ChatMessagingService
         $otherIds = $page->getCollection()->map(fn (ChatConversation $conversation): int => (int) ($conversation->boy_user_id === $viewer->id ? $conversation->girl_user_id : $conversation->boy_user_id))->all();
         $chatBlocks = $this->chatBlockStates($viewer, $otherIds);
         $lockedHosts = $this->hostTerms->lockedAmong($otherIds);
+        $this->reachableIds = $this->reachability->reachableIds($page->getCollection()->map(fn (ChatConversation $conversation) => $conversation->boy_user_id === $viewer->id ? $conversation->girl : $conversation->boy)->filter()->all());
+        try {
+            $data = $page->getCollection()->map(fn (ChatConversation $conversation): array => $this->conversationPayload($conversation, $viewer, $funds, $chatBlocks, $lockedHosts))->all();
+        } finally {
+            $this->reachableIds = null;
+        }
 
         return [
-            'data' => $page->getCollection()->map(fn (ChatConversation $conversation): array => $this->conversationPayload($conversation, $viewer, $funds, $chatBlocks, $lockedHosts))->all(),
+            'data' => $data,
             'current_page' => $page->currentPage(),
             'last_page' => $page->lastPage(),
             'total' => $page->total(),
@@ -181,7 +196,7 @@ final class ChatMessagingService
         ];
     }
 
-    /** @param int|null $expectedPackageCoins the package price the sender saw; checked only when this send auto-charges */
+    /** @param int|null $expectedPackageCoins the package price the sender saw; checked only when this send opens a new pack (which fixes its price) */
     public function send(ChatConversation $conversation, User $sender, string $body, string $idempotencyKey, ?int $expectedPackageCoins = null): array
     {
         $body = trim($body);
@@ -190,9 +205,11 @@ final class ChatMessagingService
         }
 
         $charge = null;
+        $created = false;
         try {
-            $message = DB::transaction(function () use ($conversation, $sender, $body, $idempotencyKey, $expectedPackageCoins, &$charge): ChatMessage {
+            $message = DB::transaction(function () use ($conversation, $sender, $body, $idempotencyKey, $expectedPackageCoins, &$charge, &$created): ChatMessage {
                 $charge = null;
+                $created = false;
                 $lockedConversation = $this->lockConversationParticipants($conversation);
                 $this->assertParticipant($lockedConversation, $sender);
 
@@ -218,17 +235,27 @@ final class ChatMessagingService
                 }
 
                 if ($this->role($sender) === 'boy' && $this->role($recipient) === 'girl') {
+                    // Prepaid grants (manual purchase, or sent before pay-on-completion) are used first, then the open pack.
                     $grant = $lockedConversation->allowanceGrants()
                         ->whereColumn('messages_used', '<', 'messages_granted')
+                        ->orderByRaw('(paid_at is null and coins_charged = 0 and wallet_ledger_entry_id is null)')
                         ->orderBy('id')
                         ->lockForUpdate()
                         ->first();
                     if (! $grant) {
-                        // Pay-per-use: no message left, so one package of the host's current plan is charged now, in this
-                        // same transaction. The key comes from the message, so a retry never reaches this point twice.
+                        // Pay-on-completion: a new pack opens with no charge; its price is fixed now. The key comes from
+                        // the message, so a retry never reaches this point twice.
                         $grantKey = 'auto-'.substr(hash('sha256', $lockedConversation->id.':'.$sender->id.':'.$idempotencyKey), 0, 48);
-                        $charge = $this->chargePackage($lockedConversation, $sender, $grantKey, $expectedPackageCoins, automatic: true);
-                        $grant = $charge['grant'];
+                        $grant = $this->openPack($lockedConversation, $sender, $grantKey, $expectedPackageCoins);
+                    }
+                    if ($grant->paid_at === null && ! $grant->isUnpaid()) {
+                        // Already charged by the previous release while it was still live during deploy: record it as paid.
+                        $grant->forceFill(['paid_at' => $grant->created_at ?? now(), 'price_coins' => max((int) $grant->price_coins, (int) $grant->coins_charged)])->save();
+                    }
+                    if ($grant->isUnpaid() && $grant->messages_used + 1 >= $grant->messages_granted) {
+                        // This message completes the pack: its coins are debited now, in this same transaction. If the
+                        // balance is short the whole send is rejected (nothing is created or debited).
+                        $charge = $this->payPack($lockedConversation, $sender, $grant);
                     }
                     $grant->increment('messages_used');
                 }
@@ -240,51 +267,37 @@ final class ChatMessagingService
                     'idempotency_key' => $idempotencyKey,
                 ]);
                 $lockedConversation->touch();
+                $created = true;
 
                 return $message;
             }, 3);
         } catch (QueryException $exception) {
             $charge = null; // the transaction rolled back, so nothing was charged by this attempt
+            $created = false; // a replay of an already stored message never notifies again
             $message = ChatMessage::query()->where('conversation_id', $conversation->id)->where('sender_id', $sender->id)->where('idempotency_key', $idempotencyKey)->first();
             if (! $message || $message->body !== $body) {
                 throw $exception;
             }
         }
 
-        if ($message->wasRecentlyCreated) {
-            $this->notifyRecipient($message, $sender);
-        }
         if ($charge !== null) {
             $this->broadcastCharge((int) $sender->id, (int) $message->recipient_id, $charge['hostEarned']);
         }
 
-        return $this->messagePayload($message, $sender);
-    }
-
-    /**
-     * "New message from X" in the recipient's inbox (Chats tab). One notification per conversation while it is unread,
-     * so a burst of messages does not flood the inbox; a message after it has been read creates a new one.
-     */
-    private function notifyRecipient(ChatMessage $message, User $sender): void
-    {
-        try {
-            // English is stored; the inbox renders the title in the recipient's language when it is read. The message
-            // is the sender's own text, so its key is just the {excerpt} placeholder.
-            app(MemberNotificationService::class)->notifyKey(
+        if ($created) {
+            // Only a freshly stored message notifies, once per unread burst. Never the message text: the row and the push are generic.
+            app(AutomaticNotificationDispatcher::class)->send(
+                AutomaticNotificationKeys::NEW_MESSAGE,
                 (int) $message->recipient_id,
-                $sender->name ? 'notifications.chat.new_message_title' : 'notifications.chat.new_message_title_anonymous',
-                'notifications.chat.new_message_body',
-                [...($sender->name ? ['name' => $sender->name] : []), 'excerpt' => Str::limit(preg_replace('/\s+/u', ' ', $message->body) ?? $message->body, 120)],
-                'chat.message',
-                ['conversation_id' => (int) $message->conversation_id, 'actor_id' => (int) $sender->id],
-                'chat:'.$message->conversation_id,
+                [],
+                ['conversation_id' => (int) $conversation->id, 'actor_id' => (int) $sender->id, 'link' => '/chats/'.$conversation->id],
+                'chat:'.$conversation->id,
                 $sender,
-                coalesceWhileUnread: true,
+                true,
             );
-        } catch (Throwable $exception) {
-            // The message is saved; a notification problem must not turn sending into an error.
-            report($exception);
         }
+
+        return $this->messagePayload($message, $sender);
     }
 
     /** Blocks messages only (`chat`) or everything (`all`, the ordinary member block). */
@@ -335,7 +348,7 @@ final class ChatMessagingService
     }
 
     /**
-     * Online only on recent activity (and, for a host, her own availability switch); hidden for blocked or empty conversations.
+     * Online on recent activity for a boy, and on a host's own availability switch alone for a girl (CalleeReachability); hidden for blocked or empty conversations.
      *
      * @param  list<int>|null  $lockedHosts  ids among the page's counterparts who must accept new Host Terms, when the caller already has them
      */
@@ -347,8 +360,10 @@ final class ChatMessagingService
         }
         $seen = $other->last_seen_at;
         $online = $seen !== null && $seen->greaterThan(now()->subMinutes(self::ONLINE_WINDOW_MINUTES));
-        if ($online && $this->role($other) === 'girl') {
-            $online = $other->presence_status === 'online' && ! in_array((int) $other->id, $lockedHosts ?? $this->hostTerms->lockedAmong([(int) $other->id]), true);
+        if ($this->role($other) === 'girl') {
+            // Same rule as calls and Explore: a host is online when she is switched online (not by recent activity).
+            $reachable = $this->reachableIds ?? $this->reachability->reachableIds([$other]);
+            $online = isset($reachable[(int) $other->id]) && ! in_array((int) $other->id, $lockedHosts ?? $this->hostTerms->lockedAmong([(int) $other->id]), true);
         }
 
         return ['online' => $online, 'last_seen_at' => $seen?->toISOString()];
@@ -457,7 +472,7 @@ final class ChatMessagingService
                     throw ValidationException::withMessages(['messages' => __('errors.chat.use_remaining_messages')]);
                 }
 
-                $grant = $this->chargePackage($lockedConversation, $buyer, $idempotencyKey, $expectedCoins, automatic: false)['grant'];
+                $grant = $this->chargePackage($lockedConversation, $buyer, $idempotencyKey, $expectedCoins)['grant'];
 
                 return $grant;
             }, 3);
@@ -479,46 +494,109 @@ final class ChatMessagingService
     }
 
     /**
-     * Charge the boy one message package of the host's current plan: lock girl, plan, wallet; check spending, wallet
-     * and balance; create the 'extension' grant; debit the wallet; credit a paid host's share. Runs inside the caller's
-     * transaction with the conversation already locked. $idempotencyKey is the grant's idempotency key; $automatic picks the
-     * 409 (send) over the validation error (manual purchase) for an insufficient balance.
+     * Manual prepaid purchase: charge the boy one message package of the host's current plan now: lock girl, plan,
+     * wallet; check spending, wallet and balance; create the paid 'extension' grant; debit the wallet; credit a paid
+     * host's share. Runs inside the caller's transaction with the conversation already locked.
      *
      * @return array{grant: ChatMessageAllowanceGrant, hostEarned: bool}
      */
-    private function chargePackage(ChatConversation $lockedConversation, User $buyer, string $idempotencyKey, ?int $expectedCoins, bool $automatic): array
+    private function chargePackage(ChatConversation $lockedConversation, User $buyer, string $idempotencyKey, ?int $expectedCoins): array
     {
         $girl = User::query()->with(['profile', 'hostCallPlan'])->lockForUpdate()->findOrFail($lockedConversation->girl_user_id);
         $this->assertEligiblePair($buyer, $girl);
         $this->assertChatOn($buyer, $girl);
-        $plan = HostCallPlan::query()->whereKey($girl->host_call_plan_id)->where('is_active', true)->lockForUpdate()->first();
-        if (! $plan) {
-            throw ValidationException::withMessages(['host_call_plan' => __('errors.chat.no_active_package')]);
-        }
+        $plan = $this->lockedActivePlan($girl);
 
         $coins = $this->revenue->price($plan, RevenueShareCalculator::CHAT);
         if ($expectedCoins !== null && $expectedCoins !== $coins) {
             throw new ConflictHttpException(__('errors.chat.package_price_changed', ['coins' => $coins]));
         }
         $wallet = $this->wallets->coinWallet($buyer, lock: true);
+        $this->assertCanSpend($buyer, $wallet);
+        if ($wallet->balance_units < $coins) {
+            throw ValidationException::withMessages(['coins' => __('errors.chat.not_enough_coins', ['coins' => $coins, 'balance' => $wallet->balance_units])]);
+        }
+
+        $grant = $this->createAllowanceGrant($lockedConversation, $girl, $plan, 'extension', $idempotencyKey, $coins, $coins, now());
+        $hostEarned = $this->debitPack($girl, $grant, $wallet, $coins, (string) $plan->commission_percentage, hash('sha256', 'chat-extension:'.$lockedConversation->id.':'.$idempotencyKey));
+
+        return ['grant' => $grant, 'hostEarned' => $hostEarned];
+    }
+
+    /**
+     * Opens an unpaid pack for the boy's first message of a new pack: nothing is charged and no balance is needed.
+     * A member whose coin spending is paused (payment dispute or refund hold) cannot start a new pack.
+     * The pack takes the host's current plan and price, so a later plan change does not alter it.
+     */
+    private function openPack(ChatConversation $lockedConversation, User $boy, string $grantKey, ?int $expectedCoins): ChatMessageAllowanceGrant
+    {
+        if ($this->holds->spendingPausedAfterUserLock($boy)) {
+            throw ValidationException::withMessages(['coins' => __('errors.wallet.spending_paused')]);
+        }
+        $girl = User::query()->with(['profile', 'hostCallPlan'])->lockForUpdate()->findOrFail($lockedConversation->girl_user_id);
+        $plan = $this->lockedActivePlan($girl);
+        $coins = $this->revenue->price($plan, RevenueShareCalculator::CHAT);
+        if ($expectedCoins !== null && $expectedCoins !== $coins) {
+            throw new ConflictHttpException(__('errors.chat.package_price_changed', ['coins' => $coins]));
+        }
+
+        return $this->createAllowanceGrant($lockedConversation, $girl, $plan, 'extension', $grantKey, 0, $coins, null);
+    }
+
+    /**
+     * Debits the open pack's snapshot price from the boy and credits the host, as the pack's last message is sent.
+     * The ledger key comes from the grant, so the pack can only ever be paid once.
+     *
+     * @return array{grant: ChatMessageAllowanceGrant, hostEarned: bool}
+     */
+    private function payPack(ChatConversation $lockedConversation, User $boy, ChatMessageAllowanceGrant $grant): array
+    {
+        $coins = (int) $grant->price_coins;
+        if ($coins <= 0) {
+            // The plan price snapshot is free: the pack is complete, with nothing to debit or credit.
+            $grant->forceFill(['paid_at' => now()])->save();
+
+            return ['grant' => $grant, 'hostEarned' => false];
+        }
+        $girl = User::query()->with(['profile', 'hostCallPlan'])->lockForUpdate()->findOrFail($lockedConversation->girl_user_id);
+        $wallet = $this->wallets->coinWallet($boy, lock: true);
+        $this->assertCanSpend($boy, $wallet);
+        if ($wallet->balance_units < $coins) {
+            throw new ConflictHttpException(__('errors.chat.not_enough_coins_to_message', ['coins' => $coins, 'balance' => $wallet->balance_units]));
+        }
+
+        $commission = $grant->plan_snapshot['commission_percentage'] ?? $girl->hostCallPlan?->commission_percentage ?? '0';
+        $grant->forceFill(['coins_charged' => $coins, 'paid_at' => now()])->save();
+        $hostEarned = $this->debitPack($girl, $grant, $wallet, $coins, (string) $commission, hash('sha256', 'chat-pack:'.$grant->id.':payment'));
+
+        return ['grant' => $grant, 'hostEarned' => $hostEarned];
+    }
+
+    private function lockedActivePlan(User $girl): HostCallPlan
+    {
+        $plan = HostCallPlan::query()->whereKey($girl->host_call_plan_id)->where('is_active', true)->lockForUpdate()->first();
+        if (! $plan || (int) $plan->chat_message_limit < 1) {
+            throw ValidationException::withMessages(['host_call_plan' => __('errors.chat.no_active_package')]);
+        }
+
+        return $plan;
+    }
+
+    private function assertCanSpend(User $buyer, WalletAccount $wallet): void
+    {
         if ($this->holds->spendingPausedAfterUserLock($buyer)) {
             throw ValidationException::withMessages(['coins' => __('errors.wallet.spending_paused')]);
         }
         if (! $wallet->is_active) {
             throw ValidationException::withMessages(['wallet' => __('errors.wallet.unavailable')]);
         }
-        if ($wallet->balance_units < $coins) {
-            if ($automatic) {
-                throw new ConflictHttpException(__('errors.chat.not_enough_coins_to_message', ['coins' => $coins, 'balance' => $wallet->balance_units]));
-            }
-            throw ValidationException::withMessages(['coins' => __('errors.chat.not_enough_coins', ['coins' => $coins, 'balance' => $wallet->balance_units])]);
-        }
+    }
 
-        $grant = $this->createAllowanceGrant($lockedConversation, $girl, $plan, 'extension', $idempotencyKey, $coins);
-        $balanceBefore = (int) $wallet->balance_units;
-        $balanceAfter = $balanceBefore - $coins;
+    /** Wallet debit + ledger entry + paid host's share for one pack. Balance was already checked under the wallet lock. */
+    private function debitPack(User $girl, ChatMessageAllowanceGrant $grant, WalletAccount $wallet, int $coins, string $commission, string $ledgerKey): bool
+    {
+        $balanceAfter = (int) $wallet->balance_units - $coins;
         $wallet->forceFill(['balance_units' => $balanceAfter])->save();
-        $ledgerKey = hash('sha256', 'chat-extension:'.$lockedConversation->id.':'.$idempotencyKey);
         $entry = WalletLedgerEntry::query()->create([
             'wallet_account_id' => $wallet->id,
             'direction' => 'debit',
@@ -534,7 +612,7 @@ final class ChatMessagingService
         // Paid hosts earn their plan share (30%) of the pack's revenue; the rest stays with the company.
         $hostEarned = false;
         if ($girl->is_paid_host) {
-            $paise = $this->revenue->split($coins, (string) $plan->commission_percentage)->hostPaise;
+            $paise = $this->revenue->split($coins, $commission)->hostPaise;
             if ($paise > 0) {
                 $this->hostEarnings->credit(
                     $girl,
@@ -548,7 +626,7 @@ final class ChatMessagingService
             }
         }
 
-        return ['grant' => $grant, 'hostEarned' => $hostEarned];
+        return $hostEarned;
     }
 
     /**
@@ -591,19 +669,32 @@ final class ChatMessagingService
         $girl = $conversation->girl;
         $other = $viewer->is($boy) ? $girl : $boy;
         $grants = $conversation->allowanceGrants ?? $conversation->allowanceGrants()->get();
-        $grantRemaining = (int) $grants->sum(fn (ChatMessageAllowanceGrant $grant): int => $grant->remainingMessages());
         $isBoy = $this->role($viewer) === 'boy';
         $setting = $this->callPlanSetting();
         $currentPlan = $girl->hostCallPlan;
         $planIsActive = $currentPlan?->is_active === true;
         $funds ??= $this->viewerFunds($viewer);
         $walletBalance = $funds['balance'];
-        // Pay-per-use: messages already granted come first, then as many packages as his coins cover at the host's price.
-        $packageCoins = (int) $currentPlan?->chat_coins_per_package;
-        $affordable = $isBoy && $planIsActive && $packageCoins > 0 && ! $funds['paused']
-            ? intdiv($walletBalance, $packageCoins) * (int) $currentPlan->chat_message_limit
-            : 0;
-        $remaining = $grantRemaining + $affordable;
+        // Pay-on-completion: a pack is charged when its last message is sent. Prepaid grants come first and need no coins.
+        $prepaidRemaining = (int) $grants->filter(fn (ChatMessageAllowanceGrant $grant): bool => ! $grant->isUnpaid())->sum(fn (ChatMessageAllowanceGrant $grant): int => $grant->remainingMessages());
+        $openPack = $grants->first(fn (ChatMessageAllowanceGrant $grant): bool => $grant->isUnpaid() && $grant->remainingMessages() > 0);
+        $currentLimit = $planIsActive ? (int) $currentPlan->chat_message_limit : 0;
+        $currentPrice = $planIsActive ? (int) $currentPlan->chat_coins_per_package : 0;
+        $packLeft = $openPack ? $openPack->remainingMessages() : $currentLimit;
+        $packPrice = $openPack ? (int) $openPack->price_coins : $currentPrice;
+        $packRemaining = 0;
+        $canPayNext = false;
+        // A member with spending paused cannot open a new pack; finishing an already open pack stays possible up to its last message.
+        $packStartBlocked = $isBoy && $funds['paused'] && $openPack === null && $prepaidRemaining === 0;
+        if ($isBoy && $packLeft > 0 && ! $packStartBlocked) {
+            $canPayNext = ! $funds['paused'] && $walletBalance >= $packPrice;
+            // Affordable: the rest of this pack plus the full packs left coins cover. Otherwise all but the completing message.
+            $packRemaining = $canPayNext
+                ? $packLeft + ($currentPrice > 0 ? intdiv($walletBalance - $packPrice, $currentPrice) * $currentLimit : 0)
+                : $packLeft - 1;
+        }
+        $remaining = $prepaidRemaining + $packRemaining;
+        $hasNextCharge = $isBoy && $packLeft > 0;
         $deliveredThroughId = array_key_exists('delivered_through_id', $conversation->getAttributes())
             ? $conversation->getAttribute('delivered_through_id')
             : $conversation->messages()->where('sender_id', $viewer->id)->whereNotNull('delivered_at')->max('id');
@@ -617,7 +708,7 @@ final class ChatMessagingService
         $chatBlock = ($chatBlocks ?? $this->chatBlockStates($viewer, [(int) $other->id]))[(int) $other->id] ?? ['by_me' => false, 'by_them' => false];
         $blockedState = $chatBlock['by_me'] ? 'by_me' : ($chatBlock['by_them'] ? 'by_them' : null);
         $chatOff = $girl->chat_enabled ? null : ($viewer->is($girl) ? 'by_me' : 'by_them');
-        $extension = $isBoy && $remaining === 0 && $planIsActive && $blockedState === null && $chatOff === null ? [
+        $extension = $isBoy && $remaining === 0 && $openPack === null && $planIsActive && $blockedState === null && $chatOff === null ? [
             'messages' => (int) $currentPlan->chat_message_limit,
             'coins' => (int) $currentPlan->chat_coins_per_package,
             'plan_name' => $currentPlan->name,
@@ -646,12 +737,20 @@ final class ChatMessagingService
                 'limit_reached' => $isBoy && $remaining === 0,
                 'warning_threshold' => (int) ($setting?->chat_low_message_warning_threshold ?? 3),
                 'extension' => $extension,
+                // Pay-on-completion: messages he can send before the pack's last one, which is the one that is charged.
+                'messages_until_charge' => $hasNextCharge ? $prepaidRemaining + ($packStartBlocked ? 0 : $packLeft - 1) : null,
+                'next_charge_coins' => $hasNextCharge ? $packPrice : null,
+                'can_afford_next_charge' => $hasNextCharge ? $canPayNext : null,
                 // What one package costs now (the price send() charges), so a client can show it before the first send.
                 'package' => $isBoy && $planIsActive && $chatOff === null ? [
                     'messages' => (int) $currentPlan->chat_message_limit,
                     'coins' => $this->revenue->price($currentPlan, RevenueShareCalculator::CHAT),
                 ] : null,
                 'wallet_balance' => $walletBalance,
+                // Coin spending is paused on his account (a payment dispute): adding coins will not unblock the pack's charge.
+                'spending_paused' => $isBoy ? (bool) $funds['paused'] : null,
+                // True while spending is paused and no pack is open: his next message would have to start a new pack, which is refused.
+                'pack_start_blocked' => $isBoy ? $packStartBlocked : null,
             ],
         ];
     }
@@ -677,7 +776,7 @@ final class ChatMessagingService
             'online' => $presence['online'],
             'last_seen_at' => $presence['last_seen_at'],
             'age' => $user->displayAge(),
-            'photo' => $user->profile_image_path ? route('api.website.home.profile-photo', ['user' => $user->id]) : null,
+            'photo' => MemberPhoto::url($user),
             'audio_call_enabled' => (bool) $user->audio_call_enabled,
             'video_call_enabled' => (bool) $user->video_call_enabled,
             'audio_coins_per_minute' => $paidRates ? (int) $plan->audio_coins_per_minute : 0,
@@ -698,7 +797,7 @@ final class ChatMessagingService
         ];
     }
 
-    private function createAllowanceGrant(ChatConversation $conversation, User $girl, HostCallPlan $plan, string $type, string $key, int $coins): ChatMessageAllowanceGrant
+    private function createAllowanceGrant(ChatConversation $conversation, User $girl, HostCallPlan $plan, string $type, string $key, int $coinsCharged, int $priceCoins, ?CarbonInterface $paidAt): ChatMessageAllowanceGrant
     {
         return $conversation->allowanceGrants()->create([
             'host_user_id' => $girl->id,
@@ -710,10 +809,13 @@ final class ChatMessagingService
                 'name' => $plan->name,
                 'chat_message_limit' => (int) $plan->chat_message_limit,
                 'chat_coins_per_package' => (int) $plan->chat_coins_per_package,
+                'commission_percentage' => (string) $plan->commission_percentage,
             ],
             'messages_granted' => (int) $plan->chat_message_limit,
             'messages_used' => 0,
-            'coins_charged' => $coins,
+            'coins_charged' => $coinsCharged,
+            'price_coins' => $priceCoins,
+            'paid_at' => $paidAt,
             'idempotency_key' => $key,
         ]);
     }

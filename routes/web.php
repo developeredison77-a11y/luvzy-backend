@@ -5,6 +5,7 @@ use App\Http\Controllers\Admin\AdminAuthController;
 use App\Http\Controllers\Admin\AdminManagementController;
 use App\Http\Controllers\Admin\AdminMfaController;
 use App\Http\Controllers\Admin\AdminPasswordResetController;
+use App\Http\Controllers\Admin\AutomaticNotificationController;
 use App\Http\Controllers\Admin\CallSessionController;
 use App\Http\Controllers\Admin\CoinPackageController;
 use App\Http\Controllers\Admin\CoinPurchaseController;
@@ -70,10 +71,26 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
             Route::get('/notification-templates', [NotificationTemplateController::class, 'index'])->name('notification-templates.index');
             Route::post('/notification-templates', [NotificationTemplateController::class, 'store'])->name('notification-templates.store');
             Route::patch('/notification-templates/{template}', [NotificationTemplateController::class, 'update'])->whereNumber('template')->name('notification-templates.update');
-            Route::get('/notification-campaigns/recipients', [NotificationCampaignController::class, 'recipients'])->name('notification-campaigns.recipients');
+            Route::post('/notification-templates/{template}/duplicate', [NotificationTemplateController::class, 'duplicate'])->whereNumber('template')->name('notification-templates.duplicate');
+            Route::patch('/notification-templates/{template}/toggle', [NotificationTemplateController::class, 'toggle'])->whereNumber('template')->name('notification-templates.toggle');
+            Route::delete('/notification-templates/{template}', [NotificationTemplateController::class, 'destroy'])->whereNumber('template')->name('notification-templates.destroy');
+            Route::post('/notification-images', [NotificationTemplateController::class, 'uploadImage'])->middleware('throttle:20,1')->name('notification-images.store');
+            Route::get('/notification-campaigns', [NotificationCampaignController::class, 'index'])->name('notification-campaigns.index');
+            Route::get('/notification-campaigns/recipients', [NotificationCampaignController::class, 'recipients'])->middleware('throttle:30,1')->name('notification-campaigns.recipients');
             Route::get('/notification-campaigns/recipient-count', [NotificationCampaignController::class, 'count'])->name('notification-campaigns.count');
-            Route::post('/notification-campaigns', [NotificationCampaignController::class, 'store'])->name('notification-campaigns.store');
+            Route::get('/notification-campaigns/preview', [NotificationCampaignController::class, 'preview'])->name('notification-campaigns.preview');
+            Route::get('/notification-campaigns/{campaign}', [NotificationCampaignController::class, 'show'])->whereNumber('campaign')->name('notification-campaigns.show');
+            Route::post('/notification-campaigns', [NotificationCampaignController::class, 'store'])->middleware(['throttle:10,1', 'admin.mfa.recent'])->name('notification-campaigns.store');
             Route::patch('/notification-campaigns/{campaign}/cancel', [NotificationCampaignController::class, 'cancel'])->whereNumber('campaign')->name('notification-campaigns.cancel');
+        });
+        Route::middleware('admin.permission:notifications.automatic.manage')->prefix('notifications/automatic')->name('notifications.automatic.')->group(function (): void {
+            Route::get('/', [AutomaticNotificationController::class, 'index'])->name('index');
+            Route::patch('/settings', [AutomaticNotificationController::class, 'updateSettings'])->middleware('admin.mfa.recent')->name('settings');
+            Route::patch('/types/{key}', [AutomaticNotificationController::class, 'updateType'])->where('key', '[a-z_]+')->middleware('admin.mfa.recent')->name('types.update');
+            Route::get('/users', [AutomaticNotificationController::class, 'searchUsers'])->middleware('throttle:30,1')->name('users.search');
+            Route::get('/users/{user}', [AutomaticNotificationController::class, 'showUser'])->whereNumber('user')->name('users.show');
+            Route::put('/users/{user}/overrides', [AutomaticNotificationController::class, 'setOverride'])->whereNumber('user')->middleware('admin.mfa.recent')->name('users.overrides.update');
+            Route::delete('/users/{user}/overrides', [AutomaticNotificationController::class, 'resetOverrides'])->whereNumber('user')->middleware('admin.mfa.recent')->name('users.overrides.reset');
         });
         Route::middleware('admin.permission:users.view')->group(function (): void {
             Route::get('/users', [UserController::class, 'index'])->name('users.index');
@@ -172,6 +189,8 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
             Route::get('/withdrawals/{withdrawal}', [WithdrawalController::class, 'show'])->whereNumber('withdrawal')->name('withdrawals.show');
             Route::get('/withdrawals/{withdrawal}/payout-details', [WithdrawalController::class, 'payoutDetails'])->whereNumber('withdrawal')->middleware(['admin.permission:withdrawals.approve', 'admin.mfa.recent', 'admin.no-store'])->name('withdrawals.payout-details');
             Route::patch('/withdrawals/{withdrawal}/status', [WithdrawalController::class, 'updateStatus'])->whereNumber('withdrawal')->middleware('admin.mfa.recent')->name('withdrawals.status');
+            Route::patch('/withdrawals/{withdrawal}/settlement', [WithdrawalController::class, 'updateSettlement'])->whereNumber('withdrawal')->middleware(['admin.permission:withdrawals.approve', 'admin.mfa.recent'])->name('withdrawals.settlement');
+            Route::patch('/users/{user}/payout-account/verification', [WithdrawalController::class, 'updatePayoutVerification'])->whereNumber('user')->middleware(['admin.permission:withdrawals.approve', 'admin.mfa.recent'])->name('users.payout-account.verification');
         });
         Route::middleware('admin.permission:payments.view')->prefix('payments')->name('payments.')->group(function (): void {
             Route::get('/', [CoinPurchaseController::class, 'index'])->name('index');
@@ -193,6 +212,7 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
         Route::middleware('admin.permission:calls.view')->prefix('calls')->name('calls.')->group(function (): void {
             Route::get('/', [CallSessionController::class, 'index'])->name('index');
             Route::get('/{call}', [CallSessionController::class, 'show'])->whereNumber('call')->name('show');
+            Route::post('/{call}/end', [CallSessionController::class, 'end'])->whereNumber('call')->middleware(['admin.permission:calls.end', 'throttle:20,1', 'admin.mfa.recent'])->name('end');
         });
         Route::middleware('admin.permission:gifts.view')->prefix('gifts')->name('gifts.')->group(function (): void {
             Route::get('/', [GiftController::class, 'index'])->name('index');

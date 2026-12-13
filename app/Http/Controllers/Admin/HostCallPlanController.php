@@ -48,7 +48,7 @@ final class HostCallPlanController extends Controller
             'messagingSummary' => [
                 'messagesSent' => ChatMessage::query()->count(),
                 'allowanceConsumed' => (int) ChatMessageAllowanceGrant::query()->sum('messages_used'),
-                'extensionPurchases' => ChatMessageAllowanceGrant::query()->where('grant_type', 'extension')->count(),
+                'extensionPurchases' => ChatMessageAllowanceGrant::query()->where('grant_type', 'extension')->whereNotNull('paid_at')->count(),
                 'extensionCoins' => (int) ChatMessageAllowanceGrant::query()->where('grant_type', 'extension')->sum('coins_charged'),
             ],
         ]);

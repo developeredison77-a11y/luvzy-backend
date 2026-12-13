@@ -17,7 +17,7 @@ final class AssignAdminRoleRequest extends FormRequest
     {
         return [
             'role_id' => ['required', 'integer', 'exists:admin_roles,id'],
-            'reason' => ['required', 'string', 'min:10', 'max:1000'],
+            'reason' => ['required', 'string', 'max:1000'],
         ];
     }
 }

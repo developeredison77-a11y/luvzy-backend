@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Services\Legal;
 
+use App\Events\AdminUsersUpdated;
 use App\Events\MemberPageUpdated;
 use App\Models\User;
 use App\Models\UserAgreementAcceptance;
+use App\Services\Admin\AdminMemberPageUpdates;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
@@ -169,6 +171,13 @@ final class HostTermsService
 
         // Tells her own pages (waiting page, locked screens) to re-read the account; sent after commit.
         event(new MemberPageUpdated((int) $user->getKey(), ['account']));
+        AdminUsersUpdated::dispatch([$user->getKey()], ['host_terms']);
+        // She just became listable, so boys' lists refresh. A realtime failure must not fail the committed acceptance.
+        try {
+            app(AdminMemberPageUpdates::class)->broadcastForAccountTypes('girl', 'girl');
+        } catch (Throwable $exception) {
+            report($exception);
+        }
 
         return $acceptance;
     }

@@ -13,6 +13,7 @@ use App\Models\UserInteraction;
 use App\Models\UserReport;
 use App\Models\UserReportMessage;
 use App\Services\Safety\UserBlockService;
+use App\Support\MemberPhoto;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -45,9 +46,7 @@ final class SafetyController extends Controller
                 'id' => $block->target->id,
                 'name' => $block->target->name,
                 'age' => $block->target->displayAge(),
-                'photo' => $block->target->profile_image_path !== null
-                    ? route('api.website.home.profile-photo', ['user' => $block->target->id])
-                    : null,
+                'photo' => MemberPhoto::url($block->target),
                 'scope' => $block->type === UserBlockService::CHAT ? 'chat' : 'all',
                 'blocked_at' => $block->created_at?->toISOString(),
             ])->values(),

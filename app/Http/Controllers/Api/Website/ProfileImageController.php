@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Api\Website;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\Website\Home\UploadProfileImageRequest;
 use App\Services\ProfileImageSubmissionService;
+use App\Support\MemberPhoto;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -22,9 +23,7 @@ final class ProfileImageController extends Controller
             'reason' => $user->profile_image_moderation_reason,
             'submitted_at' => $user->profile_image_submitted_at?->toISOString(),
             'reviewed_at' => $user->profile_image_reviewed_at?->toISOString(),
-            'photo' => $user->profile_image_path !== null
-                ? route('api.website.home.profile-photo', ['user' => $user->getKey()])
-                : null,
+            'photo' => MemberPhoto::url($user),
         ]);
     }
 

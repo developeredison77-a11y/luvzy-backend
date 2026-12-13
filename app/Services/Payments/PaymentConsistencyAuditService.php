@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Payments;
 
 use App\Models\CoinPurchase;
+use App\Models\CoinPurchaseRefund;
 use App\Models\WalletLedgerEntry;
 use App\Services\Admin\WalletReconciliationService;
 use Illuminate\Support\Facades\Cache;
@@ -140,8 +141,14 @@ final class PaymentConsistencyAuditService
     /** @return list<int> purchase ids whose debited clawback ledger total differs from coins_clawed_back */
     private function refundClawbackMismatch(): array
     {
-        $ledger = WalletLedgerEntry::query()->where('reference_type', 'coin_purchase_refund')->where('direction', 'debit')
-            ->selectRaw('reference_id, SUM(units) as total')->groupBy('reference_id')->pluck('total', 'reference_id');
+        // Clawback debits, minus coins credited back from a refund hold that did not happen (or exceeded what was owed), minus
+        // coins still held for a refund Razorpay has not settled yet: those leave the wallet before they count as clawed back.
+        $ledger = WalletLedgerEntry::query()->whereIn('reference_type', ['coin_purchase_refund', 'coin_purchase_refund_release'])
+            ->selectRaw("reference_id, SUM(CASE WHEN reference_type = 'coin_purchase_refund' AND direction = 'debit' THEN units WHEN reference_type = 'coin_purchase_refund_release' AND direction = 'credit' THEN -units ELSE 0 END) as total")
+            ->groupBy('reference_id')->pluck('total', 'reference_id');
+        $open = CoinPurchaseRefund::query()->whereNull('hold_released_at')->where('coins_held', '>', 0)
+            ->selectRaw('coin_purchase_id, SUM(coins_held) as total')->groupBy('coin_purchase_id')->pluck('total', 'coin_purchase_id');
+        $ledger = $ledger->map(static fn ($total, $purchaseId): int => (int) $total - (int) ($open[(int) $purchaseId] ?? 0));
 
         $ids = [];
         foreach ($ledger as $purchaseId => $total) {

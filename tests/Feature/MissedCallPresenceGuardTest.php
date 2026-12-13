@@ -36,9 +36,12 @@ final class MissedCallPresenceGuardTest extends TestCase
         $boy = $this->boy(1000);
         $girl = $this->girl();
 
+        $onlineIds = fn (): array => collect($this->actingAs($boy)->getJson('/api/v1/home/explore?online_only=1')->assertOk()->json('data'))->pluck('id')->all();
+
         $this->missed($boy, $girl);
         $this->missed($boy, $girl);
         $this->assertSame('online', $girl->fresh()->presence_status, 'Two misses are not enough.');
+        $this->assertContains($girl->id, $onlineIds());
 
         Event::fake([MemberPageUpdated::class]);
         $this->missed($boy, $girl);
@@ -53,7 +56,8 @@ final class MissedCallPresenceGuardTest extends TestCase
             Event::assertDispatched(MemberPageUpdated::class, fn (MemberPageUpdated $event): bool => $event->userId === $userId && in_array('calls', $event->resources, true));
         }
 
-        // Offline hosts cannot be called any more.
+        // Offline hosts cannot be called any more and leave the online list.
+        $this->assertNotContains($girl->id, $onlineIds());
         $this->actingAs($boy)->postJson('/api/v1/calls', ['type' => 'video', 'callee_id' => $girl->id, 'idempotency_key' => $this->key()])
             ->assertStatus(409)->assertJsonPath('message', 'This host is offline right now.');
     }
@@ -136,12 +140,12 @@ final class MissedCallPresenceGuardTest extends TestCase
         $this->missed($boy, $girl);
         $this->missed($boy, $girl);
         $id = $this->startVideoCall($boy, $girl, $this->key())['call']['id'];
-        // She switches offline herself while the third call is ringing.
+        // She switches offline herself while the third call is ringing: the ring is closed at once (not a miss), so the guard never runs.
         $this->actingAs($girl)->patchJson('/api/v1/home/presence', ['online' => false])->assertOk();
         $this->travel(46)->seconds();
         app(CallService::class)->sweep();
 
-        $this->assertSame(CallSession::STATUS_MISSED, CallSession::query()->findOrFail($id)->status);
+        $this->assertSame(CallSession::STATUS_FAILED, CallSession::query()->findOrFail($id)->status);
         $this->assertSame('offline', $girl->fresh()->presence_status);
         $this->assertSame(0, UserNotification::query()->where('user_id', $girl->id)->where('type', MissedCallPresenceGuard::NOTIFICATION_TYPE)->count());
     }

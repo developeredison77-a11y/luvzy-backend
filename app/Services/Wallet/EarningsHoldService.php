@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Services\Wallet;
 
+use App\Events\AdminUsersUpdated;
+use App\Events\MemberPageUpdated;
 use App\Models\CoinPurchase;
 use App\Models\User;
 use App\Services\Calls\CallService;
@@ -40,7 +42,8 @@ final class EarningsHoldService
             ->join('chat_conversations', 'chat_conversations.id', '=', 'chat_message_allowance_grants.conversation_id')
             ->where('chat_conversations.boy_user_id', $buyerId)
             ->where('chat_message_allowance_grants.coins_charged', '>', 0)
-            ->when($since !== null, fn ($query) => $query->where('chat_message_allowance_grants.created_at', '>=', $since))
+            // A pack opens before it is paid: what counts is when its coins were taken, not when it was opened.
+            ->when($since !== null, fn ($query) => $query->whereRaw('COALESCE(chat_message_allowance_grants.paid_at, chat_message_allowance_grants.created_at) >= ?', [$since]))
             ->pluck('chat_message_allowance_grants.host_user_id');
         $callHosts = DB::table('call_sessions')
             ->where('caller_id', $buyerId)
@@ -141,6 +144,10 @@ final class EarningsHoldService
         $held = User::query()->whereIn('id', $hostIds)->whereNull('earnings_held_at')->pluck('id')->map(fn ($id): int => (int) $id)->all();
         if ($held !== []) {
             User::query()->whereIn('id', $held)->update(['earnings_held_at' => now(), 'earnings_hold_reason' => mb_substr($reason, 0, 255)]);
+            AdminUsersUpdated::dispatch($held, ['earnings_held_at']); // the query builder bypasses the User observer
+            foreach ($held as $heldId) {
+                event(new MemberPageUpdated($heldId, ['earnings']));
+            }
             Log::warning('Host earnings put on hold after a payment reversal.', ['purchase_id' => $purchase->getKey(), 'host_ids' => $held]);
         }
 
@@ -156,6 +163,8 @@ final class EarningsHoldService
         $paused = User::query()->whereKey($purchase->user_id)->whereNull('coin_spending_paused_at')
             ->update(['coin_spending_paused_at' => now(), 'coin_spending_pause_reason' => self::CHARGEBACK_PAUSE_REASON]);
         if ($paused > 0) {
+            AdminUsersUpdated::dispatch([$purchase->user_id], ['coin_spending_paused_at']);
+            event(new MemberPageUpdated((int) $purchase->user_id, ['wallet', 'chat']));
             Log::warning('Coin spending paused after a chargeback.', ['purchase_id' => $purchase->getKey(), 'user_id' => $purchase->user_id]);
         }
     }
@@ -173,6 +182,8 @@ final class EarningsHoldService
                 ->update(['coin_spending_paused_at' => null, 'coin_spending_pause_reason' => null]);
             if ($resumed > 0) {
                 $userId = (int) $purchase->user_id;
+                AdminUsersUpdated::dispatch([$userId], ['coin_spending_paused_at']);
+                event(new MemberPageUpdated($userId, ['wallet', 'chat']));
                 DB::afterCommit(static fn () => app(CallService::class)->refreshCallsAfterCoinsAvailable($userId));
             }
         }

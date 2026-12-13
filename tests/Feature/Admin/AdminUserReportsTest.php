@@ -101,7 +101,7 @@ class AdminUserReportsTest extends TestCase
         $admin = $this->loginAs('content-moderator');
         $report = UserReport::query()->create(['category' => 'spam']);
 
-        $this->patch('/admin/reports/'.$report->id.'/status', ['status' => 'under_review', 'reason' => 'short'])
+        $this->patch('/admin/reports/'.$report->id.'/status', ['status' => 'under_review', 'reason' => ''])
             ->assertSessionHasErrors('reason');
         $this->assertSame('open', $report->fresh()->status);
 
