@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Events\MemberPageUpdated;
+use App\Jobs\BroadcastMemberPresence;
 use App\Models\CallSession;
 use App\Models\User;
 use App\Models\UserNotification;
@@ -13,6 +14,7 @@ use App\Services\Calls\MissedCallPresenceGuard;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Queue;
 use Tests\Feature\Concerns\CallFixtures;
 use Tests\TestCase;
 
@@ -48,7 +50,7 @@ final class MissedCallPresenceGuardTest extends TestCase
 
         $this->assertSame('offline', $girl->fresh()->presence_status);
         $notice = UserNotification::query()->where('user_id', $girl->id)->where('type', MissedCallPresenceGuard::NOTIFICATION_TYPE)->sole();
-        $this->assertSame('You are offline now', $notice->title);
+        $this->assertSame("You're offline", $notice->title);
         Event::assertDispatched(MemberPageUpdated::class, fn (MemberPageUpdated $event): bool => $event->userId === $girl->id && in_array('presence', $event->resources, true));
         Event::assertDispatched(MemberPageUpdated::class, fn (MemberPageUpdated $event): bool => $event->userId === 0 && $event->audienceRole === 'boy');
         // The expired ring itself is announced to both, so her popup and his ringing screen close at once.
@@ -75,27 +77,133 @@ final class MissedCallPresenceGuardTest extends TestCase
         $this->assertSame('offline', $girl->fresh()->presence_status);
     }
 
-    public function test_answering_or_declining_a_call_breaks_the_run(): void
+    public function test_three_declines_in_a_row_switch_her_offline_tell_her_and_reset_the_run(): void
+    {
+        $boy = $this->boy(1000);
+        $girl = $this->girl();
+        Event::fake([MemberPageUpdated::class]);
+
+        $this->declined($boy, $girl);
+        $this->declined($boy, $girl);
+        $this->assertSame('online', $girl->fresh()->presence_status);
+        $this->assertSame(2, $girl->fresh()->missed_call_streak);
+        $this->declined($boy, $girl);
+
+        $girl = $girl->fresh();
+        $this->assertSame('offline', $girl->presence_status);
+        $this->assertSame(0, $girl->missed_call_streak);
+        $notice = UserNotification::query()->where('user_id', $girl->id)->where('type', MissedCallPresenceGuard::NOTIFICATION_TYPE)->sole();
+        $this->assertSame("You're offline", $notice->title);
+        $this->assertSame("You declined or missed 3 calls in a row, so we set you offline. Go online again when you're ready to take calls.", $notice->message);
+        // Her own apps learn why (the app shows the toast) as well as that presence changed.
+        Event::assertDispatched(MemberPageUpdated::class, fn (MemberPageUpdated $event): bool => $event->userId === $girl->id && in_array('host_auto_offline', $event->resources, true));
+        Event::assertDispatched(MemberPageUpdated::class, fn (MemberPageUpdated $event): bool => $event->userId === $girl->id && in_array('presence', $event->resources, true));
+    }
+
+    public function test_ending_a_ringing_call_as_the_callee_counts_as_a_decline_and_one_call_is_singular(): void
+    {
+        config(['agora.host_auto_offline_after_missed' => 1]);
+        $boy = $this->boy(1000);
+        $girl = $this->girl();
+        $id = $this->startVideoCall($boy, $girl, $this->key())['call']['id'];
+        $this->actingAs($girl)->postJson("/api/v1/calls/{$id}/end")->assertOk();
+
+        $this->assertSame(CallSession::STATUS_REJECTED, CallSession::query()->findOrFail($id)->status);
+        $this->assertSame('offline', $girl->fresh()->presence_status);
+        $notice = UserNotification::query()->where('user_id', $girl->id)->where('type', MissedCallPresenceGuard::NOTIFICATION_TYPE)->sole();
+        $this->assertStringContainsString('You declined or missed 1 call in a row', (string) $notice->message);
+    }
+
+    public function test_answering_a_call_resets_the_run(): void
     {
         $boy = $this->boy(1000);
         $girl = $this->girl();
 
-        $this->missed($boy, $girl);
-        $this->missed($boy, $girl);
+        $this->declined($boy, $girl);
+        $this->declined($boy, $girl);
         $call = $this->answeredCall($boy, $girl, 'video', $this->key());
+        $this->assertSame(0, $girl->fresh()->missed_call_streak);
         $this->actingAs($boy)->postJson("/api/v1/calls/{$call->id}/end", ['reason' => 'hangup'])->assertOk();
-        $this->missed($boy, $girl);
-        $this->missed($boy, $girl);
-        $this->assertSame('online', $girl->fresh()->presence_status);
-
-        $id = $this->startVideoCall($boy, $girl, $this->key())['call']['id'];
-        $this->actingAs($girl)->postJson("/api/v1/calls/{$id}/reject")->assertOk();
-        $this->missed($boy, $girl);
-        $this->missed($boy, $girl);
+        $this->declined($boy, $girl);
+        $this->declined($boy, $girl);
         $this->assertSame('online', $girl->fresh()->presence_status);
 
         $this->missed($boy, $girl);
         $this->assertSame('offline', $girl->fresh()->presence_status);
+    }
+
+    public function test_declines_and_expiries_count_together(): void
+    {
+        $boy = $this->boy(1000);
+        $girl = $this->girl();
+
+        $this->declined($boy, $girl);
+        $this->missed($boy, $girl);
+        $this->assertSame('online', $girl->fresh()->presence_status);
+        $this->declined($boy, $girl);
+        $this->assertSame('offline', $girl->fresh()->presence_status);
+    }
+
+    public function test_threshold_zero_turns_the_rule_off(): void
+    {
+        config(['agora.host_auto_offline_after_missed' => 0]);
+        $boy = $this->boy(1000);
+        $girl = $this->girl();
+        foreach (range(1, 4) as $i) {
+            $this->missed($boy, $girl);
+        }
+        $this->assertSame('online', $girl->fresh()->presence_status);
+        $this->assertSame(0, $girl->fresh()->missed_call_streak);
+    }
+
+    public function test_the_threshold_is_configurable_and_named_in_the_notice(): void
+    {
+        config(['agora.host_auto_offline_after_missed' => 2]);
+        $boy = $this->boy(1000);
+        $girl = $this->girl();
+        $this->declined($boy, $girl);
+        $this->missed($boy, $girl);
+
+        $this->assertSame('offline', $girl->fresh()->presence_status);
+        $notice = UserNotification::query()->where('user_id', $girl->id)->where('type', MissedCallPresenceGuard::NOTIFICATION_TYPE)->sole();
+        $this->assertStringContainsString('You declined or missed 2 calls in a row', (string) $notice->message);
+    }
+
+    public function test_other_ringing_calls_end_and_the_presence_broadcast_is_queued_on_auto_offline(): void
+    {
+        Queue::fake([BroadcastMemberPresence::class]);
+        $girl = $this->girl();
+        $boy = $this->boy(1000);
+        $other = $this->boy(1000);
+        $this->declined($boy, $girl);
+        $this->declined($boy, $girl);
+        $id = $this->startVideoCall($boy, $girl, $this->key())['call']['id'];
+        // A second ring that is still waiting (a girl is normally busy while one rings, so the row is made directly).
+        $ringing = CallSession::query()->forceCreate([
+            'caller_id' => $other->id, 'callee_id' => $girl->id, 'type' => 'video', 'mode' => 'direct',
+            'status' => CallSession::STATUS_RINGING, 'ring_expires_at' => now()->addSeconds(30),
+            'idempotency_key' => $this->key(), 'channel_name' => 'ch-second-'.$this->keys,
+        ])->id;
+        $this->actingAs($girl)->postJson("/api/v1/calls/{$id}/reject")->assertOk();
+
+        $this->assertSame('offline', $girl->fresh()->presence_status);
+        $this->assertSame(CallSession::STATUS_FAILED, CallSession::query()->findOrFail($ringing)->status);
+        Queue::assertPushed(BroadcastMemberPresence::class);
+    }
+
+    public function test_two_expiries_of_the_same_call_count_once(): void
+    {
+        $boy = $this->boy(1000);
+        $girl = $this->girl();
+        $id = $this->startVideoCall($boy, $girl, $this->key())['call']['id'];
+        $this->travel(46)->seconds();
+        // The caller's poll, the callee's poll and the sweeper all apply the same timeout.
+        $this->actingAs($boy)->getJson("/api/v1/calls/{$id}")->assertOk();
+        $this->actingAs($girl)->getJson("/api/v1/calls/{$id}")->assertOk();
+        app(CallService::class)->sweep();
+        app(CallService::class)->sweep();
+
+        $this->assertSame(1, $girl->fresh()->missed_call_streak);
     }
 
     public function test_calls_the_caller_cancelled_neither_count_nor_break_the_run(): void
@@ -113,7 +221,25 @@ final class MissedCallPresenceGuardTest extends TestCase
         $this->assertSame('offline', $girl->fresh()->presence_status);
     }
 
-    public function test_after_she_goes_online_again_it_takes_three_new_misses(): void
+    public function test_going_online_herself_resets_the_run(): void
+    {
+        $boy = $this->boy(1000);
+        $girl = $this->girl();
+        $this->missed($boy, $girl);
+        $this->missed($boy, $girl);
+        $this->assertSame(2, $girl->fresh()->missed_call_streak);
+
+        $this->actingAs($girl->fresh())->patchJson('/api/v1/home/presence', ['online' => true])->assertOk()->assertJsonPath('online', true);
+        $this->assertSame(0, $girl->fresh()->missed_call_streak);
+
+        $this->missed($boy, $girl);
+        $this->missed($boy, $girl);
+        $this->assertSame('online', $girl->fresh()->presence_status);
+        $this->missed($boy, $girl);
+        $this->assertSame('offline', $girl->fresh()->presence_status);
+    }
+
+    public function test_after_an_auto_offline_and_going_online_again_it_takes_three_new_misses(): void
     {
         $boy = $this->boy(1000);
         $girl = $this->girl();
@@ -122,9 +248,7 @@ final class MissedCallPresenceGuardTest extends TestCase
         $this->missed($boy, $girl);
         $this->assertSame('offline', $girl->fresh()->presence_status);
 
-        // A fresh instance, as a real request would load: the test's copy still says "online", which would make the save a no-op.
-        $this->actingAs($girl->fresh())->patchJson('/api/v1/home/presence', ['online' => true])->assertOk()->assertJsonPath('online', true);
-
+        $this->actingAs($girl->fresh())->patchJson('/api/v1/home/presence', ['online' => true])->assertOk();
         $this->missed($boy, $girl);
         $this->missed($boy, $girl);
         $this->assertSame('online', $girl->fresh()->presence_status);
@@ -150,18 +274,10 @@ final class MissedCallPresenceGuardTest extends TestCase
         $this->assertSame(0, UserNotification::query()->where('user_id', $girl->id)->where('type', MissedCallPresenceGuard::NOTIFICATION_TYPE)->count());
     }
 
-    public function test_a_later_answered_call_wins_over_an_older_miss_checked_late(): void
+    private function declined(User $boy, User $girl): void
     {
-        $boy = $this->boy(1000);
-        $girl = $this->girl();
-        $this->missed($boy, $girl);
-        $this->missed($boy, $girl);
-        $third = $this->missed($boy, $girl, check: false);
-        $girl->forceFill(['presence_status' => 'online'])->save();
-        $this->answeredCall($boy, $girl, 'video', $this->key());
-
-        $this->assertFalse(app(MissedCallPresenceGuard::class)->afterMissed($third));
-        $this->assertSame('online', $girl->fresh()->presence_status);
+        $id = $this->startVideoCall($boy, $girl, $this->key())['call']['id'];
+        $this->actingAs($girl)->postJson("/api/v1/calls/{$id}/reject")->assertOk();
     }
 
     private function missed(User $boy, User $girl, bool $check = true): CallSession

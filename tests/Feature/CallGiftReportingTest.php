@@ -41,7 +41,7 @@ final class CallGiftReportingTest extends TestCase
         $boy = $this->boy(440);
         $girl = $this->girl();
         $call = $this->answeredCall($boy, $girl);
-        app(CallGiftService::class)->send($boy, $call, $coins, self::KEY);
+        app(CallGiftService::class)->send($boy, $call, $this->giftFor($coins)->id, self::KEY);
 
         return [$boy, $girl, $call->fresh()];
     }

@@ -14,6 +14,7 @@ use App\Models\User;
 use App\Models\UserProfile;
 use App\Services\Admin\AdminAuditService;
 use App\Services\Admin\PhoneMask;
+use App\Services\Spotlight\SpotlightAudienceNotifier;
 use App\Services\Spotlight\SpotlightBookingService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -139,6 +140,8 @@ final class SpotlightController extends Controller
             $settings->fill($data)->save();
             $audit->record($request, 'spotlight.settings_updated', 'succeeded', $request->user('admin'), SpotlightSetting::class, 1, $request->string('reason')->trim()->toString(), $before, $settings->fresh()->only(array_keys($before)));
         });
+        // Visibility, window or timezone may change what both homes show.
+        app(SpotlightAudienceNotifier::class)->announceBoth(['spotlight']);
 
         return back()->with('success', 'Spotlight settings updated. Existing confirmed bookings remain unchanged.');
     }
@@ -185,6 +188,12 @@ final class SpotlightController extends Controller
             $cancelled = $service->cancel($booking, $request->user('admin'), $data['reason']);
             $audit->record($request, $complimentary ? 'spotlight.complimentary_booking_cancelled' : 'spotlight.booking_cancelled_refunded', 'succeeded', $request->user('admin'), SpotlightBooking::class, $cancelled->getKey(), $data['reason'], ['status' => $booking->status, 'coins' => $booking->coins_charged], ['status' => $cancelled->status, 'payment_status' => $cancelled->payment_status, 'coins_refunded' => $complimentary ? 0 : $cancelled->coins_charged]);
         });
+        // The booked member's own page (coins may be back) and the opposite role's Featured section both change.
+        $notifier = app(SpotlightAudienceNotifier::class);
+        if ($booking->user_id !== null) {
+            $notifier->announceOwner((int) $booking->user_id, ['spotlight', 'home', 'wallet']);
+        }
+        $notifier->announce((string) $booking->gender_category, ['spotlight']);
 
         return back()->with('success', $complimentary ? 'Featured booking cancelled.' : 'Booking cancelled and coins refunded.');
     }

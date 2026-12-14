@@ -68,9 +68,9 @@ final class WalletController extends Controller
         ]]);
     }
 
-    public function packages(): JsonResponse
+    public function packages(Request $request): JsonResponse
     {
-        return response()->json(['data' => $this->purchases->availablePackagesQuery()->get()
+        return response()->json(['data' => $this->purchases->availablePackagesFor($this->member($request))->get()
             ->map(fn ($package): array => $this->purchases->packagePayload($package))->values()]);
     }
 

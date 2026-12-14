@@ -11,12 +11,14 @@ use App\Http\Requests\Admin\SaveCoinPackageRequest;
 use App\Models\CoinPackage;
 use App\Models\CoinPurchase;
 use App\Services\Admin\AdminAuditService;
+use App\Support\CoinPackageImage;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Throwable;
 
 final class CoinPackageController extends Controller
 {
@@ -93,6 +95,8 @@ final class CoinPackageController extends Controller
                 'availableUntil' => $package->available_until?->toISOString(),
                 'displayOrder' => $package->display_order,
                 'promotionalLabel' => $package->promotional_label,
+                'imageUrl' => CoinPackageImage::url($package->image_path),
+                'isFirstPurchaseOnly' => $package->is_first_purchase_only,
             ]),
             'filters' => [...$filters, 'from' => $from->toDateString(), 'to' => $to->toDateString()],
             'nextDisplayOrder' => $nextDisplayOrder,
@@ -138,6 +142,8 @@ final class CoinPackageController extends Controller
                 'availableUntil' => $package->available_until?->toDateString(),
                 'displayOrder' => $package->display_order,
                 'promotionalLabel' => $package->promotional_label,
+                'imageUrl' => CoinPackageImage::url($package->image_path),
+                'isFirstPurchaseOnly' => $package->is_first_purchase_only,
                 'createdAt' => $package->created_at?->toISOString(),
                 'updatedAt' => $package->updated_at?->toISOString(),
             ],
@@ -158,7 +164,7 @@ final class CoinPackageController extends Controller
                 ->get(['id', 'display_order']);
 
             if ($packages->count() > 65_536) {
-                throw ValidationException::withMessages(['package_id' => 'The package catalog exceeds the supported display-order range.']);
+                throw ValidationException::withMessages(['package_id' => 'The package catalog exceeds the supported listing-position range.']);
             }
 
             $orderedIds = $packages->map(static fn (CoinPackage $package): int => (int) $package->id)->all();
@@ -190,7 +196,7 @@ final class CoinPackageController extends Controller
                 $request->user('admin'),
                 CoinPackage::class,
                 $packageId,
-                'Reordered package display positions in the catalog.',
+                'Reordered package listing positions in the catalog.',
                 ['display_order' => $previousOrder],
                 ['display_order' => $newOrder, 'target_package_id' => $targetId, 'placement' => $placement],
             );
@@ -202,41 +208,74 @@ final class CoinPackageController extends Controller
             ...$filters,
             'sort' => 'display_order',
             'direction' => 'asc',
-        ])->with('success', 'Package display order updated.');
+        ])->with('success', 'Package listing position updated.');
     }
 
     public function store(SaveCoinPackageRequest $request, AdminAuditService $audit): RedirectResponse
     {
-        $data = $request->safe()->except(['reason']);
+        $data = $request->safe()->except(['reason', 'image', 'remove_image']);
         $data['currency_code'] = 'INR';
-        DB::transaction(function () use ($request, $audit, $data): void {
-            $package = CoinPackage::query()->create($data);
-            $audit->record($request, 'coin_packages.created', 'succeeded', $request->user('admin'), CoinPackage::class, $package->id, $request->string('reason')->trim()->toString(), null, $this->safeValues($package));
-        });
+        $encoded = $request->file('image') === null ? null : CoinPackageImage::encode($request->file('image'));
+        $stored = null;
+        try {
+            DB::transaction(function () use ($request, $audit, $data, $encoded, &$stored): void {
+                $package = CoinPackage::query()->create($data);
+                if ($encoded !== null) {
+                    $stored = CoinPackageImage::put($package->id, $encoded);
+                    $package->forceFill(['image_path' => $stored])->save();
+                }
+                $audit->record($request, 'coin_packages.created', 'succeeded', $request->user('admin'), CoinPackage::class, $package->id, $request->string('reason')->trim()->toString(), null, $this->safeValues($package));
+            });
+        } catch (Throwable $e) {
+            // The transaction rolled back: the file just written has no row, so it must not stay behind.
+            CoinPackageImage::delete($stored);
+            throw $e;
+        }
 
         return back()->with('success', 'Coin package created. Existing purchases are not changed by future package edits.');
     }
 
     public function update(SaveCoinPackageRequest $request, CoinPackage $package, AdminAuditService $audit): RedirectResponse
     {
-        $data = $request->safe()->except(['reason']);
+        $data = $request->safe()->except(['reason', 'image', 'remove_image']);
         unset($data['currency_code']);
-        DB::transaction(function () use ($request, $audit, $package, $data): void {
-            $locked = CoinPackage::query()->lockForUpdate()->findOrFail($package->getKey());
-            $before = $this->safeValues($locked);
-            $locked->fill($data)->save();
-            $reason = $request->string('reason')->trim()->toString();
-            $audit->record($request, 'coin_packages.updated', 'succeeded', $request->user('admin'), CoinPackage::class, $locked->id, $reason, $before, $this->safeValues($locked));
-
-            // Orders already created for the old terms must not be paid under the new ones: close the open, uncredited
-            // ones (no money moves; an authorized payment on a closed order is never captured, a captured one still credits).
-            if ($this->changesOpenOrderTerms($before, $locked)) {
-                $expired = $this->expireOpenOrders($locked);
-                if ($expired > 0) {
-                    $audit->record($request, 'coin_packages.open_orders_expired', 'succeeded', $request->user('admin'), CoinPackage::class, $locked->id, $reason, null, ['orders_expired' => $expired]);
+        $encoded = $request->file('image') === null ? null : CoinPackageImage::encode($request->file('image'));
+        $removeImage = $encoded === null && $request->boolean('remove_image');
+        $stored = null;
+        try {
+            DB::transaction(function () use ($request, $audit, $package, $data, $encoded, $removeImage, &$stored): void {
+                $locked = CoinPackage::query()->lockForUpdate()->findOrFail($package->getKey());
+                $before = $this->safeValues($locked);
+                $oldPath = $locked->image_path;
+                $locked->fill($data);
+                if ($encoded !== null) {
+                    $stored = CoinPackageImage::put($locked->id, $encoded);
+                    $locked->image_path = $stored;
+                } elseif ($removeImage) {
+                    $locked->image_path = null;
                 }
-            }
-        });
+                $locked->save();
+                // The old file goes only once the new state is committed; a rollback keeps it (and drops the new one below).
+                if ($oldPath !== null && $oldPath !== $locked->image_path) {
+                    DB::afterCommit(static fn () => CoinPackageImage::delete($oldPath));
+                }
+                $reason = $request->string('reason')->trim()->toString();
+                $audit->record($request, 'coin_packages.updated', 'succeeded', $request->user('admin'), CoinPackage::class, $locked->id, $reason, $before, $this->safeValues($locked));
+
+                // Orders already created for the old terms must not be paid under the new ones: close the open, uncredited
+                // ones (no money moves; an authorized payment on a closed order is never captured, a captured one still credits).
+                // The image is not an order term.
+                if ($this->changesOpenOrderTerms($before, $locked)) {
+                    $expired = $this->expireOpenOrders($locked);
+                    if ($expired > 0) {
+                        $audit->record($request, 'coin_packages.open_orders_expired', 'succeeded', $request->user('admin'), CoinPackage::class, $locked->id, $reason, null, ['orders_expired' => $expired]);
+                    }
+                }
+            });
+        } catch (Throwable $e) {
+            CoinPackageImage::delete($stored);
+            throw $e;
+        }
 
         return back()->with('success', 'Coin package updated for future purchases.');
     }
@@ -272,6 +311,6 @@ final class CoinPackageController extends Controller
 
     private function safeValues(CoinPackage $package): array
     {
-        return $package->only(['code', 'name', 'coin_amount', 'bonus_coins', 'price_minor', 'currency_code', 'is_active', 'available_from', 'available_until', 'display_order', 'promotional_label']);
+        return $package->only(['code', 'name', 'coin_amount', 'bonus_coins', 'price_minor', 'currency_code', 'is_active', 'available_from', 'available_until', 'display_order', 'promotional_label', 'is_first_purchase_only', 'image_path']);
     }
 }

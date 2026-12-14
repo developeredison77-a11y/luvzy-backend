@@ -49,7 +49,7 @@ Updated: 2026-11-29
 - [ ] Use MySQL 8 or 9 with InnoDB.
 - [ ] Set the DB_* keys.
 - [ ] Set MYSQL_ATTR_SSL_CA for TLS to the database.
-- [ ] Run `php artisan migrate --force`.
+- [ ] Run `php artisan migrate --force` BEFORE restarting web/PHP-FPM, queue workers and Reverb, then run `php artisan queue:restart` and restart Reverb. New code reads columns (for example `users.missed_call_streak`) that only the migration creates.
 - [ ] Back up before every migration.
 - [ ] Confirm the financial race suite was verified on local MySQL 9.7.1 only (AUD-018); staging MySQL verification remains open.
 
@@ -107,7 +107,9 @@ Updated: 2026-11-29
 - [ ] Set AWS_* keys if S3 is used.
 - [ ] Set STORIES_FFPROBE_BINARY and STORIES_FFMPEG_BINARY to installed binaries.
 - [ ] Run `php artisan storage:link` for the public disk.
+- [ ] Allow 5 MB coin package images: PHP-FPM `upload_max_filesize` at least `6M` and `post_max_size` at least `8M`; nginx `client_max_body_size` at least `8m`.
 - [ ] Back up the storage directory.
+- [ ] Run `php artisan coin-packages:normalize-images --dry-run`, then without `--dry-run`, once after deploying image standardization: it makes existing coin package images transparent 640x480 (idempotent); originals are kept in `coin-packages/{id}/originals/`.
 
 ## Payments
 

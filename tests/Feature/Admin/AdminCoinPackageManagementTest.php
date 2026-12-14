@@ -188,6 +188,44 @@ class AdminCoinPackageManagementTest extends TestCase
         $this->get('/admin/coin-packages?sort=name%20desc')->assertSessionHasErrors('sort');
     }
 
+    public function test_plan_type_is_saved_validated_audited_and_shown(): void
+    {
+        $admin = $this->loginAs('finance-manager');
+        $payload = [
+            'code' => 'welcome-pack', 'name' => 'Welcome pack', 'coin_amount' => 99, 'bonus_coins' => 0, 'price_minor' => 900,
+            'is_active' => true, 'display_order' => 1, 'promotional_label' => 'Welcome offer', 'is_first_purchase_only' => true,
+            'reason' => 'Owner approved welcome plan.',
+        ];
+
+        $this->post('/admin/coin-packages', $payload)->assertRedirect();
+        $package = CoinPackage::query()->where('code', 'welcome-pack')->firstOrFail();
+        $this->assertTrue($package->is_first_purchase_only);
+        $this->get('/admin/coin-packages/'.$package->id)->assertInertia(fn ($page) => $page->where('package.isFirstPurchaseOnly', true));
+        $this->get('/admin/coin-packages')->assertInertia(fn ($page) => $page->where('packages.data.0.isFirstPurchaseOnly', true));
+
+        $this->patch('/admin/coin-packages/'.$package->id, [...$payload, 'is_first_purchase_only' => false, 'reason' => 'Switch back to a special plan.'])->assertRedirect();
+        $this->assertFalse($package->fresh()->is_first_purchase_only);
+        $audit = DB::table('admin_audit_logs')->where('admin_user_id', $admin->id)->where('action', 'coin_packages.updated')->latest('id')->first();
+        $this->assertStringContainsString('is_first_purchase_only', (string) $audit->before_values.(string) $audit->after_values);
+
+        $this->patch('/admin/coin-packages/'.$package->id, [...$payload, 'is_first_purchase_only' => 'maybe'])->assertSessionHasErrors('is_first_purchase_only');
+        $this->post('/admin/coin-packages', [...$payload, 'code' => 'special-pack', 'display_order' => 2, 'is_first_purchase_only' => false])->assertRedirect();
+        $this->assertFalse(CoinPackage::query()->where('code', 'special-pack')->firstOrFail()->is_first_purchase_only);
+    }
+
+    public function test_listing_position_reorder_still_renumbers_packages(): void
+    {
+        $this->loginAs('finance-manager');
+        $ids = [];
+        foreach ([1, 2, 3] as $order) {
+            $ids[] = CoinPackage::query()->create(['code' => 'pack-'.$order, 'name' => 'Pack '.$order, 'coin_amount' => 10, 'bonus_coins' => 0, 'price_minor' => 100, 'currency_code' => 'INR', 'is_active' => true, 'display_order' => $order])->id;
+        }
+
+        $this->patch('/admin/coin-packages/order', ['package_id' => $ids[2], 'target_id' => $ids[0], 'placement' => 'before'])->assertRedirect();
+
+        $this->assertSame([$ids[2], $ids[0], $ids[1]], CoinPackage::query()->orderBy('display_order')->pluck('id')->all());
+    }
+
     private function loginAs(string $roleSlug): AdminUser
     {
         $admin = AdminUser::query()->create([

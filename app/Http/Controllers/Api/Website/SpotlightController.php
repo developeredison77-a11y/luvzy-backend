@@ -11,6 +11,7 @@ use App\Models\SpotlightSetting;
 use App\Models\UserProfile;
 use App\Models\WalletAccount;
 use App\Services\Calls\CalleeReachability;
+use App\Services\Spotlight\SpotlightAudienceNotifier;
 use App\Services\Spotlight\SpotlightBookingService;
 use App\Support\MemberPhoto;
 use Illuminate\Database\Eloquent\Builder;
@@ -90,6 +91,11 @@ final class SpotlightController extends Controller
     public function store(BookSpotlightRequest $request): JsonResponse
     {
         $booking = $this->bookings->book($request->user(), $request->validated('dates'), $request->validated('idempotency_key'));
+        // A booking that covers today puts the buyer on the opposite role's home now; later dates change nothing visible yet.
+        $today = now($this->bookings->settings()->timezone ?: 'UTC')->toDateString();
+        if ($booking->dates->contains(fn ($day): bool => $day->spotlight_date->toDateString() === $today)) {
+            app(SpotlightAudienceNotifier::class)->announce((string) $booking->gender_category, ['spotlight']);
+        }
         $balance = (int) WalletAccount::query()->where('user_id', $request->user()->getKey())->where('asset_type', 'coins')->where('unit_code', 'COIN')->value('balance_units');
 
         return response()->json(['message' => __('spotlight.api.booked'), 'data' => $this->bookingPayload($booking), 'wallet_balance' => $balance], 201);

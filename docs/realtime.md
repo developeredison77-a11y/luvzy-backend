@@ -4,7 +4,7 @@ The website keeps REST as its initial data source. Authenticated mutations enque
 
 ## Presence patch (`members`)
 
-When a member's online state changes, listings on other members' screens can be updated without refetching. Three paths trigger it: a girl's `PATCH /home/presence`, an admin presence change (`UserPresenceService`), and the automatic offline after missed calls (`MissedCallPresenceGuard`).
+When a member's online state changes, listings on other members' screens can be updated without refetching. Three paths trigger it: a girl's `PATCH /home/presence`, an admin presence change (`UserPresenceService`), and the automatic offline after missed calls (`MissedCallPresenceGuard`: three declined or unanswered calls in a row, `agora.host_auto_offline_after_missed`, `users.missed_call_streak`). That last one also sends the girl's own channel the resource `host_auto_offline`, so her app can tell her why she went offline.
 
 Wire shape, `event: member.page.updated`, channel `private-App.Models.User.{recipientId}`:
 
@@ -23,6 +23,15 @@ Wire shape, `event: member.page.updated`, channel `private-App.Models.User.{reci
 - When the recipients are girls (a boy is the changed member), only verified girls who accepted the current Host Terms are chosen, matching who may join `App.Members.girl`.
 - Delivery is a queued job (`BroadcastMemberPresence`, queue worker required) that reads the member's state when it runs and broadcasts one `MemberPresencePatched` event per chunk of 100 recipients. A job already waiting for the same member absorbs repeated toggles, and jobs for one member never run at the same time (`WithoutOverlapping`).
 - Cost: one presence change is about N/100 broadcasts, where N is the number of recently seen members of the opposite role, plus one recipient query per chunk. Members unseen for more than 24 hours are skipped and re-sync over REST when they open the app. Reverb must be able to publish 100-channel events.
+
+## Spotlight (Featured) hints
+
+No new wire shape: `member.page.updated` with `{"resources":["spotlight"]}` makes open homes refetch Spotlight. Sent when:
+- a boy's booking includes today: girls' shared audience (`App.Members.girl`);
+- an admin cancels a booking: the owner's own channel (`spotlight`, `home`, `wallet`) and the opposite role's shared audience (`spotlight`);
+- an admin saves Spotlight settings: both shared audiences;
+- an admin features a girl: unchanged (her channel and the boys' audience).
+- The day rolls over in `spotlight_settings.timezone`: command `spotlight:announce-day` (scheduled every minute, `withoutOverlapping()->onOneServer()`) compares today with the cache key `spotlight:announced-day`, stores the new day and, only when a confirmed booking covers today or yesterday, tells that booking category's opposite-role audience. The first run after a cold cache only records the day. It needs `schedule:work` / the cron scheduler and a queue worker.
 
 ## Local setup
 

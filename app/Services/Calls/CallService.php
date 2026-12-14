@@ -128,6 +128,7 @@ final class CallService
 
         $current = null;
         foreach ($ringing as $call) {
+            // A passive poll finding the ring expired still counts it (she ignored it with the app open); only answer attempts (accept, opening the call, token) skip the count.
             $call = $this->refresh($call);
             if ($current === null && $call->status === CallSession::STATUS_RINGING) {
                 $current = $call;
@@ -141,7 +142,8 @@ final class CallService
     {
         $this->assertParticipant($user, $call);
 
-        return $this->refresh($call);
+        // When the callee herself reads it after it expired, the expiry is still applied but not counted against her.
+        return $this->refresh($call, countMiss: (int) $call->callee_id !== (int) $user->getKey());
     }
 
     public function accept(User $user, CallSession $call): CallSession
@@ -161,7 +163,8 @@ final class CallService
 
         $result = DB::transaction(function () use ($call, $ids): CallSession|CallException {
             User::query()->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get(['id']);
-            $locked = $this->applyTimeouts((int) $call->getKey());
+            // A late accept (the ring ran out a moment ago) answers "expired" but must not count as a miss against her.
+            $locked = $this->applyTimeouts((int) $call->getKey(), countMiss: false);
 
             if ($locked->status === CallSession::STATUS_ONGOING) {
                 return $locked; // Already accepted: replay.
@@ -209,6 +212,13 @@ final class CallService
             }
 
             $locked->save();
+            // She answered: her run of declined or unanswered calls starts over. After commit and guarded: a streak problem
+            // (e.g. code deployed before the migration) must never roll back the accept.
+            $calleeId = (int) $callee->getKey();
+            DB::afterCommit(fn () => rescue(
+                fn () => User::query()->whereKey($calleeId)->where('missed_call_streak', '>', 0)->update(['missed_call_streak' => 0]),
+                report: true,
+            ));
 
             return $locked;
         }, attempts: self::TRANSACTION_ATTEMPTS);
@@ -249,7 +259,7 @@ final class CallService
 
         return DB::transaction(function () use ($user, $call): CallSession {
             // Staleness is judged on the last-seen times from before this beat, exactly as the sweeper would.
-            $locked = $this->applyTimeouts((int) $call->getKey());
+            $locked = $this->applyTimeouts((int) $call->getKey(), countMiss: (int) $call->callee_id !== (int) $user->getKey());
             if ($locked->isActive()) {
                 $column = (int) $locked->caller_id === (int) $user->getKey() ? 'caller_last_seen_at' : 'callee_last_seen_at';
                 $locked->forceFill([$column => now()])->save();
@@ -270,9 +280,18 @@ final class CallService
             $isCaller = (int) $locked->caller_id === (int) $user->getKey();
 
             if ($locked->status === CallSession::STATUS_RINGING) {
-                return $isCaller
-                    ? $this->billing->finish($locked, CallSession::STATUS_CANCELLED, 'cancelled', now(), (int) $user->getKey())
-                    : $this->billing->finish($locked, CallSession::STATUS_REJECTED, 'rejected', now(), (int) $user->getKey());
+                if ($isCaller) {
+                    return $this->billing->finish($locked, CallSession::STATUS_CANCELLED, 'cancelled', now(), (int) $user->getKey());
+                }
+
+                // The callee ending a ringing call is a decline, counted like POST /reject.
+                $declined = $this->billing->finish($locked, CallSession::STATUS_REJECTED, 'rejected', now(), (int) $user->getKey());
+                if ($declined->status === CallSession::STATUS_REJECTED
+                    && app(MissedCallPresenceGuard::class)->recordMiss($declined, false)) {
+                    DB::afterCommit(fn () => app(MissedCallPresenceGuard::class)->afterAutoOffline($declined));
+                }
+
+                return $declined;
             }
             if ($locked->status === CallSession::STATUS_ONGOING) {
                 return $this->billing->finish($locked, CallSession::STATUS_ENDED, $reason, now(), (int) $user->getKey());
@@ -506,7 +525,7 @@ final class CallService
             throw CallException::notConfigured();
         }
         // Settle every due minute first (it can end the call), so the token horizon is computed from the new funded_until.
-        $call = $this->refresh($call);
+        $call = $this->refresh($call, countMiss: (int) $call->callee_id !== (int) $user->getKey());
 
         if (! $call->isActive()) {
             throw CallException::conflict(__('errors.calls.ended'));
@@ -566,9 +585,59 @@ final class CallService
             ->where(fn (Builder $query) => $query
                 ->where(fn (Builder $caller) => $caller->where('caller_id', $user->getKey())->whereNull('caller_hidden_at'))
                 ->orWhere(fn (Builder $callee) => $callee->where('callee_id', $user->getKey())->whereNull('callee_hidden_at')))
-            ->with(['caller.profile', 'callee.profile', 'rating'])
+            ->with(['caller.profile', 'callee.profile', 'callee.hostCallPlan', 'rating'])
             ->orderByDesc('id')
             ->paginate($perPage);
+    }
+
+    /**
+     * Which call types this viewer may start with each peer right now, for the history "call again" button.
+     * Boy viewers only, and only for girl peers; every other peer maps to null. Mirrors the static part of
+     * pairProblem (role, eligibility, blocks, paid-host plan, per-type switch, Host Terms) and deliberately ignores
+     * presence and busy state: the real start still checks them. One block query and one terms query for the whole list.
+     *
+     * @param  iterable<User|null>  $peers
+     * @return array<int, array{audio:bool,video:bool}|null> keyed by peer id
+     */
+    public function callOptionsFor(User $caller, iterable $peers): array
+    {
+        $peers = collect($peers)->filter(fn ($peer): bool => $peer instanceof User)->unique(fn (User $peer): int => (int) $peer->getKey())->values();
+        $options = [];
+        foreach ($peers as $peer) {
+            $options[(int) $peer->getKey()] = null;
+        }
+        if ($peers->isEmpty() || $this->callerProblem($caller) !== null) {
+            return $options;
+        }
+
+        $girls = $peers->filter(fn (User $peer): bool => ! $peer->is($caller) && $this->role($peer) === 'girl')->values();
+        if ($girls->isEmpty()) {
+            return $options;
+        }
+        $ids = $girls->map(fn (User $peer): int => (int) $peer->getKey())->all();
+        $callerId = (int) $caller->getKey();
+        $blocked = DB::table('user_interactions')->where('type', 'block')
+            ->where(fn ($query) => $query
+                ->where(fn ($pair) => $pair->where('user_id', $callerId)->whereIn('target_user_id', $ids))
+                ->orWhere(fn ($pair) => $pair->where('target_user_id', $callerId)->whereIn('user_id', $ids)))
+            ->get(['user_id', 'target_user_id'])
+            ->map(fn ($row): int => (int) $row->user_id === $callerId ? (int) $row->target_user_id : (int) $row->user_id)
+            ->all();
+        $locked = app(HostTermsService::class)->lockedAmong($ids);
+
+        foreach ($girls as $girl) {
+            $id = (int) $girl->getKey();
+            $callable = $this->isEligible($girl)
+                && ! in_array($id, $blocked, true)
+                && (! $girl->is_paid_host || (bool) $girl->hostCallPlan?->is_active)
+                && ! in_array($id, $locked, true);
+            $options[$id] = [
+                'audio' => $callable && (bool) $girl->audio_call_enabled,
+                'video' => $callable && (bool) $girl->video_call_enabled,
+            ];
+        }
+
+        return $options;
     }
 
     /** Apply ring timeouts, connection loss and due billing to every open call. @return array{missed:int,ended:int,checked:int} */
@@ -663,13 +732,13 @@ final class CallService
     }
 
     /** Opportunistic timeout/billing for one call. */
-    public function refresh(CallSession $call): CallSession
+    public function refresh(CallSession $call, bool $countMiss = true): CallSession
     {
         if (! $call->isActive()) {
             return $call;
         }
 
-        return DB::transaction(fn (): CallSession => $this->applyTimeouts((int) $call->getKey()), attempts: self::TRANSACTION_ATTEMPTS);
+        return DB::transaction(fn (): CallSession => $this->applyTimeouts((int) $call->getKey(), countMiss: $countMiss), attempts: self::TRANSACTION_ATTEMPTS);
     }
 
     // ------------------------------------------------------------------ creation
@@ -988,7 +1057,14 @@ final class CallService
         $result = DB::transaction(function () use ($call, $user, $status, $reason, $conflict): CallSession|CallException {
             $locked = $this->applyTimeouts((int) $call->getKey());
             if ($locked->status === CallSession::STATUS_RINGING) {
-                return $this->billing->finish($locked, $status, $reason, now(), (int) $user->getKey());
+                $finished = $this->billing->finish($locked, $status, $reason, now(), (int) $user->getKey());
+                // Declining counts toward her run of missed calls (a caller's cancel does not); same transaction as the decline.
+                if ($status === CallSession::STATUS_REJECTED && $finished->status === CallSession::STATUS_REJECTED
+                    && app(MissedCallPresenceGuard::class)->recordMiss($finished, false)) {
+                    DB::afterCommit(fn () => app(MissedCallPresenceGuard::class)->afterAutoOffline($finished));
+                }
+
+                return $finished;
             }
             if ($locked->status === $status) {
                 return $locked; // Replay.
@@ -1008,13 +1084,13 @@ final class CallService
     }
 
     /** Lock participants and the call, then apply timeout and billing. Call inside a transaction. */
-    private function applyTimeouts(int $id, ?CarbonInterface $now = null, bool $fundAhead = true, bool $trustedLeave = false): CallSession
+    private function applyTimeouts(int $id, ?CarbonInterface $now = null, bool $fundAhead = true, bool $trustedLeave = false, bool $countMiss = true): CallSession
     {
         $now = ($now ?? now())->toImmutable();
         $call = $this->billing->lockParticipantsAndCall($id);
 
         if ($call->status === CallSession::STATUS_RINGING && $call->ring_expires_at !== null && $call->ring_expires_at->lte($now)) {
-            return $this->markMissed($call);
+            return $this->markMissed($call, $countMiss);
         }
         if ($call->status === CallSession::STATUS_ONGOING) {
             if ($call->is_billable && ! $this->tokens->paidReady()) {
@@ -1027,7 +1103,7 @@ final class CallService
         return $call;
     }
 
-    private function markMissed(CallSession $call): CallSession
+    private function markMissed(CallSession $call, bool $countMiss = true): CallSession
     {
         $call->forceFill([
             'status' => CallSession::STATUS_MISSED,
@@ -1040,9 +1116,11 @@ final class CallService
         $this->announceChange($this->participantIds($call));
 
         if ($call->callee_id !== null) {
+            // Counted in this very transaction (the call only leaves "ringing" once): her run of unanswered calls, maybe offline now.
+            $forcedOffline = $countMiss && app(MissedCallPresenceGuard::class)->recordMiss($call, true);
             // After commit: never write notification rows while holding the call-row lock. The dedupe key keeps it once-only,
             // and a notification problem must not turn the committed (missed) state into an error.
-            DB::afterCommit(function () use ($call): void {
+            DB::afterCommit(function () use ($call, $forcedOffline): void {
                 try {
                     $caller = User::query()->find($call->caller_id);
                     $audio = $call->type === 'audio';
@@ -1070,11 +1148,8 @@ final class CallService
                 } catch (Throwable $exception) {
                     report($exception);
                 }
-                // A girl who leaves three calls in a row unanswered is set offline (own transaction, after commit).
-                try {
-                    app(MissedCallPresenceGuard::class)->afterMissed($call);
-                } catch (Throwable $exception) {
-                    report($exception);
+                if ($forcedOffline) {
+                    app(MissedCallPresenceGuard::class)->afterAutoOffline($call);
                 }
             });
         }

@@ -147,6 +147,7 @@ Route::prefix('calls')->name('api.calls.')->middleware(['auth:sanctum', 'member.
     // Numeric throttles carry a prefix so their counters are not shared with other routes' numeric limits.
     // A 15s heartbeat from one participant is 4/min; the limits below leave generous headroom for retries.
     Route::get('/config', [CallController::class, 'config'])->name('config');
+    Route::get('/gift-catalog', [CallGiftController::class, 'catalog'])->name('gift-catalog');
     Route::get('/incoming', [CallController::class, 'incoming'])->middleware('throttle:60,1,calls-incoming')->name('incoming');
     Route::get('/', [CallController::class, 'index'])->name('index');
     Route::post('/', [CallController::class, 'store'])->middleware('throttle:10,1,calls-create')->name('store');

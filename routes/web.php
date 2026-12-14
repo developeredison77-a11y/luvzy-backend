@@ -12,6 +12,7 @@ use App\Http\Controllers\Admin\CoinPurchaseController;
 use App\Http\Controllers\Admin\CoinRevenueController;
 use App\Http\Controllers\Admin\ContactRequestController;
 use App\Http\Controllers\Admin\DashboardController;
+use App\Http\Controllers\Admin\GiftCatalogController;
 use App\Http\Controllers\Admin\GiftController;
 use App\Http\Controllers\Admin\HostCallPlanController;
 use App\Http\Controllers\Admin\NotificationCampaignController;
@@ -213,6 +214,15 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
             Route::get('/', [CallSessionController::class, 'index'])->name('index');
             Route::get('/{call}', [CallSessionController::class, 'show'])->whereNumber('call')->name('show');
             Route::post('/{call}/end', [CallSessionController::class, 'end'])->whereNumber('call')->middleware(['admin.permission:calls.end', 'throttle:20,1', 'admin.mfa.recent'])->name('end');
+        });
+        Route::middleware('admin.permission:gifts.view')->prefix('gift-catalog')->name('gift-catalog.')->group(function (): void {
+            Route::get('/', [GiftCatalogController::class, 'index'])->name('index');
+            Route::middleware(['admin.permission:gifts.settings.manage', 'admin.mfa.recent', 'throttle:30,1,admin-gift-catalog'])->group(function (): void {
+                Route::post('/', [GiftCatalogController::class, 'store'])->name('store');
+                Route::patch('/order', [GiftCatalogController::class, 'reorder'])->name('reorder');
+                Route::patch('/{gift}', [GiftCatalogController::class, 'update'])->whereNumber('gift')->name('update');
+                Route::delete('/{gift}', [GiftCatalogController::class, 'destroy'])->whereNumber('gift')->name('destroy');
+            });
         });
         Route::middleware('admin.permission:gifts.view')->prefix('gifts')->name('gifts.')->group(function (): void {
             Route::get('/', [GiftController::class, 'index'])->name('index');

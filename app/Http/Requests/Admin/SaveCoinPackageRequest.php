@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Admin;
 
+use App\Support\CoinPackageImage;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -29,6 +30,11 @@ final class SaveCoinPackageRequest extends FormRequest
             'available_until' => ['nullable', 'date', 'after_or_equal:available_from'],
             'display_order' => ['required', 'integer', 'min:0', 'max:65535', Rule::unique('coin_packages', 'display_order')->ignore($package?->id)],
             'promotional_label' => ['nullable', 'string', 'max:80'],
+            'is_first_purchase_only' => ['sometimes', 'boolean'],
+            // Checked by content (finfo mime, then GD decode in CoinPackageImage), never by the client's extension. No svg, no gif.
+            'image' => ['nullable', 'file', 'image', 'mimes:png,jpg,jpeg,webp', 'mimetypes:image/png,image/jpeg,image/webp', 'max:'.CoinPackageImage::MAX_KB,
+                'dimensions:min_width='.CoinPackageImage::MIN_PIXELS.',min_height='.CoinPackageImage::MIN_PIXELS.',max_width='.CoinPackageImage::MAX_PIXELS.',max_height='.CoinPackageImage::MAX_PIXELS],
+            'remove_image' => ['sometimes', 'boolean'],
             'reason' => ['required', 'string', 'max:1000'],
         ];
     }
@@ -36,7 +42,7 @@ final class SaveCoinPackageRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'display_order.unique' => 'This display order is already assigned to another package.',
+            'display_order.unique' => 'This listing position is already assigned to another package.',
         ];
     }
 }

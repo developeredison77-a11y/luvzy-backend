@@ -14,6 +14,7 @@ use App\Services\Calls\CallService;
 use App\Services\Wallet\MemberWalletService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Throwable;
 
 final class CallController extends Controller
 {
@@ -33,9 +34,11 @@ final class CallController extends Controller
         $user = $request->user();
         $page = $this->calls->history($user, (int) $request->validated('per_page', 20));
         $balance = $this->wallets->balance($user);
+        $peers = $page->getCollection()->map(fn (CallSession $call) => (int) $call->caller_id === (int) $user->getKey() ? $call->callee : $call->caller);
+        $callOptions = $this->calls->callOptionsFor($user, $peers);
 
         return $this->json([
-            'data' => $page->getCollection()->map(fn (CallSession $call): array => $this->payloads->make($call, $user, $balance))->all(),
+            'data' => $page->getCollection()->map(fn (CallSession $call): array => $this->payloads->make($call, $user, $balance, callOptions: $callOptions))->all(),
             'meta' => [
                 'current_page' => $page->currentPage(),
                 'last_page' => $page->lastPage(),
@@ -84,7 +87,16 @@ final class CallController extends Controller
         $user = $request->user();
         $accepted = $this->calls->accept($user, $call);
 
-        return $this->json(['data' => ['call' => $this->payloads->make($accepted, $user), 'rtc' => $this->calls->rtcFor($user, $accepted)]]);
+        // The accept is already committed (and billed): a problem in the gift data must not turn it into a 500 the app would
+        // treat as a failed accept. Fall back to the payload without gift data.
+        try {
+            $payload = $this->payloads->make($accepted, $user);
+        } catch (Throwable $exception) {
+            report($exception);
+            $payload = $this->payloads->make($accepted, $user, withGifts: false);
+        }
+
+        return $this->json(['data' => ['call' => $payload, 'rtc' => $this->calls->rtcFor($user, $accepted)]]);
     }
 
     public function reject(Request $request, CallSession $call): JsonResponse

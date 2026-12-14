@@ -49,7 +49,7 @@ final class CallGiftDailyCapTest extends TestCase
 
     private function send(User $as, CallSession $call, int $coins, string $key = self::KEY)
     {
-        return $this->actingAs($as)->postJson("/api/v1/calls/{$call->id}/gifts", ['coins' => $coins, 'idempotency_key' => $key]);
+        return $this->actingAs($as)->postJson("/api/v1/calls/{$call->id}/gifts", ['gift_id' => $this->giftFor($coins)->id, 'idempotency_key' => $key]);
     }
 
     private function show(User $as, CallSession $call): array
@@ -70,7 +70,7 @@ final class CallGiftDailyCapTest extends TestCase
     /** A request must be on screen for a second before it can be accepted. */
     private function pendingRequest(User $girl, CallSession $call, int $coins): int
     {
-        $id = (int) $this->actingAs($girl)->postJson("/api/v1/calls/{$call->id}/gift-requests", ['coins' => $coins])->assertOk()->json('data.gift_request.id');
+        $id = (int) $this->actingAs($girl)->postJson("/api/v1/calls/{$call->id}/gift-requests", ['gift_id' => $this->giftFor($coins)->id])->assertOk()->json('data.gift_request.id');
         $this->travel(2)->seconds();
         $this->seen($call);
 
@@ -121,14 +121,13 @@ final class CallGiftDailyCapTest extends TestCase
             ->assertJsonPath('limit', 'pair_cap')
             ->assertJsonPath('cap_coins', 1000)
             ->assertJsonPath('remaining_coins', 300)
-            ->assertJsonPath('min_coins', 50)
             ->assertJsonPath('max_sendable', 300)
             ->assertJsonPath('resets_at', '2026-11-19T18:30:00+00:00')
             ->assertJsonPath('message', 'You can send up to 300 more coins to this person today.')
-            ->assertJsonPath('errors.coins.0', 'You can send up to 300 more coins to this person today.');
+            ->assertJsonPath('errors.gift_id.0', 'You can send up to 300 more coins to this person today.');
         // The app's error handler adds a generic `toast` key to every error body.
         $this->assertSame(
-            ['message', 'errors', 'limit', 'cap_coins', 'remaining_coins', 'min_coins', 'max_sendable', 'resets_at'],
+            ['message', 'code', 'errors', 'limit', 'cap_coins', 'remaining_coins', 'max_sendable', 'resets_at'],
             array_slice(array_keys($response->json()), 0, 8),
         );
         $this->assertArrayNotHasKey('balance', $response->json());
@@ -158,10 +157,6 @@ final class CallGiftDailyCapTest extends TestCase
         $this->actingAs($boy)->postJson("/api/v1/calls/{$call->id}/gift-requests/{$id}/accept", ['idempotency_key' => self::KEY_2])
             ->assertStatus(422)->assertJsonPath('limit', 'pair_cap')->assertJsonPath('remaining_coins', 200)->assertJsonPath('max_sendable', 200);
         $this->assertSame($balance, $this->coinBalance($boy));
-
-        // Below the cap, with a different amount, the same request is accepted.
-        $this->actingAs($boy)->postJson("/api/v1/calls/{$call->id}/gift-requests/{$id}/accept", ['coins' => 200, 'idempotency_key' => self::KEY_3])
-            ->assertOk()->assertJsonPath('data.gift.coins', 200);
     }
 
     public function test_the_host_can_still_request_above_the_caps_and_sees_no_cap_fields(): void
@@ -169,16 +164,13 @@ final class CallGiftDailyCapTest extends TestCase
         [$boy, $girl, $call] = $this->ongoing();
         $this->send($boy, $call, 1000)->assertOk();
 
-        $created = $this->actingAs($girl)->postJson("/api/v1/calls/{$call->id}/gift-requests", ['coins' => 5000])->assertOk();
+        $created = $this->actingAs($girl)->postJson("/api/v1/calls/{$call->id}/gift-requests", ['gift_id' => $this->giftFor(5000)->id])->assertOk();
         $this->assertSame(5000, $created->json('data.gift_request.coins'));
         $this->assertCapFieldsAbsent($created->getContent());
 
         $view = $this->actingAs($girl)->getJson("/api/v1/calls/{$call->id}")->assertOk();
-        $this->assertCapFieldsAbsent($view->getContent());
-        $this->assertSame(['can_request', 'min_coins', 'max_coins', 'packages', 'manual_max', 'cooldown_until'], array_keys($view->json('data.call.gift_options')));
+        $this->assertSame(['can_request', 'cooldown_until'], array_keys($view->json('data.call.gift_options')));
 
-        $below = $this->actingAs($girl)->postJson("/api/v1/calls/{$call->id}/gift-requests", ['coins' => 49])->assertStatus(422);
-        $this->assertCapFieldsAbsent($below->getContent());
     }
 
     private function assertCapFieldsAbsent(string $json): void
@@ -392,17 +384,16 @@ final class CallGiftDailyCapTest extends TestCase
         $this->assertSame(1, CallGift::query()->count());
     }
 
-    public function test_the_daily_cap_body_message_when_the_remaining_is_below_the_minimum(): void
+    public function test_the_daily_cap_body_when_the_remaining_is_below_a_gift_price(): void
     {
         [$boy, , $call] = $this->ongoing();
         $this->send($boy, $call, 980)->assertOk();
 
-        // 20 left is below min_coins (50): the amount check passes at 50, the cap refuses with a sub-minimum remainder.
+        // 20 left is below the cheapest gift: a 50-coin gift is refused with the exact remainder, and 20 is what could still be sent.
         $response = $this->send($boy, $call, 50, self::KEY_2)->assertStatus(422)
-            ->assertJsonPath('limit', 'pair_cap')->assertJsonPath('remaining_coins', 20)->assertJsonPath('min_coins', 50);
-        $this->assertSame(0, $response->json('max_sendable'));
-        $this->assertSame("You've reached today's gift limit for this person. It resets at midnight IST.", $response->json('message'));
-        $this->assertSame($response->json('message'), $response->json('errors.coins.0'));
+            ->assertJsonPath('limit', 'pair_cap')->assertJsonPath('remaining_coins', 20)->assertJsonPath('max_sendable', 20);
+        $this->assertSame('You can send up to 20 more coins to this person today.', $response->json('message'));
+        $this->assertSame($response->json('message'), $response->json('errors.gift_id.0'));
     }
 
     public function test_the_callee_payload_has_no_cap_fields(): void

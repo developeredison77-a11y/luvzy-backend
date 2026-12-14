@@ -7,6 +7,7 @@ namespace App\Services\Calls;
 use App\Models\CallGift;
 use App\Models\CallGiftRequest;
 use App\Models\CallSession;
+use App\Models\Gift;
 use App\Models\User;
 use App\Services\Wallet\EarningsHoldService;
 use App\Services\Wallet\HostEarningsCreditService;
@@ -22,8 +23,10 @@ use Throwable;
  * Gifts during a paid call: the caller sends coins (directly or by accepting the host's request), the host earns her
  * plan share of them with the call's own snapshots, exactly as for call minutes.
  *
- * Lock order is the one chargeMinute uses: participants (ascending id) -> call -> gift requests -> caller coin wallet
- * -> host earnings wallet. Due minutes are settled first, so the limits are judged on the balance after settlement.
+ * What is sent is a gift of the catalog (`gifts`), always charged at its `coin_price` (a request charges the price frozen
+ * on the request row). Lock order is the one chargeMinute uses, with the gift row added: participants (ascending id) ->
+ * call -> gift requests -> gift row (shared) -> caller coin wallet -> host earnings wallet. Admin writes lock only the
+ * gift row. Due minutes are settled first, so the limits are judged on the balance after settlement.
  * Domain failures are returned from the transaction closure and thrown after commit: a settlement that ended the call
  * (or a lazily expired request) is never rolled back by the refusal that followed it.
  */
@@ -38,43 +41,45 @@ final class CallGiftService
         private readonly RevenueShareCalculator $revenue,
         private readonly EarningsHoldService $holds,
         private readonly GiftDailyCapService $caps,
-        private readonly GiftAmountPolicy $amounts,
+        private readonly GiftCatalogPresenter $presenter,
     ) {}
 
     /**
      * Send a gift as the caller. A replay of the same (sender, key) returns the original gift without a second debit.
+     * `$expectedCoins` is the price the app showed: a different current price is 409 and nothing is charged.
      *
      * @throws CallException
      * @throws ValidationException when the key was already used for a different gift
      */
-    public function send(User $sender, CallSession $call, int $coins, string $idempotencyKey, ?CallGiftRequest $request = null): CallGift
+    public function send(User $sender, CallSession $call, int $giftId, string $idempotencyKey, ?int $expectedCoins = null): CallGift
     {
-        return $this->give($sender, $call, $coins, $idempotencyKey, $request);
+        return $this->give($sender, $call, $giftId, $expectedCoins, $idempotencyKey, null);
     }
 
     /**
-     * Accept a host's request as the caller, optionally with a different amount. The request row is locked; replaying
-     * the same key returns the original gift, any other key on a closed request is 409.
+     * Accept a host's request as the caller. The gift and its price are the request's snapshot, whatever the catalog
+     * says now. The request row is locked; replaying the same key returns the original gift, any other key on a closed
+     * request is 409.
      *
      * @throws CallException
      */
-    public function accept(User $caller, CallSession $call, CallGiftRequest $request, ?int $coins, string $idempotencyKey): CallGift
+    public function accept(User $caller, CallSession $call, CallGiftRequest $request, string $idempotencyKey): CallGift
     {
-        return $this->give($caller, $call, $coins, $idempotencyKey, $request);
+        return $this->give($caller, $call, null, null, $idempotencyKey, $request);
     }
 
     /**
-     * Ask for a gift as the callee. The same amount while a request is pending returns that request; another amount is
+     * Ask for a gift as the callee. The same gift while a request is pending returns that request; another gift is
      * 409. The caller's balance is never checked or revealed.
      *
      * @throws CallException
      */
-    public function request(User $host, CallSession $call, int $coins): CallGiftRequest
+    public function request(User $host, CallSession $call, int $giftId): CallGiftRequest
     {
         $this->calls->guardParticipant($host, $call);
         $before = $call->status;
 
-        $result = DB::transaction(function () use ($host, $call, $coins, $before): CallGiftRequest|CallException {
+        $result = DB::transaction(function () use ($host, $call, $giftId, $before): CallGiftRequest|CallException {
             $locked = $this->calls->lockAndSettle((int) $call->getKey());
             $this->announceIfSettled($before, $locked);
             $this->expireDue($locked);
@@ -85,20 +90,17 @@ final class CallGiftService
             if (! $this->giftsAllowed($locked)) {
                 return CallException::giftUnavailable();
             }
-            $min = (int) config('call_gifts.min_coins');
-            $max = (int) config('call_gifts.request_max_coins');
-            if ($coins < $min || $coins > $max) {
-                return CallException::giftAmountInvalid($min, $max);
-            }
-            // An amount above the admin-set maximum is refused, packages included.
-            if (! $this->amounts->allows($coins)) {
-                return CallException::giftAboveManualMax($this->amounts->manualMax(), $this->amounts->packages());
+            // After the request rows (expireDue above locked the pending ones), before any wallet. A shared lock: an admin
+            // edit waits for this transaction, so the snapshot taken below is one consistent version of the gift.
+            $gift = Gift::query()->sharedLock()->find($giftId);
+            if ($gift === null || ! $gift->is_active) {
+                return CallException::giftUnknown();
             }
 
             $pending = CallGiftRequest::query()->where('call_session_id', $locked->getKey())
                 ->where('status', CallGiftRequest::STATUS_PENDING)->orderBy('id')->lockForUpdate()->first();
             if ($pending !== null) {
-                return (int) $pending->coins === $coins ? $pending : CallException::giftRequestPending();
+                return (int) $pending->gift_id === (int) $gift->getKey() ? $pending : CallException::giftRequestPending();
             }
 
             $last = CallGiftRequest::query()->where('call_session_id', $locked->getKey())->orderByDesc('id')->lockForUpdate()->first();
@@ -110,10 +112,9 @@ final class CallGiftService
             $created = CallGiftRequest::query()->create([
                 'call_session_id' => $locked->getKey(),
                 'requested_by_user_id' => $host->getKey(),
-                'coins' => $coins,
                 'status' => CallGiftRequest::STATUS_PENDING,
                 'expires_at' => CarbonImmutable::now()->addSeconds((int) config('call_gifts.request_ttl_seconds')),
-            ]);
+            ] + $gift->snapshot());
             $this->announce($locked);
 
             return $created;
@@ -139,12 +140,13 @@ final class CallGiftService
         return $this->close($host, $call, $request, CallGiftRequest::STATUS_CANCELLED);
     }
 
-    private function give(User $sender, CallSession $call, ?int $coins, string $key, ?CallGiftRequest $request): CallGift
+    /** A direct send names `$giftId`; an accept passes a request and takes the gift from the request's snapshot. */
+    private function give(User $sender, CallSession $call, ?int $giftId, ?int $expectedCoins, string $key, ?CallGiftRequest $request): CallGift
     {
         $this->calls->guardParticipant($sender, $call);
         $before = $call->status;
 
-        $result = DB::transaction(function () use ($sender, $call, $coins, $key, $request, $before): CallGift|CallException|ValidationException {
+        $result = DB::transaction(function () use ($sender, $call, $giftId, $expectedCoins, $key, $request, $before): CallGift|CallException|ValidationException {
             $locked = $this->calls->lockAndSettle((int) $call->getKey());
             $this->announceIfSettled($before, $locked);
             $this->expireDue($locked);
@@ -162,7 +164,7 @@ final class CallGiftService
                 ->where('idempotency_key', $key)->lockForUpdate()->first();
             $resolveReplay = fn (CallGift $replay): CallGift|ValidationException => (int) $replay->call_session_id === (int) $locked->getKey()
                 && ($row === null
-                    ? $replay->call_gift_request_id === null && (int) $replay->coins === $coins
+                    ? $replay->call_gift_request_id === null && $replay->gift_id !== null && (int) $replay->gift_id === $giftId
                     : (int) $replay->call_gift_request_id === (int) $row->getKey())
                 ? $replay
                 : ValidationException::withMessages(['idempotency_key' => __('errors.calls.gift_idempotency_key_reused')]);
@@ -184,11 +186,27 @@ final class CallGiftService
             if ($row !== null && CarbonImmutable::instance($row->created_at)->addSecond()->gt(CarbonImmutable::now())) {
                 return CallException::giftRequestTooNew();
             }
-            $coins ??= (int) $row?->coins;
-            // Also for a request made under an older, higher maximum: it is judged against today's setting when accepted.
-            if ($coins >= (int) config('call_gifts.min_coins') && ! $this->amounts->allows($coins)) {
-                return CallException::giftAboveManualMax($this->amounts->manualMax(), $this->amounts->packages());
+            if ($row !== null) {
+                // An accept charges the request's own snapshot: catalog edits during the 60 s TTL change nothing.
+                $snapshot = [
+                    'gift_id' => $row->gift_id === null ? null : (int) $row->gift_id,
+                    'gift_name' => $row->gift_name,
+                    'gift_image_path' => $row->gift_image_path,
+                    'coins' => (int) $row->coins,
+                ];
+            } else {
+                // Shared lock on the gift row (after the request rows, before the wallet): an admin price edit waits for
+                // this transaction, so the price charged is the price checked.
+                $gift = Gift::query()->sharedLock()->find((int) $giftId);
+                if ($gift === null || ! $gift->is_active) {
+                    return CallException::giftUnknown();
+                }
+                if ($expectedCoins !== null && $expectedCoins !== (int) $gift->coin_price) {
+                    return CallException::giftPriceChanged($this->presenter->changed($gift));
+                }
+                $snapshot = $gift->snapshot();
             }
+            $coins = $snapshot['coins'];
 
             // A chargeback paused this caller's spending. The user row is already locked: use a current locking read.
             if ($this->holds->spendingPausedAfterUserLock($sender)) {
@@ -199,16 +217,18 @@ final class CallGiftService
                 return CallException::conflict(__('errors.wallet.unavailable'));
             }
             $balance = (int) $wallet->balance_units;
-            $min = (int) config('call_gifts.min_coins');
-            $max = $balance - (int) config('call_gifts.reserve_coins');
-            if ($coins < $min || $coins > $max) {
-                return CallException::giftAmountInvalid($min, $max, $balance);
+            $reserve = (int) config('call_gifts.reserve_coins');
+            if ($coins > $balance - $reserve) {
+                // Advice for the app only (a plain read): the largest gift he could send now, caps included.
+                $advice = $this->caps->allowance((int) $sender->getKey(), (int) $locked->callee_id);
+
+                return CallException::giftNotEnoughCoins($balance, $reserve, min($balance - $reserve, $advice->remaining()));
             }
 
             // Daily caps: the sender's user row is locked, so his gifts run one at a time and this sum is exact.
             $allowance = $this->caps->allowance((int) $sender->getKey(), (int) $locked->callee_id, lock: true);
             if ($coins > $allowance->remaining()) {
-                return CallException::giftDailyCapReached($allowance->limit(), $allowance->capCoins(), $allowance->remaining(), $min, $allowance->resetsAt);
+                return CallException::giftDailyCapReached($allowance->limit(), $allowance->capCoins(), $allowance->remaining(), $allowance->resetsAt);
             }
 
             $callId = (string) $locked->getKey();
@@ -220,6 +240,9 @@ final class CallGiftService
                     'recipient_user_id' => $locked->callee_id,
                     'call_gift_request_id' => $row?->getKey(),
                     'coins' => $coins,
+                    'gift_id' => $snapshot['gift_id'],
+                    'gift_name' => $snapshot['gift_name'],
+                    'gift_image_path' => $snapshot['gift_image_path'],
                     'host_paise' => $split->hostPaise,
                     'idempotency_key' => $key,
                 ]);

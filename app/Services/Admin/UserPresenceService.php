@@ -31,6 +31,15 @@ final class UserPresenceService
             }
 
             $locked->forceFill(['presence_status' => $presence])->save();
+            // Going online starts her run of declined or unanswered calls over. Guarded and after commit: a streak problem
+            // (e.g. code deployed before the migration) must never fail or roll back the presence change.
+            if ($presence === 'online') {
+                $lockedId = (int) $locked->getKey();
+                DB::afterCommit(fn () => rescue(
+                    fn () => User::query()->whereKey($lockedId)->where('missed_call_streak', '>', 0)->update(['missed_call_streak' => 0]),
+                    report: true,
+                ));
+            }
 
             app(AdminAuditService::class)->record(
                 $request,

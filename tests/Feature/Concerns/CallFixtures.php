@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace Tests\Feature\Concerns;
 
 use App\Models\CallSession;
+use App\Models\Gift;
 use App\Models\HostCallPlan;
 use App\Models\User;
 use App\Models\UserInteraction;
 use App\Models\WalletAccount;
 use Database\Seeders\CoinRevenueSettingsSeeder;
+use Database\Seeders\GiftCatalogSeeder;
 use Database\Seeders\HostCallPlanSeeder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Crypt;
@@ -29,7 +31,7 @@ trait CallFixtures
     {
         // Noon in India (Asia/Kolkata) so earnings reports never straddle a local midnight while a test advances time.
         $this->travelTo(Carbon::parse('2026-11-19 06:30:00', 'UTC'));
-        $this->seed([HostCallPlanSeeder::class, CoinRevenueSettingsSeeder::class]);
+        $this->seed([HostCallPlanSeeder::class, CoinRevenueSettingsSeeder::class, GiftCatalogSeeder::class]);
         config([
             'agora.app_id' => $agora ? self::APP_ID : null,
             'agora.app_certificate' => $agora ? self::APP_CERTIFICATE : null,
@@ -43,8 +45,6 @@ trait CallFixtures
             'agora.rest.customer_secret' => 'fixture-secret',
             'agora.rest.base_url' => 'http://127.0.0.1:9',
             'agora.ncs_secret' => 'fixture-ncs',
-            // Gift tests send many amounts; the real default (50) is covered by CallGiftManualMaxTest.
-            'call_gifts.manual_max_coins' => 1000000,
         ]);
     }
 
@@ -91,6 +91,15 @@ trait CallFixtures
         $wallet->forceFill(['unit_code' => 'COIN', 'is_active' => true, 'balance_units' => $coins])->save();
 
         return $wallet;
+    }
+
+    /** A catalog gift priced exactly `$coins` (one per price, created on first use). Prices of the seeded catalog are not reused. */
+    protected function giftFor(int $coins, bool $active = true): Gift
+    {
+        return Gift::query()->firstOrCreate(
+            ['code' => 'test-'.$coins],
+            ['name' => 'Test gift '.$coins, 'coin_price' => $coins, 'is_active' => $active, 'display_order' => min(60000, 1000 + $coins)],
+        );
     }
 
     protected function coinBalance(User $user): int

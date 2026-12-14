@@ -938,6 +938,12 @@ final class HomeController extends Controller
         $online = $request->user()->profile?->account_type === 'boy' || $request->validated('online');
         $before = $request->user()->presence_status;
         $request->user()->forceFill(['presence_status' => $online ? 'online' : 'offline', 'last_seen_at' => now()])->save();
+        // Switching herself online starts her run of declined or unanswered calls over. Separate and guarded: it must never
+        // fail the presence change (e.g. code deployed before the migration).
+        if ($online) {
+            $userId = (int) $request->user()->getKey();
+            rescue(fn () => User::query()->whereKey($userId)->where('missed_call_streak', '>', 0)->update(['missed_call_streak' => 0]), report: true);
+        }
         app(GirlOnlineAlerts::class)->presenceChanged($request->user(), $before, $online ? 'online' : 'offline');
         // A host who goes offline stops every ring that is still waiting for her (the caller and her devices are told).
         if (! $online) {

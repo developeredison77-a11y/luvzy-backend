@@ -12,6 +12,7 @@ use App\Models\CallGiftRequest;
 use App\Models\CallSession;
 use App\Models\CoinRevenueSettingRevision;
 use App\Models\User;
+use App\Services\Admin\CoinRevenueSettingsService;
 use App\Services\Calls\GiftDailyCapService;
 use App\Services\Wallet\RevenueShareCalculator;
 use Database\Seeders\AdminAccessSeeder;
@@ -257,16 +258,15 @@ final class AdminGiftsTest extends TestCase
         $this->loginAs('finance-manager');
 
         $this->get('/admin/gifts')->assertInertia(fn (Assert $page) => $page
-            ->where('caps.min', 50)
             ->where('caps.perSender', 2000)->where('caps.perPair', 1000)
-            ->where('caps.defaults', ['manualMax' => 1000000, 'perSender' => 2000, 'perPair' => 1000])
+            ->where('caps.defaults', ['perSender' => 2000, 'perPair' => 1000])
             ->where('caps.lastChange', null)->where('caps.history', []));
 
         $this->patch('/admin/gifts/settings', $this->settingsPayload())->assertRedirect();
 
         $this->get('/admin/gifts')->assertInertia(fn (Assert $page) => $page
             ->where('caps.perSender', 3000)->where('caps.perPair', 1500)
-            ->where('caps.defaults', ['manualMax' => 1000000, 'perSender' => 2000, 'perPair' => 1000])
+            ->where('caps.defaults', ['perSender' => 2000, 'perPair' => 1000])
             ->where('caps.lastChange.by', 'Finance Operator finance-manager')
             ->where('caps.lastChange.reason', 'Raise the caps for the festival week')
             ->has('caps.lastChange.at')
@@ -274,13 +274,13 @@ final class AdminGiftsTest extends TestCase
             ->has('caps.history.0', fn (Assert $row) => $row->hasAll(['id', 'key', 'value', 'by', 'at', 'reason'])));
     }
 
-    public function test_settings_validation_rejects_pair_above_sender_values_below_min_and_a_missing_reason(): void
+    public function test_settings_validation_rejects_pair_above_sender_values_below_one_and_a_missing_reason(): void
     {
         $this->loginAs('finance-manager');
 
         $this->patch('/admin/gifts/settings', $this->settingsPayload(['per_sender_coins' => 1000, 'per_pair_coins' => 1001]))->assertSessionHasErrors('per_pair_coins');
-        $this->patch('/admin/gifts/settings', $this->settingsPayload(['per_sender_coins' => 49]))->assertSessionHasErrors('per_sender_coins');
-        $this->patch('/admin/gifts/settings', $this->settingsPayload(['per_pair_coins' => 49]))->assertSessionHasErrors('per_pair_coins');
+        $this->patch('/admin/gifts/settings', $this->settingsPayload(['per_sender_coins' => 0]))->assertSessionHasErrors('per_sender_coins');
+        $this->patch('/admin/gifts/settings', $this->settingsPayload(['per_pair_coins' => 0]))->assertSessionHasErrors('per_pair_coins');
         $this->patch('/admin/gifts/settings', $this->settingsPayload(['per_sender_coins' => 0, 'per_pair_coins' => 0]))->assertSessionHasErrors(['per_sender_coins', 'per_pair_coins']);
         $this->patch('/admin/gifts/settings', $this->settingsPayload(['per_sender_coins' => 1000001, 'per_pair_coins' => 1000]))->assertSessionHasErrors('per_sender_coins');
         $this->patch('/admin/gifts/settings', ['per_sender_coins' => 3000, 'per_pair_coins' => 1500])->assertSessionHasErrors('reason');
@@ -327,8 +327,8 @@ final class AdminGiftsTest extends TestCase
         $this->assertSame($latest[1]->id, $audits[1]->after_values['pair_revision_id']);
 
         // The raised pair cap is honoured by the very next send; the default would have refused 1500.
-        $this->api($boy)->postJson("/api/v1/calls/{$call->id}/gifts", ['coins' => 1500, 'idempotency_key' => 'gift-key-0000001'])->assertOk();
-        $this->api($boy)->postJson("/api/v1/calls/{$call->id}/gifts", ['coins' => 50, 'idempotency_key' => 'gift-key-0000002'])
+        $this->api($boy)->postJson("/api/v1/calls/{$call->id}/gifts", ['gift_id' => $this->giftFor(1500)->id, 'idempotency_key' => 'gift-key-0000001'])->assertOk();
+        $this->api($boy)->postJson("/api/v1/calls/{$call->id}/gifts", ['gift_id' => $this->giftFor(50)->id, 'idempotency_key' => 'gift-key-0000002'])
             ->assertStatus(422)->assertJsonPath('limit', 'pair_cap')->assertJsonPath('cap_coins', 1500);
     }
 
@@ -340,9 +340,19 @@ final class AdminGiftsTest extends TestCase
         $this->loginAs('finance-manager');
         $this->patch('/admin/gifts/settings', $this->settingsPayload(['per_sender_coins' => 500, 'per_pair_coins' => 100]))->assertRedirect();
 
-        $this->api($boy)->postJson("/api/v1/calls/{$call->id}/gifts", ['coins' => 150, 'idempotency_key' => 'gift-key-0000001'])
+        $this->api($boy)->postJson("/api/v1/calls/{$call->id}/gifts", ['gift_id' => $this->giftFor(150)->id, 'idempotency_key' => 'gift-key-0000001'])
             ->assertStatus(422)->assertJsonPath('limit', 'pair_cap')->assertJsonPath('max_sendable', 100);
         $this->assertSame(0, CallGift::query()->count());
+    }
+
+    public function test_old_manual_maximum_revisions_stay_as_history_but_are_not_shown_or_read(): void
+    {
+        $admin = $this->loginAs('finance-manager');
+        app(CoinRevenueSettingsService::class)->record('gifts.manual_max_coins', 'call_gifts', 60, 'integer', now(), true, $admin->id, 'old');
+
+        $this->get('/admin/gifts')->assertInertia(fn (Assert $page) => $page
+            ->where('caps.history', [])->where('caps.lastChange', null)->missing('caps.manualMax')->missing('caps.min'));
+        $this->assertSame(1, CoinRevenueSettingRevision::query()->where('setting_key', 'gifts.manual_max_coins')->count());
     }
 
     public function test_export_writes_a_csv_with_headers_and_an_audit_row_and_neutralises_formulas(): void
@@ -357,12 +367,12 @@ final class AdminGiftsTest extends TestCase
         $response->assertOk()->assertHeader('Content-Type', 'text/csv; charset=UTF-8');
         $lines = preg_split('/\r\n/', trim($response->streamedContent()));
 
-        $this->assertSame('id,created_at,sender_id,sender_name,recipient_id,recipient_name,call_id,coins,host_paise,gross_paise,platform_paise,from_request,request_id', $lines[0]);
+        $this->assertSame('id,created_at,sender_id,sender_name,recipient_id,recipient_name,call_id,gift_name,coins,host_paise,gross_paise,platform_paise,from_request,request_id', $lines[0]);
         $this->assertCount(2, $lines);
         $row = str_getcsv($lines[1], ',', '"', '\\');
         $this->assertSame((string) $gift->id, $row[0]);
         $this->assertSame("'=HYPERLINK(\"http://evil.test\")", $row[3]);
-        $this->assertSame(['300', '1800', '6000', '4200', 'yes', (string) $gift->call_gift_request_id], array_slice($row, 7));
+        $this->assertSame(['Coins gift', '300', '1800', '6000', '4200', 'yes', (string) $gift->call_gift_request_id], array_slice($row, 7));
 
         $audit = AdminAuditLog::query()->where('action', 'gifts.export')->sole();
         $this->assertSame($admin->id, $audit->admin_user_id);

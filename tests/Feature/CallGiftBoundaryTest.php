@@ -48,17 +48,17 @@ final class CallGiftBoundaryTest extends TestCase
 
     private function send(User $as, CallSession $call, int $coins, string $key = self::KEY)
     {
-        return $this->actingAs($as)->postJson("/api/v1/calls/{$call->id}/gifts", ['coins' => $coins, 'idempotency_key' => $key]);
+        return $this->actingAs($as)->postJson("/api/v1/calls/{$call->id}/gifts", ['gift_id' => $this->giftFor($coins)->id, 'idempotency_key' => $key]);
     }
 
     private function ask(User $as, CallSession $call, int $coins)
     {
-        return $this->actingAs($as)->postJson("/api/v1/calls/{$call->id}/gift-requests", ['coins' => $coins]);
+        return $this->actingAs($as)->postJson("/api/v1/calls/{$call->id}/gift-requests", ['gift_id' => $this->giftFor($coins)->id]);
     }
 
-    private function accept(User $as, CallSession $call, int $id, ?int $coins = null, string $key = self::KEY)
+    private function accept(User $as, CallSession $call, int $id, string $key = self::KEY)
     {
-        return $this->actingAs($as)->postJson("/api/v1/calls/{$call->id}/gift-requests/{$id}/accept", array_filter(['coins' => $coins, 'idempotency_key' => $key], fn ($v) => $v !== null));
+        return $this->actingAs($as)->postJson("/api/v1/calls/{$call->id}/gift-requests/{$id}/accept", ['idempotency_key' => $key]);
     }
 
     private function seen(CallSession $call): void
@@ -71,12 +71,11 @@ final class CallGiftBoundaryTest extends TestCase
         return (int) $this->actingAs($as)->getJson("/api/v1/calls/{$call->id}")->assertOk()->json('data.call.billing.talk_seconds_remaining');
     }
 
-    public function test_the_minimum_of_fifty_works_and_talk_time_drops_by_whole_minutes(): void
+    public function test_a_small_gift_works_and_talk_time_drops_by_whole_minutes(): void
     {
         [$boy, , $call] = $this->ongoing();
         $this->assertSame(660, $this->talk($boy, $call));
 
-        $this->send($boy, $call, 49)->assertStatus(422);
         $this->assertSame(660, $this->talk($boy, $call));
 
         $this->send($boy, $call, 50)->assertOk()
@@ -101,21 +100,21 @@ final class CallGiftBoundaryTest extends TestCase
         $this->assertSame(100, $this->coinBalance($boy));
     }
 
-    public function test_accepting_above_the_limit_fails_but_the_limit_itself_and_a_lower_amount_work(): void
+    public function test_accepting_above_the_limit_fails_and_works_once_he_can_afford_the_requested_gift(): void
     {
         [$boy, $girl, $call] = $this->ongoing();
-        $id = $this->ask($girl, $call, 5000)->assertOk()->json('data.gift_request.id');
+        $id = $this->ask($girl, $call, 301)->assertOk()->json('data.gift_request.id');
         $this->travel(2)->seconds();
         $this->seen($call);
 
         $this->accept($boy, $call, $id)->assertStatus(422)->assertJsonPath('max_sendable', 300);
-        $this->accept($boy, $call, $id, 301)->assertStatus(422)->assertJsonPath('max_sendable', 300);
-        $this->accept($boy, $call, $id, 49)->assertStatus(422);
         $this->assertSame(CallGiftRequest::STATUS_PENDING, CallGiftRequest::query()->findOrFail($id)->status);
         $this->assertSame(0, CallGift::query()->count());
         $this->assertSame(400, $this->coinBalance($boy));
 
-        $this->accept($boy, $call, $id, 300)->assertOk()->assertJsonPath('data.gift.coins', 300);
+        // The reserve is exact: 401 coins leaves 301 sendable, and the gift charges its own 301.
+        $this->fund($boy, 401);
+        $this->accept($boy, $call, $id)->assertOk()->assertJsonPath('data.gift.coins', 301);
         $this->assertSame(100, $this->coinBalance($boy));
         $this->assertSame(CallGiftRequest::STATUS_ACCEPTED, CallGiftRequest::query()->findOrFail($id)->status);
     }
@@ -131,7 +130,7 @@ final class CallGiftBoundaryTest extends TestCase
         $second = $this->ask($girl, $call, 100)->assertOk()->json('data.gift_request.id');
         $this->travel(61)->seconds();
         $this->seen($call);
-        $this->accept($boy, $call, $second, null, self::KEY_2)->assertStatus(409);
+        $this->accept($boy, $call, $second, self::KEY_2)->assertStatus(409);
         $this->assertSame(CallGiftRequest::STATUS_EXPIRED, CallGiftRequest::query()->findOrFail($second)->status);
         $this->assertSame(1, CallGift::query()->count());
     }
@@ -151,7 +150,7 @@ final class CallGiftBoundaryTest extends TestCase
         $this->ask($girl, $call, 100)->assertOk();
     }
 
-    public function test_a_second_request_is_409_unless_it_is_the_same_coins(): void
+    public function test_a_second_request_is_409_unless_it_is_the_same_gift(): void
     {
         [, $girl, $call] = $this->ongoing();
         $first = $this->ask($girl, $call, 100)->assertOk()->json('data.gift_request.id');
@@ -217,10 +216,10 @@ final class CallGiftBoundaryTest extends TestCase
         [$boy, $girl, $call] = $this->ongoing();
         $girlBefore = $this->earningsBalance($girl);
         $this->send($boy, $call, 100)->assertOk();
-        $id = $this->ask($girl, $call, 150)->assertOk()->json('data.gift_request.id');
+        $id = $this->ask($girl, $call, 75)->assertOk()->json('data.gift_request.id');
         $this->travel(2)->seconds();
         $this->seen($call);
-        $this->accept($boy, $call, $id, 75, self::KEY_2)->assertOk();
+        $this->accept($boy, $call, $id, self::KEY_2)->assertOk();
 
         $coins = CallGift::query()->sum('coins');
         $paise = CallGift::query()->sum('host_paise');
@@ -287,10 +286,10 @@ final class CallGiftBoundaryTest extends TestCase
     public function test_the_service_throws_a_call_exception_for_a_girl_accepting(): void
     {
         [, $girl, $call] = $this->ongoing();
-        $request = app(CallGiftService::class)->request($girl, $call, 100);
+        $request = app(CallGiftService::class)->request($girl, $call, $this->giftFor(100)->id);
 
         try {
-            app(CallGiftService::class)->accept($girl, $call, $request, null, self::KEY);
+            app(CallGiftService::class)->accept($girl, $call, $request, self::KEY);
             $this->fail('Expected a 403.');
         } catch (CallException $exception) {
             $this->assertSame(403, $exception->status);

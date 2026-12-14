@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Services\Calls;
 
+use App\Models\CallGift;
 use App\Models\CallGiftRequest;
 use App\Models\CallSession;
+use App\Models\Gift;
 use App\Models\User;
 use App\Services\Wallet\MemberWalletService;
 use App\Support\MemberPhoto;
@@ -18,17 +20,24 @@ final class CallPayloadBuilder
         private readonly MemberWalletService $wallets,
         private readonly GiftDailyCapService $giftCaps,
         private readonly CallRatingService $ratings,
+        private readonly GiftCatalogPresenter $presenter,
     ) {}
 
-    /** @return array<string,mixed> */
-    public function make(CallSession $call, User $viewer, ?int $callerBalance = null): array
+    /**
+     * `$callOptions` is the history list's per-peer map from CallService::callOptionsFor (keyed by peer id); when passed,
+     * the peer always carries a `call_options` key (null when none applies). Other payloads omit the key.
+     *
+     * @param  array<int, array{audio:bool,video:bool}|null>|null  $callOptions
+     * @return array<string,mixed>
+     */
+    public function make(CallSession $call, User $viewer, ?int $callerBalance = null, bool $withGifts = true, ?array $callOptions = null): array
     {
         $call->loadMissing(['caller.profile', 'callee.profile']);
         $isCaller = (int) $call->caller_id === (int) $viewer->getKey();
         $peer = $isCaller ? $call->callee : $call->caller;
         $now = now();
         // Gift data is only read for an ongoing billable call (at most one), so the history list adds no queries.
-        $giftsOpen = $this->giftsOpen($call);
+        $giftsOpen = $withGifts && $this->giftsOpen($call);
         $latestRequest = $giftsOpen
             ? CallGiftRequest::query()->where('call_session_id', $call->getKey())->orderByDesc('id')->first()
             : null;
@@ -39,7 +48,7 @@ final class CallPayloadBuilder
             'mode' => $call->mode,
             'status' => $call->status,
             'direction' => $isCaller ? 'outgoing' : 'incoming',
-            'peer' => $peer ? $this->peer($peer) : null,
+            'peer' => $peer ? $this->peer($peer, $callOptions) : null,
             'rate_coins_per_minute' => (int) $call->rate_coins_per_minute,
             'is_billable' => (bool) $call->is_billable,
             'billed_minutes' => (int) $call->billed_minutes,
@@ -52,7 +61,7 @@ final class CallPayloadBuilder
             'end_reason' => $call->end_reason,
             'billing' => $isCaller && $call->is_billable ? $this->billing($call, $callerBalance, $now) : null,
             'earnings' => ! $isCaller && $call->is_billable ? $this->earnings($call) : null,
-            'gifts' => $call->is_billable ? $this->gifts($call, $isCaller) : null,
+            'gifts' => $call->is_billable ? $this->gifts($call, $isCaller, $giftsOpen) : null,
             'gift_options' => $giftsOpen ? $this->giftOptions($call, $isCaller, $latestRequest, $callerBalance, $now) : null,
             'gift_request' => $giftsOpen ? $this->giftRequest($latestRequest, $viewer, $now) : null,
             'rating' => $isCaller ? $this->rating($call, $viewer) : null,
@@ -102,17 +111,37 @@ final class CallPayloadBuilder
 
     /**
      * Caller: coins sent. Callee: coins received and what they earned the host. Never the other side's figures.
+     * `latest` (the call's newest gift, so the app can show a received/sent animation) only while gifts are open.
      *
      * @return array<string,mixed>
      */
-    private function gifts(CallSession $call, bool $isCaller): array
+    private function gifts(CallSession $call, bool $isCaller, bool $open): array
     {
         if ($isCaller) {
-            return ['coins_sent' => (int) $call->gift_coins];
+            $totals = ['coins_sent' => (int) $call->gift_coins];
+        } else {
+            $paise = (int) $call->gift_host_earnings_paise;
+            $totals = ['coins_received' => (int) $call->gift_coins, 'earnings' => ['paise' => $paise, 'amount' => $this->money($paise)]];
         }
-        $paise = (int) $call->gift_host_earnings_paise;
+        if (! $open || (int) $call->gift_coins === 0) {
+            return $totals;
+        }
 
-        return ['coins_received' => (int) $call->gift_coins, 'earnings' => ['paise' => $paise, 'amount' => $this->money($paise)]];
+        $latest = CallGift::query()->where('call_session_id', $call->getKey())->orderByDesc('id')->first();
+        if ($latest === null) {
+            return $totals;
+        }
+        $snapshot = $this->presenter->snapshot($latest);
+
+        return $totals + ['latest' => [
+            'id' => $latest->getKey(),
+            'gift_id' => $snapshot['gift_id'],
+            'name' => $snapshot['name'],
+            'image_url' => $snapshot['image_url'],
+            'coins' => $snapshot['coins'],
+            'from_request' => $latest->call_gift_request_id !== null,
+            'created_at' => $latest->created_at?->toIso8601String(),
+        ]];
     }
 
     /** Ongoing, billable, with both participants and the snapshots the host share needs (as CallGiftService requires). */
@@ -132,18 +161,14 @@ final class CallPayloadBuilder
     }
 
     /**
-     * The caller's `max_sendable` is balance minus the reserve (0 when spending is paused or the result is under the
-     * minimum). The host's options carry no balance, only the cooldown after her last declined, cancelled or expired request.
+     * The caller's `max_sendable` is balance minus the reserve, capped by the two daily caps (0 when spending is paused);
+     * `can_send` says it covers the cheapest active gift. The host's options carry no balance, only the cooldown after
+     * her last declined, cancelled or expired request.
      *
      * @return array<string,mixed>
      */
     private function giftOptions(CallSession $call, bool $isCaller, ?CallGiftRequest $latest, ?int $callerBalance, CarbonInterface $now): array
     {
-        $min = (int) config('call_gifts.min_coins');
-        $policy = app(GiftAmountPolicy::class);
-        $packages = $policy->packages();
-        $manualMax = $policy->manualMax();
-
         if ($isCaller) {
             $call->loadMissing('caller');
             $balance = $callerBalance ?? $this->wallets->balance((int) $call->caller_id);
@@ -152,7 +177,7 @@ final class CallPayloadBuilder
             $allowance = $this->giftCaps->allowance((int) $call->caller_id, (int) $call->callee_id);
             $paused = $call->caller?->coin_spending_paused_at !== null;
             $byBalance = max(0, $balance - $reserve);
-            $max = min($byBalance, $allowance->senderRemaining, $allowance->pairRemaining);
+            $max = max(0, min($byBalance, $allowance->senderRemaining, $allowance->pairRemaining));
             // The constraint that sets max_sendable; a tie goes paused > balance > daily_cap > pair_cap.
             $limit = match (true) {
                 $paused => 'paused',
@@ -160,17 +185,15 @@ final class CallPayloadBuilder
                 $allowance->senderRemaining === $max => 'daily_cap',
                 default => 'pair_cap',
             };
-            if ($paused || $max < $min) {
+            if ($paused) {
                 $max = 0;
             }
+            $cheapest = Gift::query()->active()->min('coin_price');
 
             return [
-                'can_send' => $max >= $min,
-                'min_coins' => $min,
+                'can_send' => $cheapest !== null && $max >= (int) $cheapest,
                 'max_sendable' => $max,
                 'reserve_coins' => $reserve,
-                'packages' => $packages,
-                'manual_max' => $manualMax,
                 'limit' => $limit,
                 'daily_remaining' => $allowance->senderRemaining,
                 'pair_remaining' => $allowance->pairRemaining,
@@ -192,25 +215,25 @@ final class CallPayloadBuilder
         }
 
         return [
-            'can_request' => $cooldownUntil === null && ! $this->livePending($latest, $now),
-            'min_coins' => $min,
-            'max_coins' => $policy->requestMax(),
-            'packages' => $packages,
-            'manual_max' => $manualMax,
+            'can_request' => $cooldownUntil === null && ! $this->livePending($latest, $now) && Gift::query()->active()->exists(),
             'cooldown_until' => $cooldownUntil?->format('Y-m-d\TH:i:s.uP'),
         ];
     }
 
-    /** @return array{id:int,coins:int,expires_at:string,expires_in_seconds:int,mine:bool}|null */
+    /** @return array{id:int,gift_id:?int,name:string,image_url:?string,coins:int,expires_at:string,expires_in_seconds:int,mine:bool}|null */
     private function giftRequest(?CallGiftRequest $request, User $viewer, CarbonInterface $now): ?array
     {
         if (! $this->livePending($request, $now)) {
             return null;
         }
+        $snapshot = $this->presenter->snapshot($request);
 
         return [
             'id' => $request->getKey(),
-            'coins' => (int) $request->coins,
+            'gift_id' => $snapshot['gift_id'],
+            'name' => $snapshot['name'],
+            'image_url' => $snapshot['image_url'],
+            'coins' => $snapshot['coins'],
             'expires_at' => $request->expires_at->format('Y-m-d\TH:i:s.uP'),
             'expires_in_seconds' => $this->secondsUntil($request->expires_at, $now),
             'mine' => (int) $request->requested_by_user_id === (int) $viewer->getKey(),
@@ -231,10 +254,13 @@ final class CallPayloadBuilder
         return max(0, $end->getTimestamp() - $call->answered_at->getTimestamp());
     }
 
-    /** @return array{id:int,name:string,age:int|null,photo:string|null,role:string|null} */
-    private function peer(User $peer): array
+    /**
+     * @param  array<int, array{audio:bool,video:bool}|null>|null  $callOptions
+     * @return array<string,mixed>
+     */
+    private function peer(User $peer, ?array $callOptions = null): array
     {
-        return [
+        $payload = [
             'id' => $peer->getKey(),
             'handle' => $peer->handle(),
             'name' => $peer->name,
@@ -242,6 +268,11 @@ final class CallPayloadBuilder
             'photo' => MemberPhoto::url($peer),
             'role' => $peer->profile?->account_type,
         ];
+        if ($callOptions !== null) {
+            $payload['call_options'] = $callOptions[(int) $peer->getKey()] ?? null;
+        }
+
+        return $payload;
     }
 
     /**

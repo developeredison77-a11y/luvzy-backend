@@ -720,7 +720,7 @@ final class CallBillingLookaheadTest extends TestCase
         [$boy, , $call, $answered] = $this->ongoing(200); // 160 after minute one
 
         $this->at($answered, 10);
-        $this->actingAs($boy)->postJson("/api/v1/calls/{$call->id}/gifts", ['coins' => 150, 'idempotency_key' => 'gift-key-0000001'])->assertSuccessful();
+        $this->actingAs($boy)->postJson("/api/v1/calls/{$call->id}/gifts", ['gift_id' => $this->giftFor(150)->id, 'idempotency_key' => 'gift-key-0000001'])->assertSuccessful();
         $this->assertSame(10, $this->coinBalance($boy));
 
         $this->at($answered, 30);

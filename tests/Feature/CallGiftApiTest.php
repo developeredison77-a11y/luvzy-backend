@@ -42,12 +42,12 @@ final class CallGiftApiTest extends TestCase
 
     private function send(User $as, CallSession $call, int $coins, string $key = self::KEY)
     {
-        return $this->actingAs($as)->postJson("/api/v1/calls/{$call->id}/gifts", ['coins' => $coins, 'idempotency_key' => $key]);
+        return $this->actingAs($as)->postJson("/api/v1/calls/{$call->id}/gifts", ['gift_id' => $this->giftFor($coins)->id, 'idempotency_key' => $key]);
     }
 
     private function ask(User $as, CallSession $call, int $coins)
     {
-        return $this->actingAs($as)->postJson("/api/v1/calls/{$call->id}/gift-requests", ['coins' => $coins]);
+        return $this->actingAs($as)->postJson("/api/v1/calls/{$call->id}/gift-requests", ['gift_id' => $this->giftFor($coins)->id]);
     }
 
     private function show(User $as, CallSession $call): array
@@ -65,7 +65,10 @@ final class CallGiftApiTest extends TestCase
             ->assertJsonPath('data.call.billing.balance', 100)
             ->assertJsonPath('data.call.gift_options.max_sendable', 0)
             ->assertJsonPath('data.call.gift_options.can_send', false)
-            ->assertJsonStructure(['data' => ['gift' => ['id', 'coins', 'created_at']]]);
+            ->assertJsonPath('data.gift.name', 'Test gift 300')
+            ->assertJsonPath('data.gift.gift_id', $this->giftFor(300)->id)
+            ->assertJsonPath('data.gift.image_url', null)
+            ->assertJsonStructure(['data' => ['gift' => ['id', 'gift_id', 'name', 'image_url', 'coins', 'created_at']]]);
         $this->assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control'));
         $this->assertSame(100, $this->coinBalance($boy));
         $this->assertSame(240 + 1800, $this->earningsBalance($girl));
@@ -99,10 +102,10 @@ final class CallGiftApiTest extends TestCase
 
         $this->travel(21)->seconds();
         CallSession::query()->whereKey($call->id)->update(['caller_last_seen_at' => now(), 'callee_last_seen_at' => now()]);
-        $third = $this->ask($girl, $call, 100)->assertOk()->json('data.gift_request.id');
+        $third = $this->ask($girl, $call, 150)->assertOk()->json('data.gift_request.id');
         $this->travel(2)->seconds();
         CallSession::query()->whereKey($call->id)->update(['caller_last_seen_at' => now(), 'callee_last_seen_at' => now()]);
-        $this->actingAs($boy)->postJson("/api/v1/calls/{$call->id}/gift-requests/{$third}/accept", ['coins' => 150, 'idempotency_key' => self::KEY])
+        $this->actingAs($boy)->postJson("/api/v1/calls/{$call->id}/gift-requests/{$third}/accept", ['idempotency_key' => self::KEY])
             ->assertOk()
             ->assertJsonPath('data.gift.coins', 150)
             ->assertJsonPath('data.call.gifts.coins_sent', 150)
@@ -118,34 +121,51 @@ final class CallGiftApiTest extends TestCase
         $this->assertSame(210, $this->coinBalance($boy));
     }
 
-    public function test_an_amount_out_of_range_is_422_with_limits_and_the_balance_for_the_caller_only(): void
+    public function test_a_gift_he_cannot_afford_is_422_with_the_balance_for_the_caller_only(): void
     {
         [$boy, $girl, $call] = $this->ongoing();
 
         $this->send($boy, $call, 301)->assertStatus(422)
-            ->assertJsonPath('min_coins', 50)
+            ->assertJsonPath('reserve_coins', 100)
             ->assertJsonPath('max_sendable', 300)
             ->assertJsonPath('balance', 400)
-            ->assertJsonStructure(['message', 'errors' => ['coins']]);
-        $this->send($boy, $call, 49)->assertStatus(422)->assertJsonPath('balance', 400);
+            ->assertJsonPath('message', "You don't have enough coins for this gift. 100 coins always stay in your balance.")
+            ->assertJsonStructure(['message', 'errors' => ['gift_id']]);
 
-        $host = $this->ask($girl, $call, 49)->assertStatus(422)
-            ->assertJsonPath('min_coins', 50)
-            ->assertJsonPath('max_sendable', 100000)
-            ->assertJsonStructure(['errors' => ['coins']]);
-        $this->assertArrayNotHasKey('balance', $host->json());
-        $this->ask($girl, $call, 100001)->assertStatus(422);
+        // The host may ask for any gift: her request never checks or reveals his balance.
+        $host = $this->ask($girl, $call, 5000)->assertOk();
+        $this->assertArrayNotHasKey('balance', $host->json('data.gift_request'));
+        $this->assertStringNotContainsString('balance', $host->getContent());
         $this->assertSame(400, $this->coinBalance($boy));
+    }
+
+    public function test_an_unknown_or_inactive_gift_is_422_gift_unknown(): void
+    {
+        [$boy, $girl, $call] = $this->ongoing();
+        $off = $this->giftFor(100, false);
+
+        foreach ([999999, $off->id] as $id) {
+            $this->actingAs($boy)->postJson("/api/v1/calls/{$call->id}/gifts", ['gift_id' => $id, 'idempotency_key' => self::KEY])
+                ->assertStatus(422)->assertJsonValidationErrors(['gift_id' => 'This gift is no longer available.']);
+            $this->actingAs($girl)->postJson("/api/v1/calls/{$call->id}/gift-requests", ['gift_id' => $id])
+                ->assertStatus(422)->assertJsonPath('errors.gift_id.0', 'This gift is no longer available.');
+        }
+        $this->assertSame(400, $this->coinBalance($boy));
+        $this->assertSame(0, CallGift::query()->count());
     }
 
     public function test_form_validation_rejects_bad_input(): void
     {
         [$boy, $girl, $call] = $this->ongoing();
+        $id = $this->giftFor(100)->id;
 
-        $this->actingAs($boy)->postJson("/api/v1/calls/{$call->id}/gifts", ['coins' => 100, 'idempotency_key' => 'short'])->assertStatus(422)->assertJsonValidationErrors('idempotency_key');
-        $this->actingAs($boy)->postJson("/api/v1/calls/{$call->id}/gifts", ['coins' => 0, 'idempotency_key' => self::KEY])->assertStatus(422)->assertJsonValidationErrors('coins');
-        $this->actingAs($boy)->postJson("/api/v1/calls/{$call->id}/gifts", ['coins' => 1000001, 'idempotency_key' => self::KEY])->assertStatus(422)->assertJsonValidationErrors('coins');
-        $this->actingAs($girl)->postJson("/api/v1/calls/{$call->id}/gift-requests", [])->assertStatus(422)->assertJsonValidationErrors('coins');
+        $this->actingAs($boy)->postJson("/api/v1/calls/{$call->id}/gifts", ['gift_id' => $id, 'idempotency_key' => 'short'])->assertStatus(422)->assertJsonValidationErrors('idempotency_key');
+        $this->actingAs($boy)->postJson("/api/v1/calls/{$call->id}/gifts", ['idempotency_key' => self::KEY])->assertStatus(422)->assertJsonValidationErrors('gift_id');
+        $this->actingAs($boy)->postJson("/api/v1/calls/{$call->id}/gifts", ['gift_id' => 0, 'idempotency_key' => self::KEY])->assertStatus(422)->assertJsonValidationErrors('gift_id');
+        $this->actingAs($boy)->postJson("/api/v1/calls/{$call->id}/gifts", ['gift_id' => (string) $id, 'idempotency_key' => self::KEY])->assertStatus(422)->assertJsonValidationErrors('gift_id');
+        $this->actingAs($boy)->postJson("/api/v1/calls/{$call->id}/gifts", ['gift_id' => $id, 'idempotency_key' => self::KEY, 'expected_coins' => 0])->assertStatus(422)->assertJsonValidationErrors('expected_coins');
+        $this->actingAs($girl)->postJson("/api/v1/calls/{$call->id}/gift-requests", [])->assertStatus(422)->assertJsonValidationErrors('gift_id');
+        $this->assertSame(0, CallGift::query()->count());
     }
 
     public function test_role_errors_are_403(): void
@@ -199,7 +219,7 @@ final class CallGiftApiTest extends TestCase
         $this->ask($girl, $call, 100)->assertOk();
     }
 
-    public function test_reusing_a_key_for_a_different_amount_is_422_and_the_same_gift_replays(): void
+    public function test_reusing_a_key_for_a_different_gift_is_422_and_the_same_gift_replays(): void
     {
         [$boy, , $call] = $this->ongoing();
 
@@ -217,7 +237,7 @@ final class CallGiftApiTest extends TestCase
         $this->send($boy, $call, 100)->assertOk();
         $this->send($boy, $call, 150)->assertStatus(422)
             ->assertJsonValidationErrors(['idempotency_key' => __('errors.calls.gift_idempotency_key_reused')]);
-        $this->assertSame('This gift was already sent with a different amount.', __('errors.calls.gift_idempotency_key_reused'));
+        $this->assertSame('This send was already used for a different gift.', __('errors.calls.gift_idempotency_key_reused'));
     }
 
     public function test_the_host_payload_has_a_fractional_cooldown_until_and_cannot_request_after_a_cancel(): void
@@ -252,9 +272,10 @@ final class CallGiftApiTest extends TestCase
 
         $before = $this->show($boy, $call);
         $this->assertSame(
-            ['can_send' => true, 'min_coins' => 50, 'max_sendable' => 300, 'reserve_coins' => 100, 'packages' => [100, 300, 500], 'manual_max' => 1000000, 'limit' => 'balance', 'daily_remaining' => 2000, 'pair_remaining' => 1000],
+            ['can_send' => true, 'max_sendable' => 300, 'reserve_coins' => 100, 'limit' => 'balance', 'daily_remaining' => 2000, 'pair_remaining' => 1000],
             array_diff_key($before['gift_options'], ['resets_at' => 0]),
         );
+        $this->assertArrayHasKey('resets_at', $before['gift_options']);
         $this->assertSame(['coins_sent' => 0], $before['gifts']);
         $this->assertNull($before['gift_request']);
 
@@ -294,14 +315,15 @@ final class CallGiftApiTest extends TestCase
         $hostView = $response->json('data.call');
         $this->assertTrue($hostView['gift_request']['mine']);
         $this->assertNull($hostView['billing']);
-        $this->assertSame(['can_request', 'min_coins', 'max_coins', 'packages', 'manual_max', 'cooldown_until'], array_keys($hostView['gift_options']));
+        $this->assertSame(['can_request', 'cooldown_until'], array_keys($hostView['gift_options']));
         $this->assertSame(['coins_received', 'earnings'], array_keys($hostView['gifts']));
+        $this->assertSame('Test gift 5000', $hostView['gift_request']['name']);
         $this->assertStringNotContainsString('balance', $response->getContent());
         $this->assertStringNotContainsString('max_sendable', $response->getContent());
 
         // A request above his means is accepted as it is; he is told the limits, not her.
         $this->actingAs($boy)->postJson("/api/v1/calls/{$call->id}/gift-requests/{$callerView['gift_request']['id']}/accept", ['idempotency_key' => self::KEY])
-            ->assertStatus(422)->assertJsonPath('max_sendable', 300);
+            ->assertStatus(422)->assertJsonPath('max_sendable', 300)->assertJsonPath('reserve_coins', 100);
     }
 
     public function test_the_hosts_earnings_total_includes_gift_paise(): void
@@ -353,7 +375,7 @@ final class CallGiftApiTest extends TestCase
     {
         [$boy, , $call] = $this->ongoing();
 
-        $this->actingAs($boy)->postJson("/api/mobile/v1/calls/{$call->id}/gifts", ['coins' => 100, 'idempotency_key' => self::KEY_2])
+        $this->actingAs($boy)->postJson("/api/mobile/v1/calls/{$call->id}/gifts", ['gift_id' => $this->giftFor(100)->id, 'idempotency_key' => self::KEY_2])
             ->assertOk()->assertJsonPath('data.gift.coins', 100);
     }
 }

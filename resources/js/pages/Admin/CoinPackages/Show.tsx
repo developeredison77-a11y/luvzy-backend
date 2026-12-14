@@ -18,6 +18,8 @@ type Package = {
     availableUntil: string | null;
     displayOrder: number;
     promotionalLabel: string | null;
+    isFirstPurchaseOnly: boolean;
+    imageUrl: string | null;
     createdAt: string | null;
     updatedAt: string | null;
 };
@@ -36,7 +38,7 @@ export default function CoinPackageShow({ package: item }: { package: Package })
             eyebrow={`Coin package · #${item.id}`}
             title={item.name}
             description="Package settings apply to future purchases. Existing purchase records remain unchanged."
-            leading={<span className="grid size-14 place-items-center rounded-2xl bg-violet-50 text-violet-700"><Coins aria-hidden="true" className="size-6" /></span>}
+            leading={item.imageUrl ? <img src={item.imageUrl} alt="" className="size-14 rounded-2xl border border-[#e9e5f5] bg-white object-contain" /> : <span className="grid size-14 place-items-center rounded-2xl bg-violet-50 text-violet-700"><Coins aria-hidden="true" className="size-6" /></span>}
             actions={<AdminTableStatus status={item.availabilityStatus} />}
         >
             <AdminDetailSection title="Package offer" description="Commercial terms and customer-facing details." icon={<PackageCheck aria-hidden="true" className="size-4" />}>
@@ -47,6 +49,7 @@ export default function CoinPackageShow({ package: item }: { package: Package })
                     <AdminDetailField label="Bonus coins">{item.bonusCoins ? `${count(item.bonusCoins)} coins` : 'No bonus'}</AdminDetailField>
                     <AdminDetailField label="Price"><span className="inline-flex items-center gap-1.5"><BadgeIndianRupee aria-hidden="true" className="size-4 text-slate-400" />{price(item.priceMinor, item.currencyCode)}</span></AdminDetailField>
                     <AdminDetailField label="Promotional label">{item.promotionalLabel || 'None'}</AdminDetailField>
+                    <AdminDetailField label="Coin image">{item.imageUrl ? <img src={item.imageUrl} alt={`${item.name} coin image`} className="size-24 rounded-xl border border-[#e9e5f5] bg-white object-contain" /> : 'None (the app uses its built-in art)'}</AdminDetailField>
                 </dl>
             </AdminDetailSection>
 
@@ -56,7 +59,8 @@ export default function CoinPackageShow({ package: item }: { package: Package })
                     <AdminDetailField label="Enabled for future purchase">{item.isActive ? 'Yes' : 'No'}</AdminDetailField>
                     <AdminDetailField label="Available from">{date(item.availableFrom)}</AdminDetailField>
                     <AdminDetailField label="Available until">{date(item.availableUntil)}</AdminDetailField>
-                    <AdminDetailField label="Display order">{item.displayOrder}</AdminDetailField>
+                    <AdminDetailField label="Listing position">{item.displayOrder}</AdminDetailField>
+                    <AdminDetailField label="Plan type">{item.isFirstPurchaseOnly ? 'Welcome plan (first purchase only)' : 'Special plan'}</AdminDetailField>
                     <AdminDetailField label="Last updated">{dateTime(item.updatedAt)}</AdminDetailField>
                     <AdminDetailField label="Created">{dateTime(item.createdAt)}</AdminDetailField>
                 </dl>

@@ -14,6 +14,7 @@ use App\Services\Notifications\AutomaticNotificationDispatcher;
 use App\Services\Notifications\AutomaticNotificationKeys;
 use App\Services\Wallet\MemberWalletService;
 use App\Support\ClientPlatform;
+use App\Support\CoinPackageImage;
 use App\Support\PaymentSecurityLog;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\QueryException;
@@ -48,6 +49,77 @@ final class CoinPurchaseService
             ->where(fn (Builder $window) => $window->whereNull('available_until')->orWhereDate('available_until', '>=', $today))
             ->orderBy('display_order')
             ->orderBy('id');
+    }
+
+    /** Packages this member may see: first-purchase-only (Welcome plan) packages disappear after his first paid purchase. @return Builder<CoinPackage> */
+    public function availablePackagesFor(User $user): Builder
+    {
+        $query = $this->availablePackagesQuery();
+
+        return $this->hasCreditedPurchase($user) ? $query->where('is_first_purchase_only', false) : $query;
+    }
+
+    /** Whether money was ever captured for this member (paid, partially refunded or refunded purchases). */
+    public function hasCreditedPurchase(User $user, ?int $exceptPurchaseId = null): bool
+    {
+        return CoinPurchase::query()->where('user_id', $user->getKey())
+            ->whereIn('status', CoinPurchase::CREDITED_STATUSES)
+            ->when($exceptPurchaseId !== null, fn (Builder $q) => $q->whereKeyNot($exceptPurchaseId))
+            ->exists();
+    }
+
+    /**
+     * The one eligibility rule for a first-purchase-only (Welcome plan) package, run by every order-creation path inside its
+     * transaction after the package (shared) and member (exclusive) rows are locked: refused when the member has any captured
+     * purchase, or a fresh PROCESSING welcome order (payment in flight). Otherwise the member's other uncredited welcome
+     * orders (CREATED, FAILED) are closed so only one can ever be paid. Crediting an already captured payment is never
+     * refused (the money is taken); isWelcomeRepeat() keeps an authorized one from being captured.
+     *
+     * @throws ValidationException
+     */
+    private function assertFirstPurchaseEligible(User $user): void
+    {
+        $locked = User::query()->lockForUpdate()->find($user->getKey());
+        if ($locked === null || $this->hasCreditedPurchase($locked)) {
+            throw ValidationException::withMessages(['package_id' => __('errors.payments.first_purchase_only')]);
+        }
+
+        $welcomeOrders = fn (): Builder => CoinPurchase::query()->where('user_id', $locked->getKey())
+            ->whereIn('coin_package_id', CoinPackage::query()->where('is_first_purchase_only', true)->select('id'));
+
+        // A payment is in flight on a welcome order: wait for its outcome instead of opening a second one.
+        $expiryMinutes = max(1, (int) config('services.razorpay.order_expiry_minutes', 1440));
+        if ($welcomeOrders()->where('status', CoinPurchase::PROCESSING)->where('created_at', '>', now()->subMinutes($expiryMinutes))->exists()) {
+            throw ValidationException::withMessages(['package_id' => __('errors.payments.first_purchase_pending')]);
+        }
+
+        // Every other uncredited welcome order (dismissed checkout, failed attempt) is closed now: the member starts over
+        // with this new order. Same semantics as an admin package change: an authorized payment on a closed order is never
+        // captured (Razorpay refunds it), and an already captured one still credits (with a captured_after_expiry alert).
+        // Ids are read plainly, then locked by primary key (ascending) and re-checked.
+        $ids = $welcomeOrders()->whereIn('status', [CoinPurchase::CREATED, CoinPurchase::FAILED])->orderBy('id')->pluck('id');
+        if ($ids->isNotEmpty()) {
+            foreach (CoinPurchase::query()->whereKey($ids->all())->orderBy('id')->lockForUpdate()->get() as $order) {
+                if ($order->isCredited()) {
+                    // Credited between the snapshot read and the lock (a capture committed meanwhile): no longer a first purchase.
+                    throw ValidationException::withMessages(['package_id' => __('errors.payments.first_purchase_only')]);
+                }
+                if ($order->status === CoinPurchase::PROCESSING) {
+                    // A payment started between the read and the lock: same as above.
+                    throw ValidationException::withMessages(['package_id' => __('errors.payments.first_purchase_pending')]);
+                }
+                $this->expireLocked($order);
+            }
+        }
+    }
+
+    /** Whether this uncredited purchase is for a first-purchase-only package although the member already has another captured purchase. */
+    private function isWelcomeRepeat(CoinPurchase $purchase): bool
+    {
+        return $purchase->user_id !== null
+            && CoinPackage::query()->whereKey($purchase->coin_package_id)->where('is_first_purchase_only', true)->exists()
+            && CoinPurchase::query()->where('user_id', $purchase->user_id)->whereKeyNot($purchase->getKey())
+                ->whereIn('status', CoinPurchase::CREDITED_STATUSES)->exists();
     }
 
     /**
@@ -297,6 +369,14 @@ final class CoinPurchaseService
 
                 return ['payment' => [], 'credited' => null, 'expired' => true, 'newly_expired' => $newlyExpired];
             }
+            // A welcome order for a member who already has another captured purchase: never capture it (Razorpay refunds the
+            // authorization). Plain reads only, under the purchase lock already held: no new lock-order edge.
+            if ($this->isWelcomeRepeat($locked)) {
+                $newlyExpired = $locked->status !== CoinPurchase::EXPIRED;
+                $this->expireLocked($locked);
+
+                return ['payment' => [], 'credited' => null, 'expired' => true, 'newly_expired' => $newlyExpired];
+            }
 
             try {
                 $payment = $this->razorpay->capturePayment($paymentId, $locked->amount_minor, $locked->currency);
@@ -379,16 +459,16 @@ final class CoinPurchaseService
     }
 
     /** Admin review signal: money was received for an order that had already expired. Coins are still credited, nothing is refunded. Runs after commit; failures are only reported. */
-    private function flagCapturedAfterExpiry(int $userId, int $purchaseId): void
+    private function flagAlert(int $userId, int $purchaseId, string $rule, string $message): void
     {
         try {
             PaymentAlert::query()->create([
-                'user_id' => $userId, 'coin_purchase_id' => $purchaseId, 'rule' => 'captured_after_expiry', 'count' => 1,
+                'user_id' => $userId, 'coin_purchase_id' => $purchaseId, 'rule' => $rule, 'count' => 1,
                 'window_minutes' => max(1, (int) config('services.razorpay.order_expiry_minutes', 1440)),
                 'first_seen_at' => now(), 'last_seen_at' => now(),
             ]);
-            Log::warning('A payment was captured for an expired coin purchase.', ['purchase_id' => $purchaseId]);
-            PaymentSecurityLog::warning('A payment was captured for an expired coin purchase.', ['user_id' => $userId, 'purchase_id' => $purchaseId, 'rule' => 'captured_after_expiry']);
+            Log::warning($message, ['purchase_id' => $purchaseId]);
+            PaymentSecurityLog::warning($message, ['user_id' => $userId, 'purchase_id' => $purchaseId, 'rule' => $rule]);
         } catch (Throwable $exception) {
             report($exception);
         }
@@ -470,6 +550,12 @@ final class CoinPurchaseService
                 }
 
                 $afterExpiry = $locked->provider === 'razorpay' && $this->paidAfterExpiry($locked, $paymentCreatedAt);
+                // Money is already taken, so the credit stands; a repeat welcome payment is only flagged for review.
+                if ($this->isWelcomeRepeat($locked)) {
+                    $repeatUserId = (int) $locked->user_id;
+                    $repeatPurchaseId = (int) $locked->getKey();
+                    DB::afterCommit(fn () => $this->flagAlert($repeatUserId, $repeatPurchaseId, 'welcome_repeat', 'A welcome-plan payment was credited for a member who already had a paid purchase.'));
+                }
 
                 $entry = $this->wallets->credit(
                     $this->wallets->coinWallet($locked->user_id, lock: true),
@@ -494,7 +580,7 @@ final class CoinPurchaseService
                     // After commit and never fatal: an alert problem must not roll back or delay a credit.
                     $userId = (int) $locked->user_id;
                     $purchaseId = (int) $locked->getKey();
-                    DB::afterCommit(fn () => $this->flagCapturedAfterExpiry($userId, $purchaseId));
+                    DB::afterCommit(fn () => $this->flagAlert($userId, $purchaseId, 'captured_after_expiry', 'A payment was captured for an expired coin purchase.'));
                 }
 
                 // Android purchases must be reported to Google Play (dormant reporter); queue it with the credit.
@@ -754,6 +840,7 @@ final class CoinPurchaseService
             'price' => $this->formatPrice($package->price_minor),
             'currency' => strtoupper($package->currency_code),
             'label' => $package->promotional_label,
+            'image_url' => CoinPackageImage::url($package->image_path),
         ];
     }
 
@@ -777,10 +864,13 @@ final class CoinPurchaseService
 
         try {
             return DB::transaction(function () use ($user, $packageId, $idempotencyKey, $provider, $attributes, $requiredCurrency): CoinPurchase {
-                $package = $this->availablePackagesQuery()->whereKey($packageId)->first();
+                $package = $this->availablePackagesQuery()->whereKey($packageId)->sharedLock()->first();
                 if (! $package || $package->price_minor < 1 || ($package->coin_amount + $package->bonus_coins) < 1
                     || ($requiredCurrency !== null && strtoupper($package->currency_code) !== $requiredCurrency)) {
                     throw ValidationException::withMessages(['package_id' => __('errors.payments.package_unavailable')]);
+                }
+                if ($package->is_first_purchase_only) {
+                    $this->assertFirstPurchaseEligible($user);
                 }
 
                 return CoinPurchase::query()->create([
@@ -813,6 +903,16 @@ final class CoinPurchaseService
     {
         if ((int) $purchase->coin_package_id !== $packageId || $purchase->provider !== $provider) {
             throw ValidationException::withMessages(['idempotency_key' => __('errors.payments.idempotency_key_reused')]);
+        }
+        // A welcome order replayed after the member's first purchase was captured elsewhere must not open a second checkout.
+        if ($guard && ! $purchase->isCredited() && $purchase->user_id !== null
+            && CoinPackage::query()->whereKey($packageId)->where('is_first_purchase_only', true)->exists()
+            && CoinPurchase::query()->where('user_id', $purchase->user_id)->whereIn('status', CoinPurchase::CREDITED_STATUSES)->exists()) {
+            DB::transaction(function () use ($purchase): void {
+                $this->expireLocked(CoinPurchase::query()->lockForUpdate()->findOrFail($purchase->getKey()));
+            });
+
+            throw ValidationException::withMessages(['package_id' => __('errors.payments.first_purchase_only')]);
         }
         if ($guard && ! $purchase->isCredited()
             && ($this->isStale($purchase) || ! $this->availablePackagesQuery()->whereKey($packageId)->exists())) {

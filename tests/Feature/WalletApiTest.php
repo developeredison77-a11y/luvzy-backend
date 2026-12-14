@@ -121,7 +121,7 @@ final class WalletApiTest extends TestCase
             ->assertJsonPath('data.0.label', 'Popular')
             ->assertJsonPath('data.1.code', 'B')
             ->assertJsonPath('data.2.code', 'TODAY');
-        $this->assertSame(['id', 'code', 'name', 'coins', 'bonus_coins', 'total_coins', 'price_minor', 'price', 'currency', 'label'], array_keys($response->json('data.0')));
+        $this->assertSame(['id', 'code', 'name', 'coins', 'bonus_coins', 'total_coins', 'price_minor', 'price', 'currency', 'label', 'image_url'], array_keys($response->json('data.0')));
     }
 
     public function test_transactions_map_reference_types_describe_entries_and_paginate_for_the_coin_wallet_only(): void

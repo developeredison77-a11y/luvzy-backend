@@ -12,6 +12,7 @@ use App\Models\UserInteraction;
 use App\Services\Calls\MissedCallPresenceGuard;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Routing\Middleware\ThrottleRequests;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Tests\Feature\Concerns\CallFixtures;
 use Tests\TestCase;
@@ -44,14 +45,14 @@ final class MissedCallPresencePatchTest extends TestCase
         UserInteraction::query()->create(['user_id' => $blocker->id, 'target_user_id' => $girl->id, 'type' => 'block']);
         UserInteraction::query()->create(['user_id' => $girl->id, 'target_user_id' => $blockedByHer->id, 'type' => 'block']);
 
-        $calls = [];
-        for ($i = 0; $i < 3; $i++) {
-            $calls[] = $this->startVideoCall($caller, $girl, 'presence-patch-'.$i)['call']['id'];
-            CallSession::query()->whereKey($calls[$i])->update(['status' => CallSession::STATUS_MISSED, 'end_reason' => 'timeout', 'ended_at' => now()]);
-        }
+        $girl->forceFill(['missed_call_streak' => 2])->save();
+        $id = $this->startVideoCall($caller, $girl, 'presence-patch-0')['call']['id'];
+        CallSession::query()->whereKey($id)->update(['status' => CallSession::STATUS_MISSED, 'end_reason' => 'timeout', 'ended_at' => now()]);
         Event::fake([MemberPageUpdated::class, MemberPresencePatched::class]);
 
-        $this->assertTrue(app(MissedCallPresenceGuard::class)->afterMissed(CallSession::query()->findOrFail($calls[2])));
+        $call = CallSession::query()->findOrFail($id);
+        $this->assertTrue(DB::transaction(fn (): bool => app(MissedCallPresenceGuard::class)->recordMiss($call, true)));
+        app(MissedCallPresenceGuard::class)->afterAutoOffline($call);
 
         $this->assertSame('offline', $girl->fresh()->presence_status);
         $ids = Event::dispatched(MemberPresencePatched::class)->flatMap(fn (array $args): array => $args[0]->recipientIds)->all();

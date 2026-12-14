@@ -541,6 +541,21 @@ class AdminUserManagementTest extends TestCase
         $this->assertSame(0, $user->statusHistories()->count());
     }
 
+    public function test_admin_setting_a_girl_online_resets_her_missed_call_streak(): void
+    {
+        $this->loginAs('operations-admin');
+        $user = User::factory()->create(['presence_status' => 'offline', 'missed_call_streak' => 2]);
+        UserProfile::query()->create(['user_id' => $user->id, 'account_type' => 'girl']);
+
+        $this->patch('/admin/users/'.$user->id.'/presence', [
+            'presence' => 'online',
+            'reason' => 'Support requested a manual availability update.',
+        ])->assertRedirect();
+
+        $this->assertSame('online', $user->fresh()->presence_status);
+        $this->assertSame(0, (int) $user->fresh()->missed_call_streak);
+    }
+
     public function test_admin_can_set_manual_presence_with_reason_and_audit(): void
     {
         $admin = $this->loginAs('operations-admin');

@@ -13,7 +13,6 @@ use App\Models\CoinRevenueSettingRevision;
 use App\Services\Admin\AdminAuditService;
 use App\Services\Admin\CoinRevenueSettingsService;
 use App\Services\Admin\GiftReportService;
-use App\Services\Calls\GiftAmountPolicy;
 use App\Services\Calls\GiftDailyCapService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Carbon;
@@ -30,7 +29,7 @@ final class GiftController extends Controller
 
     private const HISTORY_LIMIT = 10;
 
-    public function index(AdminGiftIndexRequest $request, GiftReportService $report, GiftDailyCapService $caps, GiftAmountPolicy $amounts): Response
+    public function index(AdminGiftIndexRequest $request, GiftReportService $report, GiftDailyCapService $caps): Response
     {
         $filters = $request->filters();
         $admin = $request->user('admin');
@@ -48,13 +47,9 @@ final class GiftController extends Controller
             'filters' => $filters,
             'summary' => $report->summary($filters),
             'caps' => [
-                'min' => (int) config('call_gifts.min_coins'),
-                'manualMax' => $amounts->manualMax(),
-                'manualMaxCeiling' => GiftAmountPolicy::MANUAL_MAX_CEILING,
                 'perSender' => $current['sender'],
                 'perPair' => $current['pair'],
                 'defaults' => [
-                    'manualMax' => (int) config('call_gifts.manual_max_coins'),
                     'perSender' => (int) config('call_gifts.daily_cap_per_sender_coins'),
                     'perPair' => (int) config('call_gifts.daily_cap_per_pair_coins'),
                 ],
@@ -96,36 +91,30 @@ final class GiftController extends Controller
             $write = static function (array $cells) use ($output): void {
                 fputcsv($output, array_map(static fn (mixed $cell): string => self::csvSafe($cell), $cells), ',', '"', '\\', "\r\n");
             };
-            $write(['id', 'created_at', 'sender_id', 'sender_name', 'recipient_id', 'recipient_name', 'call_id', 'coins', 'host_paise', 'gross_paise', 'platform_paise', 'from_request', 'request_id']);
+            $write(['id', 'created_at', 'sender_id', 'sender_name', 'recipient_id', 'recipient_name', 'call_id', 'gift_name', 'coins', 'host_paise', 'gross_paise', 'platform_paise', 'from_request', 'request_id']);
             foreach ($rows as $row) {
                 $write([
                     $row['id'], $row['createdAt'], $row['sender']['id'], $row['sender']['name'], $row['recipient']['id'], $row['recipient']['name'],
-                    $row['callId'], $row['coins'], $row['hostPaise'], $row['grossPaise'], $row['platformPaise'], $row['fromRequest'] ? 'yes' : 'no', $row['requestId'],
+                    $row['callId'], $row['gift']['name'], $row['coins'], $row['hostPaise'], $row['grossPaise'], $row['platformPaise'], $row['fromRequest'] ? 'yes' : 'no', $row['requestId'],
                 ]);
             }
             fclose($output);
         }, 'luvzy-gifts-'.now()->toDateString().'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
-    public function updateSettings(UpdateGiftCapSettingsRequest $request, CoinRevenueSettingsService $settings, GiftDailyCapService $caps, GiftAmountPolicy $amounts, AdminAuditService $audit): RedirectResponse
+    public function updateSettings(UpdateGiftCapSettingsRequest $request, CoinRevenueSettingsService $settings, GiftDailyCapService $caps, AdminAuditService $audit): RedirectResponse
     {
         $data = $request->validated();
         $admin = $request->user('admin');
         $reason = trim((string) $data['reason']);
         $perSender = (int) $data['per_sender_coins'];
         $perPair = (int) $data['per_pair_coins'];
-        $manualMax = isset($data['manual_max_coins']) ? (int) $data['manual_max_coins'] : null;
 
-        DB::transaction(function () use ($settings, $caps, $amounts, $audit, $request, $admin, $reason, $perSender, $perPair, $manualMax): void {
+        DB::transaction(function () use ($settings, $caps, $audit, $request, $admin, $reason, $perSender, $perPair): void {
             $before = $caps->caps();
-            $manualBefore = $amounts->manualMax();
             $now = Carbon::now();
             $senderRevision = $settings->record(GiftDailyCapService::KEY_SENDER, GiftDailyCapService::CATEGORY, $perSender, 'integer', $now, true, $admin->id, $reason);
             $pairRevision = $settings->record(GiftDailyCapService::KEY_PAIR, GiftDailyCapService::CATEGORY, $perPair, 'integer', $now, true, $admin->id, $reason);
-            // Only a real change of the manual maximum gets a revision, so a caps-only save leaves its history alone.
-            $manualRevision = $manualMax !== null && $manualMax !== $manualBefore
-                ? $settings->record(GiftAmountPolicy::KEY_MANUAL_MAX, GiftDailyCapService::CATEGORY, $manualMax, 'integer', $now, true, $admin->id, $reason)
-                : null;
             $audit->record(
                 $request,
                 'gifts.caps_updated',
@@ -134,9 +123,8 @@ final class GiftController extends Controller
                 CoinRevenueSettingRevision::class,
                 null,
                 $reason,
-                ['per_sender_coins' => $before['sender'], 'per_pair_coins' => $before['pair']] + ($manualMax === null ? [] : ['manual_max_coins' => $manualBefore]),
-                ['per_sender_coins' => $perSender, 'per_pair_coins' => $perPair, 'effective_from' => $now->toIso8601String(), 'sender_revision_id' => $senderRevision->id, 'pair_revision_id' => $pairRevision->id]
-                    + ($manualMax === null ? [] : ['manual_max_coins' => $manualMax, 'manual_max_revision_id' => $manualRevision?->id]),
+                ['per_sender_coins' => $before['sender'], 'per_pair_coins' => $before['pair']],
+                ['per_sender_coins' => $perSender, 'per_pair_coins' => $perPair, 'effective_from' => $now->toIso8601String(), 'sender_revision_id' => $senderRevision->id, 'pair_revision_id' => $pairRevision->id],
             );
         });
 
@@ -152,7 +140,7 @@ final class GiftController extends Controller
     {
         return CoinRevenueSettingRevision::query()
             ->with('updatedBy:id,name')
-            ->whereIn('setting_key', [GiftDailyCapService::KEY_SENDER, GiftDailyCapService::KEY_PAIR, GiftAmountPolicy::KEY_MANUAL_MAX])
+            ->whereIn('setting_key', [GiftDailyCapService::KEY_SENDER, GiftDailyCapService::KEY_PAIR])
             ->orderByDesc('id')
             ->limit($limit)
             ->get()
@@ -160,7 +148,6 @@ final class GiftController extends Controller
                 'id' => $revision->id,
                 'key' => match ($revision->setting_key) {
                     GiftDailyCapService::KEY_SENDER => 'per_sender',
-                    GiftAmountPolicy::KEY_MANUAL_MAX => 'manual_max',
                     default => 'per_pair',
                 },
                 'value' => (int) $revision->setting_value,

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Support\GiftImage;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
@@ -14,7 +15,7 @@ final class CallGift extends Model
 
     protected $fillable = [
         'call_session_id', 'sender_user_id', 'recipient_user_id', 'call_gift_request_id', 'coins', 'host_paise',
-        'idempotency_key', 'debit_ledger_entry_id', 'earning_ledger_entry_id',
+        'idempotency_key', 'debit_ledger_entry_id', 'earning_ledger_entry_id', 'gift_id', 'gift_name', 'gift_image_path',
     ];
 
     protected function casts(): array
@@ -44,5 +45,16 @@ final class CallGift extends Model
     public function request(): BelongsTo
     {
         return $this->belongsTo(CallGiftRequest::class, 'call_gift_request_id');
+    }
+
+    /** The frozen gift name; rows from before the catalog show "Coins gift". */
+    public function displayName(): string
+    {
+        return $this->gift_name ?? 'Coins gift';
+    }
+
+    public function imageUrl(): ?string
+    {
+        return GiftImage::url($this->gift_image_path);
     }
 }

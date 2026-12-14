@@ -71,6 +71,7 @@ final class GiftReportService
             'sender' => ['id' => $gift->sender_user_id, 'name' => $gift->sender?->name],
             'recipient' => ['id' => $gift->recipient_user_id, 'name' => $gift->recipient?->name],
             'callId' => $gift->call_session_id,
+            'gift' => ['id' => $gift->gift_id, 'name' => $gift->displayName(), 'imageUrl' => $gift->imageUrl()],
             'coins' => $gift->coins,
             'hostPaise' => $gift->host_paise,
             'grossPaise' => $gross,

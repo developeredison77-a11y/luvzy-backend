@@ -23,6 +23,7 @@ Inspection on 2026-11-10 confirmed the configured database is MySQL 8.0.33, sche
 4. `stories` and `story_status_histories` store metadata and reasoned moderation history only. `story_reports` stores report metadata and reasoned status history. No content/media object location, reactions, views or report evidence is stored.
 5. Call/conversation metadata only with defined integration contracts; private message bodies are not an admin read model.
 6. Coin packages, purchase orders and payment transaction records with immutable snapshots; payment provider state must be independently verifiable.
+6a. Gift catalog (`gifts`: code, name, coin_price, image_path, is_active, display_order) and the gift snapshot on `call_gifts` / `call_gift_requests` (`gift_id` nullable FK restrictOnDelete, `gift_name`, `gift_image_path`; `coins` stays the charged amount). Legacy rows keep null snapshots.
 7. Wallets/ledger and earning accounts/entries with exact integer units, unique external references and idempotency constraints.
 8. Withdrawal requests and payout attempts with approval/execution distinction, state-transition audit and provider reference.
 9. Typed application settings and change history. Additive `notification_templates` holds only in-app title/message drafts and actor references; no audience, schedule, delivery, or campaign state is stored until consent and provider contracts are approved.

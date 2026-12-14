@@ -16,6 +16,7 @@ use App\Models\WithdrawalRequest;
 use App\Services\HostEarningsService;
 use App\Services\HostWithdrawalService;
 use App\Services\Wallet\CallEarningsReceivableService;
+use App\Support\GiftImage;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Carbon;
@@ -164,7 +165,7 @@ final class HostEarningsController extends Controller
         $giftIds = $entries->where('reference_type', HostEarningsService::GIFT_EARNING)
             ->map(static fn (WalletLedgerEntry $entry): ?int => preg_match('/:gift:(\d+):earning\z/', (string) $entry->idempotency_key, $matches) === 1 ? (int) $matches[1] : null)
             ->filter()->unique()->values()->all();
-        $gifts = DB::table('call_gifts')->where('recipient_user_id', $host->getKey())->whereIn('id', $giftIds)->get(['id', 'coins'])->keyBy('id');
+        $gifts = DB::table('call_gifts')->where('recipient_user_id', $host->getKey())->whereIn('id', $giftIds)->get(['id', 'coins', 'gift_name', 'gift_image_path'])->keyBy('id');
 
         $rows->getCollection()->transform(fn (WalletLedgerEntry $entry): array => $this->transactionResource($entry, $calls, $grants, $gifts));
 
@@ -301,6 +302,7 @@ final class HostEarningsController extends Controller
                 'type' => 'gift',
                 'interaction_reference' => 'call:'.$entry->reference_id.($giftId !== null ? ':gift:'.$giftId : ''),
                 'coins_consumed' => $gift ? (int) $gift->coins : null,
+                'gift' => $gift ? ['name' => $gift->gift_name ?? 'Coins gift', 'image_url' => GiftImage::url($gift->gift_image_path)] : null,
                 'commission_percentage' => $call?->commission_percentage,
                 'host_earnings' => $signed,
                 'status' => 'finalized',

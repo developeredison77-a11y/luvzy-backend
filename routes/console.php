@@ -18,6 +18,8 @@ Artisan::command('website-auth:prune-otp-challenges', function (): void {
 Schedule::command('website-auth:prune-otp-challenges')->dailyAt('03:20')->withoutOverlapping();
 Schedule::command('website:prune-expired-stories')->hourly()->withoutOverlapping();
 Schedule::command('calls:sweep')->everyMinute()->withoutOverlapping(5);
+// Cheap cache compare each minute; only a day change with bookings around broadcasts (Featured section rollover).
+Schedule::command('spotlight:announce-day')->everyMinute()->withoutOverlapping()->onOneServer();
 // Members' inbox keeps the last 15 days: every night, notifications older than that are deleted.
 Schedule::command('notifications:prune --days=15')->dailyAt('03:40')->withoutOverlapping();
 // A push row stuck queued/sending for over an hour will never be sent: record it as failed (stale).

@@ -72,51 +72,52 @@ final class CallException extends RuntimeException
         return new self(403, __('errors.calls.gift_request_only_host'));
     }
 
-    /**
-     * Amount outside the allowed range. `$maxSendable` below `$minCoins` means the caller cannot send at all.
-     * `$balance` is omitted from the body when null (a host's request never reveals the caller's balance).
-     */
-    public static function giftAmountInvalid(int $minCoins, int $maxSendable, ?int $balance = null): self
+    /** The gift is unknown or no longer active in the catalog. */
+    public static function giftUnknown(): self
     {
-        $message = $maxSendable < $minCoins
-            ? __('errors.calls.gift_not_enough_coins', ['min' => $minCoins, 'reserve' => (int) config('call_gifts.reserve_coins')])
-            : __('errors.calls.gift_amount_invalid', ['min' => $minCoins, 'max' => $maxSendable]);
-        $extra = ['errors' => ['coins' => [$message]], 'min_coins' => $minCoins, 'max_sendable' => max(0, $maxSendable)];
-        if ($balance !== null) {
-            $extra['balance'] = $balance;
-        }
+        $message = __('errors.calls.gift_unknown');
 
-        return new self(422, $message, $extra);
+        return new self(422, $message, ['code' => 'gift_unknown', 'errors' => ['gift_id' => [$message]]]);
     }
 
-    /** A typed gift or request amount is above the admin-set manual maximum (quick-pick packages are exempt). */
-    public static function giftAboveManualMax(int $manualMax, array $packages): self
+    /** The price the app showed differs from the catalog's current price; nothing was charged. @param array{id:int,name:string,image_url:?string,coin_price:int} $gift */
+    public static function giftPriceChanged(array $gift): self
     {
-        $message = __('errors.calls.gift_above_manual_max', ['max' => $manualMax]);
+        return new self(409, __('errors.calls.gift_price_changed'), ['code' => 'gift_price_changed', 'gift' => $gift]);
+    }
 
-        return new self(422, $message, ['errors' => ['coins' => [$message]], 'manual_max' => $manualMax, 'packages' => $packages]);
+    /** The caller cannot afford the gift while keeping the reserve. `$maxSendable` is the most he could spend now. */
+    public static function giftNotEnoughCoins(int $balance, int $reserve, int $maxSendable): self
+    {
+        $message = __('errors.calls.gift_not_enough_coins', ['reserve' => $reserve]);
+
+        return new self(422, $message, [
+            'code' => 'gift_not_enough_coins',
+            'errors' => ['gift_id' => [$message]],
+            'balance' => $balance,
+            'reserve_coins' => $reserve,
+            'max_sendable' => max(0, $maxSendable),
+        ]);
     }
 
     /**
      * A daily gift cap would be exceeded. `$limit` is `daily_cap` (all recipients) or `pair_cap` (this recipient);
-     * `$remaining` is what is left under that cap today; `max_sendable` is that amount, or 0 when it is below the
-     * minimum gift (nothing can be sent), matching the caller's payload.
+     * `$remaining` is what is left under that cap today and is also the `max_sendable`.
      */
-    public static function giftDailyCapReached(string $limit, int $capCoins, int $remaining, int $minCoins, CarbonInterface $resetsAt): self
+    public static function giftDailyCapReached(string $limit, int $capCoins, int $remaining, CarbonInterface $resetsAt): self
     {
         $remaining = max(0, $remaining);
-        $sendable = $remaining >= $minCoins ? $remaining : 0;
         $pair = $limit === 'pair_cap';
-        $key = 'errors.calls.'.($pair ? 'gift_pair_cap_reached' : 'gift_daily_cap_reached').($sendable === 0 ? '_none' : '');
+        $key = 'errors.calls.'.($pair ? 'gift_pair_cap_reached' : 'gift_daily_cap_reached').($remaining === 0 ? '_none' : '');
         $message = __($key, ['remaining' => $remaining]);
 
         return new self(422, $message, [
-            'errors' => ['coins' => [$message]],
+            'code' => 'gift_daily_cap_reached',
+            'errors' => ['gift_id' => [$message]],
             'limit' => $limit,
             'cap_coins' => $capCoins,
             'remaining_coins' => $remaining,
-            'min_coins' => $minCoins,
-            'max_sendable' => $sendable,
+            'max_sendable' => $remaining,
             'resets_at' => $resetsAt->toIso8601String(),
         ]);
     }

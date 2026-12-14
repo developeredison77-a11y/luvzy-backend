@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Api\Calls;
 
+use App\Http\Requests\Api\Calls\Concerns\GiftRequestRules;
 use Illuminate\Foundation\Http\FormRequest;
 
 final class SendCallGiftRequest extends FormRequest
 {
+    use GiftRequestRules;
+
     public function authorize(): bool
     {
         return $this->user() !== null;
@@ -15,19 +18,11 @@ final class SendCallGiftRequest extends FormRequest
 
     public function rules(): array
     {
-        return [
-            'coins' => ['required', 'integer', 'min:1', 'max:1000000', self::wholeNumber()],
+        return $this->legacyCoinsRule() + [
+            'gift_id' => ['required', 'integer', 'min:1', self::wholeNumber()],
             'idempotency_key' => ['required', 'string', 'min:16', 'max:64', 'regex:/^[A-Za-z0-9_-]+$/', 'not_regex:/^auto-/i'],
+            // The price the app showed; a mismatch is 409 gift_price_changed. The server never charges it.
+            'expected_coins' => ['sometimes', 'nullable', 'integer', 'min:1', 'max:100000', self::wholeNumber()],
         ];
-    }
-
-    /** Only a JSON integer: "50", 50.0 and 50.5 are refused, so a string or float never reaches the gift rules. */
-    private static function wholeNumber(): \Closure
-    {
-        return static function (string $attribute, mixed $value, \Closure $fail): void {
-            if (! is_int($value)) {
-                $fail(__('validation.integer', ['attribute' => $attribute]));
-            }
-        };
     }
 }

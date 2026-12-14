@@ -60,6 +60,9 @@ foreach ($routes as $r) {
             'description' => "Handled by `$short@$method`. ".(in_array($seg, ['devices', 'push'], true) ? 'Mobile only (no website twin).' : 'Website twin: `'.($seg === 'auth' ? '/api/v1/app/auth/'.substr($rel, 5) : '/api/v1/'.$rel).'`.'),
             'x-route-name' => $name,
         ];
+        if ($rel === 'wallet/packages') {
+            $op['description'] .= ' Each package has `image_url`: an absolute, public (no auth), versioned URL of the optional pack image, or null.';
+        }
         if ($throttles) {
             $op['x-rate-limit'] = $throttles;
         }

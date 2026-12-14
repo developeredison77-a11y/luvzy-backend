@@ -12,6 +12,7 @@ use App\Services\Calls\CallService;
 use App\Services\Calls\MissedCallPresenceGuard;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Routing\Middleware\ThrottleRequests;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Queue;
 use Tests\Feature\Concerns\CallFixtures;
 use Tests\TestCase;
@@ -91,7 +92,7 @@ final class MissedCallPresenceGuardEdgeTest extends TestCase
                 'status' => CallSession::STATUS_MISSED, 'end_reason' => 'timeout', 'ended_at' => now(),
                 'idempotency_key' => $this->key(), 'channel_name' => 'ch-'.$i.'-'.$this->keys,
             ]);
-            $this->assertFalse(app(MissedCallPresenceGuard::class)->afterMissed($call));
+            $this->assertFalse(DB::transaction(fn (): bool => app(MissedCallPresenceGuard::class)->recordMiss($call, true)));
         }
         $this->assertSame('online', $other->fresh()->presence_status);
         $this->assertSame(0, $this->notices($other));
@@ -122,23 +123,14 @@ final class MissedCallPresenceGuardEdgeTest extends TestCase
         $third = $this->ringOut($boy, $girl);
         $this->assertSame('offline', $girl->fresh()->presence_status);
 
-        // She is offline now, so a repeat run is a no-op.
-        $this->assertFalse(app(MissedCallPresenceGuard::class)->afterMissed($third));
+        // She is offline now, so a repeat count is a no-op.
+        $this->assertFalse(DB::transaction(fn (): bool => app(MissedCallPresenceGuard::class)->recordMiss($third, true)));
         $this->assertSame(1, $this->notices($girl));
 
         // Even if she was switched back online, the dedupe key keeps the notification single for this call.
         $girl->forceFill(['presence_status' => 'online'])->save();
-        app(MissedCallPresenceGuard::class)->afterMissed($third);
+        app(MissedCallPresenceGuard::class)->afterAutoOffline($third);
         $this->assertSame(1, $this->notices($girl));
-    }
-
-    public function test_the_guard_ignores_a_call_that_is_not_missed(): void
-    {
-        $boy = $this->boy(1000);
-        $girl = $this->girl();
-        $id = $this->actingAs($boy)->postJson('/api/v1/calls', ['type' => 'video', 'callee_id' => $girl->id, 'idempotency_key' => $this->key()])->json('data.call.id');
-        $this->assertFalse(app(MissedCallPresenceGuard::class)->afterMissed(CallSession::query()->findOrFail($id)));
-        $this->assertSame('online', $girl->fresh()->presence_status);
     }
 
     /** A ringing call whose ring already ran out, as several simultaneous callers would leave it for the sweeper. */
@@ -168,7 +160,7 @@ final class MissedCallPresenceGuardEdgeTest extends TestCase
         // A repeated sweep and a repeated guard run for the last call change nothing.
         app(CallService::class)->sweep();
         $last = CallSession::query()->where('callee_id', $girl->id)->orderByDesc('id')->firstOrFail();
-        $this->assertFalse(app(MissedCallPresenceGuard::class)->afterMissed($last));
+        $this->assertFalse(DB::transaction(fn (): bool => app(MissedCallPresenceGuard::class)->recordMiss($last, true)));
         $this->assertSame(1, $this->notices($girl));
         Queue::assertPushed(BroadcastMemberPresence::class, 1);
     }

@@ -48,7 +48,7 @@ function Card({ label, value, hint, alert = false }: { label: string; value: str
 }
 
 const ruleLabel: Record<string, string> = {
-    failed_orders_24h: 'Failed or cancelled orders', orders_1h: 'Orders created', credited_amount_24h: 'Credited amount (paise)', signature_failures_1h: 'Checkout signature failures', captured_after_expiry: 'Paid after the order expired',
+    failed_orders_24h: 'Failed or cancelled orders', orders_1h: 'Orders created', credited_amount_24h: 'Credited amount (paise)', signature_failures_1h: 'Checkout signature failures', captured_after_expiry: 'Paid after the order expired', welcome_repeat: 'Welcome plan paid after another purchase',
     recharge_frequency_24h: 'Recharges in 24 hours', spend_after_large_credit: 'Coins spent soon after a large credit', refunds_disputes_90d: 'Refunds and disputes (90 days)', admin_adjustment_volume: 'Admin adjustments in 24 hours', admin_adjustment_large: 'Large admin adjustment (coins)',
 };
 const restrictionLabel: Record<string, string> = { signature_failures: 'Checkout signature failures', failed_payments: 'Failed or cancelled payments', order_burst: 'Order burst' };

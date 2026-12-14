@@ -49,7 +49,7 @@ class AdminAccessSeeder extends Seeder
             'withdrawals.execute' => ['Record payout execution', 'finance'],
             'settings.update' => ['Update settings', 'settings'],
             'gifts.view' => ['View gift transactions', 'finance'],
-            'gifts.settings.manage' => ['Manage daily gift caps', 'finance'],
+            'gifts.settings.manage' => ['Manage gift catalog and daily caps', 'finance'],
             'support.manage' => ['Manage contact requests', 'support'],
             'notifications.templates.manage' => ['Manage notification templates and campaigns', 'notifications'],
             'notifications.automatic.manage' => ['Manage automatic notifications', 'notifications'],

@@ -111,18 +111,36 @@ final class AutomaticTriggerCallsTest extends TestCase
         $this->assertSame(CallSession::STATUS_RINGING, CallSession::query()->findOrFail($id)->status);
     }
 
-    public function test_misses_whose_incoming_push_the_policy_denied_never_set_her_offline(): void
+    public function test_policy_denied_misses_count_only_when_she_was_active_during_the_ring(): void
     {
         NotificationAutomaticSetting::current()->forceFill(['master_enabled' => false])->save();
+        // No sign of her app being open (no recent activity): the denied ring was never offered to her.
+        $this->girl->forceFill(['last_seen_at' => now()->subDay()])->save();
 
         foreach (['call-key-000101', 'call-key-000102', 'call-key-000103'] as $key) {
             $id = (int) $this->startVideoCall($this->boy, $this->girl, $key)['call']['id'];
             $this->travel(46)->seconds();
-            $this->actingAs($this->girl)->postJson("/api/v1/calls/{$id}/accept")->assertConflict();
+            // The caller's poll applies the timeout (her own request would record activity).
+            $this->actingAs($this->boy)->getJson("/api/v1/calls/{$id}")->assertOk();
         }
 
         $this->assertSame('online', $this->girl->fresh()->presence_status);
         $this->assertSame(3, NotificationDelivery::query()->where('template_key', 'incoming_call')->where('skip_reason', 'master_off')->count());
+    }
+
+    public function test_policy_denied_misses_still_set_an_active_girl_offline(): void
+    {
+        NotificationAutomaticSetting::current()->forceFill(['master_enabled' => false])->save();
+
+        foreach (['call-key-000111', 'call-key-000112', 'call-key-000113'] as $key) {
+            $this->girl->forceFill(['last_seen_at' => now()])->save();
+            $id = (int) $this->startVideoCall($this->boy, $this->girl, $key)['call']['id'];
+            $this->travel(46)->seconds();
+            // The caller's poll applies the timeout: her own late accept or read never counts as a miss.
+            $this->actingAs($this->boy)->getJson("/api/v1/calls/{$id}")->assertOk();
+        }
+
+        $this->assertSame('offline', $this->girl->fresh()->presence_status);
     }
 
     public function test_a_miss_after_the_girl_blocked_the_boy_writes_no_missed_call_notification(): void
