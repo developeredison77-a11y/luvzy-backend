@@ -91,6 +91,8 @@ final class NotificationTemplateSeederTest extends TestCase
     public function test_notification_migrations_are_reversible_and_remove_only_what_they_added(): void
     {
         $paths = [
+            // Newer index over user_notifications.template_key: rolled back first, as migrate:rollback would.
+            'database/migrations/2026_12_16_100003_index_user_notifications_by_template_and_time.php',
             'database/migrations/2026_12_12_000004_add_notification_admin_permissions.php',
             'database/migrations/2026_12_12_000003_create_notification_deliveries.php',
             'database/migrations/2026_12_12_000002_create_automatic_notification_tables.php',
