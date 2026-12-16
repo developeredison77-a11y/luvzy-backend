@@ -72,6 +72,24 @@ final class AutomaticNotificationPolicy
     }
 
     /**
+     * The member-independent part of decide() for a bulk send (master switch, template, global and template audience flags
+     * for `boy` or `girl`). Per-member rules (own switch, per-user override) are applied by the bulk query itself.
+     */
+    public function decideBulk(string $key, string $accountType): PolicyDecision
+    {
+        $settings = $this->settings();
+        if (! $settings['master']) {
+            return PolicyDecision::deny(PolicyDecision::MASTER_OFF);
+        }
+        $template = $this->template($key);
+        if (! $template['enabled']) {
+            return PolicyDecision::deny(PolicyDecision::TYPE_OFF);
+        }
+
+        return $this->audienceAllows($accountType, $settings, $template) ? PolicyDecision::allow() : PolicyDecision::deny(PolicyDecision::AUDIENCE_OFF);
+    }
+
+    /**
      * Effective setting of every automatic type for one member (admin user view).
      *
      * @return array<string, array{allowed: bool, reason: ?string, override: ?bool}>

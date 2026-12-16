@@ -8,6 +8,7 @@ use App\Events\MemberPageUpdated;
 use App\Models\AdminUser;
 use App\Models\User;
 use App\Services\Notifications\MemberNotificationService;
+use App\Support\MemberPhotoVariants;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -60,6 +61,7 @@ final class ProfileImageReviewService
             $this->deleteOwnedImage($oldImagePath, (int) $user->getKey());
         } elseif ($decision === 'rejected' && $pendingImagePath !== null) {
             Storage::disk('local')->delete($pendingImagePath);
+            MemberPhotoVariants::delete($pendingImagePath);
         }
 
         event(new MemberPageUpdated((int) $updated->getKey(), ['profile', 'account']));
@@ -92,6 +94,7 @@ final class ProfileImageReviewService
     {
         if (str_starts_with($path, 'user-profile-images/'.$userId.'/')) {
             Storage::disk('local')->delete($path);
+            MemberPhotoVariants::delete($path);
         }
     }
 }

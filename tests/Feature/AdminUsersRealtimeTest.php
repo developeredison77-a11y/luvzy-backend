@@ -31,6 +31,7 @@ use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
 use Symfony\Component\HttpFoundation\Response;
+use Tests\Concerns\CompletesWithdrawals;
 use Tests\Feature\Concerns\CallFixtures;
 use Tests\TestCase;
 
@@ -38,6 +39,7 @@ use Tests\TestCase;
 final class AdminUsersRealtimeTest extends TestCase
 {
     use CallFixtures;
+    use CompletesWithdrawals;
     use RefreshDatabase;
 
     private const ADMIN_PASSWORD = 'correct-horse-battery-staple';
@@ -226,6 +228,7 @@ final class AdminUsersRealtimeTest extends TestCase
     {
         $girl = $this->girl();
         $premium = HostCallPlan::query()->where('slug', 'premium')->firstOrFail();
+        $this->withdrawal($girl, 5_000_000);
         $this->login($this->superAdmin());
         Event::fake([AdminUsersUpdated::class]);
 

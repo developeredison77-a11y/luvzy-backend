@@ -1,3 +1,4 @@
+import '../../echo';
 import { useConnectionStatus, useEcho } from '@laravel/echo-react';
 import { useEffect, useRef } from 'react';
 

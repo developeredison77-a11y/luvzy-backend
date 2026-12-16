@@ -1,3 +1,4 @@
+import '../../echo';
 import { useConnectionStatus, useEcho } from '@laravel/echo-react';
 import { useCallback, useEffect, useRef } from 'react';
 import type { UserUpdateEvent } from './userUpdates';

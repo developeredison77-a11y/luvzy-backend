@@ -13,6 +13,7 @@ use App\Services\Auth\MemberAccountLock;
 use App\Services\Calls\CalleeReachability;
 use App\Services\Calls\CallService;
 use App\Services\Legal\HostTermsService;
+use App\Services\Presence\SessionEndPresence;
 use App\Support\MemberPhoto;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -78,6 +79,10 @@ final class CustomerAuthController extends Controller
             }
         } catch (\Throwable $exception) {
             report($exception);
+        }
+
+        if ($member instanceof User) {
+            app(SessionEndPresence::class)->afterSessionEnded($member);
         }
 
         return response()->json(['message' => __('auth.api.signed_out')]);

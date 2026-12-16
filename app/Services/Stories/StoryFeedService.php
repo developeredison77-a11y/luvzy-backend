@@ -111,7 +111,7 @@ final class StoryFeedService
             // When the story was rejected (latest "rejected" history row), so payload() needs no query per story.
             ->addSelect(['rejected_at' => DB::table('story_status_histories')->selectRaw('MAX(created_at)')
                 ->whereColumn('story_status_histories.story_id', 'stories.id')->where('to_status', 'rejected')])
-            ->with(['user.profile', 'reactions' => fn ($query) => $query->where('user_id', $viewer->id)])
+            ->with(['user.profile', 'user.hostCallPlan', 'reactions' => fn ($query) => $query->where('user_id', $viewer->id)])
             ->withCount(['reactions', 'views', 'comments' => fn ($comments) => $this->excludeBlockedAuthors($comments, $viewer)])
             ->withExists(['views as viewed' => fn ($view) => $view->where('user_id', $viewer->id)])
             ->latest('id')->limit(30)->get()->all();

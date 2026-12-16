@@ -14,6 +14,7 @@ use App\Models\WalletLedgerEntry;
 use App\Services\Spotlight\SpotlightBookingService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
@@ -108,6 +109,51 @@ final class SpotlightFeaturedGirlsTest extends TestCase
         Carbon::setTestNow();
     }
 
+    public function test_the_calendar_lists_boys_slots_only_and_blocks_and_releases_are_boys_only(): void
+    {
+        $admin = $this->admin(['spotlight.view', 'spotlight.calendar.manage', 'spotlight.analytics.view']);
+        $girl = $this->member('girl');
+        $boyDate = now('UTC')->addDays(8)->toDateString();
+        $girlDate = now('UTC')->addDays(9)->toDateString();
+        $this->actingAsAdmin($admin)->post('/admin/spotlight/featured-girls', ['user_id' => $girl->id, 'dates' => [$girlDate], 'reason' => 'Chosen by the LUVZY team.'])->assertRedirect();
+
+        // Blocking: boy works, girl is refused; releasing a girl slot is not a route any more.
+        $this->actingAsAdmin($admin)->post('/admin/spotlight/calendar/blocks', ['date' => $boyDate, 'gender' => 'boy', 'reason' => 'Holiday'])->assertRedirect();
+        $this->actingAsAdmin($admin)->from('/admin/spotlight')->post('/admin/spotlight/calendar/blocks', ['date' => $boyDate, 'gender' => 'girl', 'reason' => 'Holiday'])->assertSessionHasErrors('gender');
+        $this->assertDatabaseMissing('spotlight_slots', ['spotlight_date' => $boyDate, 'gender_category' => 'girl']);
+        $this->actingAsAdmin($admin)->delete("/admin/spotlight/calendar/blocks/{$boyDate}/girl")->assertNotFound();
+
+        $this->actingAsAdmin($admin)->get('/admin/spotlight?tab=calendar')->assertOk()->assertInertia(fn ($page) => $page
+            ->component('Admin/Spotlight/Index')
+            ->where('slots', fn ($slots): bool => collect($slots)->pluck('gender')->unique()->values()->all() === ['boy'])
+            ->where('slots', fn ($slots): bool => collect($slots)->firstWhere('date', $boyDate)['status'] === 'blocked')
+            ->where('slots', fn ($slots): bool => collect($slots)->firstWhere('date', $girlDate)['status'] === 'available')
+            ->where('upcomingAvailableDates', fn ($dates): bool => collect($dates)->isNotEmpty() && collect($dates)->pluck('gender')->unique()->values()->all() === ['boy']));
+
+        $this->actingAsAdmin($admin)->delete("/admin/spotlight/calendar/blocks/{$boyDate}/boy")->assertRedirect();
+        $this->assertDatabaseHas('spotlight_slots', ['spotlight_date' => $boyDate, 'gender_category' => 'boy', 'status' => 'available']);
+
+        // The featured-girls tool keeps its own reservation and the booking still lists.
+        $this->assertDatabaseHas('spotlight_slots', ['spotlight_date' => $girlDate, 'gender_category' => 'girl', 'status' => 'reserved']);
+        $this->actingAsAdmin($admin)->get('/admin/spotlight?tab=bookings')->assertOk()->assertInertia(fn ($page) => $page->has('bookings.data', 1)->where('bookings.data.0.gender', 'girl'));
+    }
+
+    public function test_an_old_girls_block_no_longer_stops_featuring_her_and_history_is_kept(): void
+    {
+        $admin = $this->admin(['spotlight.view', 'spotlight.calendar.manage']);
+        $girl = $this->member('girl');
+        $date = now('UTC')->addDays(7)->toDateString();
+        DB::table('spotlight_slots')->insert(['spotlight_date' => $date, 'gender_category' => 'girl', 'status' => 'blocked', 'block_reason' => 'Old holiday block', 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('spotlight_admin_events')->insert(['admin_user_id' => $admin->id, 'event_type' => 'date_blocked', 'reason' => 'Old holiday block', 'details' => json_encode(['date' => $date, 'gender' => 'girl']), 'created_at' => now()]);
+
+        $this->actingAsAdmin($admin)->from('/admin/spotlight')->post('/admin/spotlight/featured-girls', ['user_id' => $girl->id, 'dates' => [$date], 'reason' => 'Chosen by the LUVZY team.'])
+            ->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('spotlight_slots', ['spotlight_date' => $date, 'gender_category' => 'girl', 'status' => 'reserved', 'block_reason' => null]);
+        $this->assertDatabaseHas('spotlight_admin_events', ['event_type' => 'date_blocked', 'reason' => 'Old holiday block']);
+        $this->assertDatabaseCount('spotlight_bookings', 1);
+    }
+
     public function test_validation_rejects_ineligible_members_and_unavailable_dates(): void
     {
         $admin = $this->admin(['spotlight.view', 'spotlight.calendar.manage']);
@@ -132,10 +178,6 @@ final class SpotlightFeaturedGirlsTest extends TestCase
         $post(['dates' => [now('UTC')->subDay()->toDateString()]])->assertSessionHasErrors('dates');
         $post(['dates' => [now('UTC')->addDays(500)->toDateString()]])->assertSessionHasErrors('dates');
         $post(['reason' => ''])->assertSessionHasErrors('reason');
-
-        $blocked = now('UTC')->addDays(6)->toDateString();
-        $this->actingAsAdmin($admin)->post('/admin/spotlight/calendar/blocks', ['date' => $blocked, 'gender' => 'girl', 'reason' => 'Holiday block'])->assertRedirect();
-        $post(['dates' => [$blocked]])->assertSessionHasErrors('dates');
 
         $post()->assertSessionHasNoErrors();
         $other = $this->member('girl');

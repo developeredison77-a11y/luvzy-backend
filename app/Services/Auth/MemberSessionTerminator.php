@@ -7,6 +7,7 @@ namespace App\Services\Auth;
 use App\Events\MemberSessionEnded;
 use App\Models\User;
 use App\Services\Calls\CallService;
+use App\Services\Presence\SessionEndPresence;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -20,14 +21,20 @@ final class MemberSessionTerminator
      * Admin sessions share the `sessions` table and store the admin's id in `user_id`, so a row is deleted only
      * when its payload holds the web guard's login key for this member, never for the admin guard.
      */
-    public function revoke(User $user): void
+    public function revoke(User $user, bool $announceToAudience = true): void
     {
         $user->tokens()->delete();
 
-        if (config('session.driver') !== 'database') {
-            return;
+        if (config('session.driver') === 'database') {
+            $this->deleteWebSessions($user);
         }
 
+        // Every credential is gone: a girl who was online is no longer reachable, so she is shown offline.
+        app(SessionEndPresence::class)->markOffline($user, $announceToAudience);
+    }
+
+    private function deleteWebSessions(User $user): void
+    {
         $table = (string) config('session.table', 'sessions');
         $key = Auth::guard('web')->getName();
         $memberId = (int) $user->getKey();

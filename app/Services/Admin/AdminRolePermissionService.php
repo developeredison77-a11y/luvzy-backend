@@ -45,5 +45,8 @@ final class AdminRolePermissionService
                 ['permissions' => $after],
             );
         });
+
+        // The actor (a Super Admin) may hold the edited role, and its instance lives for the whole request.
+        $actor->forgetPermissionCache();
     }
 }

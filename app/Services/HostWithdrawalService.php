@@ -18,7 +18,6 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -223,9 +222,7 @@ final class HostWithdrawalService
 
     private function minimumAmountPaise(): ?int
     {
-        if (! Schema::hasTable('coin_revenue_setting_revisions')) {
-            return null;
-        }
+
         $value = app(CoinRevenueSettingsService::class)->currentValue('finance.minimum_settlement_minor');
 
         return is_numeric($value) && (int) $value > 0 ? (int) $value : null;

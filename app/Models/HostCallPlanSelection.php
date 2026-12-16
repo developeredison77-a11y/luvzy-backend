@@ -14,7 +14,7 @@ final class HostCallPlanSelection extends Model
     protected $fillable = [
         'host_user_id', 'host_call_plan_id', 'plan_name', 'plan_slug', 'chat_message_limit',
         'chat_coins_per_package', 'audio_coins_per_minute', 'video_coins_per_minute',
-        'commission_percentage', 'selected_at',
+        'commission_percentage', 'selected_at', 'source',
     ];
 
     protected function casts(): array

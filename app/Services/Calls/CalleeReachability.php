@@ -44,11 +44,7 @@ final class CalleeReachability
     public function hasLiveSession(User $user): bool
     {
         $now = now();
-        $hasToken = $this->liveToken(
-            DB::table('personal_access_tokens as live_tokens')->where('live_tokens.tokenable_id', $user->getKey()),
-            'live_tokens',
-            $now,
-        )->exists();
+        $hasToken = $this->hasLiveToken($user);
         if ($hasToken || config('session.driver') !== 'database') {
             return true;
         }
@@ -56,6 +52,35 @@ final class CalleeReachability
         $fresh = $now->copy()->subMinutes(max(1, (int) config('agora.callee_fresh_window_minutes', 15)));
 
         return in_array((int) $user->getKey(), app(LiveMemberSessions::class)->ids($fresh->getTimestamp()), true);
+    }
+
+    /** Whether she still holds an API token that authenticates (see {@see self::liveToken()}). */
+    public function hasLiveToken(User $user): bool
+    {
+        return $this->liveToken(
+            DB::table('personal_access_tokens as live_tokens')->where('live_tokens.tokenable_id', $user->getKey()),
+            'live_tokens',
+            now(),
+        )->exists();
+    }
+
+    /**
+     * Which of these members hold a live API token: one query for the whole list.
+     *
+     * @param  list<int>  $userIds
+     * @return list<int>
+     */
+    public function liveTokenHolderIds(array $userIds): array
+    {
+        if ($userIds === []) {
+            return [];
+        }
+
+        return $this->liveToken(
+            DB::table('personal_access_tokens as live_tokens')->whereIn('live_tokens.tokenable_id', $userIds),
+            'live_tokens',
+            now(),
+        )->distinct()->pluck('live_tokens.tokenable_id')->map(fn ($id): int => (int) $id)->all();
     }
 
     /** Fresh database answer for one member (never cached: presence changes in seconds). */

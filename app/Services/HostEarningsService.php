@@ -37,11 +37,20 @@ final class HostEarningsService
         return $host;
     }
 
+    /** @var array<int|string, WalletAccount|null> Wallet per host, read once per service instance (one request). */
+    private array $earningsWallets = [];
+
+    /** Read-only paths only: a caller that changes the balance must read the wallet itself (locked) or use a fresh instance. */
     public function earningsWallet(User $host): ?WalletAccount
     {
-        return WalletAccount::query()->where('user_id', $host->getKey())
-            ->where('asset_type', 'earnings')->where('unit_code', 'INR_PAISE')
-            ->where('is_active', true)->first();
+        $key = $host->getKey();
+        if (! array_key_exists($key, $this->earningsWallets)) {
+            $this->earningsWallets[$key] = WalletAccount::query()->where('user_id', $key)
+                ->where('asset_type', 'earnings')->where('unit_code', 'INR_PAISE')
+                ->where('is_active', true)->first();
+        }
+
+        return $this->earningsWallets[$key];
     }
 
     public function balanceRupees(?int $paise): ?string

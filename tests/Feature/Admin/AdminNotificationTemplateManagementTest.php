@@ -145,6 +145,8 @@ final class AdminNotificationTemplateManagementTest extends TestCase
     {
         $admin = $this->loginAs('finance-manager');
         $admin->roles()->firstOrFail()->permissions()->attach(AdminPermission::query()->where('slug', 'notifications.templates.manage')->value('id'));
+        // The test app keeps the login request's guard user (and its permission memo) alive; a real request resolves a fresh one.
+        auth('admin')->user()?->forgetPermissionCache();
         AdminAuditLog::query()->create(['admin_user_id' => $admin->id, 'action' => 'notification_templates.created', 'result' => 'succeeded']);
         AdminAuditLog::query()->create(['admin_user_id' => $admin->id, 'action' => 'wallets.adjusted', 'result' => 'succeeded']);
         AdminAuditLog::query()->create(['admin_user_id' => $admin->id, 'action' => 'users.status_changed', 'result' => 'succeeded']);
@@ -328,7 +330,7 @@ final class AdminNotificationTemplateManagementTest extends TestCase
             ->component('Admin/Notifications/Templates/Index')
             ->where('templates.total', 35)
             ->where('templates.data', fn ($rows): bool => collect($rows)->every(fn ($row): bool => $row['kind'] === 'campaign'))
-            ->has('automaticTemplates', 6)
+            ->has('automaticTemplates', 8)
             ->where('automaticTemplates.0.key', 'new_message')
             ->where('campaignTemplates', fn ($rows): bool => collect($rows)->every(fn ($row): bool => $row['kind'] === 'campaign' && $row['enabled']))
             ->has('options.deepLinks')
@@ -345,7 +347,7 @@ final class AdminNotificationTemplateManagementTest extends TestCase
             }));
 
         $this->get('/admin/notification-templates?kind=automatic')->assertOk()->assertInertia(fn ($page) => $page
-            ->where('templates.total', 6)
+            ->where('templates.total', 8)
             ->where('templates.data', fn ($rows): bool => collect($rows)->every(fn ($row): bool => $row['kind'] === 'automatic' && $row['deletable'] === false)));
         $this->get('/admin/notification-templates?category=coins&purpose=promotional&enabled=1&per_page=100')->assertOk()->assertInertia(fn ($page) => $page
             ->where('templates.data', fn ($rows): bool => count($rows) > 0 && collect($rows)->every(fn ($row): bool => $row['category'] === 'coins' && $row['purpose'] === 'promotional')));

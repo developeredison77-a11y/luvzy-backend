@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Admin;
 
+use App\Events\MemberPresenceChanged;
 use App\Models\AdminRole;
 use App\Models\AdminUser;
 use App\Models\User;
@@ -12,7 +13,9 @@ use App\Services\Wallet\MemberWalletService;
 use Database\Seeders\AdminAccessSeeder;
 use Database\Seeders\HostCallPlanSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Hash;
 use Tests\TestCase;
 
@@ -69,7 +72,7 @@ final class AdminUserDetailsTest extends TestCase
             ->where('details.activity.interestsSent', 1)
             ->where('details.activity.blockedByThem', 1)
             ->where('details.wallet.coins.balance', 0)
-            ->where('details.payments.count', 0)
+            ->where('details.payments', null)
             ->where('details.withdrawals.payoutAccount.last4', '6789')
             ->where('details.calls.count', 1)
             ->where('details.calls.earningsPaise', 1680)
@@ -79,7 +82,7 @@ final class AdminUserDetailsTest extends TestCase
             ->where('details.reports.against', 1)
             ->where('details.reports.openAgainst', 1)
             ->where('details.stories.count', 0)
-            ->where('details.spotlight.count', 0));
+            ->where('details.spotlight', null));
 
         // Message text and full bank account numbers never reach the page.
         $this->assertStringNotContainsString('SECRET-MESSAGE-TEXT', $response->getContent());
@@ -146,6 +149,83 @@ final class AdminUserDetailsTest extends TestCase
             ->where('can.managePresence', false)
             ->where('can.manageVerification', false));
         $this->patch('/admin/users/'.$this->girl->id.'/verification', ['is_verified' => false, 'reason' => 'Not allowed for this role.'])->assertForbidden();
+    }
+
+    public function test_a_boy_gets_purchases_and_spotlight_but_never_withdrawals(): void
+    {
+        $this->loginAs('super-admin');
+        DB::table('withdrawal_requests')->insert(['user_id' => $this->boy->id, 'request_reference' => 'WD-BOY-SECRET', 'amount_minor' => 500, 'currency' => 'INR', 'status' => 'pending', 'requested_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
+
+        $response = $this->get('/admin/users/'.$this->boy->id)->assertOk();
+        $response->assertInertia(fn ($page) => $page
+            ->where('details.payments.count', 0)
+            ->where('details.spotlight.count', 0)
+            ->where('details.withdrawals', null));
+        $this->assertStringNotContainsString('WD-BOY-SECRET', $response->getContent());
+    }
+
+    public function test_a_girl_gets_no_purchase_or_spotlight_data_even_when_rows_exist(): void
+    {
+        $this->loginAs('super-admin');
+        DB::table('spotlight_bookings')->insert([
+            'reference' => 'SP-GIRL-SECRET', 'user_id' => $this->girl->id, 'user_name_snapshot' => 'Asha', 'gender_category' => 'girl', 'day_count' => 1,
+            'package_code' => 'complimentary', 'pricing_snapshot' => '{}', 'debit_ledger_key' => 'sp-girl-debit-1', 'coins_charged' => 0, 'status' => 'confirmed', 'payment_status' => 'complimentary', 'idempotency_key' => 'sp-girl-1', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        $response = $this->get('/admin/users/'.$this->girl->id)->assertOk();
+        $response->assertInertia(fn ($page) => $page->where('details.payments', null)->where('details.spotlight', null)->has('details.withdrawals'));
+        $this->assertStringNotContainsString('SP-GIRL-SECRET', $response->getContent());
+    }
+
+    public function test_presence_display_data_and_history_load_in_one_query_with_the_admin_name(): void
+    {
+        $admin = $this->loginAs('super-admin');
+        Carbon::setTestNow('2026-12-16 12:00:00');
+        $this->girl->forceFill(['presence_status' => 'online', 'last_seen_at' => now()->subMinutes(40)])->save();
+        $rows = [];
+        foreach (range(1, 22) as $i) {
+            $rows[] = ['user_id' => $this->girl->id, 'from_status' => 'offline', 'to_status' => 'online', 'source' => $i === 22 ? 'admin' : 'member', 'admin_user_id' => $i === 22 ? $admin->id : null, 'created_at' => now()->subMinutes(100 - $i)];
+        }
+        DB::table('member_presence_changes')->insert($rows);
+
+        $queries = 0;
+        DB::listen(function ($query) use (&$queries): void {
+            if (str_contains($query->sql, 'member_presence_changes')) {
+                $queries++;
+            }
+        });
+        $this->get('/admin/users/'.$this->girl->id)->assertOk()->assertInertia(fn ($page) => $page
+            ->where('details.account.presenceStatus', 'online')
+            ->where('details.account.lastSeenAt', fn ($value) => Carbon::parse($value)->equalTo(now()->subMinutes(40)))
+            ->where('details.account.presenceStale', true)
+            ->has('details.account.presenceHistory', 20)
+            ->where('details.account.presenceHistory.0.source', 'admin')
+            ->where('details.account.presenceHistory.0.admin', 'Details Admin')
+            ->where('details.account.presenceHistory.0.from', 'offline')
+            ->where('details.account.presenceHistory.0.to', 'online')
+            ->where('details.account.presenceHistory.1.admin', null));
+        $this->assertSame(1, $queries);
+
+        // Seen a minute ago: not stale. A boy is never flagged.
+        $this->girl->forceFill(['last_seen_at' => now()->subMinute()])->save();
+        $this->get('/admin/users/'.$this->girl->id)->assertInertia(fn ($page) => $page->where('details.account.presenceStale', false));
+        $this->boy->forceFill(['last_seen_at' => now()->subDay()])->save();
+        $this->get('/admin/users/'.$this->boy->id)->assertInertia(fn ($page) => $page->where('details.account.presenceStale', false));
+        Carbon::setTestNow();
+    }
+
+    public function test_an_admin_presence_change_is_recorded_with_the_admin_and_dispatches_the_event(): void
+    {
+        $admin = $this->loginAs('operations-admin');
+        Event::fake([MemberPresenceChanged::class]);
+
+        $this->from('/admin/users/'.$this->girl->id)
+            ->patch('/admin/users/'.$this->girl->id.'/presence', ['presence' => 'offline', 'reason' => 'Member asked to be hidden for now.'])
+            ->assertRedirect();
+
+        $this->assertDatabaseHas('member_presence_changes', ['user_id' => $this->girl->id, 'from_status' => 'online', 'to_status' => 'offline', 'source' => 'admin', 'admin_user_id' => $admin->id]);
+        $this->assertDatabaseHas('admin_audit_logs', ['action' => 'users.presence_changed']);
+        Event::assertDispatched(MemberPresenceChanged::class, fn (MemberPresenceChanged $event): bool => $event->userId === $this->girl->id && $event->from === 'online' && $event->to === 'offline' && $event->source === 'admin');
     }
 
     /** @param array<string, mixed> $extra */

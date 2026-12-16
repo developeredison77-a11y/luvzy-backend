@@ -17,11 +17,13 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Hash;
 use Laravel\Sanctum\Sanctum;
+use Tests\Concerns\CompletesWithdrawals;
 use Tests\TestCase;
 
 /** Admin tools on a host's plan (from a contact request): move her to another plan, or lift her plan-change wait. */
 final class AdminHostPlanToolsTest extends TestCase
 {
+    use CompletesWithdrawals;
     use RefreshDatabase;
 
     private const PASSWORD = 'correct-horse-battery-staple';
@@ -330,6 +332,9 @@ final class AdminHostPlanToolsTest extends TestCase
             'host_call_plan_id' => $this->plan('friendly')->id,
             'host_plan_selected_at' => $selected,
         ]);
+
+        // Enough withdrawn to unlock every plan: these tests are about changes, not eligibility.
+        $this->withdrawal($girl, 5_000_000);
 
         return $girl->refresh();
     }

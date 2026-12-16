@@ -31,6 +31,19 @@ final class NotificationPushPayload
 
     public const CHANNEL_OFFERS = 'luvzy_offers';
 
+    public const CHANNEL_HOSTS_ONLINE = 'luvzy_hosts_online';
+
+    /** `display` value that makes the app post the notification to the system bar even while it is in the foreground. */
+    public const DISPLAY_SYSTEM = 'system';
+
+    /**
+     * Presence pushes. They carry `type` (the template key) and `display=system` so the app shows them in the system bar
+     * at once. The broadcast names the host (public profile name), so it uses the stored inbox text instead of fixed text.
+     *
+     * @var list<string>
+     */
+    private const PRESENCE_TYPES = [AutomaticNotificationKeys::HOST_OFFLINE_ALERT, AutomaticNotificationKeys::HOST_ONLINE_BROADCAST];
+
     /** Default life of an automatic push. */
     public const AUTOMATIC_TTL_SECONDS = 86400;
 
@@ -41,6 +54,8 @@ final class NotificationPushPayload
         AutomaticNotificationKeys::PURCHASE_SUCCESS => ['Purchase successful', 'Your wallet was updated', self::CHANNEL_ACCOUNT],
         AutomaticNotificationKeys::WITHDRAWAL_UPDATE => ['Withdrawal update', 'Your withdrawal status has changed', self::CHANNEL_ACCOUNT],
         AutomaticNotificationKeys::ACCOUNT_VERIFICATION => ['Verification update', 'Your verification status has changed', self::CHANNEL_ACCOUNT],
+        AutomaticNotificationKeys::HOST_OFFLINE_ALERT => ['You are offline', 'You are offline and will not receive calls', self::CHANNEL_ACCOUNT],
+        AutomaticNotificationKeys::HOST_ONLINE_BROADCAST => ['A host is online', 'Someone is online now. Tap to say hello', self::CHANNEL_HOSTS_ONLINE],
     ];
 
     /**
@@ -61,7 +76,19 @@ final class NotificationPushPayload
                 return null;
             }
 
-            return $this->build($delivery, $notification, $generic[0], $generic[1], $generic[2], true, $link, null, $ttlSeconds ?? self::AUTOMATIC_TTL_SECONDS);
+            $key = (string) $delivery->template_key;
+            $title = $generic[0];
+            $body = $generic[1];
+            $extra = [];
+            if (in_array($key, self::PRESENCE_TYPES, true)) {
+                $extra = ['type' => $key, 'display' => self::DISPLAY_SYSTEM];
+                if ($key === AutomaticNotificationKeys::HOST_ONLINE_BROADCAST && $notification !== null && trim((string) $notification->title) !== '') {
+                    $title = (string) $notification->title;
+                    $body = (string) $notification->message;
+                }
+            }
+
+            return $this->build($delivery, $notification, $title, $body, $generic[2], true, $link, null, $ttlSeconds ?? self::AUTOMATIC_TTL_SECONDS, $extra);
         }
 
         if ($notification === null) {
@@ -98,9 +125,10 @@ final class NotificationPushPayload
         ?string $link,
         ?string $image,
         int $ttlSeconds,
+        array $extra = [],
     ): array {
         return [
-            'data' => [
+            'data' => $extra + [
                 'kind' => self::KIND,
                 'nid' => (string) ($notification?->getKey() ?? ''),
                 'did' => (string) $delivery->getKey(),

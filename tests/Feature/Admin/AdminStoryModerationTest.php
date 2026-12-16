@@ -88,7 +88,7 @@ final class AdminStoryModerationTest extends TestCase
                 ->where('stories.data.2.status', 'removed'));
     }
 
-    public function test_story_analytics_aggregate_real_status_and_media_type_records(): void
+    public function test_story_index_has_no_summary_analytics_props_but_keeps_the_table(): void
     {
         $this->loginAs('content-moderator');
         $userId = User::factory()->create()->id;
@@ -99,30 +99,14 @@ final class AdminStoryModerationTest extends TestCase
         Story::query()->forceCreate(['user_id' => $userId, 'media_type' => 'image', 'status' => 'active', 'expires_at' => $now->copy()->subHour(), 'created_at' => $now->copy()->subDay(), 'updated_at' => $now]);
         Story::query()->forceCreate(['user_id' => $userId, 'media_type' => 'gif', 'status' => 'removed', 'created_at' => $now->copy()->subDays(40), 'updated_at' => $now]);
 
-        $this->get('/admin/stories?from='.$now->copy()->subDays(13)->toDateString().'&to='.$now->toDateString())
+        $this->get('/admin/stories')
             ->assertOk()
             ->assertInertia(fn ($page) => $page
-                ->where('analytics.summary.activeStories', 1)
-                ->where('analytics.summary.expiredStories', 1)
-                ->where('analytics.summary.removedStories', 1)
-                ->where('analytics.statusDistribution.0.status', 'pending')
-                ->where('analytics.statusDistribution.0.count', 0)
-                ->where('analytics.statusDistribution.1.status', 'approved')
-                ->where('analytics.statusDistribution.1.count', 1)
-                ->where('analytics.statusDistribution.2.status', 'rejected')
-                ->where('analytics.statusDistribution.2.count', 0)
-                ->where('analytics.mediaTypes.0.mediaType', 'image')
-                ->where('analytics.mediaTypes.0.count', 2)
-                ->where('analytics.mediaTypes.1.mediaType', 'video')
-                ->where('analytics.mediaTypes.1.count', 1)
-                ->where('analytics.mediaTypes', fn ($segments): bool => $segments->pluck('mediaType')->all() === ['image', 'video'])
-                ->where('analytics.trend', function ($trend) use ($now): bool {
-                    $counts = $trend->pluck('stories', 'date');
-
-                    return $counts->get($now->copy()->subDays(2)->toDateString()) === 1
-                        && $counts->get($now->copy()->subDay()->toDateString()) === 2
-                        && $counts->sum() === 3;
-                }));
+                ->missing('analytics')
+                ->has('timezone')
+                ->where('stories.total', 4)
+                ->has('filters')
+                ->has('can'));
     }
 
     public function test_story_removal_requires_reason_and_records_immutable_history_and_audit(): void

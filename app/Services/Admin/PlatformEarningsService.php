@@ -43,12 +43,14 @@ final class PlatformEarningsService
         $reversals = DB::table('call_minute_reversals')->join('call_sessions', 'call_sessions.id', '=', 'call_minute_reversals.call_session_id')
             ->when($from, fn ($query, Carbon $bound) => $query->where('call_minute_reversals.created_at', '>=', $bound))
             ->when($to, fn ($query, Carbon $bound) => $query->where('call_minute_reversals.created_at', '<=', $bound))
-            ->get(['call_minute_reversals.coins', 'call_minute_reversals.host_paise', 'call_sessions.coin_value_micro_inr']);
+            ->selectRaw('call_minute_reversals.coins as coins, call_sessions.coin_value_micro_inr as coin_value, COUNT(*) as reversal_count, SUM(call_minute_reversals.host_paise) as host_paise')
+            ->groupBy('call_minute_reversals.coins', 'call_sessions.coin_value_micro_inr')
+            ->get();
         $host = (int) $this->ledger($from, $to)->where('direction', 'credit')->whereIn('reference_type', self::HOST_CREDITS)->sum('units');
         foreach ($reversals as $reversal) {
             $host -= (int) $reversal->host_paise;
-            if ($reversal->coin_value_micro_inr !== null) {
-                $total -= $this->priced((int) $reversal->coins, (int) $reversal->coin_value_micro_inr);
+            if ($reversal->coin_value !== null) {
+                $total -= (int) $reversal->reversal_count * $this->priced((int) $reversal->coins, (int) $reversal->coin_value);
             }
         }
 

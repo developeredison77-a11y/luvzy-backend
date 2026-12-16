@@ -35,9 +35,24 @@ final class UserNotificationController extends Controller
         $personIds = $page->getCollection()->map(fn (UserNotification $notification): ?int => NotificationPeople::personId($notification->data))->filter()->values()->all();
         $cards = $people->cards($user, $personIds);
 
-        $counts = [NotificationCategories::ALL => $user->notifications()->unexpired()->count()];
+        // One aggregate for the "all" total, every tab total and the unread count (instead of one COUNT per figure).
+        $selects = ['COUNT(*) as total_all', 'SUM(CASE WHEN read_at IS NULL THEN 1 ELSE 0 END) as total_unread'];
+        $bindings = [];
         foreach (array_slice(NotificationCategories::tabs(), 1) as $tab) {
-            $counts[$tab] = NotificationCategories::scope($user->notifications()->unexpired(), $tab)->count();
+            if ($tab === NotificationCategories::SYSTEM) {
+                $known = array_merge(...array_values(NotificationCategories::TYPES));
+                $selects[] = 'SUM(CASE WHEN type IS NULL OR type NOT IN ('.implode(',', array_fill(0, count($known), '?')).') THEN 1 ELSE 0 END) as total_'.$tab;
+                array_push($bindings, ...$known);
+            } else {
+                $types = NotificationCategories::TYPES[$tab];
+                $selects[] = 'SUM(CASE WHEN type IN ('.implode(',', array_fill(0, count($types), '?')).') THEN 1 ELSE 0 END) as total_'.$tab;
+                array_push($bindings, ...$types);
+            }
+        }
+        $totals = $user->notifications()->unexpired()->toBase()->selectRaw(implode(', ', $selects), $bindings)->first();
+        $counts = [NotificationCategories::ALL => (int) $totals->total_all];
+        foreach (array_slice(NotificationCategories::tabs(), 1) as $tab) {
+            $counts[$tab] = (int) $totals->{'total_'.$tab};
         }
 
         return response()->json([
@@ -45,7 +60,7 @@ final class UserNotificationController extends Controller
             'meta' => [
                 'current_page' => $page->currentPage(),
                 'last_page' => $page->lastPage(),
-                'unread_count' => $user->notifications()->unexpired()->whereNull('read_at')->count(),
+                'unread_count' => (int) $totals->total_unread,
                 'counts' => $counts,
             ],
         ]);
@@ -96,30 +111,38 @@ final class UserNotificationController extends Controller
     }
 
     /**
-     * Either switch, or both. The offers switch (`promotional_notifications_enabled`) never changes
-     * `notifications_enabled`: transactional notifications follow only the latter.
+     * Any of the switches, or several. The offers switch (`promotional_notifications_enabled`) never changes
+     * `notifications_enabled`: transactional notifications follow only the latter. `offline_alerts_enabled` (the "you are
+     * offline" push) exists for hosts only: boys get it in neither answer nor request (422).
      */
     public function preferences(Request $request): JsonResponse
     {
+        $isGirl = $request->user()->profile()->value('account_type') === 'girl';
         $data = $request->validate([
-            'notifications_enabled' => ['required_without:promotional_notifications_enabled', 'boolean'],
-            'promotional_notifications_enabled' => ['required_without:notifications_enabled', 'boolean'],
+            'notifications_enabled' => ['required_without_all:promotional_notifications_enabled,offline_alerts_enabled', 'boolean'],
+            'promotional_notifications_enabled' => ['required_without_all:notifications_enabled,offline_alerts_enabled', 'boolean'],
+            'offline_alerts_enabled' => [$isGirl ? 'required_without_all:notifications_enabled,promotional_notifications_enabled' : 'prohibited', 'boolean'],
         ]);
+        // Created only now that the input is valid.
         $profile = $request->user()->profile()->firstOrCreate([], ['account_type' => null]);
-        $profile->forceFill(array_intersect_key($data, array_flip(['notifications_enabled', 'promotional_notifications_enabled'])))->save();
+        $profile->forceFill(array_intersect_key($data, array_flip(['notifications_enabled', 'promotional_notifications_enabled', 'offline_alerts_enabled'])))->save();
 
         return response()->json($this->preferencesPayload($request));
     }
 
-    /** @return array{notifications_enabled: bool, promotional_notifications_enabled: bool} */
+    /** @return array{notifications_enabled: bool, promotional_notifications_enabled: bool, offline_alerts_enabled?: bool} */
     private function preferencesPayload(Request $request): array
     {
         $profile = $request->user()->profile()->first();
-
-        return [
+        $payload = [
             'notifications_enabled' => $profile === null ? true : (bool) $profile->notifications_enabled,
             'promotional_notifications_enabled' => $profile === null ? true : (bool) $profile->promotional_notifications_enabled,
         ];
+        if ($profile?->account_type === 'girl') {
+            $payload['offline_alerts_enabled'] = (bool) $profile->offline_alerts_enabled;
+        }
+
+        return $payload;
     }
 
     /** @param array<int, array<string, mixed>> $cards */

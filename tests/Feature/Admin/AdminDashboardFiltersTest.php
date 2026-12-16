@@ -48,6 +48,9 @@ class AdminDashboardFiltersTest extends TestCase
                 ->has('summary.totalUsers')
                 ->has('registrations')
                 ->has('metrics')
+                ->missing('recentUsers')
+                ->missing('recentLedgerEntries')
+                ->missing('recentWithdrawals')
                 ->missing('persisted')
                 ->missing('moduleMetrics'));
     }

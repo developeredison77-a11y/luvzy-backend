@@ -11,6 +11,7 @@ use App\Models\CallGift;
 use App\Models\CallGiftRequest;
 use App\Models\CallSession;
 use App\Models\CoinRevenueSettingRevision;
+use App\Models\Gift;
 use App\Models\User;
 use App\Services\Admin\CoinRevenueSettingsService;
 use App\Services\Calls\GiftDailyCapService;
@@ -274,6 +275,30 @@ final class AdminGiftsTest extends TestCase
             ->has('caps.history.0', fn (Assert $row) => $row->hasAll(['id', 'key', 'value', 'by', 'at', 'reason'])));
     }
 
+    public function test_each_cap_must_cover_the_most_expensive_active_gift(): void
+    {
+        $this->loginAs('finance-manager');
+        Gift::query()->delete();
+        Gift::query()->create(['code' => 'cheap', 'name' => 'Cheap', 'coin_price' => 50, 'is_active' => true, 'display_order' => 0]);
+        Gift::query()->create(['code' => 'dear', 'name' => 'Dear', 'coin_price' => 500, 'is_active' => true, 'display_order' => 1]);
+        Gift::query()->create(['code' => 'retired', 'name' => 'Retired', 'coin_price' => 9000, 'is_active' => false, 'display_order' => 2]);
+
+        // Per boy below the dearest active gift: refused with a clear message, nothing saved.
+        $this->patch('/admin/gifts/settings', $this->settingsPayload(['per_sender_coins' => 499, 'per_pair_coins' => 499]))
+            ->assertSessionHasErrors(['per_sender_coins', 'per_pair_coins']);
+        $this->assertStringContainsString('most expensive active gift (500 coins)', session('errors')->first('per_pair_coins'));
+        $this->patch('/admin/gifts/settings', $this->settingsPayload(['per_sender_coins' => 5000, 'per_pair_coins' => 499]))->assertSessionHasErrors('per_pair_coins')->assertSessionDoesntHaveErrors('per_sender_coins');
+        $this->assertSame(0, CoinRevenueSettingRevision::query()->where('category', 'call_gifts')->count());
+
+        // Exactly the dearest active gift is fine (the inactive 9000-coin gift does not count).
+        $this->patch('/admin/gifts/settings', $this->settingsPayload(['per_sender_coins' => 500, 'per_pair_coins' => 500]))->assertSessionHasNoErrors();
+        $this->assertSame(['sender' => 500, 'pair' => 500], app(GiftDailyCapService::class)->caps());
+
+        // Deactivating the dear gift frees the floor.
+        Gift::query()->where('code', 'dear')->update(['is_active' => false]);
+        $this->patch('/admin/gifts/settings', $this->settingsPayload(['per_sender_coins' => 50, 'per_pair_coins' => 50]))->assertSessionHasNoErrors();
+    }
+
     public function test_settings_validation_rejects_pair_above_sender_values_below_one_and_a_missing_reason(): void
     {
         $this->loginAs('finance-manager');
@@ -337,8 +362,11 @@ final class AdminGiftsTest extends TestCase
         $boy = $this->boy(6000);
         $girl = $this->girl();
         $call = $this->answeredCall($boy, $girl);
-        $this->loginAs('finance-manager');
-        $this->patch('/admin/gifts/settings', $this->settingsPayload(['per_sender_coins' => 500, 'per_pair_coins' => 100]))->assertRedirect();
+        $admin = $this->loginAs('finance-manager');
+        // Saved directly: the settings form now refuses a cap below the dearest active gift, but caps stored before that rule still bind the send.
+        $now = now();
+        app(CoinRevenueSettingsService::class)->record(GiftDailyCapService::KEY_SENDER, GiftDailyCapService::CATEGORY, 500, 'integer', $now, true, $admin->id, 'legacy');
+        app(CoinRevenueSettingsService::class)->record(GiftDailyCapService::KEY_PAIR, GiftDailyCapService::CATEGORY, 100, 'integer', $now, true, $admin->id, 'legacy');
 
         $this->api($boy)->postJson("/api/v1/calls/{$call->id}/gifts", ['gift_id' => $this->giftFor(150)->id, 'idempotency_key' => 'gift-key-0000001'])
             ->assertStatus(422)->assertJsonPath('limit', 'pair_cap')->assertJsonPath('max_sendable', 100);

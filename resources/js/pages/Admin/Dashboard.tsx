@@ -58,12 +58,6 @@ type Props = {
         };
         calls?: CallMetrics;
     };
-    recentUsers: { id: number; status: string; createdAt: string | null }[];
-    recentLedgerEntries: {
-        id: number; direction: string; units: string; assetType: string; unitCode: string;
-        referenceType: string | null; createdAt: string | null;
-    }[];
-    recentWithdrawals: { id: number; reference: string; currency: string; status: string; requestedAt: string | null }[];
 };
 
 const panelClass = 'min-w-0 rounded-2xl border border-[#e9e5f5] bg-white p-5 shadow-[0_12px_36px_-26px_rgba(52,31,94,.28)] sm:p-6';
@@ -92,7 +86,7 @@ function SectionHeading({ title, description, action }: { title: string; descrip
     return <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="text-sm font-semibold text-[#24134b]">{title}</h2><p className="mt-1 text-[11px] leading-4 text-slate-400">{description}</p></div>{action}</div>;
 }
 
-export default function Dashboard({ filters, range, generatedAt, can, summary, registrations, walletLedgerTrend, availability, metrics, recentUsers, recentLedgerEntries, recentWithdrawals }: Props) {
+export default function Dashboard({ filters, range, generatedAt, can, summary, registrations, walletLedgerTrend, availability, metrics }: Props) {
     const walletActivity = [...(walletLedgerTrend ?? []).reduce((buckets, series) => {
         for (const point of series.points) {
             const bucket = buckets.get(point.bucket) ?? { bucket: point.bucket, label: point.label, credits: 0, debits: 0 };
@@ -131,7 +125,7 @@ export default function Dashboard({ filters, range, generatedAt, can, summary, r
 
             <AnalyticsFilterBar filters={filters} />
 
-            <section aria-label="Key performance indicators" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <section aria-label="Key performance indicators" className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,230px),1fr))] gap-3">
                 {cards.map((card) => <MetricCard key={card.title} {...card} />)}
             </section>
 
@@ -151,7 +145,7 @@ export default function Dashboard({ filters, range, generatedAt, can, summary, r
                 </section>
             </div>
 
-            <div className="grid min-w-0 gap-5 xl:grid-cols-2">
+            <div className={`grid min-w-0 gap-5 ${can.walletsView ? 'xl:grid-cols-2' : 'xl:grid-cols-1'}`}>
                 <section className={panelClass}>
                     <SectionHeading title="Account status" description="Current member accounts grouped by stored status" />
                     <div className="mt-4 space-y-3">{Object.entries(summary.accountStatuses).length ? Object.entries(summary.accountStatuses).map(([status, count]) => <div key={status} className="flex items-center justify-between gap-3 border-b border-slate-100 pb-3 last:border-0 last:pb-0"><AdminTableStatus status={status} /><strong className="tabular-nums text-slate-800">{number(count)}</strong></div>) : <EmptyState message="No member accounts have been recorded." />}</div>
@@ -164,17 +158,7 @@ export default function Dashboard({ filters, range, generatedAt, can, summary, r
                 </section>}
             </div>
 
-            {can.usersView && <section className={`${panelClass} overflow-hidden`}>
-                <SectionHeading title="Recent registrations" description="Most recently created member accounts" action={<a href="/admin/users" className="inline-flex min-h-9 items-center rounded-md text-xs font-semibold text-violet-700 hover:text-violet-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-500">View members</a>} />
-                <div className="mt-4 overflow-x-auto"><table className="w-full min-w-[400px] text-left text-xs"><thead><tr className="border-y border-slate-100 bg-violet-50/50 text-[10px] uppercase tracking-wide text-slate-500"><th className="px-3 py-3 font-semibold">Member ID</th><th className="px-3 py-3 font-semibold">Status</th><th className="px-3 py-3 font-semibold">Registered</th></tr></thead><tbody>{recentUsers.map((user) => <tr key={user.id} className="border-b border-slate-100 last:border-0"><td className="px-3 py-3 font-semibold text-slate-700">#{user.id}</td><td className="px-3 py-3"><AdminTableStatus status={user.status} /></td><td className="px-3 py-3 text-slate-500">{dateTime(user.createdAt, range.timezone)}</td></tr>)}{!recentUsers.length && <tr><td colSpan={3} className="px-3 py-5 text-center text-slate-400">No member records found.</td></tr>}</tbody></table></div>
-            </section>}
-
-            {can.walletsView && <section className={`${panelClass} overflow-hidden`}>
-                <SectionHeading title="Recent wallet ledger entries" description={`Actual balance ledger entries · ${range.from} to ${range.to}`} />
-                <div className="mt-4 overflow-x-auto"><table className="w-full min-w-[620px] text-left text-xs"><thead><tr className="border-y border-slate-100 bg-violet-50/50 text-[10px] uppercase tracking-wide text-slate-500"><th className="px-3 py-3 font-semibold">Entry</th><th className="px-3 py-3 font-semibold">Asset</th><th className="px-3 py-3 font-semibold">Direction</th><th className="px-3 py-3 text-right font-semibold">Units</th><th className="px-3 py-3 font-semibold">Reference type</th><th className="px-3 py-3 font-semibold">Created</th></tr></thead><tbody>{recentLedgerEntries.map((entry) => <tr key={entry.id} className="border-b border-slate-100 last:border-0"><td className="px-3 py-3 font-semibold text-slate-700">#{entry.id}</td><td className="px-3 py-3 text-slate-600">{entry.assetType} · {entry.unitCode}</td><td className="px-3 py-3"><AdminTableStatus status={entry.direction} /></td><td className="px-3 py-3 text-right tabular-nums text-slate-700">{number(entry.units)}</td><td className="px-3 py-3 text-slate-500">{entry.referenceType ?? '—'}</td><td className="px-3 py-3 text-slate-500">{dateTime(entry.createdAt, range.timezone)}</td></tr>)}{!recentLedgerEntries.length && <tr><td colSpan={6} className="px-3 py-5 text-center text-slate-400">No ledger entries in this date range.</td></tr>}</tbody></table></div>
-            </section>}
-
-            <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-label="Operational metrics">
+            <section className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,230px),1fr))] gap-4" aria-label="Operational metrics">
                 {can.reportsReview && metrics.moderation && <OperationalCard title="Open user reports" value={metrics.moderation.openUserReports} detail={`${number(metrics.moderation.urgentUserReports)} urgent`} icon={ShieldAlert} />}
                 {can.reportsReview && metrics.moderation && <OperationalCard title="Open story reports" value={metrics.moderation.openStoryReports} detail={`${number(metrics.moderation.urgentStoryReports)} urgent`} icon={ShieldAlert} />}
                 {can.storiesModerate && metrics.stories && <OperationalCard title="Active stories" value={metrics.stories.active} detail={`${number(metrics.stories.createdInPeriod)} created in range`} icon={Sparkles} />}
@@ -184,11 +168,6 @@ export default function Dashboard({ filters, range, generatedAt, can, summary, r
                 {can.walletsView && metrics.finance?.usage && <OperationalCard title="Host earnings accrued" value={money(metrics.finance.usage.hostEarningsAccruedPaise)} detail={`${money(metrics.finance.usage.hostEarningsFromCallsPaise)} calls · ${money(metrics.finance.usage.hostEarningsFromChatPaise)} chat`} icon={Wallet} />}
                 {can.withdrawalsReview && metrics.finance?.withdrawals && <OperationalCard title="Withdrawal requests" value={metrics.finance.withdrawals.pendingCount} detail={`${number(metrics.finance.withdrawals.requestedInPeriod)} requested in range`} icon={Wallet} />}
             </section>
-
-            {can.withdrawalsReview && <section className={`${panelClass} overflow-hidden`}>
-                <SectionHeading title="Recent withdrawal requests" description={`Requests recorded · ${range.from} to ${range.to}`} action={<a href="/admin/withdrawals" className="inline-flex min-h-9 items-center rounded-md text-xs font-semibold text-violet-700 hover:text-violet-900 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-500">Review withdrawals</a>} />
-                <div className="mt-4 overflow-x-auto"><table className="w-full min-w-[500px] text-left text-xs"><thead><tr className="border-y border-slate-100 bg-violet-50/50 text-[10px] uppercase tracking-wide text-slate-500"><th className="px-3 py-3 font-semibold">Request</th><th className="px-3 py-3 font-semibold">Currency</th><th className="px-3 py-3 font-semibold">Status</th><th className="px-3 py-3 font-semibold">Requested</th></tr></thead><tbody>{recentWithdrawals.map((withdrawal) => <tr key={withdrawal.id} className="border-b border-slate-100 last:border-0"><td className="px-3 py-3 font-semibold text-slate-700">{withdrawal.reference}</td><td className="px-3 py-3 text-slate-600">{withdrawal.currency}</td><td className="px-3 py-3"><AdminTableStatus status={withdrawal.status} /></td><td className="px-3 py-3 text-slate-500">{dateTime(withdrawal.requestedAt, range.timezone)}</td></tr>)}{!recentWithdrawals.length && <tr><td colSpan={4} className="px-3 py-5 text-center text-slate-400">No withdrawal requests in this date range.</td></tr>}</tbody></table></div>
-            </section>}
 
             <section className={panelClass}>
                 <div className="flex items-center gap-2"><Activity aria-hidden="true" className="size-4 text-violet-700" /><h2 className="text-sm font-semibold text-[#24134b]">Data availability</h2></div>

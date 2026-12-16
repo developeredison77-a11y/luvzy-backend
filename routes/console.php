@@ -32,3 +32,9 @@ Schedule::command('payments:sweep-razorpay-refunds-disputes')->dailyAt('03:10')-
 Schedule::command('payments:audit-consistency')->dailyAt('02:40')->withoutOverlapping()->onOneServer();
 // Per-user payment anomaly alerts (monitoring only).
 Schedule::command('payments:detect-anomalies')->hourly()->withoutOverlapping()->onOneServer();
+// A girl whose last token expired or was pruned can no longer answer: shown offline (source session_ended).
+Schedule::command('presence:sweep-ended-sessions')->everyTenMinutes()->withoutOverlapping()->onOneServer();
+// The presence history on the admin user page keeps the last 90 days.
+Schedule::command('presence:prune-history --days=90')->dailyAt('03:50')->withoutOverlapping();
+// Hosts move down to the plan their lifetime withdrawals allow (idempotent).
+Schedule::command('host-plans:enforce-eligibility')->daily()->withoutOverlapping();

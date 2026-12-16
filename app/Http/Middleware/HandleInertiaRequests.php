@@ -52,8 +52,7 @@ final class HandleInertiaRequests extends Middleware
             // Until MFA passes the identity is shared but no permissions, so no counts or navigation reach the page.
             $mfaPending = $admin && AdminMfaService::enforced() && ! app(AdminMfaService::class)->sessionVerified($request, $admin);
             $permissions = $admin && ! $mfaPending
-                ? $admin->roles()->with('permissions:admin_permissions.id,slug')->get()
-                    ->flatMap(static fn ($role) => $role->permissions->pluck('slug'))->unique()->values()
+                ? $admin->permissionSlugs()
                 : collect();
 
             return $resolved = ['admin' => $admin, 'permissions' => $permissions];

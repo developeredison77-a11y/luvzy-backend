@@ -124,6 +124,8 @@ final class UserController extends Controller
                 'presenceStatus' => $user->profile?->account_type === 'boy' ? 'online' : $user->presence_status,
                 'isVerified' => $user->is_verified,
                 'orderNumber' => (int) $user->order_number,
+                // Read from the profile loaded with the page (no extra query per row); the host's own "you are offline" push switch.
+                'offlineAlertsEnabled' => (bool) ($user->profile?->offline_alerts_enabled ?? true),
             ]);
 
         $isUnfilteredManualOrder = $canReorderUsers
@@ -218,6 +220,8 @@ final class UserController extends Controller
             'can' => [
                 'suspend' => $request->user('admin')?->hasPermission('users.suspend') ?? false,
                 'managePresence' => $request->user('admin')?->hasPermission('users.update') ?? false,
+                'notifyBoys' => $mode === 'hosts' && ($request->user('admin')?->hasPermission('notifications.templates.manage') ?? false),
+                'remindOffline' => $mode === 'hosts' && ($request->user('admin')?->hasPermission('users.update') ?? false),
                 'manageVerification' => $request->user('admin')?->hasPermission('users.update') ?? false,
                 'reorderUsers' => $mode === 'users' && $canReorderUsers,
                 'viewRatings' => $showRatings,
@@ -276,7 +280,7 @@ final class UserController extends Controller
     {
         return User::query()
             ->select(['users.id', 'users.name', 'users.profile_image_path', 'users.status', 'users.presence_status', 'users.created_at', 'users.is_verified', 'users.order_number'])
-            ->with('profile:id,user_id,account_type')
+            ->with('profile:id,user_id,account_type,offline_alerts_enabled')
             ->when($filters['search'] ?? null, function ($builder, string $search): void {
                 $term = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $search);
                 $pattern = '%'.$term.'%';
@@ -374,6 +378,7 @@ final class UserController extends Controller
                 'manageExploreVisibility' => $admin?->hasPermission('users.update') ?? false,
                 'manageEarningsHold' => $admin?->hasPermission('withdrawals.approve') ?? false,
                 'manageCoinSpending' => $admin?->hasPermission('wallets.adjust') ?? false,
+                'reviewProfileImages' => $admin?->hasPermission('users.profile.moderate') ?? false,
                 'edit' => ($admin?->hasPermission('users.update') ?? false)
                     && ($admin?->hasPermission('users.profile.view') ?? false),
             ],

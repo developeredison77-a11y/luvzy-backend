@@ -92,7 +92,8 @@ final class AccountController extends Controller
 
     private function endAllSessions(RequestAccountDeletionRequest $request, User $user): void
     {
-        app(MemberSessionTerminator::class)->revoke($user);
+        // The closing already told the other role's pages (above), so going offline does not repeat that hint.
+        app(MemberSessionTerminator::class)->revoke($user, announceToAudience: false);
 
         if ($request->hasSession()) {
             Auth::guard('web')->logout();

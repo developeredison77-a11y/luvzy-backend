@@ -28,9 +28,10 @@ final class CallPayloadBuilder
      * the peer always carries a `call_options` key (null when none applies). Other payloads omit the key.
      *
      * @param  array<int, array{audio:bool,video:bool}|null>|null  $callOptions
+     * @param  array<int,int>|null  $blockedPeerIds  history list only: the viewer's blocked peers, so can_rate needs no query per call
      * @return array<string,mixed>
      */
-    public function make(CallSession $call, User $viewer, ?int $callerBalance = null, bool $withGifts = true, ?array $callOptions = null): array
+    public function make(CallSession $call, User $viewer, ?int $callerBalance = null, bool $withGifts = true, ?array $callOptions = null, ?array $blockedPeerIds = null): array
     {
         $call->loadMissing(['caller.profile', 'callee.profile']);
         $isCaller = (int) $call->caller_id === (int) $viewer->getKey();
@@ -64,7 +65,7 @@ final class CallPayloadBuilder
             'gifts' => $call->is_billable ? $this->gifts($call, $isCaller, $giftsOpen) : null,
             'gift_options' => $giftsOpen ? $this->giftOptions($call, $isCaller, $latestRequest, $callerBalance, $now) : null,
             'gift_request' => $giftsOpen ? $this->giftRequest($latestRequest, $viewer, $now) : null,
-            'rating' => $isCaller ? $this->rating($call, $viewer) : null,
+            'rating' => $isCaller ? $this->rating($call, $viewer, $blockedPeerIds) : null,
         ];
     }
 
@@ -74,14 +75,14 @@ final class CallPayloadBuilder
      *
      * @return array{can_rate:bool,stars?:int,skipped?:bool}
      */
-    private function rating(CallSession $call, User $viewer): array
+    private function rating(CallSession $call, User $viewer, ?array $blockedPeerIds = null): array
     {
         if ($call->status !== CallSession::STATUS_ENDED || $call->answered_at === null) {
             return ['can_rate' => false];
         }
         $call->loadMissing('rating');
         if ($call->rating === null) {
-            return ['can_rate' => $this->ratings->canRate($call, $viewer)];
+            return ['can_rate' => $this->ratings->canRate($call, $viewer, $blockedPeerIds)];
         }
 
         return $call->rating->skipped

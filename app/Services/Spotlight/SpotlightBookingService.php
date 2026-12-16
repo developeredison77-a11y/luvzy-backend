@@ -268,10 +268,8 @@ final class SpotlightBookingService
                 throw ValidationException::withMessages(['dates' => __('errors.spotlight.availability_changed')]);
             }
             foreach ($slots as $slot) {
-                if ($slot->status === 'blocked') {
-                    throw ValidationException::withMessages(['dates' => $slot->spotlight_date.' is blocked for girls.']);
-                }
-                if ($slot->status !== 'available') {
+                // Girls blocks can no longer be created or released in the admin calendar, so an old one is ignored here.
+                if (! in_array($slot->status, ['available', 'blocked'], true)) {
                     throw ValidationException::withMessages(['dates' => $slot->spotlight_date.' already has a featured girl.']);
                 }
             }
@@ -294,7 +292,7 @@ final class SpotlightBookingService
                 $booking->dates()->create(['spotlight_date' => $date]);
             }
             DB::table('spotlight_slots')->where('gender_category', 'girl')->whereIn('spotlight_date', $dates)->update([
-                'status' => 'reserved', 'booking_id' => $booking->getKey(), 'updated_at' => now(),
+                'status' => 'reserved', 'booking_id' => $booking->getKey(), 'blocked_by_admin_id' => null, 'block_reason' => null, 'updated_at' => now(),
             ]);
 
             return $booking->load('dates');

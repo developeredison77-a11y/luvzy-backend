@@ -154,7 +154,7 @@ final class StoryHardeningTest extends TestCase
             ->where('stories.data.0.hidden', true)
             ->where('stories.data.0.hiddenBySystem', true)
             ->where('stories.data.0.hiddenReason', fn ($reason) => str_contains($reason, '3 different members'))
-            ->where('analytics.summary.hiddenStories', 1));
+            ->missing('analytics'));
 
         $this->get("/admin/stories/{$story->id}")->assertOk()->assertInertia(fn ($page) => $page
             ->where('story.hiddenBySystem', true)
@@ -510,9 +510,9 @@ final class StoryHardeningTest extends TestCase
         $this->loginAdmin('content-moderator');
 
         $this->get('/admin/stories')->assertInertia(fn ($page) => $page
-            ->where('analytics.summary.reportedStories', 1)->where('analytics.summary.totalStories', 1)->where('analytics.summary.deletedStories', 1));
+            ->missing('analytics')->where('stories.total', 1));
         $this->get('/admin/stories?deleted=only')->assertInertia(fn ($page) => $page
-            ->where('analytics.summary.reportedStories', 1)->where('analytics.summary.totalStories', 1));
+            ->missing('analytics')->where('stories.total', 1));
     }
 
     public function test_a_freshly_uploaded_story_shows_as_pending_with_no_history_and_the_lifetime_to_apply(): void

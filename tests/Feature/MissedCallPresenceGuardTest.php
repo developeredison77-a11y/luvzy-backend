@@ -7,6 +7,8 @@ namespace Tests\Feature;
 use App\Events\MemberPageUpdated;
 use App\Jobs\BroadcastMemberPresence;
 use App\Models\CallSession;
+use App\Models\NotificationAutomaticSetting;
+use App\Models\NotificationDelivery;
 use App\Models\User;
 use App\Models\UserNotification;
 use App\Services\Calls\CallService;
@@ -31,6 +33,8 @@ final class MissedCallPresenceGuardTest extends TestCase
         parent::setUp();
         $this->withoutMiddleware(ThrottleRequests::class);
         $this->bootCallFixtures();
+        // These tests cover the guard's own call.auto_offline notice. That notice steps aside for the "you are offline" alert, so the automatic notifications master switch is off here.
+        NotificationAutomaticSetting::current()->forceFill(['master_enabled' => false])->save();
     }
 
     public function test_three_missed_calls_in_a_row_switch_her_offline_and_tell_her(): void
@@ -49,6 +53,9 @@ final class MissedCallPresenceGuardTest extends TestCase
         $this->missed($boy, $girl);
 
         $this->assertSame('offline', $girl->fresh()->presence_status);
+        // The guard goes through the presence recorder: one history row with the missed_calls source.
+        $this->assertDatabaseHas('member_presence_changes', ['user_id' => $girl->id, 'from_status' => 'online', 'to_status' => 'offline', 'source' => 'missed_calls', 'admin_user_id' => null]);
+        $this->assertDatabaseCount('member_presence_changes', 1);
         $notice = UserNotification::query()->where('user_id', $girl->id)->where('type', MissedCallPresenceGuard::NOTIFICATION_TYPE)->sole();
         $this->assertSame("You're offline", $notice->title);
         Event::assertDispatched(MemberPageUpdated::class, fn (MemberPageUpdated $event): bool => $event->userId === $girl->id && in_array('presence', $event->resources, true));
@@ -62,6 +69,37 @@ final class MissedCallPresenceGuardTest extends TestCase
         $this->assertNotContains($girl->id, $onlineIds());
         $this->actingAs($boy)->postJson('/api/v1/calls', ['type' => 'video', 'callee_id' => $girl->id, 'idempotency_key' => $this->key()])
             ->assertStatus(409)->assertJsonPath('message', 'This host is offline right now.');
+    }
+
+    public function test_the_auto_offline_creates_exactly_one_inbox_entry_the_offline_alert_when_her_switch_is_on(): void
+    {
+        NotificationAutomaticSetting::current()->forceFill(['master_enabled' => true])->save();
+        $boy = $this->boy(1000);
+        $girl = $this->girl();
+
+        foreach (range(1, 3) as $ignored) {
+            $this->missed($boy, $girl);
+        }
+
+        $this->assertSame('offline', $girl->fresh()->presence_status);
+        $this->assertSame(1, UserNotification::query()->where('user_id', $girl->id)->where('type', 'host.offline_alert')->count());
+        $this->assertSame(0, UserNotification::query()->where('user_id', $girl->id)->where('type', MissedCallPresenceGuard::NOTIFICATION_TYPE)->count());
+        $this->assertSame(1, NotificationDelivery::query()->where('user_id', $girl->id)->where('template_key', 'host_offline_alert')->count());
+    }
+
+    public function test_the_old_auto_offline_notice_stays_when_the_offline_alert_will_not_be_sent(): void
+    {
+        $boy = $this->boy(1000);
+        $girl = $this->girl();
+        $girl->profile->forceFill(['offline_alerts_enabled' => false])->save();
+
+        foreach (range(1, 3) as $ignored) {
+            $this->missed($boy, $girl);
+        }
+
+        $this->assertSame('offline', $girl->fresh()->presence_status);
+        $this->assertSame(0, UserNotification::query()->where('user_id', $girl->id)->where('type', 'host.offline_alert')->count());
+        $this->assertSame(1, UserNotification::query()->where('user_id', $girl->id)->where('type', MissedCallPresenceGuard::NOTIFICATION_TYPE)->count());
     }
 
     public function test_the_missed_calls_may_come_from_different_boys_and_through_the_live_sweeper(): void

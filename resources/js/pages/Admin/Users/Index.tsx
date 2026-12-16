@@ -1,16 +1,18 @@
 import AdminLayout from '@/components/admin/AdminLayout';
+import AdminConfirmDialog from '@/components/admin/AdminConfirmDialog';
 import AdminDatePicker from '@/components/admin/AdminDatePicker';
 import AdminTablePagination from '@/components/admin/AdminTablePagination';
 import UserProfileAvatar from '@/components/admin/UserProfileAvatar';
 import { useAdminUserUpdates, useThrottledRun } from '@/components/admin/useAdminUserUpdates';
 import { shouldReloadList } from '@/components/admin/userUpdates';
 import { Head, Link, router, useForm } from '@inertiajs/react';
-import { ArrowDown, ArrowUp, Download, Eye, GripVertical, Pencil, UserRound, Users, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Bell, BellOff, Download, Eye, GripVertical, Pencil, UserRound, Users, X } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent, type ComponentType } from 'react';
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 
-type UserRow = { id: number; name: string; accountType: string | null; profileImageUrl: string | null; status: 'active' | 'suspended'; presenceStatus: 'online' | 'offline' | 'unknown'; isVerified: boolean; orderNumber: number; rating: { average: number | null; count: number } | null };
+type UserRow = { id: number; name: string; accountType: string | null; profileImageUrl: string | null; status: 'active' | 'suspended'; presenceStatus: 'online' | 'offline' | 'unknown'; isVerified: boolean; orderNumber: number; offlineAlertsEnabled?: boolean; rating: { average: number | null; count: number } | null };
 type ToggleTarget = { kind: 'account' | 'presence' | 'verification'; user: UserRow; next: string };
+type NotifyTarget = { kind: 'online' | 'offline'; user: UserRow };
 type Props = {
     users: { data: UserRow[]; links: { url: string | null; label: string; active: boolean }[]; from: number | null; to: number | null; total: number; per_page: number };
     ordering: { previousUserId: number | null; nextUserId: number | null };
@@ -22,7 +24,7 @@ type Props = {
         accountTypes: { segment: string; count: number }[];
         range: { from: string; to: string };
     };
-    can: { suspend: boolean; managePresence: boolean; manageVerification: boolean; reorderUsers: boolean; viewRatings?: boolean; viewProfileImages: boolean; edit: boolean; export: boolean };
+    can: { suspend: boolean; managePresence: boolean; notifyBoys?: boolean; remindOffline?: boolean; manageVerification: boolean; reorderUsers: boolean; viewRatings?: boolean; viewProfileImages: boolean; edit: boolean; export: boolean };
     mode?: 'users' | 'hosts';
 };
 
@@ -39,6 +41,8 @@ export default function UserIndex({ users, ordering, filters, sorting, analytics
     const statusForm = useForm({ status: 'suspended' as 'active' | 'suspended', reason: '' });
     const presenceForm = useForm({ presence: 'online' as 'online' | 'offline', reason: '' });
     const verificationForm = useForm({ is_verified: true, reason: '' });
+    const [notifyTarget, setNotifyTarget] = useState<NotifyTarget | null>(null);
+    const [notifyProcessing, setNotifyProcessing] = useState(false);
     const [search, setSearch] = useState(filters.search ?? '');
     const [status] = useState(filters.status ?? '');
     const [presence, setPresence] = useState(filters.presence ?? '');
@@ -51,7 +55,7 @@ export default function UserIndex({ users, ordering, filters, sorting, analytics
     const toggleReasonError = toggleTarget?.kind === 'account' ? statusForm.errors.reason : toggleTarget?.kind === 'presence' ? presenceForm.errors.reason : toggleTarget?.kind === 'verification' ? verificationForm.errors.reason : undefined;
     const toggleDecisionError = toggleTarget?.kind === 'account' ? statusForm.errors.status : toggleTarget?.kind === 'presence' ? presenceForm.errors.presence : toggleTarget?.kind === 'verification' ? verificationForm.errors.is_verified : undefined;
     // Live updates: reload only the list data, never while a drag, reorder or confirm dialog is in progress.
-    const requestReload = useThrottledRun(() => router.reload({ only: ['users', 'analytics', 'ordering'] }), draggedUserId !== null || reordering || toggleTarget !== null);
+    const requestReload = useThrottledRun(() => router.reload({ only: ['users', 'analytics', 'ordering'] }), draggedUserId !== null || reordering || toggleTarget !== null || notifyTarget !== null);
     useAdminUserUpdates((event) => { if (shouldReloadList(event, users.data.map((row) => row.id))) requestReload(); });
     useEffect(() => {
         if (toggleTarget && !toggleDialog.current?.open) toggleDialog.current?.showModal();
@@ -76,6 +80,15 @@ export default function UserIndex({ users, ordering, filters, sorting, analytics
         } else {
             verificationForm.patch(`/admin/users/${toggleTarget.user.id}/verification`, { preserveScroll: true, onSuccess });
         }
+    };
+    const submitNotify = () => {
+        if (!notifyTarget) return;
+        // The server answers with a success or error flash (shown as a toast); the dialog closes either way.
+        router.post(`/admin/users/${notifyTarget.user.id}/${notifyTarget.kind === 'online' ? 'notify-online' : 'notify-offline'}`, {}, {
+            preserveScroll: true,
+            onStart: () => setNotifyProcessing(true),
+            onFinish: () => { setNotifyProcessing(false); setNotifyTarget(null); },
+        });
     };
     const submitExport = (event: FormEvent<HTMLFormElement>) => {
         if (exportReason.trim().length === 0) {
@@ -170,6 +183,10 @@ export default function UserIndex({ users, ordering, filters, sorting, analytics
                     const active = user.status === 'active';
                     const isBoy = user.accountType?.trim().toLowerCase() === 'boy';
                     const nextPresence = user.presenceStatus === 'online' ? 'offline' : 'online';
+                    const notifyOnlineOk = Boolean(can.notifyBoys) && user.presenceStatus === 'online' && active && user.isVerified;
+                    const notifyOnlineHint = !can.notifyBoys ? 'You do not have permission to notify boys' : notifyOnlineOk ? 'Notify all boys that this host is online' : 'Available only while the host is online, active and verified';
+                    const remindOfflineOk = Boolean(can.remindOffline) && user.presenceStatus === 'offline' && active && user.offlineAlertsEnabled !== false;
+                    const remindOfflineHint = !can.remindOffline ? 'You do not have permission to remind hosts' : user.offlineAlertsEnabled === false ? 'This host turned off offline alerts' : remindOfflineOk ? 'Send the host an offline reminder' : 'Available only while the host is offline';
                     const previousUserId = users.data[index - 1]?.id ?? ordering.previousUserId;
                     const nextUserId = users.data[index + 1]?.id ?? ordering.nextUserId;
 
@@ -213,7 +230,10 @@ export default function UserIndex({ users, ordering, filters, sorting, analytics
                             </div>}
                         </td>
                         <td className="px-4 py-3.5"><button type="button" role="switch" aria-checked={user.isVerified} aria-label={`${user.isVerified ? 'Unverify' : 'Verify'} ${user.name}`} title={can.manageVerification ? `${user.isVerified ? 'Unverify' : 'Verify'} user` : 'You do not have permission to change verification'} disabled={!can.manageVerification} onClick={() => requestToggle(user, 'verification', String(!user.isVerified))} className="inline-flex min-h-9 items-center gap-2 rounded-lg px-2 text-xs font-semibold text-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-500 disabled:cursor-not-allowed disabled:opacity-60"><span aria-hidden="true" className={`relative block h-5 w-9 rounded-full transition-colors ${user.isVerified ? 'bg-emerald-500' : 'bg-slate-300'}`}><span className={`absolute left-0.5 top-0.5 size-4 rounded-full bg-white shadow-sm transition-transform ${user.isVerified ? 'translate-x-4' : ''}`} /></span>{user.isVerified ? 'Verified' : 'Not verified'}</button></td>
-                        <td className="px-5 py-3.5 text-right"><div className="inline-flex items-center gap-1"><Link href={detailHref(user.id)} aria-label={`View ${user.name}`} title="View details" className="admin-table-action"><Eye aria-hidden="true" className="size-4" /></Link>{can.edit && <Link href={editHref(user.id)} aria-label={`Edit ${user.name}`} title="Edit user" className="admin-table-action"><Pencil aria-hidden="true" className="size-4" /></Link>}</div></td>
+                        <td className="px-5 py-3.5 text-right"><div className="inline-flex items-center gap-1">{hosts && !isBoy && <>
+                            <button type="button" aria-label={`Notify boys that ${user.name} is online`} title={notifyOnlineHint} disabled={!notifyOnlineOk} onClick={() => setNotifyTarget({ kind: 'online', user })} className="admin-table-action disabled:cursor-not-allowed disabled:opacity-40"><Bell aria-hidden="true" className="size-4" /></button>
+                            <button type="button" aria-label={`Remind ${user.name} she is offline`} title={remindOfflineHint} disabled={!remindOfflineOk} onClick={() => setNotifyTarget({ kind: 'offline', user })} className="admin-table-action disabled:cursor-not-allowed disabled:opacity-40"><BellOff aria-hidden="true" className="size-4" /></button>
+                        </>}<Link href={detailHref(user.id)} aria-label={`View ${user.name}`} title="View details" className="admin-table-action"><Eye aria-hidden="true" className="size-4" /></Link>{can.edit && <Link href={editHref(user.id)} aria-label={`Edit ${user.name}`} title="Edit user" className="admin-table-action"><Pencil aria-hidden="true" className="size-4" /></Link>}</div></td>
                     </tr>;
                 })}
                 {!users.data.length && <tr><td colSpan={(showMoveColumn ? 8 : 7) + (can.viewRatings ? 1 : 0)} className="px-6 py-14 text-center"><span className="mx-auto grid size-11 place-items-center rounded-2xl bg-violet-50 text-violet-600"><Users className="size-5" /></span><p className="mt-3 text-sm font-semibold text-slate-700">No users found</p><p className="mt-1 text-xs text-slate-400">Try a different search or clear the selected filters.</p></td></tr>}</tbody>
@@ -232,6 +252,15 @@ export default function UserIndex({ users, ordering, filters, sorting, analytics
                 <div className="admin-dialog__actions mt-5 border-t border-slate-100 pt-4"><button type="button" onClick={() => toggleDialog.current?.close()} className="h-10 rounded-xl border border-slate-200 px-4 text-sm font-semibold text-slate-600">Cancel</button><button type="submit" disabled={statusForm.processing || presenceForm.processing || verificationForm.processing} className="h-10 rounded-xl bg-[#6c4dff] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60">{statusForm.processing || presenceForm.processing || verificationForm.processing ? 'Saving…' : 'Confirm change'}</button></div>
             </form>
         </dialog>
+        {notifyTarget && <AdminConfirmDialog
+            tone="primary"
+            title={notifyTarget.kind === 'online' ? 'Notify all boys?' : 'Remind this host?'}
+            description={notifyTarget.kind === 'online' ? <>Every active boy who allows offer notifications will get a push that <strong>{notifyTarget.user.name}</strong> is online. You can do this once every 30 minutes per host. This is recorded in the audit log.</> : <>{notifyTarget.user.name} will get a push saying she is offline. A reminder can be sent once every 10 minutes. This is recorded in the audit log.</>}
+            confirmLabel={notifyTarget.kind === 'online' ? 'Notify boys' : 'Send reminder'}
+            processing={notifyProcessing}
+            onConfirm={submitNotify}
+            onCancel={() => setNotifyTarget(null)}
+        />}
         <dialog ref={exportDialog} aria-labelledby="export-title" className="admin-dialog admin-dialog--medium" onClose={() => setExportOpen(false)} onClick={(event) => { if (event.target === event.currentTarget) exportDialog.current?.close(); }}>
             <div className="admin-dialog__content"><div className="flex items-start justify-between gap-4"><div className="min-w-0"><h2 id="export-title" className="text-lg font-semibold text-[#24134b]">Export user list</h2><p className="mt-1 text-sm text-slate-500">Exports at most 5,000 matching rows. Contact details are excluded. This access is recorded.</p></div><button type="button" aria-label="Close export dialog" onClick={() => exportDialog.current?.close()} className="rounded-lg p-2 text-slate-400 hover:bg-slate-100"><X className="size-4" /></button></div><form noValidate method="post" action="/admin/users/export" target="_blank" onSubmit={submitExport} className="mt-5 space-y-4"><input type="hidden" name="_token" value={document.querySelector<HTMLMetaElement>('meta[name="csrf-token"]')?.content ?? ''} />{Object.entries({ search: search.trim(), status, account_type: accountType, from, to, sort: sorting.sort === 'rating' ? 'order_number' : sorting.sort, direction: sorting.sort === 'rating' ? 'asc' : sorting.direction, presence }).filter(([, value]) => value).map(([key, value]) => <input key={key} type="hidden" name={key} value={value} />)}<label className="grid gap-1.5 text-sm font-medium text-slate-700">Reason for export <span className="text-xs font-normal text-slate-500">Required for the audit record; do not include sensitive user information.</span><textarea name="reason" aria-invalid={Boolean(exportReasonError)} maxLength={1000} value={exportReason} onChange={(event) => { setExportReason(event.target.value); setExportReasonError(''); }} className="min-h-24 rounded-xl border border-slate-200 p-3 text-sm font-normal outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-100" placeholder="Describe the operational purpose" />{exportReasonError && <p role="alert" className="text-xs text-rose-700">{exportReasonError}</p>}</label><div className="admin-dialog__actions"><button type="button" onClick={() => exportDialog.current?.close()} className="h-10 rounded-xl px-4 text-sm font-semibold text-slate-600 hover:bg-slate-50">Cancel</button><button type="submit"  className="h-10 rounded-xl bg-[#6c4dff] px-4 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">Download CSV</button></div></form></div>
         </dialog>

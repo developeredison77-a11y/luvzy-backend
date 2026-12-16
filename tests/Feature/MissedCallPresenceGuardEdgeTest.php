@@ -6,6 +6,7 @@ namespace Tests\Feature;
 
 use App\Jobs\BroadcastMemberPresence;
 use App\Models\CallSession;
+use App\Models\NotificationAutomaticSetting;
 use App\Models\User;
 use App\Models\UserNotification;
 use App\Services\Calls\CallService;
@@ -30,6 +31,8 @@ final class MissedCallPresenceGuardEdgeTest extends TestCase
         parent::setUp();
         $this->withoutMiddleware(ThrottleRequests::class);
         $this->bootCallFixtures();
+        // These tests cover the guard's own call.auto_offline notice. That notice steps aside for the "you are offline" alert, so the automatic notifications master switch is off here.
+        NotificationAutomaticSetting::current()->forceFill(['master_enabled' => false])->save();
     }
 
     private function key(): string

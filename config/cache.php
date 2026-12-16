@@ -18,6 +18,12 @@ return [
     'default' => env('CACHE_STORE', 'database'),
 
     /*
+    | Rate limiter store: null keeps the default store above; set CACHE_LIMITER to a store name to separate it.
+    */
+
+    'limiter' => env('CACHE_LIMITER') ?: null,
+
+    /*
     |--------------------------------------------------------------------------
     | Cache Stores
     |--------------------------------------------------------------------------

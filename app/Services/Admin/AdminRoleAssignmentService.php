@@ -75,6 +75,10 @@ final class AdminRoleAssignmentService
                 ['roles' => [$role->slug]],
             );
         });
+
+        // Instances still in use this request must not keep serving the old permission set.
+        $target->forgetPermissionCache();
+        $actor->forgetPermissionCache();
     }
 
     /** A Super Admin may change anyone; others only administrators whose current permissions are all within their own. */

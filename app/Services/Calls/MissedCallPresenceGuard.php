@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Calls;
 
 use App\Events\MemberPageUpdated;
+use App\Events\MemberPresenceChanged;
 use App\Http\Middleware\TouchMemberLastSeen;
 use App\Models\CallSession;
 use App\Models\NotificationDelivery;
@@ -12,9 +13,12 @@ use App\Models\User;
 use App\Services\Admin\AdminMemberPageUpdates;
 use App\Services\Notifications\AutomaticNotificationKeys;
 use App\Services\Notifications\GirlOnlineAlerts;
+use App\Services\Notifications\HostPresenceAlerts;
 use App\Services\Notifications\MemberNotificationService;
 use App\Services\Notifications\PolicyDecision;
+use App\Services\Presence\PresenceRecorder;
 use App\Services\Realtime\PresencePayload;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
@@ -83,7 +87,8 @@ final class MissedCallPresenceGuard
             return false;
         }
 
-        $girl->forceFill(['presence_status' => 'offline', 'missed_call_streak' => 0])->save();
+        $girl->forceFill(['missed_call_streak' => 0])->save();
+        app(PresenceRecorder::class)->change($girl, 'offline', MemberPresenceChanged::SOURCE_MISSED_CALLS);
 
         return true;
     }
@@ -119,7 +124,7 @@ final class MissedCallPresenceGuard
         } catch (Throwable $exception) {
             report($exception);
         }
-        $this->tell($girlId, (int) $call->getKey());
+        $this->tell($girlId, (int) $call->getKey(), $call->created_at ?? now()->subMinutes(5));
     }
 
     /**
@@ -143,10 +148,22 @@ final class MissedCallPresenceGuard
     }
 
     /** Her own open apps refresh the switch and inbox; boys' lists drop her. Failures never undo the change. */
-    private function tell(int $girlId, int $callId): void
+    private function tell(int $girlId, int $callId, \DateTimeInterface $since): void
     {
+        // One inbox entry: when the "you are offline" alert goes out (her switch on, policy allows, not throttled) it is that
+        // entry and carries the phone push; otherwise the call.auto_offline notice below stays as the record.
+        $alerted = false;
         try {
-            app(MemberNotificationService::class)->notifyKey(
+            $result = app(HostPresenceAlerts::class)->sendOfflineAlert($girlId);
+            // Throttled can mean the listener (it runs first on a sync queue) just sent it for this very miss.
+            $alerted = $result === HostPresenceAlerts::SENT
+                || ($result === HostPresenceAlerts::THROTTLED && DB::table('user_notifications')->where('user_id', $girlId)->where('type', 'host.offline_alert')->where('created_at', '>=', $since)->exists());
+        } catch (Throwable $exception) {
+            report($exception);
+        }
+
+        try {
+            $alerted || app(MemberNotificationService::class)->notifyKey(
                 $girlId,
                 'notifications.calls.auto_offline_title',
                 'notifications.calls.auto_offline_message',

@@ -80,27 +80,24 @@ final class SpotlightController extends Controller
         for ($day = Carbon::parse($from); $day->lte(Carbon::parse($to)); $day->addDay()) {
             $trend[] = ['date' => $day->toDateString(), 'bookings' => (int) ($trendRows[$day->toDateString()] ?? 0)];
         }
-        $slots = DB::table('spotlight_slots')->whereBetween('spotlight_date', [$from, $to])->orderBy('spotlight_date')->get()->keyBy(fn ($slot): string => $slot->spotlight_date.'|'.$slot->gender_category);
+        $slots = DB::table('spotlight_slots')->where('gender_category', 'boy')->whereBetween('spotlight_date', [$from, $to])->orderBy('spotlight_date')->get()->keyBy(fn ($slot): string => $slot->spotlight_date.'|'.$slot->gender_category);
         $calendar = [];
         for ($date = Carbon::parse($from); $date->lte(Carbon::parse($to)); $date->addDay()) {
-            foreach (['boy', 'girl'] as $gender) {
-                $key = $date->toDateString().'|'.$gender;
-                $slot = $slots->get($key);
-                $status = $slot?->status ?? 'available';
-                if ($status === 'reserved') {
-                    $status = $date->toDateString() < $today ? 'completed' : ($date->toDateString() === $today ? 'active' : 'reserved');
-                }
-                $calendar[] = ['date' => $date->toDateString(), 'gender' => $gender, 'status' => $status, 'bookingId' => $slot?->booking_id, 'reason' => $slot?->block_reason];
+            // The calendar lists the boys slot only. Girls are never booked here: the team features them with the featured-girls tool.
+            $key = $date->toDateString().'|boy';
+            $slot = $slots->get($key);
+            $status = $slot?->status ?? 'available';
+            if ($status === 'reserved') {
+                $status = $date->toDateString() < $today ? 'completed' : ($date->toDateString() === $today ? 'active' : 'reserved');
             }
+            $calendar[] = ['date' => $date->toDateString(), 'gender' => 'boy', 'status' => $status, 'bookingId' => $slot?->booking_id, 'reason' => $slot?->block_reason];
         }
         $upcomingAvailableDates = [];
         for ($offset = 1; $offset <= 7; $offset++) {
             $date = now($timezone)->addDays($offset)->toDateString();
-            foreach (['boy', 'girl'] as $gender) {
-                $slot = $slots->get($date.'|'.$gender);
-                if (($slot?->status ?? 'available') === 'available') {
-                    $upcomingAvailableDates[] = ['date' => $date, 'gender' => $gender];
-                }
+            $slot = $slots->get($date.'|boy');
+            if (($slot?->status ?? 'available') === 'available') {
+                $upcomingAvailableDates[] = ['date' => $date, 'gender' => 'boy'];
             }
         }
 
@@ -148,7 +145,7 @@ final class SpotlightController extends Controller
 
     public function block(Request $request, AdminAuditService $audit): RedirectResponse
     {
-        $data = $request->validate(['date' => ['required', 'date_format:Y-m-d'], 'gender' => ['required', 'in:boy,girl'], 'reason' => ['required', 'string', 'max:255']]);
+        $data = $request->validate(['date' => ['required', 'date_format:Y-m-d'], 'gender' => ['required', 'in:boy'], 'reason' => ['required', 'string', 'max:255']]);
         if ($data['date'] <= now(SpotlightSetting::query()->findOrFail(1)->timezone ?: 'UTC')->toDateString()) {
             throw ValidationException::withMessages(['date' => 'Only future calendar dates can be blocked.']);
         }
@@ -168,7 +165,7 @@ final class SpotlightController extends Controller
 
     public function unblock(Request $request, string $date, string $gender, AdminAuditService $audit): RedirectResponse
     {
-        abort_unless(preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) && in_array($gender, ['boy', 'girl'], true), 404);
+        abort_unless(preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) && $gender === 'boy', 404);
         DB::transaction(function () use ($request, $date, $gender, $audit): void {
             $slot = DB::table('spotlight_slots')->where('spotlight_date', $date)->where('gender_category', $gender)->lockForUpdate()->first();
             abort_unless($slot && $slot->status === 'blocked', 409);

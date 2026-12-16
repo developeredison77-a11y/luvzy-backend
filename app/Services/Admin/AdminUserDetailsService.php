@@ -25,32 +25,38 @@ final class AdminUserDetailsService
 {
     private const RECENT = 5;
 
+    private const PRESENCE_STALE_MINUTES = 15;
+
+    private const PRESENCE_HISTORY = 20;
+
     /** @return array<string, mixed> */
     public function details(User $user, ?AdminUser $admin): array
     {
         $can = fn (string $permission): bool => $admin?->hasPermission($permission) ?? false;
         $id = (int) $user->getKey();
         $isGirl = $user->profile?->account_type === 'girl';
+        $isBoy = $user->profile?->account_type === 'boy';
 
         return [
-            'account' => $this->account($user),
+            'account' => $this->account($user, $isGirl),
             'contactDetails' => $can('users.contact.view') ? $this->contact($user) : null,
             'profileDetails' => $can('users.profile.view') ? $this->profile($user) : null,
             'communication' => $this->communication($user, $isGirl),
             'activity' => $this->activity($id),
             'wallet' => $can('wallets.view') ? $this->wallet($id) : null,
-            'payments' => $can('payments.view') ? $this->payments($id) : null,
+            // Coin purchases and Spotlight bookings only exist for boys; withdrawals only for girls. Nothing is read or sent for the other gender.
+            'payments' => $can('payments.view') && $isBoy ? $this->payments($id) : null,
             'withdrawals' => $can('withdrawals.review') && $isGirl ? $this->withdrawals($id) : null,
             'calls' => $can('calls.view') ? $this->calls($id, $isGirl) : null,
             'chats' => $can('conversations.view') ? $this->chats($id) : null,
             'stories' => $can('stories.view') ? $this->stories($id) : null,
             'reports' => $can('reports.review') ? $this->reports($id) : null,
-            'spotlight' => $can('spotlight.view') ? $this->spotlight($id) : null,
+            'spotlight' => $can('spotlight.view') && $isBoy ? $this->spotlight($id) : null,
         ];
     }
 
     /** @return array<string, mixed> */
-    private function account(User $user): array
+    private function account(User $user, bool $isGirl): array
     {
         $lastSession = Schema::hasTable('sessions')
             ? DB::table('sessions')->where('user_id', $user->getKey())->max('last_activity')
@@ -68,6 +74,11 @@ final class AdminUserDetailsService
             // Listing position on the website (lower first; unique), set by moving rows or on the edit page.
             'orderNumber' => (int) $user->order_number,
             'presenceStatus' => $user->presence_status,
+            'lastSeenAt' => $user->last_seen_at?->toISOString(),
+            // A girl shown online whose app has not been used for a while may have closed it without switching offline.
+            'presenceStale' => $isGirl && $user->presence_status === 'online'
+                && ($user->last_seen_at === null || $user->last_seen_at->lt(now()->subMinutes(self::PRESENCE_STALE_MINUTES))),
+            'presenceHistory' => $this->presenceHistory((int) $user->getKey()),
             'isVerified' => (bool) $user->is_verified,
             // Girls only: whether she accepted the current Host Terms (versions and time; never IP or user agent).
             'hostTerms' => $this->hostTerms($user),
@@ -84,6 +95,28 @@ final class AdminUserDetailsService
             'lastActiveAt' => $lastActive?->toISOString(),
             'signInMethod' => $user->phone_number !== null ? 'Mobile number (OTP)' : ($user->email !== null ? 'Email and password' : 'Not set'),
         ];
+    }
+
+    /**
+     * The last changes of `users.presence_status`, newest first, with the admin's name for admin changes (one query).
+     *
+     * @return list<array{from: string|null, to: string, source: string, admin: string|null, createdAt: string|null}>
+     */
+    private function presenceHistory(int $id): array
+    {
+        return DB::table('member_presence_changes as pc')
+            ->leftJoin('admin_users as admin', 'admin.id', '=', 'pc.admin_user_id')
+            ->where('pc.user_id', $id)
+            ->orderByDesc('pc.created_at')->orderByDesc('pc.id')
+            ->limit(self::PRESENCE_HISTORY)
+            ->get(['pc.from_status', 'pc.to_status', 'pc.source', 'pc.created_at', 'admin.name as admin_name'])
+            ->map(fn ($row): array => [
+                'from' => $row->from_status,
+                'to' => $row->to_status,
+                'source' => $row->source,
+                'admin' => $row->admin_name,
+                'createdAt' => $this->iso($row->created_at),
+            ])->all();
     }
 
     /** @return array{status: string, currentVersion: string, acceptedVersion: string|null, acceptedAt: string|null}|null */
@@ -210,14 +243,21 @@ final class AdminUserDetailsService
     /** @return array<string, mixed> */
     private function payments(int $id): array
     {
-        $credited = DB::table('coin_purchases')->where('user_id', $id)->whereIn('status', CoinPurchase::CREDITED_STATUSES);
+        $statuses = CoinPurchase::CREDITED_STATUSES;
+        $marks = implode(', ', array_fill(0, count($statuses), '?'));
+        $totals = DB::table('coin_purchases')->where('user_id', $id)->selectRaw(
+            "COUNT(*) as total, COUNT(CASE WHEN status IN ({$marks}) THEN 1 END) as paid_count, "
+            ."SUM(CASE WHEN status IN ({$marks}) THEN amount_minor END) as paid_minor, SUM(refunded_minor) as refunded_minor, "
+            ."SUM(CASE WHEN status IN ({$marks}) THEN total_coins END) as coins_bought",
+            [...$statuses, ...$statuses, ...$statuses],
+        )->first();
 
         return [
-            'count' => DB::table('coin_purchases')->where('user_id', $id)->count(),
-            'paidCount' => (clone $credited)->count(),
-            'paidMinor' => (int) (clone $credited)->sum('amount_minor'),
-            'refundedMinor' => (int) DB::table('coin_purchases')->where('user_id', $id)->sum('refunded_minor'),
-            'coinsBought' => (int) (clone $credited)->sum('total_coins'),
+            'count' => (int) $totals->total,
+            'paidCount' => (int) $totals->paid_count,
+            'paidMinor' => (int) $totals->paid_minor,
+            'refundedMinor' => (int) $totals->refunded_minor,
+            'coinsBought' => (int) $totals->coins_bought,
             'recent' => DB::table('coin_purchases')->where('user_id', $id)
                 ->orderByDesc('created_at')->orderByDesc('id')->limit(self::RECENT)
                 ->get(['id', 'package_name', 'total_coins', 'amount_minor', 'currency', 'status', 'created_at'])
@@ -236,12 +276,17 @@ final class AdminUserDetailsService
     /** @return array<string, mixed> */
     private function withdrawals(int $id): array
     {
+        $totals = DB::table('withdrawal_requests')->where('user_id', $id)->selectRaw(
+            'COUNT(*) as total, COUNT(CASE WHEN status IN ('.implode(', ', array_fill(0, count(HostWithdrawalService::RESERVED_STATUSES), '?')).') THEN 1 END) as pending_count, '
+            .'SUM(CASE WHEN completed_at IS NOT NULL THEN amount_minor END) as paid_minor',
+            [...HostWithdrawalService::RESERVED_STATUSES],
+        )->first();
         $account = DB::table('host_payout_accounts')->where('user_id', $id)->orderByDesc('id')->first(['bank_name', 'account_number_last4', 'verification_status']);
 
         return [
-            'count' => DB::table('withdrawal_requests')->where('user_id', $id)->count(),
-            'pendingCount' => DB::table('withdrawal_requests')->where('user_id', $id)->whereIn('status', HostWithdrawalService::RESERVED_STATUSES)->count(),
-            'paidMinor' => (int) DB::table('withdrawal_requests')->where('user_id', $id)->whereNotNull('completed_at')->sum('amount_minor'),
+            'count' => (int) $totals->total,
+            'pendingCount' => (int) $totals->pending_count,
+            'paidMinor' => (int) $totals->paid_minor,
             // Only the bank name and last four digits: full account numbers stay on the payout-details screen.
             'payoutAccount' => $account ? [
                 'bankName' => $account->bank_name,
@@ -266,17 +311,22 @@ final class AdminUserDetailsService
     private function calls(int $id, bool $isGirl = false): array
     {
         $involving = fn () => DB::table('call_sessions')->where(fn ($query) => $query->where('caller_id', $id)->orWhere('callee_id', $id));
+        $totals = $involving()->selectRaw(
+            'COUNT(*) as total, COUNT(CASE WHEN answered_at IS NOT NULL THEN 1 END) as answered_count, SUM(billed_minutes) as billed_minutes, '
+            .'SUM(CASE WHEN caller_id = ? THEN coins_charged END) as coins_spent, SUM(CASE WHEN callee_id = ? THEN host_earnings_paise END) as earnings_paise',
+            [$id, $id],
+        )->first();
         $recent = $involving()->orderByDesc('created_at')->orderByDesc('id')->limit(self::RECENT)
             ->get(['id', 'type', 'status', 'caller_id', 'callee_id', 'billed_minutes', 'created_at']);
         $names = DB::table('users')->whereIn('id', $recent->map(fn ($row): int => $this->otherParty($row, $id))->unique()->all())->pluck('name', 'id');
 
         return [
             'ratings' => $isGirl ? $this->ratings($id) : null,
-            'count' => $involving()->count(),
-            'answeredCount' => $involving()->whereNotNull('answered_at')->count(),
-            'billedMinutes' => (int) $involving()->sum('billed_minutes'),
-            'coinsSpent' => (int) DB::table('call_sessions')->where('caller_id', $id)->sum('coins_charged'),
-            'earningsPaise' => (int) DB::table('call_sessions')->where('callee_id', $id)->sum('host_earnings_paise'),
+            'count' => (int) $totals->total,
+            'answeredCount' => (int) $totals->answered_count,
+            'billedMinutes' => (int) $totals->billed_minutes,
+            'coinsSpent' => (int) $totals->coins_spent,
+            'earningsPaise' => (int) $totals->earnings_paise,
             'recent' => $recent->map(fn ($row): array => [
                 'id' => (int) $row->id,
                 'type' => $row->type,
@@ -299,7 +349,8 @@ final class AdminUserDetailsService
     private function ratings(int $id): array
     {
         $rated = fn () => DB::table('call_ratings')->where('rated_user_id', $id)->where('skipped', false)->whereNotNull('stars');
-        $count = $rated()->count();
+        $byStars = $rated()->selectRaw('stars, COUNT(*) as total')->groupBy('stars')->pluck('total', 'stars');
+        $count = (int) $byStars->sum();
         $recent = $rated()->orderByDesc('id')->limit(self::RECENT)->get(['id', 'call_session_id', 'rater_user_id', 'stars', 'comment', 'created_at']);
         $names = DB::table('users')->whereIn('id', $recent->pluck('rater_user_id')->filter()->unique()->all())->pluck('name', 'id');
 
@@ -307,7 +358,7 @@ final class AdminUserDetailsService
             'count' => $count,
             'average' => $count > 0 ? round((float) $rated()->avg('stars'), 2) : null,
             'skippedCount' => DB::table('call_ratings')->where('rated_user_id', $id)->where('skipped', true)->count(),
-            'distribution' => collect([1, 2, 3, 4, 5])->mapWithKeys(fn (int $stars): array => [$stars => $rated()->where('stars', $stars)->count()])->all(),
+            'distribution' => collect([1, 2, 3, 4, 5])->mapWithKeys(fn (int $stars): array => [$stars => (int) ($byStars[$stars] ?? 0)])->all(),
             'recent' => $recent->map(fn ($row): array => [
                 'id' => (int) $row->id,
                 'callId' => (int) $row->call_session_id,

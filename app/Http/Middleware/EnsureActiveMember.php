@@ -7,6 +7,7 @@ namespace App\Http\Middleware;
 use App\Models\User;
 use App\Services\Auth\MemberAccountLock;
 use App\Services\Calls\CallService;
+use App\Services\Presence\SessionEndPresence;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -64,6 +65,8 @@ final class EnsureActiveMember
             }
 
             $this->endCalls($user);
+            // Her last session may just have ended: a girl is then no longer shown as online.
+            app(SessionEndPresence::class)->afterSessionEnded($user);
 
             // `code` lets clients stop matching on the text; the message follows the request language.
             return response()->json(['message' => $this->message(), 'code' => self::CODE], 401);

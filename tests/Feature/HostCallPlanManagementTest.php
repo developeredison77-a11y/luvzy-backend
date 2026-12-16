@@ -79,7 +79,7 @@ final class HostCallPlanManagementTest extends TestCase
             'name' => 'Standard Plus', 'slug' => 'standard-plus', 'description' => 'Updated plan for regular engagement.',
             'chat_message_limit' => 20, 'chat_coins_per_package' => 16, 'audio_coins_per_minute' => 31,
             'video_coins_per_minute' => 62, 'commission_percentage' => '30.00', 'is_active' => true,
-            'is_default' => true, 'sort_order' => 2, 'reason' => 'Approved updated interaction prices for hosts.',
+            'is_default' => true, 'minimum_lifetime_withdrawal_minor' => 0, 'sort_order' => 2, 'reason' => 'Approved updated interaction prices for hosts.',
         ])->assertRedirect();
 
         $this->assertSame(1, HostCallPlan::query()->where('is_active', true)->where('is_default', true)->count());

@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace App\Services\Admin;
 
 use App\Events\MemberPageUpdated;
+use App\Events\MemberPresenceChanged;
 use App\Models\AdminUser;
 use App\Models\User;
 use App\Services\Calls\CallService;
 use App\Services\Notifications\GirlOnlineAlerts;
+use App\Services\Presence\PresenceRecorder;
 use App\Services\Realtime\PresencePayload;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -30,7 +32,7 @@ final class UserPresenceService
                 throw ValidationException::withMessages(['presence' => 'The user already has this manual presence status.']);
             }
 
-            $locked->forceFill(['presence_status' => $presence])->save();
+            app(PresenceRecorder::class)->change($locked, $presence, MemberPresenceChanged::SOURCE_ADMIN, $actor);
             // Going online starts her run of declined or unanswered calls over. Guarded and after commit: a streak problem
             // (e.g. code deployed before the migration) must never fail or roll back the presence change.
             if ($presence === 'online') {

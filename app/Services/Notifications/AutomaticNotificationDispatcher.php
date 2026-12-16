@@ -31,6 +31,8 @@ final class AutomaticNotificationDispatcher
         AutomaticNotificationKeys::PURCHASE_SUCCESS => 'wallet.coins_added',
         AutomaticNotificationKeys::WITHDRAWAL_UPDATE => 'withdrawal.update',
         AutomaticNotificationKeys::ACCOUNT_VERIFICATION => 'account.verification',
+        AutomaticNotificationKeys::HOST_OFFLINE_ALERT => 'host.offline_alert',
+        AutomaticNotificationKeys::HOST_ONLINE_BROADCAST => 'host.online',
     ];
 
     public function __construct(
@@ -85,7 +87,7 @@ final class AutomaticNotificationDispatcher
         array $fallback,
     ): ?NotificationDelivery {
         if (! isset(self::TYPES[$key])) {
-            return null; // Only the five inbox-and-push types; campaigns and calls have their own paths.
+            return null; // Only the automatic inbox-and-push types; campaigns and calls have their own paths.
         }
         $userId = $recipient instanceof User ? (int) $recipient->getKey() : $recipient;
 

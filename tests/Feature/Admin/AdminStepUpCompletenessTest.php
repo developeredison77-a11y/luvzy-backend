@@ -21,7 +21,7 @@ final class AdminStepUpCompletenessTest extends TestCase
         'admin.notification-images.store',
         'admin.notification-campaigns.cancel',
         'admin.users.order', 'admin.users.update', 'admin.users.status', 'admin.users.presence',
-        'admin.users.verification', 'admin.users.notifications', 'admin.users.explore-visibility', 'admin.users.host-plan-wait',
+        'admin.users.verification', 'admin.users.notify-offline', 'admin.users.notifications', 'admin.users.explore-visibility', 'admin.users.host-plan-wait',
         'admin.spotlight.featured-girls.store', 'admin.spotlight.calendar.block', 'admin.spotlight.calendar.unblock',
         'admin.stories.status', 'admin.stories.visibility', 'admin.stories.destroy', 'admin.stories.comments.remove', 'admin.stories.settings.update',
         'admin.profile-image-reviews.update', 'admin.story-reports.status', 'admin.reports.status',
@@ -40,7 +40,7 @@ final class AdminStepUpCompletenessTest extends TestCase
         'admin.coin-packages.store', 'admin.coin-economy.settings', 'admin.withdrawals.payout-details', 'admin.users.export',
         'admin.payments.export', 'admin.payments.reconcile', 'admin.administrators.role', 'admin.administrators.mfa-reset',
         // A broadcast and the global automatic-notification switches reach every member.
-        'admin.notification-campaigns.store', 'admin.notifications.automatic.settings', 'admin.notifications.automatic.types.update',
+        'admin.notification-campaigns.store', 'admin.users.notify-online', 'admin.notifications.automatic.settings', 'admin.notifications.automatic.types.update',
         // A per-member override silences or forces one member's notifications.
         'admin.notifications.automatic.users.overrides.update', 'admin.notifications.automatic.users.overrides.reset',
     ];

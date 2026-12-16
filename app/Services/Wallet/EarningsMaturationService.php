@@ -10,7 +10,6 @@ use App\Models\WalletLedgerEntry;
 use App\Services\Admin\CoinRevenueSettingsService;
 use App\Services\HostEarningsService;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\Schema;
 
 /**
  * Earnings maturation. Interaction earnings (calls, chat packs, gifts) credited less than N days ago are "pending":
@@ -32,9 +31,6 @@ final class EarningsMaturationService
 
     public function holdDays(): int
     {
-        if (! Schema::hasTable('coin_revenue_setting_revisions')) {
-            return max(0, (int) config('earnings.hold_days', 7));
-        }
         $value = $this->settings->currentValue(self::SETTING_DAYS, config('earnings.hold_days', 7));
 
         return is_numeric($value) ? max(0, min(self::MAX_DAYS, (int) $value)) : 7;
@@ -43,9 +39,7 @@ final class EarningsMaturationService
     /** Earnings credited before this instant predate the hold and count as matured. Null: no legacy earnings exist. */
     public function startedAt(): ?Carbon
     {
-        if (! Schema::hasTable('coin_revenue_setting_revisions')) {
-            return null;
-        }
+
         $revision = CoinRevenueSettingRevision::query()->where('setting_key', self::SETTING_STARTED_AT)->orderBy('id')->first();
 
         return $revision?->effective_from ? Carbon::instance($revision->effective_from) : null;

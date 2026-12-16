@@ -21,10 +21,12 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
+use Tests\Concerns\CompletesWithdrawals;
 use Tests\TestCase;
 
 class AdminUserEditStaleGuardTest extends TestCase
 {
+    use CompletesWithdrawals;
     use RefreshDatabase;
 
     private const REASON = 'Correcting the member details per ticket.';
@@ -91,6 +93,7 @@ class AdminUserEditStaleGuardTest extends TestCase
         $default = $this->plan('friendly');
         $premium = $this->plan('premium');
         $girl = $this->girl(['is_paid_host' => true]);
+        $this->withdrawal($girl, 5_000_000); // ₹50,000 of completed withdrawals unlocks Premium
 
         $this->patch('/admin/users/'.$girl->id, ['host_call_plan_id' => $premium->id, 'expected' => ['host_call_plan_id' => (string) $default->id], 'reason' => self::REASON])
             ->assertRedirect(route('admin.users.show', $girl))->assertSessionHasNoErrors()->assertSessionHas('success');
@@ -215,6 +218,7 @@ class AdminUserEditStaleGuardTest extends TestCase
     {
         $premium = $this->plan('premium');
         $girl = $this->girl();
+        $this->withdrawal($girl, 5_000_000); // ₹50,000 of completed withdrawals unlocks Premium
         Event::fake([MemberPageUpdated::class]);
 
         $this->patch('/admin/users/'.$girl->id, ['bio' => 'Fresh bio', 'reason' => self::REASON])->assertSessionHasNoErrors();

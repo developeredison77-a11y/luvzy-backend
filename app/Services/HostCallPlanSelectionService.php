@@ -8,12 +8,15 @@ use App\Models\HostCallPlan;
 use App\Models\HostCallPlanSelection;
 use App\Models\HostCallPlanSetting;
 use App\Models\User;
+use App\Services\HostPlans\HostPlanEligibility;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 final class HostCallPlanSelectionService
 {
+    public function __construct(private readonly HostPlanEligibility $eligibility) {}
+
     /** Members are in India: dates in messages are shown in IST (the server stores UTC). */
     private const MEMBER_TIMEZONE = 'Asia/Kolkata';
 
@@ -61,6 +64,8 @@ final class HostCallPlanSelectionService
                 return $lockedHost->load('hostCallPlan');
             }
 
+            $this->eligibility->assertEligible($plan, $lockedHost);
+
             $nextChange = self::nextChangeAt($lockedHost, (int) $settings->minimum_change_interval_days);
             if ($nextChange !== null) {
                 throw ValidationException::withMessages([
@@ -97,6 +102,7 @@ final class HostCallPlanSelectionService
                 throw ValidationException::withMessages(['plan_id' => 'She is already on the '.$plan->name.' plan.']);
             }
 
+            $this->eligibility->assertEligible($plan, $lockedHost);
             $this->apply($lockedHost, $plan);
 
             return [$lockedHost->load('hostCallPlan'), $previous];

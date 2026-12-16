@@ -13,7 +13,6 @@ use App\Http\Requests\Admin\UpdateStoryVisibilityRequest;
 use App\Listeners\AutoHideReportedStory;
 use App\Models\Story;
 use App\Models\StoryComment;
-use App\Models\StoryReport;
 use App\Models\StorySetting;
 use App\Models\StoryStatusHistory;
 use App\Services\Admin\AdminAuditService;
@@ -33,9 +32,7 @@ final class StoryController extends Controller
     public function index(AdminStoryIndexRequest $request): Response
     {
         $filters = $request->filters();
-        // The list covers every story by default; the date range is an optional filter. Without one, the summary
-        // tiles are all-time and only the submissions chart is limited to the last 14 days.
-        $hasRange = isset($filters['from']) || isset($filters['to']);
+        // The list covers every story by default; the date range is an optional filter.
         $from = Carbon::parse($filters['from'] ?? now()->subDays(13)->toDateString())->startOfDay();
         $to = Carbon::parse($filters['to'] ?? now()->toDateString())->endOfDay();
         $onlyDeleted = ($filters['deleted'] ?? 'without') === 'only';
@@ -85,47 +82,6 @@ final class StoryController extends Controller
             ->withQueryString()
             ->through(fn (Story $story): array => $this->row($story));
 
-        $summaryQuery = $newQuery()->when($hasRange, fn ($builder) => $builder->whereBetween('created_at', [$from, $to]));
-        $trendQuery = $newQuery()->whereBetween('created_at', [$from, $to]);
-        // One conditional-aggregate query instead of one count per tile; the same figures feed the status chart.
-        $published = "status IN ('approved','active')";
-        $counts = (clone $summaryQuery)->toBase()->selectRaw(
-            "COUNT(*) AS total,
-            COALESCE(SUM(CASE WHEN hidden_at IS NOT NULL THEN 1 ELSE 0 END), 0) AS hidden,
-            COALESCE(SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END), 0) AS pending,
-            COALESCE(SUM(CASE WHEN {$published} AND expires_at > ? THEN 1 ELSE 0 END), 0) AS live,
-            COALESCE(SUM(CASE WHEN status = 'rejected' THEN 1 ELSE 0 END), 0) AS rejected,
-            COALESCE(SUM(CASE WHEN {$published} AND expires_at IS NOT NULL AND expires_at <= ? THEN 1 ELSE 0 END), 0) AS expired,
-            COALESCE(SUM(CASE WHEN status = 'removed' THEN 1 ELSE 0 END), 0) AS removed",
-            [now(), now()],
-        )->first();
-        $summary = [
-            'totalStories' => (int) $counts->total,
-            'hiddenStories' => (int) $counts->hidden,
-            'deletedStories' => Story::onlyTrashed()->when($hasRange, fn ($builder) => $builder->whereBetween('created_at', [$from, $to]))->count(),
-            'pendingStories' => (int) $counts->pending,
-            'approvedStories' => (int) $counts->live,
-            'activeStories' => (int) $counts->live,
-            'rejectedStories' => (int) $counts->rejected,
-            'expiredStories' => (int) $counts->expired,
-            'removedStories' => (int) $counts->removed,
-            // Reports on the stories this summary covers, so the tile follows the deleted filter and date range.
-            'reportedStories' => StoryReport::query()->whereIn('story_id', (clone $summaryQuery)->select('id'))->distinct()->count('story_id'),
-            'totalViews' => DB::table('story_views')->whereIn('story_id', (clone $summaryQuery)->select('id'))->count(),
-            'totalReactions' => DB::table('story_reactions')->whereIn('story_id', (clone $summaryQuery)->select('id'))->count(),
-            'totalComments' => DB::table('story_comments')->whereIn('story_id', (clone $summaryQuery)->select('id'))->whereNull('deleted_at')->count(),
-        ];
-        $dailyCounts = (clone $trendQuery)->selectRaw('DATE(created_at) as day, COUNT(*) as total')->groupBy('day')->orderBy('day')->pluck('total', 'day');
-        $trend = [];
-        for ($date = $from->copy()->startOfDay(); $date->lte($to->copy()->startOfDay()); $date->addDay()) {
-            $key = $date->toDateString();
-            $trend[] = ['date' => $key, 'stories' => (int) ($dailyCounts[$key] ?? 0)];
-        }
-        $statusDistribution = collect([
-            'pending' => $counts->pending, 'approved' => $counts->live, 'rejected' => $counts->rejected,
-            'removed' => $counts->removed, 'expired' => $counts->expired,
-        ])->map(fn ($count, string $status): array => ['status' => $status, 'count' => (int) $count])->values();
-
         return Inertia::render('Admin/Stories/Index', [
             'stories' => $stories,
             'filters' => $filters,
@@ -136,21 +92,14 @@ final class StoryController extends Controller
                 'settings' => $request->user('admin')->hasPermission('stories.settings.manage'),
                 'reports' => $request->user('admin')->hasPermission('reports.review'),
             ],
-            'analytics' => [
-                'summary' => $summary,
-                'trend' => $trend,
-                'statusDistribution' => $statusDistribution,
-                'mediaTypes' => (clone $summaryQuery)->selectRaw('media_type as mediaType, COUNT(*) as count')->groupBy('media_type')->orderBy('media_type')->get(),
-                'range' => ['from' => $from->toDateString(), 'to' => $to->toDateString()],
-                'summaryScope' => $hasRange ? 'range' : 'all',
-                'timezone' => config('app.timezone'),
-            ],
+            'timezone' => config('app.timezone'),
         ]);
     }
 
     public function show(AdminStoryIndexRequest $request, Story $story): Response
     {
         $story->load(['user:id,name', 'latestHideHistory', 'approver:id,name', 'hiddenByAdmin:id,name', 'deletedByAdmin:id,name', 'statusHistories' => fn ($query) => $query->with('actor:id,name')->limit(30)]);
+        $story->loadCount(['reports', 'reactions', 'comments', 'views']);
         $admin = $request->user('admin');
 
         return Inertia::render('Admin/Stories/Show', [

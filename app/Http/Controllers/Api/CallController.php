@@ -9,6 +9,7 @@ use App\Http\Requests\Api\Calls\CallHistoryRequest;
 use App\Http\Requests\Api\Calls\CreateCallRequest;
 use App\Http\Requests\Api\Calls\EndCallRequest;
 use App\Models\CallSession;
+use App\Models\User;
 use App\Services\Calls\CallPayloadBuilder;
 use App\Services\Calls\CallService;
 use App\Services\Wallet\MemberWalletService;
@@ -35,10 +36,12 @@ final class CallController extends Controller
         $page = $this->calls->history($user, (int) $request->validated('per_page', 20));
         $balance = $this->wallets->balance($user);
         $peers = $page->getCollection()->map(fn (CallSession $call) => (int) $call->caller_id === (int) $user->getKey() ? $call->callee : $call->caller);
-        $callOptions = $this->calls->callOptionsFor($user, $peers);
+        // One block query serves both the "call again" options and every can_rate flag on the page.
+        $blocked = $this->calls->blockedPeerIds($user, $peers->filter()->map(fn (User $peer): int => (int) $peer->getKey()));
+        $callOptions = $this->calls->callOptionsFor($user, $peers, $blocked);
 
         return $this->json([
-            'data' => $page->getCollection()->map(fn (CallSession $call): array => $this->payloads->make($call, $user, $balance, callOptions: $callOptions))->all(),
+            'data' => $page->getCollection()->map(fn (CallSession $call): array => $this->payloads->make($call, $user, $balance, callOptions: $callOptions, blockedPeerIds: $blocked))->all(),
             'meta' => [
                 'current_page' => $page->currentPage(),
                 'last_page' => $page->lastPage(),

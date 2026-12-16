@@ -6,12 +6,31 @@ namespace App\Http\Requests\Admin;
 
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 final class SaveHostCallPlanRequest extends FormRequest
 {
     public function authorize(): bool
     {
         return $this->user('admin')?->hasPermission('host_plans.manage') ?? false;
+    }
+
+    /** The sign-up default must be open to every new host, so it can never need withdrawals. */
+    public function after(): array
+    {
+        return [function (Validator $validator): void {
+            if (! $this->boolean('is_default')) {
+                return;
+            }
+            $minimum = $this->has('minimum_lifetime_withdrawal_minor')
+                ? $this->input('minimum_lifetime_withdrawal_minor')
+                : ($this->route('plan')?->minimum_lifetime_withdrawal_minor ?? 0);
+            if (is_numeric($minimum) && (int) $minimum > 0) {
+                $validator->errors()->add('minimum_lifetime_withdrawal_minor', $this->route('plan')?->is_default
+                    ? 'The default plan is given to every new host, so its minimum lifetime withdrawals must stay at 0. Make another plan the default first.'
+                    : 'A plan that needs withdrawals cannot be the default plan. Set its minimum lifetime withdrawals to 0 or keep it non-default.');
+            }
+        }];
     }
 
     public function rules(): array
@@ -27,6 +46,7 @@ final class SaveHostCallPlanRequest extends FormRequest
             'audio_coins_per_minute' => ['required', 'integer', 'min:1', 'max:1000000000'],
             'video_coins_per_minute' => ['required', 'integer', 'min:1', 'max:1000000000'],
             'commission_percentage' => ['required', 'numeric', 'decimal:0,2', 'min:0', 'max:100'],
+            'minimum_lifetime_withdrawal_minor' => ['sometimes', 'integer', 'min:0', 'max:100000000000'],
             'is_active' => ['required', 'boolean'],
             'is_default' => ['required', 'boolean'],
             'sort_order' => ['required', 'integer', 'min:0', 'max:1000000'],

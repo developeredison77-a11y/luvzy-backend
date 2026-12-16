@@ -15,7 +15,7 @@ final class HostCallPlan extends Model
     protected $fillable = [
         'name', 'slug', 'description', 'chat_message_limit', 'chat_coins_per_package',
         'audio_coins_per_minute', 'video_coins_per_minute', 'commission_percentage',
-        'is_active', 'is_default', 'sort_order',
+        'is_active', 'is_default', 'sort_order', 'minimum_lifetime_withdrawal_minor',
     ];
 
     protected function casts(): array
@@ -29,6 +29,7 @@ final class HostCallPlan extends Model
             'is_active' => 'boolean',
             'is_default' => 'boolean',
             'sort_order' => 'integer',
+            'minimum_lifetime_withdrawal_minor' => 'integer',
         ];
     }
 

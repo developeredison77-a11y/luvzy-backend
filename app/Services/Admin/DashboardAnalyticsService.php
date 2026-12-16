@@ -109,12 +109,12 @@ final class DashboardAnalyticsService
     /** @return list<array{bucket: string, label: string, registrations: int}> */
     private function registrationTrend(Carbon $fromUtc, Carbon $toUtc, Carbon $from, Carbon $to, string $timezone, string $breakdown): array
     {
-        $hours = $this->hourlyBuckets(User::query(), 'created_at', $fromUtc, $toUtc);
+        $offset = $this->wholeHourOffset($timezone, $fromUtc, $toUtc, $breakdown);
+        $hours = $this->hourlyBuckets(User::query(), 'created_at', $fromUtc, $toUtc, $offset);
         $totals = [];
 
         foreach ($hours as $hour => $count) {
-            $local = Carbon::createFromFormat('Y-m-d H:i:s', $hour, 'UTC')->setTimezone($timezone);
-            $key = $this->bucket($local, $breakdown);
+            $key = $this->bucket($this->localMoment((string) $hour, $offset, $timezone), $breakdown);
             $totals[$key] = ($totals[$key] ?? 0) + $count;
         }
 
@@ -129,15 +129,15 @@ final class DashboardAnalyticsService
         $query = DB::table('wallet_ledger_entries as entry')
             ->join('wallet_accounts as account', 'account.id', '=', 'entry.wallet_account_id')
             ->whereBetween('entry.created_at', [$fromUtc, $toUtc]);
-        $expression = $this->quarterHourExpression('entry.created_at');
+        $offset = $this->wholeHourOffset($timezone, $fromUtc, $toUtc, $breakdown);
+        $expression = $this->bucketExpression('entry.created_at', $offset);
         $rows = $query->selectRaw("{$expression} as hour_utc, account.asset_type, account.unit_code, entry.direction, SUM(entry.units) as units, COUNT(*) as entry_count")
             ->groupBy('hour_utc', 'account.asset_type', 'account.unit_code', 'entry.direction')
             ->orderBy('account.asset_type')->orderBy('account.unit_code')->orderBy('hour_utc')->get();
         $groups = [];
 
         foreach ($rows as $row) {
-            $local = Carbon::createFromFormat('Y-m-d H:i:s', (string) $row->hour_utc, 'UTC')->setTimezone($timezone);
-            $key = $this->bucket($local, $breakdown);
+            $key = $this->bucket($this->localMoment((string) $row->hour_utc, $offset, $timezone), $breakdown);
             $groupKey = $row->asset_type.'|'.$row->unit_code;
             $groups[$groupKey]['assetType'] = (string) $row->asset_type;
             $groups[$groupKey]['unitCode'] = (string) $row->unit_code;
@@ -169,14 +169,62 @@ final class DashboardAnalyticsService
     }
 
     /** @return array<string, int> */
-    private function hourlyBuckets(Builder $query, string $column, Carbon $from, Carbon $to): array
+    private function hourlyBuckets(Builder $query, string $column, Carbon $from, Carbon $to, ?int $offsetHours = null): array
     {
-        $expression = $this->quarterHourExpression($column);
+        $expression = $this->bucketExpression($column, $offsetHours);
 
         return (clone $query)->whereBetween($column, [$from, $to])
             ->selectRaw("{$expression} as hour_utc, COUNT(*) as total")
             ->groupBy('hour_utc')->orderBy('hour_utc')->pluck('total', 'hour_utc')
             ->map(static fn ($count): int => (int) $count)->all();
+    }
+
+    /**
+     * Whole-hour UTC offset of the reporting timezone when it holds for the whole range (no DST change, no 30/45
+     * minute zone) and the breakdown is not hourly, so rows can be grouped by local day in SQL. Null keeps the
+     * quarter-hour path.
+     */
+    private function wholeHourOffset(string $timezone, Carbon $fromUtc, Carbon $toUtc, string $breakdown): ?int
+    {
+        if ($breakdown === 'hourly') {
+            return null;
+        }
+
+        try {
+            $zone = new \DateTimeZone($timezone);
+        } catch (\Throwable) {
+            return null;
+        }
+
+        $transitions = $zone->getTransitions($fromUtc->getTimestamp(), $toUtc->getTimestamp());
+        if (! is_array($transitions) || count($transitions) !== 1) {
+            return null;
+        }
+
+        $offset = $zone->getOffset($fromUtc);
+
+        return $offset % 3600 === 0 ? intdiv($offset, 3600) : null;
+    }
+
+    private function bucketExpression(string $column, ?int $offsetHours): string
+    {
+        if ($offsetHours === null) {
+            return $this->quarterHourExpression($column);
+        }
+
+        $shift = sprintf('%+d', $offsetHours);
+
+        return DB::connection()->getDriverName() === 'sqlite'
+            ? "date({$column}, '{$shift} hours')"
+            : "DATE_FORMAT(DATE_ADD({$column}, INTERVAL {$offsetHours} HOUR), '%Y-%m-%d')";
+    }
+
+    /** Local moment for a grouped key: a UTC quarter-hour, or (with an offset) an already local Y-m-d day. */
+    private function localMoment(string $key, ?int $offsetHours, string $timezone): Carbon
+    {
+        return $offsetHours === null
+            ? Carbon::createFromFormat('Y-m-d H:i:s', $key, 'UTC')->setTimezone($timezone)
+            : Carbon::createFromFormat('Y-m-d', $key, $timezone)->startOfDay();
     }
 
     private function quarterHourExpression(string $column): string

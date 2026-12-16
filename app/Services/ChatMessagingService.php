@@ -25,7 +25,9 @@ use App\Services\Wallet\MemberWalletService;
 use App\Services\Wallet\RevenueShareCalculator;
 use App\Support\ChatContactDetailsGuard;
 use App\Support\MemberPhoto;
+use Carbon\Carbon;
 use Carbon\CarbonInterface;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
@@ -73,12 +75,11 @@ final class ChatMessagingService
             })
             ->with([
                 'boy.profile', 'girl.profile', 'boy.hostCallPlan', 'girl.hostCallPlan',
-                'latestMessage', 'allowanceGrants',
-            ])
-            ->withCount(['messages as unread_count' => fn ($messages) => $messages->where('recipient_id', $viewer->id)->whereNull('read_at')])
-            ->withMax(['messages as read_through_id' => fn ($messages) => $messages->where('sender_id', $viewer->id)->whereNotNull('read_at')], 'id')
-            ->withMax(['messages as read_through_at' => fn ($messages) => $messages->where('sender_id', $viewer->id)->whereNotNull('read_at')], 'read_at')
-            ->withMax(['messages as delivered_through_id' => fn ($messages) => $messages->where('sender_id', $viewer->id)->whereNotNull('delivered_at')], 'id');
+                'latestMessage',
+                // Only grants with messages left matter to the payload (exhausted ones add 0 and are never the open pack).
+                'allowanceGrants' => fn ($grants) => $grants->whereColumn('messages_used', '<', 'messages_granted'),
+            ]);
+        $this->withViewerAggregates($query, $viewer);
 
         if (trim($search) !== '') {
             $query->where(function ($matching) use ($viewer, $search): void {
@@ -105,6 +106,16 @@ final class ChatMessagingService
             'last_page' => $page->lastPage(),
             'total' => $page->total(),
         ];
+    }
+
+    /** Adds the viewer's unread / read-through / delivered-through figures as sub-selects, so no per-conversation query is needed. */
+    private function withViewerAggregates(Builder $query, User $viewer): Builder
+    {
+        return $query
+            ->withCount(['messages as unread_count' => fn ($messages) => $messages->where('recipient_id', $viewer->id)->whereNull('read_at')])
+            ->withMax(['messages as read_through_id' => fn ($messages) => $messages->where('sender_id', $viewer->id)->whereNotNull('read_at')], 'id')
+            ->withMax(['messages as read_through_at' => fn ($messages) => $messages->where('sender_id', $viewer->id)->whereNotNull('read_at')], 'read_at')
+            ->withMax(['messages as delivered_through_id' => fn ($messages) => $messages->where('sender_id', $viewer->id)->whereNotNull('delivered_at')], 'id');
     }
 
     public function unreadCount(User $viewer): int
@@ -161,7 +172,16 @@ final class ChatMessagingService
     {
         $conversation = $this->authorizedConversation($conversation, $viewer);
         $this->markDelivered($viewer, (int) $conversation->id);
-        $conversation->load(['boy.profile', 'girl.profile', 'boy.hostCallPlan', 'girl.hostCallPlan', 'allowanceGrants', 'latestMessage']);
+        $conversation->loadMissing(['boy.profile', 'girl.profile', 'boy.hostCallPlan', 'girl.hostCallPlan', 'latestMessage']);
+        $conversation->load('allowanceGrants');
+        // One query for all four figures. The conversation list returns the raw max(read_at); this view always
+        // returned an ISO string, so keep that.
+        $figures = $this->withViewerAggregates(ChatConversation::query()->whereKey($conversation->getKey()), $viewer)->first();
+        foreach (['unread_count', 'read_through_id', 'delivered_through_id'] as $attribute) {
+            $conversation->setAttribute($attribute, $figures?->getAttribute($attribute));
+        }
+        $readAt = $figures?->getAttribute('read_through_at');
+        $conversation->setAttribute('read_through_at', $readAt === null ? null : Carbon::parse($readAt)->toISOString());
 
         return $this->conversationPayload($conversation, $viewer);
     }
@@ -170,7 +190,7 @@ final class ChatMessagingService
     {
         $conversation = $this->authorizedConversation($conversation, $viewer);
         $this->markDelivered($viewer, (int) $conversation->id);
-        $query = $conversation->messages()->with(['sender.profile']);
+        $query = $conversation->messages();
         if ($afterId !== null) {
             $query->where('id', '>', $afterId)->orderBy('id');
         } elseif ($beforeId !== null) {
@@ -849,6 +869,8 @@ final class ChatMessagingService
         $boy = User::query()->with('profile')->findOrFail($conversation->boy_user_id);
         $girl = User::query()->with('profile')->findOrFail($conversation->girl_user_id);
         $this->assertEligiblePair($viewer->is($boy) ? $boy : $girl, $viewer->is($boy) ? $girl : $boy);
+        // Callers go on to read both members and their profiles; hand them over instead of loading them again.
+        $conversation->setRelation('boy', $boy)->setRelation('girl', $girl);
 
         return $conversation;
     }

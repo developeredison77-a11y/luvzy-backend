@@ -19,14 +19,47 @@ final class CoinRevenueSettingsService
         return $revision?->is_active ? $revision : null;
     }
 
+    /** @var array<string, CoinRevenueSettingRevision|null>|null Current revision per key while a memoized() scope is open; null outside one. */
+    private static ?array $currentRevisions = null;
+
+    /**
+     * Runs $work with the current revision of each setting read once (shared by every service instance). Opt-in per
+     * request: outside this scope every read still hits the database, so direct writes elsewhere are never stale.
+     *
+     * @template T
+     *
+     * @param  callable(): T  $work
+     * @return T
+     */
+    public static function memoized(callable $work): mixed
+    {
+        $outer = self::$currentRevisions !== null;
+        self::$currentRevisions ??= [];
+        try {
+            return $work();
+        } finally {
+            if (! $outer) {
+                self::$currentRevisions = null;
+            }
+        }
+    }
+
     public function latestRevision(string $key, ?Carbon $at = null): ?CoinRevenueSettingRevision
     {
-        return CoinRevenueSettingRevision::query()
+        if ($at === null && self::$currentRevisions !== null && array_key_exists($key, self::$currentRevisions)) {
+            return self::$currentRevisions[$key];
+        }
+        $revision = CoinRevenueSettingRevision::query()
             ->where('setting_key', $key)
             ->where('effective_from', '<=', $at ?? now())
             ->orderByDesc('effective_from')
             ->orderByDesc('id')
             ->first();
+        if ($at === null && self::$currentRevisions !== null) {
+            self::$currentRevisions[$key] = $revision;
+        }
+
+        return $revision;
     }
 
     public function currentValue(string $key, mixed $default = null, ?Carbon $at = null): mixed
@@ -49,6 +82,10 @@ final class CoinRevenueSettingsService
         $encoded = $type === 'json'
             ? json_encode($value, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES)
             : ($value === null ? null : (string) $value);
+
+        if (self::$currentRevisions !== null) {
+            self::$currentRevisions = [];
+        }
 
         return CoinRevenueSettingRevision::query()->create([
             'setting_key' => $key,

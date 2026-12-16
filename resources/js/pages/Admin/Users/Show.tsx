@@ -6,12 +6,12 @@ import UserProfileAvatar from '@/components/admin/UserProfileAvatar';
 import { useAdminUserUpdates, useThrottledRun } from '@/components/admin/useAdminUserUpdates';
 import { affectsUser } from '@/components/admin/userUpdates';
 import { Head, Link, router, useForm } from '@inertiajs/react';
-import { Activity, Ban, BookImage, Check, Clock3, CreditCard, Flag, Landmark, MessageCircle, Pencil, Phone, ShieldCheck, Sparkles, UserRound, Video, Wallet } from 'lucide-react';
+import { Activity, Ban, BookImage, Camera, Check, Clock3, CreditCard, Flag, Landmark, MessageCircle, Pencil, Phone, ShieldCheck, Sparkles, UserRound, Video, Wallet } from 'lucide-react';
 import { useRef, useState, type ReactNode } from 'react';
 
 type Recent<T> = T[];
 type Details = {
-    account: { orderNumber: number; presenceStatus: string; isVerified: boolean; hostTerms?: { status: 'accepted' | 'required'; currentVersion: string; acceptedVersion: string | null; acceptedAt: string | null } | null; exploreVisible: boolean; earningsHeldAt?: string | null; earningsHoldReason?: string | null; coinSpendingPausedAt?: string | null; coinSpendingPauseReason?: string | null; notificationsEnabled: boolean; updatedAt: string | null; lastActiveAt: string | null; signInMethod: string };
+    account: { orderNumber: number; presenceStatus: string; lastSeenAt: string | null; presenceStale: boolean; presenceHistory: { from: string | null; to: string; source: string; admin: string | null; createdAt: string | null }[]; isVerified: boolean; hostTerms?: { status: 'accepted' | 'required'; currentVersion: string; acceptedVersion: string | null; acceptedAt: string | null } | null; exploreVisible: boolean; earningsHeldAt?: string | null; earningsHoldReason?: string | null; coinSpendingPausedAt?: string | null; coinSpendingPauseReason?: string | null; notificationsEnabled: boolean; updatedAt: string | null; lastActiveAt: string | null; signInMethod: string };
     contactDetails: { phoneNumber: string | null; phoneVerifiedAt: string | null; email: string | null; emailVerifiedAt: string | null } | null;
     profileDetails: {
         dateOfBirth: string | null; age: number | null; bio: string | null; interests: string[]; notificationsEnabled: boolean;
@@ -52,11 +52,19 @@ type Props = {
     /** Every star rating this host received; null for members who are not hosts or without calls.view. */
     ratingList: RatingList | null;
     filters: Record<string, string>;
-    can: { suspend: boolean; managePresence: boolean; manageVerification: boolean; manageNotifications: boolean; manageExploreVisibility: boolean; manageEarningsHold?: boolean; manageCoinSpending?: boolean; edit: boolean };
+    can: { suspend: boolean; managePresence: boolean; manageVerification: boolean; manageNotifications: boolean; manageExploreVisibility: boolean; manageEarningsHold?: boolean; manageCoinSpending?: boolean; reviewProfileImages?: boolean; edit: boolean };
 };
 
 const formatDate = (value: string | null) => value ? new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) : '—';
 const formatDay = (value: string | null) => value ? new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium' }).format(new Date(`${value}T00:00:00`)) : '—';
+const presenceSourceLabels: Record<string, string> = { member: 'Member (app)', admin: 'Admin', missed_calls: 'Automatic: missed calls', session_ended: 'Signed out' };
+const relativeTime = (value: string) => {
+    const seconds = Math.round((new Date(value).getTime() - Date.now()) / 1000);
+    const units: [Intl.RelativeTimeFormatUnit, number][] = [['day', 86400], ['hour', 3600], ['minute', 60]];
+    const formatter = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
+    for (const [unit, size] of units) if (Math.abs(seconds) >= size) return formatter.format(Math.round(seconds / size), unit);
+    return 'just now';
+};
 const number = (value: number) => new Intl.NumberFormat('en-IN').format(value);
 const money = (minor: number, currency = 'INR') => new Intl.NumberFormat('en-IN', { style: 'currency', currency }).format(minor / 100);
 const label = (value: string | null | undefined) => value ? value.replace(/[_-]+/g, ' ') : '—';
@@ -269,6 +277,8 @@ export default function UserShow({ user, details, ratingList, filters, can }: Pr
                 <AdminDetailField label="Presence"><span className="flex flex-wrap items-center justify-between gap-2">{isBoy ? <YesNo value yes="Always online" /> : <YesNo value={account.presenceStatus === 'online'} yes="Online" no={account.presenceStatus === 'offline' ? 'Offline' : 'Unknown'} />}
                     {can.managePresence && !isBoy && <button type="button" onClick={() => openChange({ kind: 'presence', next: nextPresence })} aria-label={`Set ${user.name} ${nextPresence}`} className={`${manageButton} ${nextPresence === 'online' ? 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100' : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'}`}>{nextPresence === 'online' ? 'Make online' : 'Make offline'}</button>}</span>
                     {isBoy && <span className="mt-1 block text-xs font-normal text-slate-400">Boy accounts are always shown as online.</span>}</AdminDetailField>
+                <AdminDetailField label="Last seen">{account.lastSeenAt ? <>{relativeTime(account.lastSeenAt)} <span className="text-xs font-normal text-slate-400">· {formatDate(account.lastSeenAt)}</span></> : 'No recorded activity'}
+                    {account.presenceStale && <span role="status" className="mt-1 block text-xs font-normal text-amber-700">Shown online, but not seen for over 15 minutes — she may have closed the app.</span>}</AdminDetailField>
                 <AdminDetailField label="Verified"><span className="flex flex-wrap items-center justify-between gap-2"><YesNo value={account.isVerified} yes="Verified" no="Not verified" />
                     {can.manageVerification && <button type="button" role="switch" aria-checked={account.isVerified} aria-label={`${account.isVerified ? 'Unverify' : 'Verify'} ${user.name}`} onClick={() => openChange({ kind: 'verification', next: String(!account.isVerified) })} className="inline-flex min-h-8 items-center rounded-lg px-1 focus-visible:outline focus-visible:outline-2 focus-visible:outline-violet-500"><span aria-hidden="true" className={`relative block h-5 w-9 rounded-full transition-colors ${account.isVerified ? 'bg-emerald-500' : 'bg-slate-300'}`}><span className={`absolute left-0.5 top-0.5 size-4 rounded-full bg-white shadow-sm transition-transform ${account.isVerified ? 'translate-x-4' : ''}`} /></span></button>}</span></AdminDetailField>
                 {account.hostTerms && <AdminDetailField label="Host Terms"><YesNo value={account.hostTerms.status === 'accepted'} yes={hostTermsLabel(account.hostTerms)} no={hostTermsLabel(account.hostTerms)} /></AdminDetailField>}
@@ -288,6 +298,7 @@ export default function UserShow({ user, details, ratingList, filters, can }: Pr
                 <AdminDetailField label="Last active">{account.lastActiveAt ? formatDate(account.lastActiveAt) : 'No recorded activity'}</AdminDetailField>
                 <AdminDetailField label="Last updated">{formatDate(account.updatedAt)}</AdminDetailField>
             </Fields>
+            <RecentList title="Presence history" items={account.presenceHistory} empty="No presence changes recorded yet." row={(entry) => <><span className="min-w-0 font-semibold"><span className="capitalize">{entry.from ?? 'unknown'}</span><span className="mx-2 text-slate-300">→</span><span className="capitalize">{entry.to}</span></span><span className="text-xs text-slate-500">{presenceSourceLabels[entry.source] ?? label(entry.source)}{entry.source === 'admin' && entry.admin ? ` · ${entry.admin}` : ''} · {formatDate(entry.createdAt)}</span></>} />
         </AdminDetailSection>
 
         <AdminDetailSection title="Contact" description="How this member signs in and can be reached." icon={<Phone aria-hidden="true" className="size-4" />}>
@@ -307,12 +318,6 @@ export default function UserShow({ user, details, ratingList, filters, can }: Pr
                     <AdminDetailField label="City">{user.profile.city || 'Not provided'}</AdminDetailField>
                     <AdminDetailField label="Occupation">{user.profile.occupation || 'Not provided'}</AdminDetailField>
                     <AdminDetailField label="Notifications"><YesNo value={profile.notificationsEnabled} /></AdminDetailField>
-                    <AdminDetailField label="Profile photo">
-                        <span className="capitalize">{user.profileImageUrl ? label(profile.photo.status) : 'No photo'}</span>
-                        {profile.photo.hasPendingPhoto && <span className="mt-1 block text-xs text-amber-700">New photo waiting for review{profile.photo.submittedAt ? ` since ${formatDate(profile.photo.submittedAt)}` : ''}</span>}
-                        {profile.photo.reason && <span className="mt-1 block text-xs text-rose-700">Reason: {profile.photo.reason}</span>}
-                        {profile.photo.reviewedAt && <span className="mt-1 block text-xs text-slate-400">Reviewed {formatDate(profile.photo.reviewedAt)}</span>}
-                    </AdminDetailField>
                     <AdminDetailField label="Bio" className="col-span-full">{profile.bio || 'Not provided'}</AdminDetailField>
                     <AdminDetailField label="Interests" className="col-span-full">{profile.interests.length ? <span className="flex flex-wrap gap-1.5">{profile.interests.map((interest) => <span key={interest} className="rounded-full bg-violet-50 px-2.5 py-0.5 text-xs font-semibold text-violet-700">{interest}</span>)}</span> : 'None added'}</AdminDetailField>
                 </Fields>
@@ -363,7 +368,7 @@ export default function UserShow({ user, details, ratingList, filters, can }: Pr
             </> : <Restricted permission="wallets.view" />}
         </AdminDetailSection>
 
-        <AdminDetailSection title="Coin purchases" description="Payments made to buy coins." icon={<CreditCard aria-hidden="true" className="size-4" />}>
+        {isBoy && <AdminDetailSection title="Coin purchases" description="Payments made to buy coins." icon={<CreditCard aria-hidden="true" className="size-4" />}>
             {payments ? <>
                 <Fields>
                     <AdminDetailField label="Purchases">{number(payments.paidCount)} paid of {number(payments.count)}</AdminDetailField>
@@ -373,7 +378,7 @@ export default function UserShow({ user, details, ratingList, filters, can }: Pr
                 </Fields>
                 <RecentList title="Latest purchases" items={payments.recent} empty="No coin purchases yet." row={(purchase) => <><Link href={`/admin/payments/${purchase.id}`} className={linkClass}>{purchase.package} · {number(purchase.coins)} coins</Link><span className="flex items-center gap-2 text-xs text-slate-500">{money(purchase.amountMinor, purchase.currency)} <Badge>{label(purchase.status)}</Badge> {formatDate(purchase.createdAt)}</span></>} />
             </> : <Restricted permission="payments.view" />}
-        </AdminDetailSection>
+        </AdminDetailSection>}
 
         {isGirl && <AdminDetailSection title="Withdrawals" description="Earnings paid out to this host." icon={<Landmark aria-hidden="true" className="size-4" />}>
             {withdrawals ? <>
@@ -425,7 +430,7 @@ export default function UserShow({ user, details, ratingList, filters, can }: Pr
             </> : <Restricted permission="reports.review" />}
         </AdminDetailSection>
 
-        <AdminDetailSection title="Featured Spotlight" description="Spotlight bookings paid with coins." icon={<Sparkles aria-hidden="true" className="size-4" />}>
+        {isBoy && <AdminDetailSection title="Featured Spotlight" description="Spotlight bookings paid with coins." icon={<Sparkles aria-hidden="true" className="size-4" />}>
             {spotlight ? <>
                 <Fields>
                     <AdminDetailField label="Bookings">{number(spotlight.count)}</AdminDetailField>
@@ -433,12 +438,33 @@ export default function UserShow({ user, details, ratingList, filters, can }: Pr
                 </Fields>
                 <RecentList title="Latest bookings" items={spotlight.recent} empty="No spotlight bookings yet." row={(booking) => <><Link href={`/admin/spotlight/bookings/${booking.id}`} className={linkClass}>{booking.reference}</Link><span className="flex items-center gap-2 text-xs text-slate-500">{number(booking.days)} {booking.days === 1 ? 'day' : 'days'} · {number(booking.coins)} coins <Badge>{label(booking.status)}</Badge> {formatDate(booking.createdAt)}</span></>} />
             </> : <Restricted permission="spotlight.view" />}
-        </AdminDetailSection>
+        </AdminDetailSection>}
 
         {!chats && <AdminDetailSection title="Chats" description="Conversation and message counts." icon={<MessageCircle aria-hidden="true" className="size-4" />}><Restricted permission="conversations.view" /></AdminDetailSection>}
 
         <AdminDetailSection title="Account status history" description="Administrative status changes and their recorded reasons." icon={<Clock3 aria-hidden="true" className="size-4" />}>
             {user.statusHistory.length ? <ol className="divide-y divide-slate-100">{user.statusHistory.map((entry, index) => <li key={`${entry.createdAt}-${index}`} className="grid gap-2 py-4 first:pt-0 last:pb-0 sm:grid-cols-[1fr_auto] sm:items-start"><div><p className="text-sm font-semibold text-slate-700"><span className="capitalize">{entry.from}</span><span className="mx-2 text-slate-300">→</span><span className="capitalize">{entry.to}</span></p><p className="mt-1 text-sm leading-6 text-slate-600">{entry.reason}</p><p className="mt-1 text-xs text-slate-400">By {entry.actor}</p></div><time className="text-xs text-slate-400">{formatDate(entry.createdAt)}</time></li>)}</ol> : <div className="rounded-xl bg-slate-50 px-4 py-8 text-center text-sm text-slate-400">No status changes recorded.</div>}
+        </AdminDetailSection>
+
+        <AdminDetailSection title="Profile photo" description="The photo members see, and any new photo waiting for review." icon={<Camera aria-hidden="true" className="size-4" />}>
+            {profile ? <>
+                <div className="flex flex-col gap-5 sm:flex-row sm:items-start">
+                    <UserProfileAvatar src={user.profileImageUrl} name={user.name} alt={`Profile photo of ${user.name}`} className="size-48 rounded-2xl sm:size-56" />
+                    <div className="min-w-0 flex-1 space-y-3">
+                        <Fields>
+                            <AdminDetailField label="Photo status"><span className="capitalize">{user.profileImageUrl ? label(profile.photo.status) : 'No photo'}</span></AdminDetailField>
+                            {profile.photo.reviewedAt && <AdminDetailField label="Reviewed">{formatDate(profile.photo.reviewedAt)}</AdminDetailField>}
+                        </Fields>
+                        {profile.photo.hasPendingPhoto && <p className="rounded-xl bg-amber-50 px-3 py-2.5 text-sm text-amber-800">New photo waiting for review{profile.photo.submittedAt ? ` since ${formatDate(profile.photo.submittedAt)}` : ''}.</p>}
+                        {profile.photo.reason && <p className="rounded-xl bg-rose-50 px-3 py-2.5 text-sm text-rose-800">Rejection reason: {profile.photo.reason}</p>}
+                        <div className="flex flex-wrap gap-2">
+                            {profile.photo.hasPendingPhoto && can.reviewProfileImages && <Link href="/admin/profile-image-reviews" className="inline-flex h-10 items-center rounded-xl bg-[#6c4dff] px-4 text-sm font-semibold text-white hover:bg-violet-700">Review pending photo</Link>}
+                            {can.edit && <Link href={`/admin/users/${user.id}/edit${back ? `?${back}` : ''}`} className="inline-flex h-10 items-center rounded-xl border border-violet-200 px-4 text-sm font-semibold text-violet-800 hover:bg-violet-50">Change photo</Link>}
+                        </div>
+                        <p className="text-xs text-slate-400">Only the current photo is kept; earlier photos are not stored.</p>
+                    </div>
+                </div>
+            </> : <Restricted permission="users.profile.view" />}
         </AdminDetailSection>
     </AdminDetailPage>
 

@@ -14,12 +14,14 @@ use App\Models\HostCallPlan;
 use App\Models\HostCallPlanSetting;
 use App\Models\User;
 use App\Services\Admin\AdminAuditService;
+use App\Services\HostPlans\HostPlanEligibilityEnforcer;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Throwable;
 
 final class HostCallPlanController extends Controller
 {
@@ -73,10 +75,11 @@ final class HostCallPlanController extends Controller
         return back()->with('success', 'Host plan created. Existing selections and interaction terms are unchanged.');
     }
 
-    public function update(SaveHostCallPlanRequest $request, HostCallPlan $plan, AdminAuditService $audit): RedirectResponse
+    public function update(SaveHostCallPlanRequest $request, HostCallPlan $plan, AdminAuditService $audit, HostPlanEligibilityEnforcer $enforcer): RedirectResponse
     {
         $data = $request->safe()->except('reason');
-        DB::transaction(function () use ($request, $plan, $audit, $data): void {
+        $minimumRaised = false;
+        DB::transaction(function () use ($request, $plan, $audit, $data, &$minimumRaised): void {
             HostCallPlanSetting::query()->lockForUpdate()->findOrFail(1);
             HostCallPlan::query()->orderBy('id')->lockForUpdate()->get(['id']);
             $locked = HostCallPlan::query()->lockForUpdate()->findOrFail($plan->getKey());
@@ -88,8 +91,18 @@ final class HostCallPlanController extends Controller
                 HostCallPlan::query()->where('id', '<>', $locked->id)->update(['is_default' => false]);
             }
             $locked->fill($data)->save();
+            $minimumRaised = (int) $locked->minimum_lifetime_withdrawal_minor > (int) ($before['minimum_lifetime_withdrawal_minor'] ?? 0);
             $audit->record($request, 'host_plans.updated', 'succeeded', $request->user('admin'), HostCallPlan::class, $locked->id, $request->string('reason')->trim()->toString(), $before, $this->safeValues($locked));
         });
+
+        if ($minimumRaised) {
+            // After commit: hosts on this plan who no longer qualify move down to the best plan they can use.
+            try {
+                $enforcer->run(200, (int) $plan->getKey());
+            } catch (Throwable $exception) {
+                report($exception);
+            }
+        }
 
         return back()->with('success', 'Host plan updated for future selections. Existing host and financial snapshots remain unchanged.');
     }
@@ -130,6 +143,6 @@ final class HostCallPlanController extends Controller
 
     private function safeValues(HostCallPlan $plan): array
     {
-        return $plan->only(['id', 'name', 'slug', 'description', 'chat_message_limit', 'chat_coins_per_package', 'audio_coins_per_minute', 'video_coins_per_minute', 'commission_percentage', 'is_active', 'is_default', 'sort_order']);
+        return $plan->only(['id', 'name', 'slug', 'description', 'chat_message_limit', 'chat_coins_per_package', 'audio_coins_per_minute', 'video_coins_per_minute', 'commission_percentage', 'minimum_lifetime_withdrawal_minor', 'is_active', 'is_default', 'sort_order']);
     }
 }

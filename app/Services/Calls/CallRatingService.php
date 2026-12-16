@@ -29,15 +29,27 @@ final class CallRatingService
     /** A call can be rated for this long after it ended (also keeps old calls from producing a burst of notices). */
     public const WINDOW_HOURS = 72;
 
-    /** Whether the app should offer the rating prompt to this viewer for this call. */
-    public function canRate(CallSession $call, User $viewer): bool
+    /**
+     * Whether the app should offer the rating prompt to this viewer for this call.
+     *
+     * @param  array<int,int>|null  $blockedPeerIds  peers the viewer has a block with in either direction, when the caller
+     *                                               already queried them for the whole list (null: ask per call)
+     */
+    public function canRate(CallSession $call, User $viewer, ?array $blockedPeerIds = null): bool
     {
         if ((int) $call->caller_id !== (int) $viewer->getKey() || ! $this->isRateable($call) || ! $this->withinWindow($call) || $this->existing($call) !== null) {
             return false;
         }
         $call->loadMissing('callee');
 
-        return $call->callee === null || ! app(StoryAccessService::class)->isBlockedEitherWay($viewer, $call->callee);
+        if ($call->callee === null) {
+            return true;
+        }
+        if ($blockedPeerIds !== null) {
+            return ! in_array((int) $call->callee->getKey(), $blockedPeerIds, true);
+        }
+
+        return ! app(StoryAccessService::class)->isBlockedEitherWay($viewer, $call->callee);
     }
 
     public function rate(User $user, CallSession $call, int $stars, ?string $comment): CallRating

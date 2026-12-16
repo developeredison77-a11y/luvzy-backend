@@ -33,7 +33,10 @@ use Inertia\Response;
 final class AutomaticNotificationController extends Controller
 {
     /** Types only a girl can receive: calls go from a boy to a girl. */
-    private const GIRLS_ONLY = [AutomaticNotificationKeys::INCOMING_CALL, AutomaticNotificationKeys::MISSED_CALL];
+    private const GIRLS_ONLY = [AutomaticNotificationKeys::INCOMING_CALL, AutomaticNotificationKeys::MISSED_CALL, AutomaticNotificationKeys::HOST_OFFLINE_ALERT];
+
+    /** Types only a boy can receive. */
+    private const BOYS_ONLY = [AutomaticNotificationKeys::HOST_ONLINE_BROADCAST];
 
     public function index(Request $request, NotificationDeliveryStats $stats): Response
     {
@@ -61,7 +64,7 @@ final class AutomaticNotificationController extends Controller
                 'boysEnabled' => $template === null || $template->boys_enabled,
                 'girlsEnabled' => $template === null || $template->girls_enabled,
                 'boysApplicable' => ! in_array($key, self::GIRLS_ONLY, true),
-                'girlsApplicable' => true,
+                'girlsApplicable' => ! in_array($key, self::BOYS_ONLY, true),
                 // On now = the master switch and the type switch are both on.
                 'effective' => $setting->master_enabled && $typeEnabled,
                 'warning' => $key === AutomaticNotificationKeys::INCOMING_CALL

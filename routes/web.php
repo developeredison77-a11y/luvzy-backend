@@ -15,6 +15,7 @@ use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\GiftCatalogController;
 use App\Http\Controllers\Admin\GiftController;
 use App\Http\Controllers\Admin\HostCallPlanController;
+use App\Http\Controllers\Admin\HostPresenceAlertController;
 use App\Http\Controllers\Admin\NotificationCampaignController;
 use App\Http\Controllers\Admin\NotificationTemplateController;
 use App\Http\Controllers\Admin\PaymentReviewController;
@@ -111,7 +112,7 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
             Route::post('/featured-girls', [SpotlightController::class, 'featureGirl'])->middleware('admin.permission:spotlight.calendar.manage')->name('featured-girls.store');
             Route::post('/settings', [SpotlightController::class, 'updateSettings'])->middleware(['admin.permission:spotlight.settings.manage', 'admin.mfa.recent'])->name('settings');
             Route::post('/calendar/blocks', [SpotlightController::class, 'block'])->middleware('admin.permission:spotlight.calendar.manage')->name('calendar.block');
-            Route::delete('/calendar/blocks/{date}/{gender}', [SpotlightController::class, 'unblock'])->where('gender', 'boy|girl')->middleware('admin.permission:spotlight.calendar.manage')->name('calendar.unblock');
+            Route::delete('/calendar/blocks/{date}/{gender}', [SpotlightController::class, 'unblock'])->where('gender', 'boy')->middleware('admin.permission:spotlight.calendar.manage')->name('calendar.unblock');
             Route::patch('/bookings/{booking}/cancel', [SpotlightController::class, 'cancel'])->middleware(['admin.permission:spotlight.cancel', 'admin.permission:spotlight.refund', 'admin.mfa.recent'])->name('bookings.cancel');
         });
         Route::middleware(['admin.permission:users.view', 'admin.permission:users.update', 'admin.permission:users.profile.view'])->group(function (): void {
@@ -141,6 +142,8 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
         });
         Route::patch('/users/{user}/status', [UserController::class, 'updateStatus'])->whereNumber('user')->middleware('admin.permission:users.suspend')->name('users.status');
         Route::patch('/users/{user}/presence', [UserController::class, 'updatePresence'])->whereNumber('user')->middleware('admin.permission:users.update')->name('users.presence');
+        Route::post('/users/{user}/notify-online', [HostPresenceAlertController::class, 'notifyOnline'])->whereNumber('user')->middleware(['admin.permission:notifications.templates.manage', 'throttle:20,1', 'admin.mfa.recent'])->name('users.notify-online');
+        Route::post('/users/{user}/notify-offline', [HostPresenceAlertController::class, 'notifyOffline'])->whereNumber('user')->middleware(['admin.permission:users.update', 'throttle:20,1'])->name('users.notify-offline');
         Route::patch('/users/{user}/verification', [UserController::class, 'updateVerification'])->whereNumber('user')->middleware('admin.permission:users.update')->name('users.verification');
         Route::patch('/users/{user}/notifications', [UserController::class, 'updateNotifications'])->whereNumber('user')->middleware('admin.permission:users.update')->name('users.notifications');
         Route::patch('/users/{user}/coin-spending', [UserController::class, 'updateCoinSpending'])->whereNumber('user')->middleware(['admin.permission:wallets.adjust', 'admin.mfa.recent'])->name('users.coin-spending');

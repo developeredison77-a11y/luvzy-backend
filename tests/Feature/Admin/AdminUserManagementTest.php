@@ -17,10 +17,12 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
+use Tests\Concerns\CompletesWithdrawals;
 use Tests\TestCase;
 
 class AdminUserManagementTest extends TestCase
 {
+    use CompletesWithdrawals;
     use RefreshDatabase;
 
     protected function setUp(): void
@@ -147,7 +149,8 @@ class AdminUserManagementTest extends TestCase
         $this->seed(HostCallPlanSeeder::class);
         HostCallPlan::query()->where('slug', 'friendly')->update(['is_default' => false]);
         $standard = HostCallPlan::query()->where('slug', 'standard')->firstOrFail();
-        $standard->update(['is_default' => true]);
+        // The default plan must be open to new hosts (no withdrawals needed).
+        $standard->update(['is_default' => true, 'minimum_lifetime_withdrawal_minor' => 0]);
         $user = User::factory()->create();
         UserProfile::query()->create(['user_id' => $user->id, 'account_type' => 'girl', 'city' => 'Kochi']);
 
@@ -178,6 +181,7 @@ class AdminUserManagementTest extends TestCase
         UserProfile::query()->create(['user_id' => $user->id, 'account_type' => 'girl', 'city' => 'Kochi']);
         $friendly = HostCallPlan::query()->where('slug', 'friendly')->firstOrFail();
         $standard = HostCallPlan::query()->where('slug', 'standard')->firstOrFail();
+        $this->withdrawal($user, 2_000_000);
 
         $user->forceFill([
             'host_call_plan_id' => $friendly->id,
@@ -578,7 +582,8 @@ class AdminUserManagementTest extends TestCase
 
         $this->assertSame('online', $user->fresh()->presence_status);
         // Each change tells the boys' audience and her own open apps (so her status switch updates at once).
-        Event::assertDispatchedTimes(MemberPageUpdated::class, 4);
+        // (Other page hints, such as the in-app "you are offline" notice, may add more events; only the presence ones are counted.)
+        $this->assertCount(4, Event::dispatched(MemberPageUpdated::class, fn (MemberPageUpdated $event): bool => in_array('presence', $event->resources, true)));
         Event::assertDispatched(MemberPageUpdated::class, fn (MemberPageUpdated $event): bool => $event->userId === $user->id && $event->audienceRole === null && in_array('presence', $event->resources, true));
         $audit = AdminAuditLog::query()->where('action', 'users.presence_changed')->latest('id')->firstOrFail();
         $this->assertSame($admin->id, $audit->admin_user_id);

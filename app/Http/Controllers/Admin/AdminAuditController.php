@@ -87,7 +87,7 @@ final class AdminAuditController extends Controller
             ]);
 
         $summary = (clone $query)->reorder()->selectRaw('result, COUNT(*) as total')->groupBy('result')->pluck('total', 'result');
-        $daily = (clone $query)->reorder()->selectRaw('DATE(created_at) as day, result, COUNT(*) as total')->groupBy('day', 'result')->get()
+        $daily = (clone $query)->reorder()->whereBetween('created_at', [$from, $to])->selectRaw('DATE(created_at) as day, result, COUNT(*) as total')->groupBy('day', 'result')->get()
             ->keyBy(static fn ($row): string => $row->day.'|'.$row->result);
         $trend = [];
         for ($date = $from->copy()->startOfDay(); $date->lte($to->copy()->startOfDay()); $date->addDay()) {

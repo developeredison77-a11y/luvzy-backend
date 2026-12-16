@@ -12,11 +12,13 @@ use Database\Seeders\HostCallPlanSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
+use Tests\Concerns\CompletesWithdrawals;
 use Tests\TestCase;
 
 /** Every girl is an earning host: default plan at sign-up, her own choice of plan, earnings shown per plan. */
 final class GirlHostPlansTest extends TestCase
 {
+    use CompletesWithdrawals;
     use RefreshDatabase;
 
     protected function setUp(): void
@@ -141,6 +143,8 @@ final class GirlHostPlansTest extends TestCase
         // A new girl waits for admin verification and must accept the Host Terms; these tests are about her host plans.
         $girl->forceFill(['is_verified' => true])->save();
         UserFactory::recordHostTermsAcceptance($girl);
+        // These tests are about choosing between plans: she has already withdrawn enough to unlock all of them.
+        $this->withdrawal($girl, 5_000_000);
 
         return $girl->fresh();
     }

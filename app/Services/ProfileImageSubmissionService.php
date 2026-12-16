@@ -7,6 +7,7 @@ namespace App\Services;
 use App\Models\StorySetting;
 use App\Models\User;
 use App\Services\Media\MediaMetadataStripper;
+use App\Support\MemberPhotoVariants;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -65,6 +66,7 @@ final class ProfileImageSubmissionService
             });
         } catch (Throwable $exception) {
             Storage::disk('local')->delete($path);
+            MemberPhotoVariants::delete($path);
             throw $exception;
         }
 
@@ -84,6 +86,7 @@ final class ProfileImageSubmissionService
     {
         if (str_starts_with($path, 'user-profile-images/'.$userId.'/')) {
             Storage::disk('local')->delete($path);
+            MemberPhotoVariants::delete($path);
         }
     }
 }

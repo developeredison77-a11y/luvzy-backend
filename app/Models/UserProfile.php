@@ -17,11 +17,11 @@ final class UserProfile extends Model
     /** City saved for a member who has none (nothing detected or given), so they can still be listed and use Spotlight. */
     public const DEFAULT_CITY = 'Kochi';
 
-    protected $fillable = ['user_id', 'account_type', 'date_of_birth', 'city', 'occupation', 'bio', 'interests', 'notifications_enabled', 'signup_latitude', 'signup_longitude', 'signup_location_accuracy_m'];
+    protected $fillable = ['user_id', 'account_type', 'date_of_birth', 'city', 'occupation', 'bio', 'interests', 'notifications_enabled', 'offline_alerts_enabled', 'signup_latitude', 'signup_longitude', 'signup_location_accuracy_m'];
 
     protected function casts(): array
     {
-        return ['date_of_birth' => 'date', 'interests' => 'array', 'notifications_enabled' => 'boolean', 'signup_latitude' => 'encrypted', 'signup_longitude' => 'encrypted', 'signup_location_accuracy_m' => 'encrypted'];
+        return ['date_of_birth' => 'date', 'interests' => 'array', 'notifications_enabled' => 'boolean', 'offline_alerts_enabled' => 'boolean', 'signup_latitude' => 'encrypted', 'signup_longitude' => 'encrypted', 'signup_location_accuracy_m' => 'encrypted'];
     }
 
     /** Trims Unicode whitespace; null when nothing is left. */

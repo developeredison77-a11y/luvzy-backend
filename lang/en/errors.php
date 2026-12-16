@@ -103,6 +103,7 @@ return [
         'change_wait' => 'You can change your plan again on :date (IST). To change it sooner, send us a request from Contact us.',
         'designated_hosts_only' => 'Pricing is available only for active, designated female hosts.',
         'no_plan_assigned' => 'This host does not have an assigned calling plan. New paid interactions are unavailable.',
+        'not_eligible' => 'The :plan plan unlocks after :required in total successful withdrawals. You have withdrawn :withdrawn so far.',
         'plan_unavailable' => 'This plan is no longer available. Refresh and choose an active plan.',
         'select_designated_hosts_only' => 'Only active, administrator-designated female hosts can select a plan.',
     ],

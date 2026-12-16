@@ -58,22 +58,31 @@ final class MemberPhoto
         $current = $version !== null && hash_equals($version, (string) $request->query('v', ''));
         $disk = Storage::disk('local');
 
+        // `?size=card|thumb` serves a small WebP copy when one can be made; anything else, or a failure, serves the original.
+        $variant = MemberPhotoVariants::normalize($request->query('size'));
+        $variantPath = $variant === null ? null : MemberPhotoVariants::ensure($path, $variant);
+        $servePath = $variantPath ?? $path;
+        $validator = $variantPath === null ? (string) $version : $version.'-'.$variant;
+
         $headers = $extraHeaders + [
             'Cache-Control' => $current ? 'private, max-age=31536000, immutable' : 'private, no-cache',
             'X-Content-Type-Options' => 'nosniff',
         ];
-        $modified = DateTimeImmutable::createFromFormat('U', (string) $disk->lastModified($path)) ?: null;
+        if ($variantPath !== null) {
+            $headers['Content-Type'] = 'image/webp';
+        }
+        $modified = DateTimeImmutable::createFromFormat('U', (string) $disk->lastModified($servePath)) ?: null;
 
         // A matching validator is answered with a body-less 304 (a streamed response cannot be turned into one).
         $probe = new Response('', 200, $headers);
-        $probe->setEtag((string) $version);
+        $probe->setEtag($validator);
         $probe->setLastModified($modified);
         if ($probe->isNotModified($request)) {
             return $probe;
         }
 
-        $response = $disk->response($path, null, $headers, 'inline');
-        $response->setEtag((string) $version);
+        $response = $disk->response($servePath, null, $headers, 'inline');
+        $response->setEtag($validator);
         $response->setLastModified($modified);
 
         return $response;

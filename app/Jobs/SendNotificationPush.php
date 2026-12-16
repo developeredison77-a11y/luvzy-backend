@@ -64,14 +64,16 @@ final class SendNotificationPush implements ShouldQueue
      * @param  list<int>  $deliveryIds  at most MAX_DELIVERIES notification_deliveries rows
      * @param  list<int>  $deviceIds  restrict to these push_devices (a retry round); empty = all of each recipient's devices
      * @param  int  $round  1 for the first send; a retry round re-queues only the devices that failed
+     * @param  string  $queueName  forces the queue (an automatic-type bulk send uses `push-bulk`); empty = by source
      */
     public function __construct(
         public readonly array $deliveryIds,
         public readonly string $source = NotificationDelivery::SOURCE_AUTOMATIC,
         public readonly array $deviceIds = [],
         public readonly int $round = 1,
+        public readonly string $queueName = '',
     ) {
-        $this->onQueue($source === NotificationDelivery::SOURCE_CAMPAIGN ? self::QUEUE_CAMPAIGN : self::QUEUE_AUTOMATIC);
+        $this->onQueue($queueName !== '' ? $queueName : ($source === NotificationDelivery::SOURCE_CAMPAIGN ? self::QUEUE_CAMPAIGN : self::QUEUE_AUTOMATIC));
     }
 
     /** Time budget before the rest is handed on (tests lower it). */
@@ -110,7 +112,7 @@ final class SendNotificationPush implements ShouldQueue
             // Out of time (slow FCM answers): the rows not yet claimed go to a fresh job instead of hitting the job timeout.
             // At least one row is always handled, so every job makes progress.
             if ($this->round === 1 && $index > 0 && microtime(true) >= $deadline) {
-                self::dispatch($rest->slice($index)->pluck('id')->map(fn ($id): int => (int) $id)->all(), $this->source, $this->deviceIds, $this->round);
+                self::dispatch($rest->slice($index)->pluck('id')->map(fn ($id): int => (int) $id)->all(), $this->source, $this->deviceIds, $this->round, $this->queueName);
 
                 return;
             }
@@ -199,7 +201,7 @@ final class SendNotificationPush implements ShouldQueue
         $failedNow = $permanent + ($retry ? 0 : count($retryable));
         $this->record($delivery, $accepted, $failedNow, $error, $retry, $devices->count());
         if ($retry) {
-            self::dispatch([(int) $delivery->getKey()], $this->source, $retryable, $this->round + 1)
+            self::dispatch([(int) $delivery->getKey()], $this->source, $retryable, $this->round + 1, $this->queueName)
                 ->delay(now()->addSeconds($this->round * self::RETRY_DELAY_SECONDS));
         }
     }

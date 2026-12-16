@@ -581,13 +581,41 @@ final class CallService
     {
         $this->expireActiveFor([(int) $user->getKey()]);
 
+        // Two index-friendly branches joined as a derived table, instead of one OR (which made MySQL scan the primary
+        // key backwards). A derived table, not `whereIn`: MySQL runs an IN (... UNION ...) once per row. A call never
+        // has caller == callee, so UNION ALL cannot repeat an id.
+        $asCaller = DB::table('call_sessions')->select('id')->where('caller_id', $user->getKey())->whereNull('caller_hidden_at');
+        $asCallee = DB::table('call_sessions')->select('id')->where('callee_id', $user->getKey())->whereNull('callee_hidden_at');
+
         return CallSession::query()
-            ->where(fn (Builder $query) => $query
-                ->where(fn (Builder $caller) => $caller->where('caller_id', $user->getKey())->whereNull('caller_hidden_at'))
-                ->orWhere(fn (Builder $callee) => $callee->where('callee_id', $user->getKey())->whereNull('callee_hidden_at')))
+            ->select('call_sessions.*')
+            ->joinSub($asCaller->unionAll($asCallee), 'mine', 'mine.id', '=', 'call_sessions.id')
             ->with(['caller.profile', 'callee.profile', 'callee.hostCallPlan', 'rating'])
-            ->orderByDesc('id')
+            ->orderByDesc('call_sessions.id')
             ->paginate($perPage);
+    }
+
+    /**
+     * Which of these peers have a block with the viewer in either direction: one query for the whole list.
+     *
+     * @param  iterable<int>  $peerIds
+     * @return list<int>
+     */
+    public function blockedPeerIds(User $user, iterable $peerIds): array
+    {
+        $ids = collect($peerIds)->map(fn ($id): int => (int) $id)->unique()->values()->all();
+        if ($ids === []) {
+            return [];
+        }
+        $userId = (int) $user->getKey();
+
+        return DB::table('user_interactions')->where('type', 'block')
+            ->where(fn ($query) => $query
+                ->where(fn ($pair) => $pair->where('user_id', $userId)->whereIn('target_user_id', $ids))
+                ->orWhere(fn ($pair) => $pair->where('target_user_id', $userId)->whereIn('user_id', $ids)))
+            ->get(['user_id', 'target_user_id'])
+            ->map(fn ($row): int => (int) $row->user_id === $userId ? (int) $row->target_user_id : (int) $row->user_id)
+            ->all();
     }
 
     /**
@@ -597,9 +625,10 @@ final class CallService
      * presence and busy state: the real start still checks them. One block query and one terms query for the whole list.
      *
      * @param  iterable<User|null>  $peers
+     * @param  array<int,int>|null  $blockedPeerIds  the viewer's blocked peers (either direction), when already queried for this list
      * @return array<int, array{audio:bool,video:bool}|null> keyed by peer id
      */
-    public function callOptionsFor(User $caller, iterable $peers): array
+    public function callOptionsFor(User $caller, iterable $peers, ?array $blockedPeerIds = null): array
     {
         $peers = collect($peers)->filter(fn ($peer): bool => $peer instanceof User)->unique(fn (User $peer): int => (int) $peer->getKey())->values();
         $options = [];
@@ -616,13 +645,7 @@ final class CallService
         }
         $ids = $girls->map(fn (User $peer): int => (int) $peer->getKey())->all();
         $callerId = (int) $caller->getKey();
-        $blocked = DB::table('user_interactions')->where('type', 'block')
-            ->where(fn ($query) => $query
-                ->where(fn ($pair) => $pair->where('user_id', $callerId)->whereIn('target_user_id', $ids))
-                ->orWhere(fn ($pair) => $pair->where('target_user_id', $callerId)->whereIn('user_id', $ids)))
-            ->get(['user_id', 'target_user_id'])
-            ->map(fn ($row): int => (int) $row->user_id === $callerId ? (int) $row->target_user_id : (int) $row->user_id)
-            ->all();
+        $blocked = $blockedPeerIds ?? $this->blockedPeerIds($caller, $ids);
         $locked = app(HostTermsService::class)->lockedAmong($ids);
 
         foreach ($girls as $girl) {

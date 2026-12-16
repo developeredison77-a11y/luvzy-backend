@@ -16,11 +16,13 @@ use Database\Seeders\AdminAccessSeeder;
 use Database\Seeders\HostCallPlanSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Routing\Middleware\ThrottleRequests;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
+use Tests\Concerns\CompletesWithdrawals;
 use Tests\Feature\Concerns\CallFixtures;
 use Tests\TestCase;
 
@@ -28,7 +30,11 @@ use Tests\TestCase;
 final class MemberRealtimeHintGapsTest extends TestCase
 {
     use CallFixtures;
+    use CompletesWithdrawals;
     use RefreshDatabase;
+
+    /** Premium unlocks after ₹50,000 of completed withdrawals. */
+    private const PREMIUM_UNLOCK_MINOR = 5_000_000;
 
     private const ADMIN_PASSWORD = 'correct-horse-battery-staple';
 
@@ -52,13 +58,31 @@ final class MemberRealtimeHintGapsTest extends TestCase
 
     public function test_closing_a_girl_account_tells_boys(): void
     {
-        $girl = $this->girl();
+        // Offline already, so the only audience hint is the account closing itself (an online girl also sends the
+        // sign-out "went offline" hint, covered below).
+        $girl = $this->girl(attributes: ['presence_status' => 'offline']);
         $token = $girl->createToken('luvzy-mobile')->plainTextToken;
         Event::fake([MemberPageUpdated::class]);
 
         $this->withToken($token)->postJson('/api/v1/account/deletion', ['confirmation' => 'DELETE'])->assertSuccessful();
 
         $this->assertAudienceHint('boy');
+        $this->assertNoAudienceHint('girl');
+    }
+
+    public function test_closing_an_online_girl_account_also_records_her_going_offline(): void
+    {
+        $girl = $this->girl();
+        $token = $girl->createToken('luvzy-mobile')->plainTextToken;
+        Event::fake([MemberPageUpdated::class]);
+
+        $this->withToken($token)->postJson('/api/v1/account/deletion', ['confirmation' => 'DELETE'])->assertSuccessful();
+
+        $this->assertSame('offline', $girl->fresh()->presence_status);
+        $this->assertSame(1, DB::table('member_presence_changes')->where('user_id', $girl->id)->where('to_status', 'offline')->where('source', 'session_ended')->count());
+        // The closing already told the boys; going offline must not repeat that hint.
+        $this->assertAudienceHint('boy');
+        $this->assertCount(1, Event::dispatched(MemberPageUpdated::class, fn (MemberPageUpdated $e): bool => $e->audienceRole === 'boy'));
         $this->assertNoAudienceHint('girl');
     }
 
@@ -169,6 +193,7 @@ final class MemberRealtimeHintGapsTest extends TestCase
     public function test_a_member_plan_change_tells_her_and_boys_once(): void
     {
         $girl = $this->girl(attributes: ['host_call_plan_id' => $this->plan('friendly')->id, 'host_plan_selected_at' => now()->subDays(30)]);
+        $this->withdrawal($girl, self::PREMIUM_UNLOCK_MINOR);
         Sanctum::actingAs($girl);
         Event::fake([MemberPageUpdated::class]);
 
@@ -182,6 +207,7 @@ final class MemberRealtimeHintGapsTest extends TestCase
     public function test_a_member_plan_change_on_the_mobile_path_also_tells_boys(): void
     {
         $girl = $this->girl(attributes: ['host_call_plan_id' => $this->plan('friendly')->id, 'host_plan_selected_at' => now()->subDays(30)]);
+        $this->withdrawal($girl, self::PREMIUM_UNLOCK_MINOR);
         Sanctum::actingAs($girl);
         Event::fake([MemberPageUpdated::class]);
 
@@ -193,6 +219,7 @@ final class MemberRealtimeHintGapsTest extends TestCase
     public function test_a_refused_member_plan_change_sends_nothing(): void
     {
         $girl = $this->girl(attributes: ['host_call_plan_id' => $this->plan('friendly')->id, 'host_plan_selected_at' => now()->subHour()]);
+        $this->withdrawal($girl, self::PREMIUM_UNLOCK_MINOR);
         Sanctum::actingAs($girl);
         Event::fake([MemberPageUpdated::class]);
 
@@ -204,6 +231,7 @@ final class MemberRealtimeHintGapsTest extends TestCase
     public function test_an_admin_plan_change_tells_her_and_boys_but_a_wait_reset_tells_only_her(): void
     {
         $girl = $this->girl(attributes: ['host_call_plan_id' => $this->plan('friendly')->id, 'host_plan_selected_at' => now()->subHour()]);
+        $this->withdrawal($girl, self::PREMIUM_UNLOCK_MINOR);
         $this->login($this->superAdmin());
         Event::fake([MemberPageUpdated::class]);
 

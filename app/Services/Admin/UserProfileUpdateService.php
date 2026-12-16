@@ -13,7 +13,9 @@ use App\Models\HostCallPlanSetting;
 use App\Models\User;
 use App\Models\UserProfile;
 use App\Services\Auth\MemberSessionTerminator;
+use App\Services\HostPlans\HostPlanEligibility;
 use App\Services\Media\MediaMetadataStripper;
+use App\Support\MemberPhotoVariants;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
@@ -134,6 +136,9 @@ final class UserProfileUpdateService
                 }
                 if ($planTouched && $isPaidHost && $plan === null) {
                     throw ValidationException::withMessages(['host_call_plan_id' => 'Select an active host plan before enabling paid host pricing.']);
+                }
+                if ($plan !== null && $accountType === 'girl' && (int) $plan->getKey() !== (int) $locked->host_call_plan_id) {
+                    app(HostPlanEligibility::class)->assertEligible($plan, $locked, 'host_call_plan_id');
                 }
                 $nextPlanId = $accountType === 'girl'
                     ? ($planTouched ? $plan?->getKey() : $locked->host_call_plan_id)
@@ -355,6 +360,8 @@ final class UserProfileUpdateService
 
         try {
             if (Storage::disk('local')->delete($path)) {
+                MemberPhotoVariants::delete($path);
+
                 return;
             }
         } catch (Throwable $exception) {
@@ -363,6 +370,8 @@ final class UserProfileUpdateService
                 'context' => $context,
                 'exception' => $exception::class,
             ]);
+
+            MemberPhotoVariants::delete($path);
 
             return;
         }

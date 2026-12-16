@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\Website\Home;
 
+use App\Events\MemberPresenceChanged;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\Website\Home\CreateCommunityPostRequest;
 use App\Http\Requests\Api\Website\Home\RandomCallModeRequest;
@@ -25,6 +26,7 @@ use App\Services\HostCallPricingService;
 use App\Services\Legal\HostTermsService;
 use App\Services\Notifications\GirlOnlineAlerts;
 use App\Services\Notifications\MemberNotificationService;
+use App\Services\Presence\PresenceRecorder;
 use App\Services\Realtime\PresencePayload;
 use App\Services\Safety\UserBlockService;
 use App\Services\Stories\StoryAccessService;
@@ -81,17 +83,13 @@ final class HomeController extends Controller
             ->whereIn('target_user_id', $profiles->modelKeys())
             ->pluck('target_user_id')
             ->all();
-        // A like (Home's heart) and an interest (profile page) are one "interested" state for every profile type.
-        $likedIds = array_values(array_unique([...$likedIds, ...Interest::query()
-            ->where('user_id', $viewer->id)
-            ->whereIn('target_user_id', $profiles->modelKeys())
-            ->pluck('target_user_id')
-            ->all()]));
         $interestedIds = Interest::query()
             ->where('user_id', $viewer->id)
             ->whereIn('target_user_id', $profiles->modelKeys())
             ->pluck('target_user_id')
             ->all();
+        // A like (Home's heart) and an interest (profile page) are one "interested" state for every profile type.
+        $likedIds = array_values(array_unique([...$likedIds, ...$interestedIds]));
 
         return response()->json([
             'data' => $profiles->map(function (User $person) use ($likedIds, $interestedIds, $pricing): array {
@@ -299,18 +297,14 @@ final class HomeController extends Controller
             ->orderBy('users.order_number')
             ->orderBy('users.id')
             ->get();
-        $minimumCoinsPerMinute = $girls
-            ->filter(fn (User $girl): bool => $girl->is_paid_host)
-            ->map(fn (User $girl): int => $mode === 'audio' ? $pricing->getAudioRate($girl) : $pricing->getVideoRate($girl))
-            ->min();
-        $minimumVideoRate = $girls
-            ->filter(fn (User $girl): bool => $girl->is_paid_host)
-            ->map(fn (User $girl): int => $pricing->getVideoRate($girl))
-            ->min();
-        $minimumAudioRate = $girls
-            ->filter(fn (User $girl): bool => $girl->is_paid_host)
-            ->map(fn (User $girl): int => $pricing->getAudioRate($girl))
-            ->min();
+        // Every paid-host candidate has a plan (see the query above): the minimum rates come from SQL, not PHP.
+        $rates = DB::table('host_call_plans')
+            ->whereIn('id', (clone $onlineGirls)->where('users.is_paid_host', true)->select('users.host_call_plan_id'))
+            ->selectRaw('MIN(video_coins_per_minute) as min_video, MIN(audio_coins_per_minute) as min_audio')
+            ->first();
+        $minimumVideoRate = $rates?->min_video === null ? null : (int) $rates->min_video;
+        $minimumAudioRate = $rates?->min_audio === null ? null : (int) $rates->min_audio;
+        $minimumCoinsPerMinute = $mode === 'audio' ? $minimumAudioRate : $minimumVideoRate;
 
         return response()->json([
             'data' => $girls->map(function (User $girl) use ($pricing, $mode): array {
@@ -503,8 +497,9 @@ final class HomeController extends Controller
         }
         $this->excludeBlocked($eligibleUsers, $user);
         $peopleCount = (clone $eligibleUsers)->count();
+        // For a girl viewer (counterpart boy) both counts use the identical query: reuse the number.
         $onlineCount = $counterpart === 'boy'
-            ? (clone $eligibleUsers)->count()
+            ? $peopleCount
             : app(CalleeReachability::class)->scope(clone $eligibleUsers)->count();
         $people = $eligibleUsers->orderByDesc('presence_status')->orderByDesc('users.created_at')->limit(90)->get()
             ->filter(fn (User $person): bool => $this->hasUsableCity($this->profileCity($person)))
@@ -937,7 +932,9 @@ final class HomeController extends Controller
         $request->user()->loadMissing('profile');
         $online = $request->user()->profile?->account_type === 'boy' || $request->validated('online');
         $before = $request->user()->presence_status;
-        $request->user()->forceFill(['presence_status' => $online ? 'online' : 'offline', 'last_seen_at' => now()])->save();
+        // Heartbeat first, then the status: the recorder leaves `wasChanged('presence_status')` set for the realtime middleware.
+        $request->user()->forceFill(['last_seen_at' => now()])->save();
+        app(PresenceRecorder::class)->change($request->user(), $online ? 'online' : 'offline', MemberPresenceChanged::SOURCE_MEMBER);
         // Switching herself online starts her run of declined or unanswered calls over. Separate and guarded: it must never
         // fail the presence change (e.g. code deployed before the migration).
         if ($online) {

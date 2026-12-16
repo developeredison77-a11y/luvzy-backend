@@ -479,10 +479,7 @@ final class StoryInstantPublishAndAdminVisibilityTest extends TestCase
         $this->get('/admin/stories')->assertOk()->assertInertia(fn ($page) => $page
             ->component('Admin/Stories/Index')
             ->where('stories.total', 3)
-            ->where('analytics.summaryScope', 'all')
-            ->where('analytics.summary.totalStories', 3)
-            ->where('analytics.summary.hiddenStories', 1)
-            ->where('analytics.summary.deletedStories', 1)
+            ->missing('analytics')
             ->where('can.remove', true)
             ->where('stories.data', fn ($rows) => collect($rows)->pluck('id')->contains($old->id)));
 
@@ -495,7 +492,6 @@ final class StoryInstantPublishAndAdminVisibilityTest extends TestCase
             ->where('stories.total', 1)->where('stories.data.0.id', $deleted->id)->where('stories.data.0.deleted', true));
         $this->get('/admin/stories?deleted=without')->assertInertia(fn ($page) => $page->where('stories.total', 3));
         $this->get('/admin/stories?from='.now()->subDays(20)->toDateString())->assertInertia(fn ($page) => $page
-            ->where('analytics.summaryScope', 'range')
             ->where('stories.total', 2)
             ->where('stories.data', fn ($rows) => ! collect($rows)->pluck('id')->contains($old->id) && collect($rows)->pluck('id')->contains($recent->id)));
         $this->get('/admin/stories?visibility=bogus')->assertSessionHasErrors('visibility');

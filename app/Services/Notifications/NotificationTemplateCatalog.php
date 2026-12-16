@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Notifications;
 
 /**
- * The 40 default notification templates: 6 automatic (transactional, fired by real events) and 34 campaign
+ * The 42 default notification templates: 8 automatic (fired by real events or by an admin button) and 34 campaign
  * (admin-controlled). Seeded once by NotificationTemplateSeeder; the admin may edit them afterwards.
  *
  * Decisions (2026-12-12): "Call Request" (#13) is the automatic `incoming_call`; the New Message text is fully generic.
@@ -59,6 +59,8 @@ final class NotificationTemplateCatalog
         ['new_feature', 'system', 'campaign', 'promotional', 'New on LUVZY', 'Discover the latest LUVZY features.', [], '/home', 38],
         ['maintenance', 'system', 'campaign', 'promotional', 'Scheduled maintenance', 'LUVZY will be briefly unavailable for scheduled maintenance.', [], '/home', 39],
         ['terms_update', 'system', 'campaign', 'transactional', 'Terms and Privacy update', 'Our Terms and Privacy Policy were updated.', [], '/settings', 40],
+        ['host_offline_alert', 'host', 'automatic', 'transactional', 'You are offline', 'You are offline, so you will not receive calls. Open LUVZY and go online to get calls.', [], '/home', 41],
+        ['host_online_broadcast', 'calling', 'automatic', 'promotional', '{name} is online', '{name} is online now. Tap to say hello.', ['name'], '/home', 42],
     ];
 
     /**
