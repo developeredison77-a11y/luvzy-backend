@@ -1,5 +1,7 @@
 <?php
 
+use App\Http\Controllers\Admin\AccountsAnalyticsController;
+use App\Http\Controllers\Admin\AccountsAnalyticsRazorpayTransactionsController;
 use App\Http\Controllers\Admin\AdminAuditController;
 use App\Http\Controllers\Admin\AdminAuthController;
 use App\Http\Controllers\Admin\AdminManagementController;
@@ -231,6 +233,16 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
             Route::get('/', [GiftController::class, 'index'])->name('index');
             Route::post('/export', [GiftController::class, 'export'])->middleware(['admin.permission:exports.create', 'throttle:10,1', 'admin.mfa.recent'])->name('export');
             Route::patch('/settings', [GiftController::class, 'updateSettings'])->middleware(['admin.permission:gifts.settings.manage', 'throttle:10,1,admin-gift-settings', 'admin.mfa.recent'])->name('settings');
+        });
+        Route::middleware('admin.permission:accounts_analytics.view')->prefix('accounts-analytics')->name('accounts-analytics.')->group(function (): void {
+            Route::get('/', [AccountsAnalyticsController::class, 'index'])->name('index');
+            Route::get('/sync-status', [AccountsAnalyticsController::class, 'syncStatus'])->middleware('throttle:120,1')->name('sync-status');
+            Route::post('/providers/{provider}/sync', [AccountsAnalyticsController::class, 'sync'])->where('provider', '[a-z0-9_]{2,20}')->middleware(['admin.permission:accounts_analytics.sync', 'throttle:10,1'])->name('sync');
+            Route::put('/providers/{provider}/settings', [AccountsAnalyticsController::class, 'updateSettings'])->where('provider', '[a-z0-9_]{2,20}')->middleware(['admin.permission:accounts_analytics.manage', 'throttle:20,1', 'admin.mfa.recent'])->name('settings');
+            Route::patch('/alerts/{alert}/acknowledge', [AccountsAnalyticsController::class, 'acknowledgeAlert'])->whereNumber('alert')->middleware('admin.permission:accounts_analytics.sync')->name('alerts.acknowledge');
+            Route::post('/export', [AccountsAnalyticsController::class, 'export'])->middleware(['admin.permission:exports.create', 'throttle:10,1', 'admin.mfa.recent'])->name('export');
+            // Live Razorpay transaction table (cached, rate limited).
+            Route::get('/razorpay/transactions', AccountsAnalyticsRazorpayTransactionsController::class)->middleware('throttle:30,1')->name('razorpay.transactions');
         });
         Route::middleware('admin.permission:admins.manage')->group(function (): void {
             Route::get('/administrators', [AdminManagementController::class, 'index'])->name('administrators.index');

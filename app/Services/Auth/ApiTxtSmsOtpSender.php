@@ -10,7 +10,7 @@ use Throwable;
 
 /**
  * APITxT SMS OTP delivery (POST form to the sendOTP endpoint). Laravel still generates, stores (HMAC only) and verifies
- * the code; the provider only delivers it. APITxT has no public docs, so success is accepted only on a clear signal.
+ * the code; the provider only delivers it. Success is accepted only on a clear signal (`status` true or a success word, or `type` success).
  */
 final class ApiTxtSmsOtpSender implements SmsOtpSender
 {
@@ -31,7 +31,7 @@ final class ApiTxtSmsOtpSender implements SmsOtpSender
         }
     }
 
-    public function send(string $phone, string $code): void
+    public function send(string $phone, string $code): SmsSendReceipt
     {
         $this->assertConfigured();
         $authKey = (string) config('services.apitxt.auth_key');
@@ -56,21 +56,49 @@ final class ApiTxtSmsOtpSender implements SmsOtpSender
         } catch (Throwable $exception) {
             Log::warning('APITxT OTP delivery failed.', ['reason' => class_basename($exception)]);
 
-            throw new SmsOtpDeliveryFailed('SMS provider could not complete the delivery request.', previous: $exception);
+            throw new SmsOtpDeliveryFailed('SMS provider could not complete the delivery request.', previous: $exception, receipt: SmsSendReceipt::none('apitxt'));
         }
 
         $body = $response->json();
+        $secrets = [$authKey, $code, $phone, $params['mobile']];
         if ($response->successful() && is_array($body) && ! array_is_list($body) && $this->isSuccess($body)) {
-            return;
+            return $this->receipt($response->status(), $body, $secrets);
         }
 
+        $providerStatus = $this->providerStatus($body);
+        $providerMessage = $this->providerMessage($body, $secrets);
         Log::warning('APITxT OTP delivery failed.', [
             'http_status' => $response->status(),
-            'provider_status' => $this->providerStatus($body),
-            'provider_message' => $this->providerMessage($body, [$authKey, $code, $phone, $params['mobile']]),
+            'provider_status' => $providerStatus,
+            'provider_message' => $providerMessage,
         ]);
 
-        throw new SmsOtpDeliveryFailed('SMS provider rejected the delivery request.');
+        throw new SmsOtpDeliveryFailed(
+            'SMS provider rejected the delivery request.',
+            receipt: new SmsSendReceipt('apitxt', httpStatus: $response->status(), providerStatus: $providerStatus, providerMessage: $providerMessage),
+        );
+    }
+
+    /**
+     * Reads the optional `data.request_id` and `data.cost` of a success body. It must never throw: the SMS is already
+     * sent, so any surprise in the body only means a receipt with empty fields.
+     *
+     * @param  array<string, mixed>  $body
+     * @param  list<string>  $secrets
+     */
+    private function receipt(int $httpStatus, array $body, array $secrets): SmsSendReceipt
+    {
+        try {
+            $data = is_array($body['data'] ?? null) ? $body['data'] : [];
+            $requestId = $data['request_id'] ?? null;
+            $requestId = is_string($requestId) && preg_match('/^[A-Za-z0-9._:-]{1,100}$/', $requestId) === 1 ? $requestId : null;
+            $cost = $data['cost'] ?? null;
+            $cost = (is_int($cost) || is_float($cost) || (is_string($cost) && is_numeric($cost))) && (float) $cost >= 0 && (float) $cost <= 1000 ? (float) $cost : null;
+
+            return new SmsSendReceipt('apitxt', $requestId, $cost, null, $httpStatus, $this->providerStatus($body), $this->providerMessage($body, $secrets));
+        } catch (Throwable) {
+            return SmsSendReceipt::none('apitxt');
+        }
     }
 
     /** Digits of the E.164 number; the national number when it carries the configured country code (the code is sent in its own field). */

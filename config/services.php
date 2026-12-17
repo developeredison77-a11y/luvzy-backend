@@ -50,6 +50,9 @@ return [
         'channel' => env('APITXT_OTP_CHANNEL', 'sms'),
         'template_id' => env('APITXT_OTP_TEMPLATE_ID'),
         'country' => env('APITXT_OTP_COUNTRY', '91'),
+        // Balance API (POST, authkey form field; the header form is rejected live) and the secret path token of the delivery webhook (32+ characters).
+        'balance_endpoint' => env('APITXT_BALANCE_ENDPOINT', '/api/balance'),
+        'webhook_token' => env('APITXT_WEBHOOK_TOKEN'),
     ],
 
     'razorpay' => [

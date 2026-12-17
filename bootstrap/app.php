@@ -67,8 +67,10 @@ return Application::configure(basePath: dirname(__DIR__))
         // The Razorpay webhook must reach its controller untouched: both middleware decode the JSON body, and the controller
         // refuses oversized bodies (413) and verifies the signature over the raw bytes before anything is decoded. Only this path.
         $razorpayWebhook = static fn (Request $request): bool => $request->is('api/v1/payments/razorpay/webhook');
-        $middleware->trimStrings([$razorpayWebhook]);
-        $middleware->convertEmptyStringsToNull([$razorpayWebhook]);
+        // The APITxT delivery webhook is also left undecoded: its token check and size cap run in the controller first.
+        $apiTxtWebhook = static fn (Request $request): bool => $request->is('api/v1/sms/apitxt/delivery-reports/*');
+        $middleware->trimStrings([$razorpayWebhook, $apiTxtWebhook]);
+        $middleware->convertEmptyStringsToNull([$razorpayWebhook, $apiTxtWebhook]);
         // Reject stale admin sessions before route model binding so a stale session cannot probe which IDs exist.
         $middleware->appendToPriorityList(AuthenticatesRequests::class, EnsureAdminSessionIsCurrent::class);
         // The MFA check follows the session check and, like it, runs before route model binding.

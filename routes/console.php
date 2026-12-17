@@ -38,3 +38,10 @@ Schedule::command('presence:sweep-ended-sessions')->everyTenMinutes()->withoutOv
 Schedule::command('presence:prune-history --days=90')->dailyAt('03:50')->withoutOverlapping();
 // Hosts move down to the plan their lifetime withdrawals allow (idempotent).
 Schedule::command('host-plans:enforce-eligibility')->daily()->withoutOverlapping();
+// Read-only provider analytics (Agora usage, Razorpay payments, APITxT balance). Each run queues one job per provider.
+Schedule::command('accounts-analytics:sync agora')->cron('15 */3 * * *')->withoutOverlapping()->onOneServer();
+Schedule::command('accounts-analytics:sync razorpay')->cron('5,35 * * * *')->withoutOverlapping()->onOneServer();
+// Late refunds and settlements change days that were already synced: re-read the last 35 days once a night.
+Schedule::command('accounts-analytics:sync razorpay --days=35')->dailyAt('04:10')->withoutOverlapping()->onOneServer();
+Schedule::command('accounts-analytics:sync apitxt')->hourlyAt(20)->withoutOverlapping()->onOneServer();
+Schedule::command('accounts-analytics:prune')->dailyAt('04:30')->withoutOverlapping()->onOneServer();

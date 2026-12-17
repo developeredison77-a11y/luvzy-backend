@@ -11,5 +11,5 @@ interface SmsOtpSender
     public function assertConfigured(): void;
 
     /** @throws SmsOtpNotConfigured|SmsOtpDeliveryFailed */
-    public function send(string $phone, string $code): void;
+    public function send(string $phone, string $code): SmsSendReceipt;
 }

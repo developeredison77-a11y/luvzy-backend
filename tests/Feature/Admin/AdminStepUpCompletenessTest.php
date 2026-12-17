@@ -27,6 +27,8 @@ final class AdminStepUpCompletenessTest extends TestCase
         'admin.profile-image-reviews.update', 'admin.story-reports.status', 'admin.reports.status',
         'admin.contact-requests.reply', 'admin.contact-requests.status',
         'admin.coin-economy.preview', 'admin.broadcasting.auth',
+        // Queues a read-only provider sync / marks a provider alert as seen: no money, access or pricing change.
+        'admin.accounts-analytics.sync', 'admin.accounts-analytics.alerts.acknowledge',
     ];
 
     private const PRE_AUTH_OR_MFA_FLOW = [

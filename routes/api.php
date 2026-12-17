@@ -38,6 +38,7 @@ Route::prefix('v1')->group(function (): void {
 
 require __DIR__.'/api_wallet.php';
 require __DIR__.'/api_calls.php';
+require __DIR__.'/api_sms.php';
 
 Route::get('/v1/documents/{document}', DocumentController::class)->middleware('throttle:60,1')->name('documents.show');
 

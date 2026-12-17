@@ -8,6 +8,7 @@ This is an initial proposal, not an approved production policy. Roles must be co
 | `users.view` | ✓ | ✓ | Limited | ✓ | Limited | Aggregate |
 | `users.update` | ✓ | ✓ | — | Limited | — | — |
 | `users.suspend` | ✓ | ✓ | — | — | Limited | — |
+| `accounts_analytics.view` / `.sync` / `.manage` | ✓ | — | ✓ | — | — | — |
 | `stories.moderate` | ✓ | — | — | — | ✓ | — |
 | `stories.remove` | ✓ | — | — | — | ✓ | — |
 | `reports.review` | ✓ | ✓ | — | Limited | ✓ | — |

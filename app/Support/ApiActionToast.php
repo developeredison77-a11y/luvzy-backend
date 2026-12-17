@@ -36,7 +36,7 @@ final class ApiActionToast
         $path = ApiRoutes::canonicalPath($request);
 
         // Server-to-server webhook: nobody is watching, and its responses must stay exactly as written.
-        if ($route === 'api.agora.notifications') {
+        if (in_array($route, ['api.agora.notifications', 'api.sms.apitxt.delivery-reports'], true)) {
             return null;
         }
 

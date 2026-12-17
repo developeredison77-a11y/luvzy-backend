@@ -20,7 +20,7 @@ final class TwilioSmsOtpSender implements SmsOtpSender
         }
     }
 
-    public function send(string $phone, string $code): void
+    public function send(string $phone, string $code): SmsSendReceipt
     {
         $this->assertConfigured();
         $sid = (string) config('services.twilio.account_sid');
@@ -38,12 +38,14 @@ final class TwilioSmsOtpSender implements SmsOtpSender
                 ]);
 
             if (! $response->successful()) {
-                throw new SmsOtpDeliveryFailed('SMS provider rejected the delivery request.');
+                throw new SmsOtpDeliveryFailed('SMS provider rejected the delivery request.', receipt: new SmsSendReceipt('twilio', httpStatus: $response->status()));
             }
         } catch (SmsOtpDeliveryFailed $exception) {
             throw $exception;
         } catch (Throwable $exception) {
-            throw new SmsOtpDeliveryFailed('SMS provider could not complete the delivery request.', previous: $exception);
+            throw new SmsOtpDeliveryFailed('SMS provider could not complete the delivery request.', previous: $exception, receipt: SmsSendReceipt::none('twilio'));
         }
+
+        return SmsSendReceipt::none('twilio');
     }
 }

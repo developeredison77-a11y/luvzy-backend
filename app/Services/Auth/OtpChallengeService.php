@@ -6,6 +6,7 @@ namespace App\Services\Auth;
 
 use App\Models\User;
 use App\Models\WebsiteLoginOtpChallenge;
+use App\Services\Sms\SmsSendLogRecorder;
 use App\Support\Auth\ClientIp;
 use App\Support\Auth\PhoneNumber;
 use App\Support\DevHost;
@@ -23,7 +24,7 @@ final class OtpChallengeService
 {
     private const DEMO_OTP_CODE = '123456';
 
-    public function __construct(private readonly SmsOtpSender $sms) {}
+    public function __construct(private readonly SmsOtpSender $sms, private readonly SmsSendLogRecorder $smsLog) {}
 
     /** The fixed demo code: local/testing only, and never while APITxT is on (real random codes are then sent by SMS). */
     public function demoOtpEnabled(): bool
@@ -307,8 +308,10 @@ final class OtpChallengeService
 
         if (! $demoOtpEnabled) {
             try {
-                $this->sms->send($phone, $code);
+                $receipt = $this->sms->send($phone, $code);
+                $this->smsLog->recordSent($receipt, $phone, $purpose);
             } catch (SmsOtpDeliveryFailed $exception) {
+                $this->smsLog->recordFailed($exception->receipt, $phone, $purpose);
                 // By id through the query builder: the model has no UUID key type, so $challenge->delete() would cast the key to an integer.
                 WebsiteLoginOtpChallenge::query()->whereKey($challengeId)->delete();
                 throw $exception;

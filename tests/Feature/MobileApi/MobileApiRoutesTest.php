@@ -29,8 +29,8 @@ final class MobileApiRoutesTest extends TestCase
 
     private const PHONE = '+919876543299';
 
-    /** Website routes that intentionally have no mobile twin (website sign-in, legacy password auth, webhooks). */
-    private const WEBSITE_ONLY = '#^api/v1/(website/auth/|auth/|payments/|agora/)#';
+    /** Website routes that intentionally have no mobile twin (website sign-in, legacy password auth, webhooks such as agora/ and sms/). */
+    private const WEBSITE_ONLY = '#^api/v1/(website/auth/|auth/|payments/|agora/|sms/)#';
 
     /** Mobile routes that intentionally have no website twin (push device registration, signed lock-screen decline). */
     private const MOBILE_ONLY = '#^api/mobile/v1/(devices$|push/)#';
