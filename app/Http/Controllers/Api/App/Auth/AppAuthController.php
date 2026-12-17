@@ -38,7 +38,7 @@ final class AppAuthController extends Controller
         } catch (SmsOtpNotConfigured) {
             return response()->json(['message' => __('errors.auth.otp_unavailable')], 503);
         } catch (SmsOtpDeliveryFailed) {
-            $challengeId = (string) Str::uuid();
+            return response()->json(['message' => __('errors.auth.otp_delivery_failed')], 503);
         }
 
         return $this->challengeResponse($challengeId);
@@ -69,6 +69,7 @@ final class AppAuthController extends Controller
         } catch (SmsOtpNotConfigured) {
             return response()->json(['message' => __('errors.auth.otp_unavailable')], 503);
         } catch (SmsOtpDeliveryFailed) {
+            // Neutral on purpose: a distinct error here would reveal that the email and password were correct.
             $challengeId = (string) Str::uuid();
         }
 

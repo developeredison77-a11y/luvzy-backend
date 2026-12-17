@@ -3,7 +3,10 @@
 namespace App\Providers;
 
 use App\Models\AdminUser;
+use App\Services\Auth\ApiTxtSmsOtpSender;
 use App\Services\Auth\LiveMemberSessions;
+use App\Services\Auth\SmsOtpSender;
+use App\Services\Auth\TwilioSmsOtpSender;
 use App\Services\Push\FcmAccessTokenProvider;
 use App\Services\Push\FcmClient;
 use App\Services\Push\GoogleServiceAccountTokenProvider;
@@ -28,6 +31,10 @@ class AppServiceProvider extends ServiceProvider
         $this->app->scoped(LiveMemberSessions::class);
         // Also dropped when a request terminates, for hosts that run several requests on one container (and feature tests).
         $this->app->terminating(static fn () => app()->forgetInstance(LiveMemberSessions::class));
+        // Resolved per call, so APITXT_API_ENABLE decides the SMS provider at send time (and tests can flip the config).
+        $this->app->bind(SmsOtpSender::class, static fn ($app): SmsOtpSender => (bool) config('services.apitxt.enabled')
+            ? $app->make(ApiTxtSmsOtpSender::class)
+            : $app->make(TwilioSmsOtpSender::class));
         $this->app->singleton(FcmAccessTokenProvider::class, static fn ($app): FcmAccessTokenProvider => new GoogleServiceAccountTokenProvider(
             $app->make(CacheFactory::class)->store(),
             config('services.fcm.credentials'),

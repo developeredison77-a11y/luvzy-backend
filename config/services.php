@@ -41,6 +41,17 @@ return [
         'from' => env('TWILIO_FROM'),
     ],
 
+    // APITxT SMS OTP delivery. Off by default: the demo code (local) or Twilio is used. The auth key stays server-side only.
+    'apitxt' => [
+        'enabled' => (bool) env('APITXT_API_ENABLE', false),
+        'auth_key' => env('APITXT_AUTH_KEY'),
+        'base_url' => env('APITXT_BASE_URL', 'https://apitxt.com'),
+        'otp_endpoint' => env('APITXT_OTP_ENDPOINT', '/api/sendOTP'),
+        'channel' => env('APITXT_OTP_CHANNEL', 'sms'),
+        'template_id' => env('APITXT_OTP_TEMPLATE_ID'),
+        'country' => env('APITXT_OTP_COUNTRY', '91'),
+    ],
+
     'razorpay' => [
         'key_id' => env('RAZORPAY_KEY_ID'),
         'key_secret' => env('RAZORPAY_KEY_SECRET'),

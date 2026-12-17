@@ -1,0 +1,135 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Auth;
+
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+use Throwable;
+
+/**
+ * APITxT SMS OTP delivery (POST form to the sendOTP endpoint). Laravel still generates, stores (HMAC only) and verifies
+ * the code; the provider only delivers it. APITxT has no public docs, so success is accepted only on a clear signal.
+ */
+final class ApiTxtSmsOtpSender implements SmsOtpSender
+{
+    private const SUCCESS_STATUSES = ['success', 'ok', 'sent'];
+
+    public function assertConfigured(): void
+    {
+        $baseUrl = (string) config('services.apitxt.base_url');
+
+        if (
+            ! (bool) config('services.apitxt.enabled')
+            || trim((string) config('services.apitxt.auth_key')) === ''
+            || ! str_starts_with(strtolower($baseUrl), 'https://')
+            || filter_var($baseUrl, FILTER_VALIDATE_URL) === false
+            || trim((string) config('services.apitxt.otp_endpoint')) === ''
+        ) {
+            throw new SmsOtpNotConfigured('SMS delivery is not configured.');
+        }
+    }
+
+    public function send(string $phone, string $code): void
+    {
+        $this->assertConfigured();
+        $authKey = (string) config('services.apitxt.auth_key');
+        $country = $this->optional('country');
+        $url = rtrim((string) config('services.apitxt.base_url'), '/').'/'.ltrim((string) config('services.apitxt.otp_endpoint'), '/');
+
+        $params = [
+            'authkey' => $authKey,
+            'mobile' => $this->mobile($phone, $country),
+            'otp' => $code,
+            'channel' => (string) config('services.apitxt.channel'),
+        ];
+        foreach (['template_id' => $this->optional('template_id'), 'country' => $country] as $name => $value) {
+            if ($value !== null) {
+                $params[$name] = $value;
+            }
+        }
+
+        try {
+            // No retries: a retry after a timeout could send a second SMS.
+            $response = Http::asForm()->acceptJson()->connectTimeout(5)->timeout(10)->post($url, $params);
+        } catch (Throwable $exception) {
+            Log::warning('APITxT OTP delivery failed.', ['reason' => class_basename($exception)]);
+
+            throw new SmsOtpDeliveryFailed('SMS provider could not complete the delivery request.', previous: $exception);
+        }
+
+        $body = $response->json();
+        if ($response->successful() && is_array($body) && ! array_is_list($body) && $this->isSuccess($body)) {
+            return;
+        }
+
+        Log::warning('APITxT OTP delivery failed.', [
+            'http_status' => $response->status(),
+            'provider_status' => $this->providerStatus($body),
+            'provider_message' => $this->providerMessage($body, [$authKey, $code, $phone, $params['mobile']]),
+        ]);
+
+        throw new SmsOtpDeliveryFailed('SMS provider rejected the delivery request.');
+    }
+
+    /** Digits of the E.164 number; the national number when it carries the configured country code (the code is sent in its own field). */
+    private function mobile(string $phone, ?string $country): string
+    {
+        $digits = preg_replace('/\D+/', '', $phone) ?? '';
+
+        if ($country !== null && str_starts_with($digits, $country) && strlen($digits) - strlen($country) === 10) {
+            return substr($digits, strlen($country));
+        }
+
+        return $digits;
+    }
+
+    private function optional(string $key): ?string
+    {
+        $value = config('services.apitxt.'.$key);
+
+        return is_string($value) && trim($value) !== '' ? trim($value) : null;
+    }
+
+    /** @param  array<string, mixed>  $body */
+    private function isSuccess(array $body): bool
+    {
+        $status = $body['status'] ?? null;
+        if ($status === true) {
+            return true;
+        }
+        if (is_string($status) && in_array(strtolower($status), self::SUCCESS_STATUSES, true)) {
+            return true;
+        }
+
+        return is_string($body['type'] ?? null) && strtolower($body['type']) === 'success';
+    }
+
+    private function providerStatus(mixed $body): ?string
+    {
+        if (! is_array($body) || ! isset($body['status']) || ! is_scalar($body['status'])) {
+            return null;
+        }
+
+        return mb_substr(is_bool($body['status']) ? ($body['status'] ? 'true' : 'false') : (string) $body['status'], 0, 40);
+    }
+
+    /** @param  list<string>  $secrets */
+    private function providerMessage(mixed $body, array $secrets): ?string
+    {
+        if (! is_array($body) || ! isset($body['message']) || ! is_scalar($body['message'])) {
+            return null;
+        }
+
+        $message = (string) $body['message'];
+        foreach ($secrets as $secret) {
+            if ($secret !== '') {
+                $message = str_replace($secret, '[removed]', $message);
+            }
+        }
+        $message = preg_replace('/\d{4,}/', '[digits]', $message) ?? '';
+
+        return mb_substr($message, 0, 200);
+    }
+}

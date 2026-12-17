@@ -23,11 +23,13 @@ final class OtpChallengeService
 {
     private const DEMO_OTP_CODE = '123456';
 
-    public function __construct(private readonly TwilioSmsOtpSender $sms) {}
+    public function __construct(private readonly SmsOtpSender $sms) {}
 
+    /** The fixed demo code: local/testing only, and never while APITxT is on (real random codes are then sent by SMS). */
     public function demoOtpEnabled(): bool
     {
         return (bool) config('auth.demo_otp_enabled')
+            && ! (bool) config('services.apitxt.enabled')
             && app()->environment(['local', 'testing'])
             && $this->appUrlIsDevHost();
     }
@@ -284,7 +286,7 @@ final class OtpChallengeService
         $challengeId = (string) Str::uuid();
         $demoOtpEnabled = $this->demoOtpEnabled();
         $code = $demoOtpEnabled ? self::DEMO_OTP_CODE : (string) random_int(100000, 999999);
-        $challenge = DB::transaction(function () use ($challengeId, $phone, $purpose, $userId, $code): WebsiteLoginOtpChallenge {
+        DB::transaction(function () use ($challengeId, $phone, $purpose, $userId, $code): void {
             // Older pending codes are cancelled, but never one requested moments ago: anyone can request a code for a
             // stranger's number, and that must not void the owner's code that is still on its way.
             WebsiteLoginOtpChallenge::query()
@@ -293,7 +295,7 @@ final class OtpChallengeService
                 ->where('created_at', '<=', now()->subSeconds(max(0, (int) config('auth.otp_keep_pending_seconds', 120))))
                 ->update(['consumed_at' => now()]);
 
-            return WebsiteLoginOtpChallenge::query()->create([
+            WebsiteLoginOtpChallenge::query()->create([
                 'id' => $challengeId,
                 'user_id' => $userId,
                 'purpose' => $purpose,
@@ -307,7 +309,8 @@ final class OtpChallengeService
             try {
                 $this->sms->send($phone, $code);
             } catch (SmsOtpDeliveryFailed $exception) {
-                $challenge->delete();
+                // By id through the query builder: the model has no UUID key type, so $challenge->delete() would cast the key to an integer.
+                WebsiteLoginOtpChallenge::query()->whereKey($challengeId)->delete();
                 throw $exception;
             }
         }

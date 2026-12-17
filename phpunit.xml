@@ -27,6 +27,11 @@
         <env name="ADMIN_MFA_ENFORCED" value="false"/>
         <env name="EARNINGS_HOLD_DAYS" value="0"/>
         <env name="LUVZY_DEMO_OTP" value="true"/>
+        <!-- Never reach the real SMS provider from tests, whatever the local .env says. -->
+        <env name="APITXT_API_ENABLE" value="false" force="true"/>
+        <env name="APITXT_AUTH_KEY" value="" force="true"/>
+        <!-- A cached config (php artisan config:cache) would ignore the two lines above; tests never read it. -->
+        <env name="APP_CONFIG_CACHE" value="bootstrap/cache/config.phpunit-unused.php" force="true"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
         <env name="BCRYPT_ROUNDS" value="4"/>
         <env name="BROADCAST_CONNECTION" value="null"/>

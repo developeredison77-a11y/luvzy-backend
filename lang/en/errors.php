@@ -15,6 +15,7 @@ return [
         'otp_daily_limit' => 'Too many verification codes were requested for this number today. Please try again tomorrow.',
         'otp_locked' => 'Too many incorrect verification codes for this number. Please try again later.',
         'otp_unavailable' => 'Sign-in codes are temporarily unavailable. Please try again later.',
+        'otp_delivery_failed' => "We couldn't send the code right now. Please try again in a moment.",
         'login_locked' => 'Too many failed sign-in attempts. Please try again later.',
         'phone_already_registered' => 'This mobile number already has an account. Sign in instead.',
         'registration_token_invalid' => 'This registration verification has expired or is invalid. Verify your number again.',

@@ -7,7 +7,7 @@ namespace App\Services\Auth;
 use Illuminate\Support\Facades\Http;
 use Throwable;
 
-final class TwilioSmsOtpSender
+final class TwilioSmsOtpSender implements SmsOtpSender
 {
     public function assertConfigured(): void
     {

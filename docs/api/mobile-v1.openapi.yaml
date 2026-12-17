@@ -153,7 +153,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/OtpChallenge'
         '503':
-          $ref: '#/components/responses/Error'
+          description: 'Sign-in codes unavailable (SMS not configured), or for otp/request the SMS provider could not deliver the code (errors.auth.otp_delivery_failed); the challenge is not kept'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '422':
           $ref: '#/components/responses/ValidationError'
         '429':
@@ -255,7 +259,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/OtpChallenge'
         '503':
-          $ref: '#/components/responses/Error'
+          description: 'Sign-in codes unavailable (SMS not configured), or for otp/request the SMS provider could not deliver the code (errors.auth.otp_delivery_failed); the challenge is not kept'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '422':
           $ref: '#/components/responses/ValidationError'
         '429':
