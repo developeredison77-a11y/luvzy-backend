@@ -1,48 +1,74 @@
 import { Link, router, usePage } from '@inertiajs/react';
-import { BanknoteArrowDown, Bell, BellRing, Camera, ClipboardList, Coins, FileWarning, LayoutDashboard, LayoutGrid, KeyRound, LogOut, Menu, Moon, Search, Settings, Shield, UserRound, Users, WalletCards, type LucideIcon, X, BadgeDollarSign, Sparkles, PhoneCall, ReceiptText, Mail, Webhook, Gift, Zap } from 'lucide-react';
+import { BanknoteArrowDown, Bell, BellRing, Camera, ChevronDown, ClipboardList, Coins, FileWarning, LayoutDashboard, LayoutGrid, KeyRound, LogOut, Menu, Moon, Search, Settings, Shield, ShieldAlert, UserRound, Users, WalletCards, type LucideIcon, X, BadgeDollarSign, ChartLine, Sparkles, PhoneCall, ReceiptText, Mail, Webhook, Gift, Zap } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import FlashToast from '@/components/admin/FlashToast';
 import type { SharedPageProps } from '@/types/admin';
 
 type NavigationItem = { label: string; href: string; Icon: LucideIcon; permission?: string; badge?: keyof SharedPageProps['navigationCounts']; /** Other URL prefixes that belong to this item, so it stays highlighted on its sub-pages. */ alsoActiveOn?: string[]; /** URL prefixes that never highlight this item, because a sibling item owns them. */ notActiveOn?: string[] };
-type NavigationGroup = { label: string; items: NavigationItem[] };
+type NavigationGroup = { label: string; Icon?: LucideIcon; collapsible?: boolean; items: NavigationItem[] };
 
 const navigationGroups: NavigationGroup[] = [
     { label: 'Overview', items: [{ label: 'Dashboard', href: '/admin/dashboard', Icon: LayoutDashboard, permission: 'dashboard.view' }] },
-    { label: 'User Management', items: [
+    { label: 'Accounts Analytics', items: [{ label: 'Accounts Analytics', href: '/admin/accounts-analytics', Icon: ChartLine, permission: 'accounts_analytics.view' }] },
+    { label: 'User Management', Icon: Users, collapsible: true, items: [
         { label: 'Users', href: '/admin/users', Icon: Users, permission: 'users.view' },
-        { label: 'Stories & Moderation', href: '/admin/stories', Icon: Camera, permission: 'stories.view', badge: 'pendingStories' },
         { label: 'Profile Photo Review', href: '/admin/profile-image-reviews', Icon: Camera, permission: 'users.profile.moderate', badge: 'profileImageReviews' },
+        { label: 'Stories & Moderation', href: '/admin/stories', Icon: Camera, permission: 'stories.view', badge: 'pendingStories' },
         { label: 'Story Settings', href: '/admin/stories/settings', Icon: Settings, permission: 'stories.settings.manage' },
     ] },
-    { label: 'Host Management', items: [
+    { label: 'Host Management', Icon: UserRound, collapsible: true, items: [
         { label: 'Hosts', href: '/admin/hosts', Icon: UserRound, permission: 'users.view', badge: 'pendingHostVerifications' },
         { label: 'Host Plans', href: '/admin/host-plans', Icon: BadgeDollarSign, permission: 'host_plans.manage' },
         { label: 'Calls', href: '/admin/calls', Icon: PhoneCall, permission: 'calls.view' },
     ] },
-    { label: 'Trust & Safety', items: [
+    { label: 'Finance', Icon: WalletCards, collapsible: true, items: [
+        { label: 'Coin Purchases', href: '/admin/payments', Icon: ReceiptText, permission: 'payments.view', notActiveOn: ['/admin/payments/webhooks'] },
+        { label: 'Withdrawals', href: '/admin/withdrawals', Icon: BanknoteArrowDown, permission: 'withdrawals.review', badge: 'withdrawals' },
+        { label: 'Wallet Ledger', href: '/admin/wallets', Icon: WalletCards, permission: 'wallets.view' },
+        { label: 'Coin Packages', href: '/admin/coin-packages', Icon: Coins, permission: 'coin_packages.manage' },
+        { label: 'Coin Economy & Revenue', href: '/admin/coin-economy', Icon: BadgeDollarSign, permission: 'coin_revenue.manage' },
+        { label: 'Featured Spotlight', href: '/admin/spotlight?tab=bookings', Icon: Sparkles, permission: 'spotlight.view' },
+        { label: 'Gift Management', href: '/admin/gift-catalog', Icon: Gift, permission: 'gifts.view' },
+        { label: 'Gift Transactions', href: '/admin/gifts', Icon: Gift, permission: 'gifts.view' },
+        { label: 'Payment Webhooks', href: '/admin/payments/webhooks', Icon: Webhook, permission: 'payments.view' },
+    ] },
+    { label: 'Trust & Safety', Icon: ShieldAlert, collapsible: true, items: [
         { label: 'User Reports', href: '/admin/reports', Icon: FileWarning, permission: 'reports.review', badge: 'userReports' },
         { label: 'Story Reports', href: '/admin/story-reports', Icon: FileWarning, permission: 'reports.review', badge: 'storyReports' },
         { label: 'Contact Requests', href: '/admin/contact-requests', Icon: Mail, permission: 'support.manage', badge: 'supportChats' },
     ] },
-    { label: 'Finance', items: [
-        { label: 'Featured Spotlight', href: '/admin/spotlight?tab=bookings', Icon: Sparkles, permission: 'spotlight.view' },
-        { label: 'Coin Purchases', href: '/admin/payments', Icon: ReceiptText, permission: 'payments.view', notActiveOn: ['/admin/payments/webhooks'] },
-        { label: 'Payment Webhooks', href: '/admin/payments/webhooks', Icon: Webhook, permission: 'payments.view' },
-        { label: 'Withdrawals', href: '/admin/withdrawals', Icon: BanknoteArrowDown, permission: 'withdrawals.review', badge: 'withdrawals' },
-        { label: 'Gift Management', href: '/admin/gift-catalog', Icon: Gift, permission: 'gifts.view' },
-        { label: 'Gift Transactions', href: '/admin/gifts', Icon: Gift, permission: 'gifts.view' },
-        { label: 'Wallet Ledger', href: '/admin/wallets', Icon: WalletCards, permission: 'wallets.view' },
-        { label: 'Coin Packages', href: '/admin/coin-packages', Icon: Coins, permission: 'coin_packages.manage' },
-        { label: 'Coin Economy & Revenue', href: '/admin/coin-economy', Icon: BadgeDollarSign, permission: 'coin_revenue.manage' },
-    ] },
-    { label: 'Administration', items: [
+    { label: 'Administration', Icon: Settings, collapsible: true, items: [
         { label: 'Automatic Notifications', href: '/admin/notifications/automatic', Icon: Zap, permission: 'notifications.automatic.manage' },
         { label: 'Campaigns & Templates', href: '/admin/notification-templates', Icon: BellRing, permission: 'notifications.templates.manage' },
         { label: 'Administrators', href: '/admin/administrators', Icon: Shield, permission: 'admins.manage' },
         { label: 'Audit Logs', href: '/admin/audit-logs', Icon: ClipboardList, permission: 'audit_logs.view' },
     ] },
 ];
+
+const matchesNavigationPrefix = (currentPath: string, prefix: string) => currentPath === prefix || currentPath.startsWith(`${prefix}/`);
+
+function findActiveNavigationHref(groups: NavigationGroup[], currentPath: string): string | null {
+    let activeHref: string | null = null;
+    let longestMatch = 0;
+
+    for (const group of groups) {
+        for (const item of group.items) {
+            if ((item.notActiveOn ?? []).some((prefix) => matchesNavigationPrefix(currentPath, prefix))) continue;
+
+            const prefixes = [item.href.split('?')[0], ...(item.alsoActiveOn ?? [])];
+            const matchLength = prefixes.reduce((longest, prefix) => matchesNavigationPrefix(currentPath, prefix) ? Math.max(longest, prefix.length) : longest, 0);
+
+            if (matchLength > longestMatch) {
+                longestMatch = matchLength;
+                activeHref = item.href;
+            }
+        }
+    }
+
+    return activeHref;
+}
+
+const toNavigationGroupSlug = (label: string) => label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
 
 function AdminBrand({ compact = false }: { compact?: boolean }) {
     return <div className={`flex min-w-0 items-center ${compact ? 'justify-center' : ''}`}>
@@ -84,6 +110,12 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     const canManageNotifications = auth.admin?.permissions.includes('notifications.templates.manage') ?? false;
     const pageSearchResults = visibleNavigationGroups.flatMap((group) => group.items).filter((item) => item.label.toLowerCase().includes(pageSearch.trim().toLowerCase()));
 
+    const currentPath = url.split('?')[0];
+    const activeNavigationHref = findActiveNavigationHref(visibleNavigationGroups, currentPath);
+    const activeGroup = activeNavigationHref ? visibleNavigationGroups.find((group) => group.items.some((item) => item.href === activeNavigationHref)) : undefined;
+    const activeGroupLabel = activeGroup?.collapsible ? activeGroup.label : undefined;
+    const [openGroups, setOpenGroups] = useState<Set<string>>(() => new Set(activeGroupLabel ? [activeGroupLabel] : []));
+
     useEffect(() => {
         try {
             window.localStorage.setItem('luvzy-admin-sidebar-collapsed', String(collapsed));
@@ -91,6 +123,12 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             // Sidebar state remains usable when browser storage is unavailable.
         }
     }, [collapsed]);
+
+    useEffect(() => {
+        if (activeGroupLabel) {
+            setOpenGroups(new Set([activeGroupLabel]));
+        }
+    }, [activeGroupLabel]);
 
     useEffect(() => {
         if (!mobileOpen) return;
@@ -210,40 +248,109 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         <button type="submit" className="sr-only">Open first matching admin page</button>
     </form>;
 
-    const renderNavigation = (compact: boolean) => (
-        <nav aria-label="Administration" className="space-y-5 px-3">
-            {visibleNavigationGroups.map((group) => <section key={group.label}>
-                {!compact && <p className="px-3 pb-2 text-[10px] font-bold uppercase tracking-[.18em] text-white/40">{group.label}</p>}
-                <div className="space-y-1">{group.items.map(({ label, href, Icon, badge, alsoActiveOn, notActiveOn }) => {
-                    const active = [href, ...(alsoActiveOn ?? [])].some((prefix) => url.startsWith(prefix)) && !(notActiveOn ?? []).some((prefix) => url.startsWith(prefix));
-                    const count = badge ? navigationCounts?.[badge] ?? 0 : 0;
-                    const showBadge = count > 0;
-                    const tooltip = showBadge ? `${label} · ${count} pending` : label;
+    const toggleGroup = (label: string) => {
+        setOpenGroups((current) => {
+            const next = new Set(current);
+            if (next.has(label)) {
+                next.delete(label);
+            } else {
+                next.add(label);
+            }
+            return next;
+        });
+    };
 
-                    return <Link
-                        key={href}
-                        href={href}
-                        aria-current={active ? 'page' : undefined}
-                        aria-label={compact ? tooltip : undefined}
-                        onClick={() => setMobileOpen(false)}
-                        title={compact ? tooltip : undefined}
-                        className={`flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition-colors ${active ? 'bg-violet-400/15 text-white shadow-[inset_3px_0_0_#a78bfa]' : 'text-white/65 hover:bg-white/[.07] hover:text-white'} ${compact ? 'relative justify-center' : ''}`}
-                    >
-                        <Icon aria-hidden="true" className={`size-[18px] shrink-0 ${active ? 'text-violet-200' : ''}`} />
-                        {!compact && <span className="truncate">{label}</span>}
-                        {showBadge && <span title={`${count} pending`} className={`inline-flex min-w-5 items-center justify-center rounded-full bg-violet-300/20 px-1.5 text-[10px] font-bold leading-5 text-violet-100 ${compact ? 'absolute -right-1 -top-1 min-w-4 bg-violet-400 px-1 leading-4 text-white' : 'ml-auto'}`}>{count > 99 ? '99+' : count}</span>}
-                    </Link>;
-                })}</div>
-            </section>)}
-        </nav>
-    );
+    const renderItemLink = (item: NavigationItem, compact: boolean, variant: 'default' | 'child') => {
+        const { label, href, Icon, badge } = item;
+        const active = activeNavigationHref === href;
+        const count = badge ? navigationCounts?.[badge] ?? 0 : 0;
+        const showBadge = count > 0;
+        const tooltip = showBadge ? `${label} · ${count} pending` : label;
+
+        return <Link
+            key={href}
+            href={href}
+            aria-current={active ? 'page' : undefined}
+            aria-label={compact ? tooltip : undefined}
+            onClick={() => setMobileOpen(false)}
+            title={compact ? tooltip : undefined}
+            className={`flex ${variant === 'child' ? 'min-h-10' : 'min-h-11'} items-center gap-3 rounded-xl px-3 text-sm font-semibold transition-colors ${active ? 'bg-violet-400/15 text-white shadow-[inset_3px_0_0_#a78bfa]' : 'text-white/65 hover:bg-white/[.07] hover:text-white'} ${compact ? 'relative justify-center' : ''}`}
+        >
+            <Icon aria-hidden="true" className={`${variant === 'child' ? 'size-4' : 'size-[18px]'} shrink-0 ${active ? 'text-violet-200' : ''}`} />
+            {!compact && <span className="truncate">{label}</span>}
+            {showBadge && <span title={`${count} pending`} className={`inline-flex min-w-5 items-center justify-center rounded-full bg-violet-300/20 px-1.5 text-[10px] font-bold leading-5 text-violet-100 ${compact ? 'absolute -right-1 -top-1 min-w-4 bg-violet-400 px-1 leading-4 text-white' : 'ml-auto'}`}>{count > 99 ? '99+' : count}</span>}
+        </Link>;
+    };
+
+    const renderNavigation = (compact: boolean, idPrefix: string) => {
+        if (compact) {
+            return (
+                <nav aria-label="Administration" className="space-y-1 px-3">
+                    {visibleNavigationGroups.map((group, groupIndex) => <div key={group.label}>
+                        {groupIndex > 0 && <div aria-hidden="true" className="my-2 h-px bg-white/10 mx-2" />}
+                        <div className="space-y-1">{group.items.map((item) => renderItemLink(item, true, 'default'))}</div>
+                    </div>)}
+                </nav>
+            );
+        }
+
+        const directGroups = visibleNavigationGroups.filter((group) => !group.collapsible);
+        const collapsibleGroups = visibleNavigationGroups.filter((group) => group.collapsible);
+
+        return (
+            <nav aria-label="Administration" className="space-y-5 px-3">
+                {directGroups.map((group) => <section key={group.label}>
+                    <p className="px-3 pb-2 text-[10px] font-bold uppercase tracking-[.18em] text-white/40">{group.label}</p>
+                    <div className="space-y-1">{group.items.map((item) => renderItemLink(item, false, 'default'))}</div>
+                </section>)}
+                <div className="space-y-1">
+                    {collapsibleGroups.map((group) => {
+                        const { label, Icon } = group;
+                        const isOpen = openGroups.has(label);
+                        const groupActive = activeGroupLabel === label;
+                        const panelId = `admin-nav-group-${toNavigationGroupSlug(label)}-${idPrefix}`;
+                        const badgeCount = group.items.reduce((total, item) => total + (item.badge ? navigationCounts?.[item.badge] ?? 0 : 0), 0);
+                        const showGroupBadge = !isOpen && badgeCount > 0;
+
+                        return <div key={label}>
+                            <button
+                                type="button"
+                                aria-expanded={isOpen}
+                                aria-controls={panelId}
+                                onClick={() => toggleGroup(label)}
+                                className={`flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-sm font-semibold transition-colors ${groupActive ? 'text-white' : 'text-white/65 hover:bg-white/[.07] hover:text-white'}`}
+                            >
+                                {Icon && <Icon aria-hidden="true" className={`size-[18px] shrink-0 ${groupActive ? 'text-violet-200' : ''}`} />}
+                                {/* Typography sits on the span: the global unlayered `button { font: inherit }` rule overrides utility classes on the button. */}
+                                <span className="truncate text-sm font-semibold">{label}</span>
+                                {showGroupBadge && <span title={`${badgeCount} pending`} className="inline-flex min-w-5 items-center justify-center rounded-full bg-violet-300/20 px-1.5 text-[10px] font-bold leading-5 text-violet-100 ml-auto">{badgeCount > 99 ? '99+' : badgeCount}</span>}
+                                <ChevronDown aria-hidden="true" className={`size-4 shrink-0 transition-transform duration-200 ${isOpen ? 'rotate-0' : '-rotate-90'} ${showGroupBadge ? '' : 'ml-auto'}`} />
+                            </button>
+                            <div
+                                id={panelId}
+                                aria-hidden={!isOpen}
+                                inert={!isOpen}
+                                className={`grid transition-[grid-template-rows] duration-200 ease-out ${isOpen ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}
+                            >
+                                <div className="overflow-hidden">
+                                    <div className="ml-4 border-l border-white/10 pl-2 space-y-1 py-1">
+                                        {group.items.map((item) => renderItemLink(item, false, 'child'))}
+                                    </div>
+                                </div>
+                            </div>
+                        </div>;
+                    })}
+                </div>
+            </nav>
+        );
+    };
 
     return (
         <div className="admin-shell h-dvh overflow-hidden bg-[#392c4e] lg:flex lg:p-3">
             <a href="#main-content" className="sr-only z-50 rounded-lg bg-white px-4 py-2 text-sm font-semibold text-violet-900 focus:not-sr-only focus:fixed focus:left-4 focus:top-4">Skip to main content</a>
             <aside className={`fixed inset-y-0 left-0 z-40 hidden flex-col bg-gradient-to-b from-[#17131f] via-[#261d39] to-[#312344] text-white ring-1 ring-white/10 transition-[width] duration-200 lg:inset-y-3 lg:left-3 lg:flex lg:rounded-2xl ${collapsed ? 'w-[76px]' : 'w-[252px]'}`}>
                 <div className={`flex h-[76px] shrink-0 items-center border-b border-white/10 px-5 ${collapsed ? 'justify-center' : ''}`}><AdminBrand compact={collapsed} /></div>
-                <div className="admin-sidebar-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain py-5">{renderNavigation(collapsed)}</div>
+                <div className="admin-sidebar-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain py-5">{renderNavigation(collapsed, 'desk')}</div>
                 <div className={`border-t border-white/10 p-3 ${collapsed ? 'flex justify-center' : ''}`}>
                     <div className={`flex min-w-0 items-center rounded-xl bg-white/6 ${collapsed ? 'flex-col gap-2 p-2' : 'gap-3 p-2.5'}`}>
                         <span title={collapsed ? `${name} · ${auth.admin?.email ?? ''}` : undefined} aria-label={collapsed ? `Signed in as ${name}, ${auth.admin?.email ?? ''}` : undefined} className="grid size-9 shrink-0 place-items-center rounded-full bg-violet-200 text-xs font-bold text-violet-950">{initials || 'A'}</span>
@@ -257,7 +364,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                 <button type="button" aria-label="Close navigation" onClick={() => setMobileOpen(false)} className="absolute inset-0 bg-[#171128]/55" />
                 <aside id="admin-mobile-navigation" role="dialog" aria-modal="true" aria-label="Admin navigation" className="relative flex h-full w-[min(84vw,300px)] flex-col bg-gradient-to-b from-[#17131f] via-[#261d39] to-[#312344] text-white shadow-2xl">
                     <div className="flex h-[76px] items-center justify-between border-b border-white/10 px-5"><AdminBrand /><button ref={mobileCloseButtonRef} type="button" aria-label="Close navigation" onClick={() => setMobileOpen(false)} className="grid size-11 shrink-0 place-items-center rounded-lg transition-colors hover:bg-white/10"><X aria-hidden="true" className="size-5" /></button></div>
-                    <div className="admin-sidebar-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain py-5">{renderNavigation(false)}</div>
+                    <div className="admin-sidebar-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain py-5">{renderNavigation(false, 'mob')}</div>
                     <div className="mt-auto flex min-w-0 items-center gap-3 border-t border-white/10 p-4">
                         <span className="grid size-9 shrink-0 place-items-center rounded-full bg-violet-200 text-xs font-bold text-violet-950">{initials || 'A'}</span>
                         <div className="min-w-0 flex-1"><p className="truncate text-xs font-semibold">{name}</p><p className="truncate text-[11px] text-white/55">{auth.admin?.email}</p></div>
