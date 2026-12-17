@@ -1,131 +1,62 @@
-import AdminConfirmDialog from '@/components/admin/AdminConfirmDialog';
 import AdminLayout from '@/components/admin/AdminLayout';
-import { Head, Link, router, useForm } from '@inertiajs/react';
-import { CalendarDays, Coins, Sparkles, TicketCheck, Users } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import BookingsTab from '@/components/admin/spotlight/BookingsTab';
+import CalendarTab from '@/components/admin/spotlight/CalendarTab';
+import OverviewTab from '@/components/admin/spotlight/OverviewTab';
+import SettingsTab from '@/components/admin/spotlight/SettingsTab';
+import type { BookingPage, Slot, SpotlightCan, SpotlightFilters, SpotlightMetrics, SpotlightSettings } from '@/components/admin/spotlight/shared';
+import { Head, Link } from '@inertiajs/react';
+import { CalendarDays, Eye, EyeOff, LayoutDashboard, Settings2, ShoppingBag, Sparkles, TicketCheck } from 'lucide-react';
 
-type Booking = { id: number; reference: string; userId: number | null; user: string; gender: 'boy' | 'girl'; dates: string[]; dateStatuses: { date: string; status: string }[]; placementStatus: string; days: number; package: string; coins: number; status: string; paymentStatus: string; complimentary: boolean; createdAt: string | null; cancellationReason: string | null };
-type GirlResult = { id: number; name: string; phone: string | null; city: string | null; photoUrl: string | null };
-type Slot = { date: string; gender: 'boy' | 'girl'; status: string; bookingId: number | null; reason: string | null };
 type Props = {
     tab: 'dashboard' | 'bookings' | 'calendar' | 'settings';
-    settings: { enabled: boolean; visible: boolean; pricing: Record<string, number>; minimum_days: number; maximum_days: number; advance_days: number; timezone: string; cancellation_policy: string };
-    metrics: { totalBookings: number; active: number; upcoming: number; completed: number; cancelled: number; coinsCharged: number; coinsRefunded: number; netCoins: number; occupancyRate: number; boys: number; girls: number } | null;
+    settings: SpotlightSettings;
+    metrics: SpotlightMetrics | null;
     trend: { date: string; bookings: number }[];
     upcomingAvailableDates: { date: string; gender: 'boy' | 'girl' }[];
-    bookings: { data: Booking[]; links: { url: string | null; label: string; active: boolean }[]; total: number; from: number | null; to: number | null };
+    bookings: BookingPage;
     slots: Slot[];
-    filters: { from: string; to: string; search: string; status: string; gender: string; sort: string; direction: string };
-    can: { viewAnalytics: boolean; viewUsers: boolean; manageSettings: boolean; manageCalendar: boolean; cancel: boolean; refund: boolean };
+    filters: SpotlightFilters;
+    can: SpotlightCan;
 };
 
-const coin = (value: number) => new Intl.NumberFormat('en-IN').format(value);
-const dayLabel = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
-const labels = [['dashboard', 'Overview'], ['bookings', 'Bookings'], ['calendar', 'Calendar'], ['settings', 'Pricing & settings']] as const;
+const tabs = [
+    { key: 'dashboard', label: 'Overview', Icon: LayoutDashboard },
+    { key: 'bookings', label: 'Bookings', Icon: TicketCheck },
+    { key: 'calendar', label: 'Calendar', Icon: CalendarDays },
+    { key: 'settings', label: 'Pricing & settings', Icon: Settings2 },
+] as const;
+
+function Pill({ on, onLabel, offLabel, OnIcon, OffIcon }: { on: boolean; onLabel: string; offLabel: string; OnIcon: typeof Eye; OffIcon: typeof Eye }) {
+    const Icon = on ? OnIcon : OffIcon;
+    return <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold ring-1 ring-inset ${on ? 'bg-emerald-50 text-emerald-700 ring-emerald-200' : 'bg-slate-100 text-slate-600 ring-slate-200'}`}><Icon aria-hidden="true" className="size-3.5" />{on ? onLabel : offLabel}</span>;
+}
 
 export default function SpotlightAdmin({ tab, settings, metrics, trend, upcomingAvailableDates, bookings, slots, filters, can }: Props) {
-    const [query, setQuery] = useState(filters.search);
-    const settingsForm = useForm({ enabled: settings.enabled, visible: settings.visible, pricing: settings.pricing, minimum_days: settings.minimum_days, maximum_days: settings.maximum_days, advance_days: settings.advance_days, timezone: settings.timezone, cancellation_policy: settings.cancellation_policy, reason: '' });
-    const featureForm = useForm({ user_id: null as number | null, dates: [] as string[], reason: '' });
-    const [girlSearch, setGirlSearch] = useState('');
-    const [girlResults, setGirlResults] = useState<GirlResult[]>([]);
-    const [girlSearching, setGirlSearching] = useState(false);
-    const [pickedGirl, setPickedGirl] = useState<GirlResult | null>(null);
-    const [pendingDate, setPendingDate] = useState('');
-    // Debounced lookup of girls who would actually show in the members' Spotlight.
-    useEffect(() => {
-        const term = girlSearch.trim();
-        if (!can.manageCalendar || term.length < 2) { setGirlResults([]); return; }
-        const controller = new AbortController();
-        const timer = window.setTimeout(() => {
-            setGirlSearching(true);
-            fetch(`/admin/spotlight/girls?${new URLSearchParams({ search: term }).toString()}`, { headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' }, credentials: 'same-origin', signal: controller.signal })
-                .then((response) => response.ok ? response.json() : { data: [] })
-                .then((body: { data: GirlResult[] }) => setGirlResults(body.data ?? []))
-                .catch(() => undefined)
-                .finally(() => setGirlSearching(false));
-        }, 300);
-        return () => { window.clearTimeout(timer); controller.abort(); };
-    }, [girlSearch, can.manageCalendar]);
-    const addFeatureDate = () => { if (pendingDate && !featureForm.data.dates.includes(pendingDate)) featureForm.setData('dates', [...featureForm.data.dates, pendingDate].sort()); setPendingDate(''); };
-    const sendFeature = () => featureForm.post('/admin/spotlight/featured-girls', { preserveScroll: true, onSuccess: () => { setConfirming(null); featureForm.reset(); setPickedGirl(null); setGirlSearch(''); setGirlResults([]); }, onError: () => setConfirming(null) });
-    const blockForm = useForm({ date: '', gender: 'boy', reason: '' });
-    // Every data-changing action asks for confirmation first; nothing is sent until the administrator confirms.
-    const [confirming, setConfirming] = useState<null | { kind: 'cancel'; booking: Booking; reason: string } | { kind: 'release'; slot: Slot } | { kind: 'block' } | { kind: 'settings' } | { kind: 'feature' }>(null);
-    const [confirmError, setConfirmError] = useState<string | undefined>();
-    const [busy, setBusy] = useState(false);
-    const askToConfirm = (next: NonNullable<typeof confirming>) => { setConfirmError(undefined); setConfirming(next); };
-    const sendCancel = (booking: Booking, reason: string) => {
-        setBusy(true);
-        router.patch(`/admin/spotlight/bookings/${booking.id}/cancel`, { reason }, {
-            preserveScroll: true,
-            onSuccess: () => setConfirming(null),
-            onError: (errors) => setConfirmError(Object.values(errors)[0] ?? 'The booking could not be cancelled.'),
-            onFinish: () => setBusy(false),
-        });
-    };
-    const sendRelease = (slot: Slot) => {
-        setBusy(true);
-        router.delete(`/admin/spotlight/calendar/blocks/${slot.date}/${slot.gender}`, {
-            preserveScroll: true,
-            onSuccess: () => setConfirming(null),
-            onError: (errors) => setConfirmError(Object.values(errors)[0] ?? 'The date could not be released.'),
-            onFinish: () => setBusy(false),
-        });
-    };
-    const sendBlock = () => blockForm.post('/admin/spotlight/calendar/blocks', { preserveScroll: true, onSuccess: () => { setConfirming(null); blockForm.reset('date', 'reason'); }, onError: () => setConfirming(null) });
-    const sendSettings = () => settingsForm.post('/admin/spotlight/settings', { preserveScroll: true, onSuccess: () => setConfirming(null), onError: () => setConfirming(null) });
-    const cards = metrics ? [['Bookings', metrics.totalBookings, TicketCheck], ['Active today', metrics.active, Sparkles], ['Upcoming', metrics.upcoming, CalendarDays], ['Net coins', coin(metrics.netCoins), Coins], ['Occupancy', `${metrics.occupancyRate}%`, CalendarDays]] as const : [];
-    const runSearch = (event: React.FormEvent) => { event.preventDefault(); router.get('/admin/spotlight', { tab: 'bookings', search: query, status: filters.status, gender: filters.gender, from: filters.from, to: filters.to }, { preserveState: true, preserveScroll: true }); };
-    const sortHref = (sort: string) => `/admin/spotlight?${new URLSearchParams({ tab: 'bookings', ...filters, sort, direction: filters.sort === sort && filters.direction === 'asc' ? 'desc' : 'asc' }).toString()}`;
-
     return <AdminLayout><Head title="Featured Spotlight" /><main className="space-y-5">
-        <header className="flex flex-wrap items-end justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-widest text-violet-700">Promotion management</p><h1 className="mt-1 text-2xl font-semibold text-[#24134b]">Featured Spotlight</h1><p className="mt-1 text-sm text-slate-500">Manage paid profile placements, availability and pricing.</p></div><span className={`rounded-full px-3 py-1.5 text-xs font-semibold ${settings.enabled ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-600'}`}>{settings.enabled ? 'Purchases enabled' : 'Purchases disabled'}</span></header>
-        <nav className="flex flex-wrap gap-2" aria-label="Spotlight administration">{labels.filter(([key]) => key !== 'dashboard' || can.viewAnalytics).map(([key, label]) => <Link key={key} href={`/admin/spotlight?tab=${key}`} className={`rounded-xl px-4 py-2.5 text-sm font-semibold ${tab === key ? 'bg-violet-700 text-white' : 'border border-violet-100 bg-white text-violet-800 hover:bg-violet-50'}`}>{label}</Link>)}</nav>
+        <header className="flex flex-wrap items-end justify-between gap-4">
+            <div className="flex min-w-0 items-center gap-4">
+                <span className="hidden size-12 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-[#7c5cff] to-[#c026d3] text-white shadow-lg shadow-violet-500/20 sm:grid"><Sparkles className="size-6" /></span>
+                <div className="min-w-0">
+                    <p className="text-xs font-semibold uppercase tracking-widest text-violet-700">Promotion management</p>
+                    <h1 className="mt-0.5 text-2xl font-semibold text-[#24134b]">Featured Spotlight</h1>
+                    <p className="mt-0.5 text-sm text-slate-500">Paid profile placements, the boys calendar and pricing.</p>
+                </div>
+            </div>
+            <div className="flex flex-wrap gap-2">
+                <Pill on={settings.enabled} onLabel="Purchases enabled" offLabel="Purchases disabled" OnIcon={ShoppingBag} OffIcon={ShoppingBag} />
+                <Pill on={settings.visible} onLabel="Visible to members" offLabel="Hidden from members" OnIcon={Eye} OffIcon={EyeOff} />
+            </div>
+        </header>
 
-        {tab === 'dashboard' && can.viewAnalytics && metrics && <>
-            <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{cards.map(([label, value, Icon]) => <article key={label} className="rounded-2xl border border-violet-100 bg-white p-5 shadow-sm"><div className="flex items-center justify-between text-sm text-slate-500"><span>{label}</span><Icon className="size-5 text-violet-600" /></div><p className="mt-3 text-2xl font-bold text-[#24134b]">{value}</p></article>)}</section>
-            <section className="grid gap-4 lg:grid-cols-[1.5fr_1fr]"><article className="rounded-2xl border border-violet-100 bg-white p-5"><h2 className="font-semibold text-[#24134b]">Bookings trend</h2><p className="mt-1 text-xs text-slate-500">Real bookings by creation date in the selected reporting window.</p><div className="mt-4 grid max-h-72 grid-cols-2 gap-2 overflow-auto sm:grid-cols-3">{trend.map((item) => <div key={item.date} className="flex items-center justify-between rounded-lg bg-violet-50/70 px-3 py-2 text-xs"><span>{item.date}</span><strong>{item.bookings}</strong></div>)}</div></article>
-                <article className="rounded-2xl border border-violet-100 bg-white p-5"><h2 className="font-semibold text-[#24134b]">Coins & categories</h2><div className="mt-4 space-y-3 text-sm"><p className="flex justify-between"><span>Coins charged</span><strong>{coin(metrics.coinsCharged)}</strong></p><p className="flex justify-between"><span>Coins refunded</span><strong>{coin(metrics.coinsRefunded)}</strong></p><p className="flex justify-between border-t pt-3"><span>Net coins</span><strong>{coin(metrics.netCoins)}</strong></p><p className="flex items-center justify-between"><span className="inline-flex items-center gap-2"><Users className="size-4" /> Boys</span><strong>{metrics.boys}</strong></p><p className="flex items-center justify-between"><span className="inline-flex items-center gap-2"><Users className="size-4" /> Girls</span><strong>{metrics.girls}</strong></p></div></article></section>
-            <section className="grid gap-4 lg:grid-cols-[1fr_1fr]"><div className="grid gap-3 sm:grid-cols-3">{[['Completed', metrics.completed], ['Cancelled', metrics.cancelled], ['Upcoming', metrics.upcoming]].map(([title, count]) => <div key={title} className="rounded-xl border border-violet-100 bg-white p-4"><span className="text-sm text-slate-500">{title}</span><strong className="mt-1 block text-xl text-[#24134b]">{count}</strong></div>)}</div><article className="rounded-xl border border-violet-100 bg-white p-4"><h2 className="text-sm font-semibold text-[#24134b]">Upcoming available dates</h2><div className="mt-3 flex flex-wrap gap-2">{upcomingAvailableDates.slice(0, 10).map((item) => <span key={`${item.date}-${item.gender}`} className="rounded-full bg-emerald-50 px-3 py-1.5 text-xs capitalize text-emerald-800">{item.date} · {item.gender}</span>)}{upcomingAvailableDates.length === 0 && <p className="text-xs text-slate-500">No open slots during the next seven days.</p>}</div></article></section>
-        </>}
+        <nav aria-label="Spotlight administration" className="-mx-1 overflow-x-auto px-1">
+            <div className="inline-flex min-w-full gap-1 rounded-2xl border border-[#e9e5f5] bg-white p-1 shadow-sm sm:min-w-0">
+                {tabs.filter(({ key }) => key !== 'dashboard' || can.viewAnalytics).map(({ key, label, Icon }) => <Link key={key} href={`/admin/spotlight?tab=${key}`} aria-current={tab === key ? 'page' : undefined} className={`inline-flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-xl px-4 py-2.5 text-sm font-semibold transition sm:flex-none ${tab === key ? 'bg-violet-700 text-white shadow-sm' : 'text-slate-600 hover:bg-violet-50 hover:text-violet-800'}`}><Icon aria-hidden="true" className="size-4" />{label}</Link>)}
+            </div>
+        </nav>
 
-        {tab === 'bookings' && <section className="overflow-hidden rounded-2xl border border-violet-100 bg-white"><form onSubmit={runSearch} className="flex flex-wrap items-end gap-3 border-b p-4"><label className="grid gap-1 text-xs font-semibold text-slate-500">Search<input value={query} onChange={(event) => setQuery(event.target.value)} className="h-10 rounded-lg border px-3 text-sm" placeholder="Reference or name" /></label><label className="grid gap-1 text-xs font-semibold text-slate-500">From<input type="date" defaultValue={filters.from} onChange={(event) => router.get('/admin/spotlight', { tab, ...filters, from: event.target.value }, { preserveState: true })} className="h-10 rounded-lg border px-3 text-sm" /></label><label className="grid gap-1 text-xs font-semibold text-slate-500">To<input type="date" defaultValue={filters.to} onChange={(event) => router.get('/admin/spotlight', { tab, ...filters, to: event.target.value }, { preserveState: true })} className="h-10 rounded-lg border px-3 text-sm" /></label><label className="grid gap-1 text-xs font-semibold text-slate-500">Status<select defaultValue={filters.status} onChange={(event) => router.get('/admin/spotlight', { tab, ...filters, status: event.target.value }, { preserveState: true })} className="h-10 rounded-lg border px-3 text-sm"><option value="">All</option><option value="active">Active</option><option value="upcoming">Upcoming</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option></select></label><label className="grid gap-1 text-xs font-semibold text-slate-500">Category<select defaultValue={filters.gender} onChange={(event) => router.get('/admin/spotlight', { tab, ...filters, gender: event.target.value }, { preserveState: true })} className="h-10 rounded-lg border px-3 text-sm"><option value="">All</option><option value="boy">Boys</option><option value="girl">Girls</option></select></label><button className="h-10 rounded-lg bg-violet-700 px-4 text-sm font-semibold text-white">Search</button></form>
-            <div className="overflow-x-auto"><table className="w-full min-w-[1000px] text-left text-sm"><thead className="bg-violet-50 text-xs uppercase text-slate-500"><tr>{[['Reference', 'reference'], ['User', 'user_name_snapshot'], ['Category', 'gender_category'], ['Dates', ''], ['Days / package', 'day_count'], ['Coins', 'coins_charged'], ['Status / payment', 'status'], ['Created', 'created_at']].map(([label, key]) => <th key={label} className="px-4 py-3">{key ? <Link preserveScroll href={sortHref(key)}>{label}{filters.sort === key ? (filters.direction === 'asc' ? ' ↑' : ' ↓') : ''}</Link> : label}</th>)}<th className="px-4 py-3">Actions</th></tr></thead><tbody className="divide-y">{bookings.data.map((row) => <tr key={row.id}><td className="px-4 py-3 font-semibold text-violet-800"><Link href={`/admin/spotlight/bookings/${row.id}`} className="underline">{row.reference}</Link></td><td className="px-4 py-3">{row.user}{row.userId && can.viewUsers && <Link className="ml-2 text-xs underline" href={`/admin/users/${row.userId}`}>Profile</Link>}</td><td className="px-4 py-3 capitalize">{row.gender}</td><td className="px-4 py-3">{row.dates.join(', ')}</td><td className="px-4 py-3">{row.days} · {row.package}</td><td className="px-4 py-3">{row.complimentary ? <><span className="font-semibold text-violet-800">Chosen by admin</span><span className="block text-xs text-slate-500">0 coins</span></> : coin(row.coins)}</td><td className="px-4 py-3 capitalize">{row.placementStatus} · {row.complimentary ? 'complimentary' : row.paymentStatus}</td><td className="px-4 py-3">{row.createdAt ? new Date(row.createdAt).toLocaleDateString() : '—'}</td><td className="px-4 py-3">{row.status === 'confirmed' && can.cancel && can.refund && <button type="button" className="rounded-lg border border-rose-200 px-3 py-2 text-xs font-semibold text-rose-700" onClick={() => { const why = window.prompt('Cancellation reason:'); if (!why || why.trim().length === 0) return; askToConfirm({ kind: 'cancel', booking: row, reason: why }); }}>{row.complimentary ? 'Cancel' : 'Cancel & refund'}</button>}</td></tr>)}{bookings.data.length === 0 && <tr><td colSpan={9} className="p-10 text-center text-slate-500">No bookings match these filters.</td></tr>}</tbody></table></div><footer className="flex flex-wrap gap-2 border-t p-4">{bookings.links.map((link, i) => <Link key={i} href={link.url ?? '#'} preserveScroll className={`rounded-lg px-3 py-2 text-xs ${link.active ? 'bg-violet-700 text-white' : 'bg-slate-50 text-slate-600'} ${!link.url ? 'pointer-events-none opacity-40' : ''}`} dangerouslySetInnerHTML={{ __html: link.label }} />)}</footer>
-        </section>}
-
-        {tab === 'calendar' && <section className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]"><article className="rounded-2xl border border-violet-100 bg-white p-4"><h2 className="font-semibold text-[#24134b]">Reserved and blocked dates</h2><p className="mt-1 text-xs text-slate-500">Each date has one boys slot. Date boundaries use {settings.timezone || 'UTC'}.</p><div className="mt-4 overflow-x-auto"><table className="w-full min-w-[600px] text-left text-sm"><thead className="bg-violet-50 text-xs uppercase text-slate-500"><tr><th className="p-3">Date</th><th className="p-3">Status</th><th className="p-3">Booking</th><th className="p-3">Action</th></tr></thead><tbody className="divide-y">{slots.map((slot) => <tr key={`${slot.date}-${slot.gender}`}><td className="p-3">{slot.date}</td><td className="p-3 capitalize">{slot.status}</td><td className="p-3">{slot.bookingId ?? slot.reason ?? '—'}</td><td className="p-3">{slot.status === 'blocked' && can.manageCalendar && <button className="text-xs font-semibold text-violet-700 underline" onClick={() => askToConfirm({ kind: 'release', slot })}>Release</button>}</td></tr>)}{slots.length === 0 && <tr><td colSpan={4} className="p-8 text-center text-slate-500">No reserved or blocked dates in this window.</td></tr>}</tbody></table></div></article>
-                <form onSubmit={(event) => { event.preventDefault(); askToConfirm({ kind: 'block' }); }} className="h-fit rounded-2xl border border-violet-100 bg-white p-5"><h2 className="font-semibold text-[#24134b]">Block a future date</h2><label className="mt-4 grid gap-1.5 text-xs font-semibold text-slate-500">Date<input required type="date" value={blockForm.data.date} onChange={(event) => blockForm.setData('date', event.target.value)} className="h-10 rounded-lg border px-3 text-sm" /></label><label className="mt-3 grid gap-1.5 text-xs font-semibold text-slate-500">Reason<input required value={blockForm.data.reason} onChange={(event) => blockForm.setData('reason', event.target.value)} className="h-10 rounded-lg border px-3 text-sm" /></label>{blockForm.errors.date && <p className="mt-2 text-xs text-rose-700">{blockForm.errors.date}</p>}<button disabled={!can.manageCalendar || blockForm.processing} className="mt-4 h-10 w-full rounded-lg bg-violet-700 text-sm font-semibold text-white disabled:opacity-50">Block date</button></form>
-                {can.manageCalendar && <form onSubmit={(event) => { event.preventDefault(); if (featureForm.data.user_id && featureForm.data.dates.length > 0) askToConfirm({ kind: 'feature' }); }} className="h-fit rounded-2xl border border-violet-100 bg-white p-5 lg:col-start-2"><h2 className="font-semibold text-[#24134b]">Feature a girl</h2><p className="mt-1 text-xs text-slate-500">Girls cannot buy Spotlight. Choose who is featured and on which dates. No coins are charged.</p>
-                    <label className="mt-4 grid gap-1.5 text-xs font-semibold text-slate-500">Search by name or phone<input value={girlSearch} onChange={(event) => { setGirlSearch(event.target.value); setPickedGirl(null); featureForm.setData('user_id', null); }} className="h-10 rounded-lg border px-3 text-sm font-normal" placeholder="At least 2 characters" autoComplete="off" /></label>
-                    {pickedGirl ? <p className="mt-2 rounded-lg bg-violet-50 p-2 text-xs text-violet-900">Selected: <strong>{pickedGirl.name}</strong>{pickedGirl.city ? ` · ${pickedGirl.city}` : ''}</p> : <ul className="mt-2 divide-y rounded-lg border text-sm" aria-live="polite">{girlResults.map((girl) => <li key={girl.id}><button type="button" className="flex w-full items-center gap-3 p-2 text-left hover:bg-violet-50" onClick={() => { setPickedGirl(girl); featureForm.setData('user_id', girl.id); }}>{girl.photoUrl ? <img src={girl.photoUrl} alt="" className="size-9 rounded-full object-cover" /> : <span className="grid size-9 place-items-center rounded-full bg-violet-100 text-xs font-semibold text-violet-800">{girl.name.slice(0, 1).toUpperCase()}</span>}<span className="min-w-0"><strong className="block truncate">{girl.name}</strong><span className="block truncate text-xs text-slate-500">{girl.phone ?? 'No phone'}{girl.city ? ` · ${girl.city}` : ''}</span></span></button></li>)}{girlSearch.trim().length >= 2 && !girlSearching && girlResults.length === 0 && <li className="p-3 text-xs text-slate-500">No eligible girls found.</li>}{girlSearching && <li className="p-3 text-xs text-slate-500">Searching…</li>}</ul>}
-                    <div className="mt-3 grid gap-1.5 text-xs font-semibold text-slate-500"><label htmlFor="feature-date">Dates</label><div className="flex gap-2"><input id="feature-date" type="date" value={pendingDate} onChange={(event) => setPendingDate(event.target.value)} className="h-10 min-w-0 flex-1 rounded-lg border px-3 text-sm font-normal" /><button type="button" onClick={addFeatureDate} disabled={!pendingDate} className="h-10 rounded-lg border border-violet-200 px-3 text-xs font-semibold text-violet-800 disabled:opacity-50">Add date</button></div></div>
-                    {featureForm.data.dates.length > 0 && <ul className="mt-2 flex flex-wrap gap-2">{featureForm.data.dates.map((date) => <li key={date} className="inline-flex items-center gap-1 rounded-full bg-violet-50 px-3 py-1 text-xs text-violet-900">{dayLabel(date)}<button type="button" aria-label={`Remove ${date}`} className="font-bold" onClick={() => featureForm.setData('dates', featureForm.data.dates.filter((item) => item !== date))}>×</button></li>)}</ul>}
-                    <label className="mt-3 grid gap-1.5 text-xs font-semibold text-slate-500">Reason (required)<textarea required maxLength={500} value={featureForm.data.reason} onChange={(event) => featureForm.setData('reason', event.target.value)} className="min-h-20 rounded-lg border p-3 text-sm font-normal" /></label>
-                    {Object.values(featureForm.errors).map((error, index) => <p key={index} role="alert" className="mt-2 text-xs text-rose-700">{error}</p>)}
-                    <button disabled={!featureForm.data.user_id || featureForm.data.dates.length === 0 || featureForm.data.reason.trim().length === 0 || featureForm.processing} className="mt-4 h-10 w-full rounded-lg bg-violet-700 text-sm font-semibold text-white disabled:opacity-50">Feature this girl</button></form>}
-            </section>}
-
-        {tab === 'settings' && <form onSubmit={(event) => { event.preventDefault(); askToConfirm({ kind: 'settings' }); }} className="grid gap-4 lg:grid-cols-2"><section className="space-y-4 rounded-2xl border border-violet-100 bg-white p-5"><h2 className="font-semibold text-[#24134b]">Availability and pricing</h2><label className="flex items-center gap-3 text-sm"><input type="checkbox" checked={settingsForm.data.enabled} onChange={(event) => settingsForm.setData('enabled', event.target.checked)} />Accept new bookings</label><label className="flex items-center gap-3 text-sm"><input type="checkbox" checked={settingsForm.data.visible} onChange={(event) => settingsForm.setData('visible', event.target.checked)} />Show Spotlight promotion on website</label><div className="grid gap-3 sm:grid-cols-2">{[['one_day', '1 day'], ['three_day', '3 day'], ['seven_day', '7 day'], ['custom_per_day', 'Custom per day']].map(([key, label]) => <label key={key} className="grid gap-1 text-xs font-semibold text-slate-500">{label} · coins<input type="number" min={1} value={settingsForm.data.pricing[key] ?? 0} onChange={(event) => settingsForm.setData('pricing', { ...settingsForm.data.pricing, [key]: Number(event.target.value) })} className="h-10 rounded-lg border px-3 text-sm" /></label>)}</div><div className="grid gap-3 sm:grid-cols-3">{[['minimum_days', 'Minimum days'], ['maximum_days', 'Maximum days'], ['advance_days', 'Advance days']].map(([key, label]) => <label key={key} className="grid gap-1 text-xs font-semibold text-slate-500">{label}<input type="number" min={1} max={key === 'advance_days' ? 365 : 30} value={settingsForm.data[key as 'minimum_days' | 'maximum_days' | 'advance_days']} onChange={(event) => settingsForm.setData(key as 'minimum_days' | 'maximum_days' | 'advance_days', Number(event.target.value))} className="h-10 rounded-lg border px-3 text-sm" /></label>)}</div><label className="grid gap-1 text-xs font-semibold text-slate-500">Timezone<input value={settingsForm.data.timezone} onChange={(event) => settingsForm.setData('timezone', event.target.value)} className="h-10 rounded-lg border px-3 text-sm" /></label></section><section className="flex flex-col rounded-2xl border border-violet-100 bg-white p-5"><h2 className="font-semibold text-[#24134b]">Cancellation & audit</h2><label className="mt-4 grid flex-1 gap-1 text-xs font-semibold text-slate-500">Cancellation policy<textarea minLength={10} maxLength={500} value={settingsForm.data.cancellation_policy} onChange={(event) => settingsForm.setData('cancellation_policy', event.target.value)} className="min-h-32 rounded-lg border p-3 text-sm font-normal" /></label><label className="mt-4 grid gap-1 text-xs font-semibold text-slate-500">Reason for change (required)<textarea maxLength={500} value={settingsForm.data.reason} onChange={(event) => settingsForm.setData('reason', event.target.value)} className="min-h-24 rounded-lg border p-3 text-sm font-normal" /></label><button disabled={!can.manageSettings || settingsForm.processing} className="mt-4 h-11 rounded-xl bg-violet-700 px-4 text-sm font-semibold text-white disabled:opacity-50">Save settings</button></section>{Object.values(settingsForm.errors).map((error, index) => <p key={index} role="alert" className="text-sm text-rose-700">{error}</p>)}</form>}
-        {confirming?.kind === 'cancel' && <AdminConfirmDialog
-            title={`Cancel Spotlight booking ${confirming.booking.reference}?`}
-            description={<><p>{confirming.booking.complimentary ? 'This booking was chosen by admin and charged no coins, so nothing is refunded. The' : `The member is refunded ${coin(confirming.booking.coins)} coins and the`} dates ({confirming.booking.dates.join(', ')}) are freed. This cannot be undone.</p><p className="mt-2 rounded-lg bg-slate-50 p-2 text-xs text-slate-600"><strong>Reason:</strong> {confirming.reason.trim()}</p></>}
-            confirmLabel={confirming.booking.complimentary ? 'Cancel' : 'Cancel & refund'} tone="danger" processing={busy} error={confirmError} onConfirm={() => sendCancel(confirming.booking, confirming.reason)} onCancel={() => setConfirming(null)} />}
-        {confirming?.kind === 'feature' && <AdminConfirmDialog
-            title={`Feature ${pickedGirl?.name ?? 'this girl'} in Spotlight?`}
-            description={<><p>She will be shown to boys on {featureForm.data.dates.map(dayLabel).join(', ')}. No coins are charged and no wallet entry is created.</p><p className="mt-2 rounded-lg bg-slate-50 p-2 text-xs text-slate-600"><strong>Reason:</strong> {featureForm.data.reason.trim()}</p></>}
-            confirmLabel="Feature girl" tone="primary" processing={featureForm.processing} onConfirm={sendFeature} onCancel={() => setConfirming(null)} />}
-        {confirming?.kind === 'release' && <AdminConfirmDialog
-            title={`Release the block on ${confirming.slot.date}?`}
-            description="The date becomes available for members to book again."
-            confirmLabel="Release date" tone="danger" processing={busy} error={confirmError} onConfirm={() => sendRelease(confirming.slot)} onCancel={() => setConfirming(null)} />}
-        {confirming?.kind === 'block' && <AdminConfirmDialog
-            title={`Block ${blockForm.data.date}?`}
-            description={<><p>Members cannot book this date until you release the block.</p><p className="mt-2 rounded-lg bg-slate-50 p-2 text-xs text-slate-600"><strong>Reason:</strong> {blockForm.data.reason.trim()}</p></>}
-            confirmLabel="Block date" tone="primary" processing={blockForm.processing} onConfirm={sendBlock} onCancel={() => setConfirming(null)} />}
-        {confirming?.kind === 'settings' && <AdminConfirmDialog
-            title="Save Spotlight settings?"
-            description={<><p>The new pricing and rules apply to new bookings. Existing confirmed bookings remain unchanged.</p><ul className="mt-2 space-y-0.5 rounded-lg bg-slate-50 p-2 text-xs text-slate-600"><li><strong>New bookings:</strong> {settingsForm.data.enabled ? 'Accepted' : 'Not accepted'}</li><li><strong>Promotion on website:</strong> {settingsForm.data.visible ? 'Shown' : 'Hidden'}</li><li><strong>Pricing (coins):</strong> 1 day {coin(settingsForm.data.pricing.one_day ?? 0)}, 3 day {coin(settingsForm.data.pricing.three_day ?? 0)}, 7 day {coin(settingsForm.data.pricing.seven_day ?? 0)}, custom per day {coin(settingsForm.data.pricing.custom_per_day ?? 0)}</li><li><strong>Days:</strong> minimum {settingsForm.data.minimum_days}, maximum {settingsForm.data.maximum_days}, advance {settingsForm.data.advance_days}</li><li><strong>Timezone:</strong> {settingsForm.data.timezone}</li>{settingsForm.data.reason.trim() && <li><strong>Reason:</strong> {settingsForm.data.reason.trim()}</li>}</ul></>}
-            confirmLabel="Save settings" tone="warning" processing={settingsForm.processing} onConfirm={sendSettings} onCancel={() => setConfirming(null)} />}
+        {tab === 'dashboard' && can.viewAnalytics && metrics && <OverviewTab metrics={metrics} trend={trend} upcomingAvailableDates={upcomingAvailableDates} filters={filters} timezone={settings.timezone} />}
+        {tab === 'bookings' && <BookingsTab bookings={bookings} filters={filters} timezone={settings.timezone} can={can} />}
+        {tab === 'calendar' && <CalendarTab slots={slots} filters={filters} timezone={settings.timezone} advanceDays={settings.advance_days} can={can} />}
+        {tab === 'settings' && <SettingsTab settings={settings} canManage={can.manageSettings} />}
     </main></AdminLayout>;
 }
