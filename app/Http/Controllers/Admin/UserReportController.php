@@ -108,6 +108,7 @@ final class UserReportController extends Controller
                 'messages' => $report->messages->map(static fn ($message): array => [
                     'id' => $message->id,
                     'conversationId' => $message->conversation_id,
+                    'chatMessageId' => $message->chat_message_id,
                     'senderId' => $message->sender_id,
                     'senderName' => $message->sender?->name,
                     'body' => $message->body_snapshot,
@@ -124,6 +125,7 @@ final class UserReportController extends Controller
             'filters' => $filters,
             'can' => [
                 'viewUsers' => $admin?->hasPermission('users.view') ?? false,
+                'viewConversation' => $admin?->hasPermission('conversations.view') ?? false,
             ],
         ]);
     }

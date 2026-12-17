@@ -66,6 +66,23 @@ Source reviewed: completed LUVZY website `README.md`, `ARCHITECTURE.md`, `PROTOT
 | Stories / story reports | Partial | Additive metadata/status/history and story-report tables; metadata-only listing/detail, expiry/creation trends, accessible allowlisted table sorting with query preservation, and reasoned removal; report state transitions require reason and are audited. Evidence and identity are not served. No private media, restoration, report-submission integration, views or reactions. |
 | Campaigns & Templates | Partial | Templates, campaigns, FCM push plus inbox delivery and delivery/engagement statistics are implemented. Real-device FCM, Android permission flow and iOS push are not yet verified (see `docs/ai/verification.md`). Delivery is never reported as `delivered`. |
 | Automatic Notifications | Implemented | Global master, per-type and per-audience switches, per-user overrides and the activity view are implemented and enforced server-side. Turning off the incoming-call push does not hide girls; their closed-app calls end as missed and never count toward auto-offline (see `docs/ai/decisions.md`, 2026-12-12). |
-| Chat, calls, settings | Not implemented | Client prototypes only; server/provider contracts absent |
+| Chat monitoring | Partial | Read-only conversation list/detail, message viewer, per-conversation search and stats (`/admin/chat-monitoring`). See Chat Monitoring below. No moderation actions on chats, no case intake, no appeals. |
+| Calls, settings | Not implemented | Client prototypes only; server/provider contracts absent |
+
+### Chat Monitoring (read-only)
+
+- **Purpose:** support and trust-and-safety visibility into member conversations. Sidebar: Communication > Chat Monitoring.
+- **Routes** (all `GET`, `admin.no-store`, prefix `/admin/chat-monitoring`):
+  - `/` and `/{conversation}`: `conversations.view`. Throttle 60/min (`admin-chatmon-pages`).
+  - `/{conversation}/messages`: plus `conversations.evidence.view` and `admin.mfa.recent`. Throttle 120/min (`admin-chatmon-messages`).
+  - `/{conversation}/messages/search`: same as messages. Throttle 30/min (`admin-chatmon-search`).
+- **Permissions:**
+  - `conversations.view`: conversation list and metadata (participants, status, timestamps, filters, stats).
+  - `conversations.evidence.view` plus MFA confirmed within 10 minutes: message previews, messages, search and report snapshots.
+  - `reports.review`: report lists, per-message reported flag and block direction.
+  - `reports.identities.view`: reporter and reported ids. Documented but not seeded, so currently no admin has it.
+- **Read-only guarantee:** the module only reads. It never calls `ChatMessagingService`, never sets `read_at` or `delivered_at`, never touches conversation timestamps, and dispatches no events, broadcasts, notifications or jobs.
+- **Audit:** `conversations.viewed` on every detail view, `conversations.messages_viewed` and `conversations.messages_searched` (at most once per 10 minutes per admin and conversation; no message text or search terms recorded), and `conversations.previews_viewed`.
+- **Scope limits:** chat is text only (no attachments, no soft-deleted messages). Deleted-message content exists only in report snapshots. There is no suspicious-activity signal.
 
 The relevant code and current verification are summarized in [implementation progress](docs/IMPLEMENTATION_PROGRESS.md). Prototype client workflows must not be represented as existing server functionality.

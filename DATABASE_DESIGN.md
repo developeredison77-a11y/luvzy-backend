@@ -31,6 +31,10 @@ Inspection on 2026-11-10 confirmed the configured database is MySQL 8.0.33, sche
 Applied financial schema covers package configuration, wallet account/ledger, and withdrawal review requests/history. It does not imply purchases, earnings, request submission, or payout transfer are implemented. Wallet/user and withdrawal/user deletion set references to null so financial history is retained. Coin amounts and INR paise use integer types; package edits are prospective because no purchase snapshots exist yet. Withdrawal status is limited to pending/approved/rejected; review is not payout settlement. Migrations were reviewed with MySQL `migrate --pretend`; tests use isolated SQLite in-memory migrations.
 
 
+## Chat monitoring index
+
+Migration `2026_12_17_000006_add_chat_monitoring_activity_index` adds the additive index `chat_conversations_activity_idx` on `chat_conversations (updated_at, id)`. It lets the admin Chat Monitoring list page by last activity without a filesort. The migration `down()` drops it. No other schema changed for Chat Monitoring; messages use the existing `chat_messages` primary key and its `conversation_id` access.
+
 ## Story moderation
 
 `stories` stores owner ID, media type/size metadata, status and expiry only. It stores no media URL, object key, content body, views or reactions. `story_status_histories` keeps reasoned administrator transitions and preserves a nullable actor reference. User and story deletes are restricted until retention and privacy deletion policies are approved; removed stories are not restored by the admin UI.

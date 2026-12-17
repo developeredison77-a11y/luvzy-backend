@@ -9,6 +9,7 @@ use App\Http\Controllers\Admin\AdminMfaController;
 use App\Http\Controllers\Admin\AdminPasswordResetController;
 use App\Http\Controllers\Admin\AutomaticNotificationController;
 use App\Http\Controllers\Admin\CallSessionController;
+use App\Http\Controllers\Admin\ChatMonitoringController;
 use App\Http\Controllers\Admin\CoinPackageController;
 use App\Http\Controllers\Admin\CoinPurchaseController;
 use App\Http\Controllers\Admin\CoinRevenueController;
@@ -219,6 +220,12 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
             Route::get('/', [CallSessionController::class, 'index'])->name('index');
             Route::get('/{call}', [CallSessionController::class, 'show'])->whereNumber('call')->name('show');
             Route::post('/{call}/end', [CallSessionController::class, 'end'])->whereNumber('call')->middleware(['admin.permission:calls.end', 'throttle:20,1', 'admin.mfa.recent'])->name('end');
+        });
+        Route::middleware(['admin.permission:conversations.view', 'admin.no-store'])->prefix('chat-monitoring')->name('chat-monitoring.')->group(function (): void {
+            Route::get('/', [ChatMonitoringController::class, 'index'])->middleware('throttle:60,1,admin-chatmon-pages')->name('index');
+            Route::get('/{conversation}', [ChatMonitoringController::class, 'show'])->whereNumber('conversation')->middleware('throttle:60,1,admin-chatmon-pages')->name('show');
+            Route::get('/{conversation}/messages', [ChatMonitoringController::class, 'messages'])->whereNumber('conversation')->middleware(['admin.permission:conversations.evidence.view', 'admin.mfa.recent', 'throttle:120,1,admin-chatmon-messages'])->name('messages');
+            Route::get('/{conversation}/messages/search', [ChatMonitoringController::class, 'search'])->whereNumber('conversation')->middleware(['admin.permission:conversations.evidence.view', 'admin.mfa.recent', 'throttle:30,1,admin-chatmon-search'])->name('search');
         });
         Route::middleware('admin.permission:gifts.view')->prefix('gift-catalog')->name('gift-catalog.')->group(function (): void {
             Route::get('/', [GiftCatalogController::class, 'index'])->name('index');

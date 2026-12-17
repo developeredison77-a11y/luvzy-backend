@@ -1,5 +1,5 @@
 import { Link, router, usePage } from '@inertiajs/react';
-import { BanknoteArrowDown, Bell, BellRing, Camera, ChevronDown, ClipboardList, Coins, FileWarning, LayoutDashboard, LayoutGrid, KeyRound, LogOut, Menu, Moon, Search, Settings, Shield, ShieldAlert, UserRound, Users, WalletCards, type LucideIcon, X, BadgeDollarSign, ChartLine, Sparkles, PhoneCall, ReceiptText, Mail, Webhook, Gift, Zap } from 'lucide-react';
+import { BanknoteArrowDown, Bell, BellRing, Camera, ChevronDown, ClipboardList, Coins, FileWarning, LayoutDashboard, LayoutGrid, KeyRound, LogOut, Menu, Moon, Search, Settings, Shield, ShieldAlert, UserRound, Users, WalletCards, type LucideIcon, X, BadgeDollarSign, ChartLine, Sparkles, PhoneCall, ReceiptText, Mail, Webhook, Gift, Zap, MessagesSquare, MessageCircle } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import FlashToast from '@/components/admin/FlashToast';
 import type { SharedPageProps } from '@/types/admin';
@@ -36,6 +36,9 @@ const navigationGroups: NavigationGroup[] = [
         { label: 'User Reports', href: '/admin/reports', Icon: FileWarning, permission: 'reports.review', badge: 'userReports' },
         { label: 'Story Reports', href: '/admin/story-reports', Icon: FileWarning, permission: 'reports.review', badge: 'storyReports' },
         { label: 'Contact Requests', href: '/admin/contact-requests', Icon: Mail, permission: 'support.manage', badge: 'supportChats' },
+    ] },
+    { label: 'Communication', Icon: MessagesSquare, collapsible: true, items: [
+        { label: 'Chat Monitoring', href: '/admin/chat-monitoring', Icon: MessageCircle, permission: 'conversations.view' },
     ] },
     { label: 'Administration', Icon: Settings, collapsible: true, items: [
         { label: 'Automatic Notifications', href: '/admin/notifications/automatic', Icon: Zap, permission: 'notifications.automatic.manage' },

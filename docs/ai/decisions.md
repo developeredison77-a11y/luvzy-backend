@@ -1,3 +1,13 @@
+## 2026-12-17 — Admin Chat Monitoring: read-only search, stats and permissions
+
+- **Read-only:** `ChatMonitoringService` only SELECTs. It never calls `ChatMessagingService` and never writes read/delivered state, conversation timestamps, events, notifications or jobs. No moderation action on chats.
+- **Permissions:** `conversations.view` gives metadata. `conversations.evidence.view` plus recent MFA (10 min) gives previews, messages, search and report snapshots. `reports.review` gives report lists, reported flags and block direction. `reports.identities.view` is documented but not seeded, so reporter and reported ids are hidden from everyone until granted.
+- **Search:** `LIKE` scoped to one conversation. Each request scans at most the newest 2000 messages and returns a `nextBeforeId` for paging. FULLTEXT was rejected: it adds write overhead on every send and has ngram/token limits for Indian-language text. Search `from`/`to` use IST day bounds.
+- **List:** cursor pagination (20 per page) ordered by `updated_at`, `id`. Name search caps at 50 matches. A forged cursor opens page one. List `from`/`to` use the app timezone.
+- **Stats:** integers only, cached 300 s under `admin:chat-monitoring:stats:v1:{IST date}`. "Messages today" finds the first message id since IST midnight with a primary-key binary search, then counts from that id.
+- **Audit:** `conversations.viewed` on every detail view. Message views and searches are deduplicated for 10 minutes per admin and conversation, and record no text or search terms.
+- **Performance:** measured on MySQL with 20k conversations and 300k messages, every list, filter and search query ran under 100 ms with no full scans on `chat_conversations`, `chat_messages` or `user_interactions`. Not measured: the name search (`users.name LIKE '%x%'` scans `users`, as the Users admin page already does) and per-conversation message counts on very long conversations (each page counts each conversation's messages through the `(conversation_id, id)` index).
+
 ## 2026-12-13 — No location at sign-up; the city starts as Kochi (supersedes the 2026-12-07 city suggestion)
 
 - **Decision (owner):** registration never reads the device or browser location. The website and the app show an editable City field that starts as "Kochi"; the member can change it. A blank or missing city is still saved as `UserProfile::DEFAULT_CITY` ("Kochi").
