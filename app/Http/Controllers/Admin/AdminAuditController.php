@@ -39,6 +39,21 @@ final class AdminAuditController extends Controller
             $allowedActions = array_merge($allowedActions, ['notification_templates.%', 'notification.campaign%']);
             $scopes[] = 'notifications';
         }
+        // Each remaining module's events are visible to the permission that owns the module.
+        foreach ([
+            'host_plans.manage' => ['host_plans.%', 'finance'],
+            'coin_revenue.manage' => ['coin_revenue.%', 'finance'],
+            'gifts.settings.manage' => ['gifts.catalog.%', 'finance'],
+            'accounts_analytics.view' => ['accounts_analytics.%', 'accounts analytics'],
+            'spotlight.view' => ['spotlight.%', 'spotlight'],
+        ] as $permission => [$pattern, $scope]) {
+            if ($actor->hasPermission($permission)) {
+                $allowedActions[] = $pattern;
+                if (! in_array($scope, $scopes, true)) {
+                    $scopes[] = $scope;
+                }
+            }
+        }
         $query = AdminAuditLog::query()->with('actor:id,name')
             ->when(! $isSuperAdmin, static function ($builder) use ($allowedActions): void {
                 if ($allowedActions === []) {
@@ -49,8 +64,9 @@ final class AdminAuditController extends Controller
 
                 $builder->where(static function ($scope) use ($allowedActions): void {
                     foreach ($allowedActions as $index => $pattern) {
-                        $method = $index === 0 ? 'where' : 'orWhere';
-                        $scope->{$method}('action', 'like', $pattern);
+                        $method = $index === 0 ? 'whereRaw' : 'orWhereRaw';
+                        // "!" is the escape character (portable across MySQL and SQLite), so "_" matches only itself.
+                        $scope->{$method}("action like ? escape '!'", [str_replace('_', '!_', $pattern)]);
                     }
                 });
             })

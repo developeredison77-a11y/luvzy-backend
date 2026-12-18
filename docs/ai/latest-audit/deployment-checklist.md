@@ -117,6 +117,8 @@ Payment gateway and payout provider integration are out of scope for this audit.
 
 - [ ] Set RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET, RAZORPAY_WEBHOOK_SECRET and RAZORPAY_BUSINESS_NAME.
 - [ ] Keep COIN_PURCHASES_DUMMY_ENABLED false or absent in production.
+- [ ] Optional: RAZORPAY_REFUND_UNCONFIRMED_FAIL_HOURS (default 24, minimum 1). A refund still CREATING/UNKNOWN with no Razorpay refund id after this many hours is marked failed by reconciliation and its coin hold is released (FIN-02, 2026-12-18).
+- [ ] Keep the web server access logs private: the APITxT delivery-report token is part of the callback URL path (SEC-M-05).
 
 ## Admin bootstrap
 
@@ -137,6 +139,7 @@ Payment gateway and payout provider integration are out of scope for this audit.
 - [ ] Run the admin asset build with npm or pnpm.
 - [ ] Run `php artisan config:cache`, `php artisan route:cache`, `php artisan view:cache` and `php artisan event:cache`.
 - [ ] Run `php artisan migrate --force`.
+- [ ] Before a release test run, forward-migrate the synthetic `luvzy_financial_test_<12hex>` database too; a stale schema silently stops the MySQL race suite (ENV-01, 2026-12-18).
 - [ ] Run `php artisan queue:restart`.
 - [ ] Restart Reverb.
 
@@ -148,6 +151,9 @@ Payment gateway and payout provider integration are out of scope for this audit.
 - [ ] Keep AGORA_PAID_ENFORCEMENT_VERIFIED=false until the provider-side cut-off at the funded boundary is verified in an isolated Agora staging project.
 - [ ] Confirm Android release keystore and final package ID (debug-signed now, AUD-014).
 - [ ] Confirm iOS build.
+- [ ] Android release: run `tool/build_android_release.sh` (default builds the Play AAB and split APKs, obfuscated; archive `build/symbols` privately, never ship it). It refuses non-https or local API hosts, Razorpay flags and unknown `.env` keys. The release build targets API 36 (MOB-01, 2026-12-18).
+- [ ] Device check before the Play upload: incoming call, a GSM call arriving mid-call (READ_PHONE_STATE removed), Bluetooth audio, call summary Report/Block, Android 16 back navigation.
+- [ ] Keep sideloaded split APKs and the Play build apart: split APK versionCodes are ABI-offset (+1000/+2000), so a sideloaded APK outranks the Play build of the same version.
 - [ ] Confirm final legal text (AUD-009).
 - [ ] Confirm signed-out account deletion path (AUD-010).
 - [ ] Commit the missing `assets/video/welcome.mp4` to the Flutter repo (AUD-026).

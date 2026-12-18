@@ -458,15 +458,32 @@ final class UserController extends Controller
         // The route-bound member is read before the service's lock, so it cannot prove the phone is unchanged. The step-up is
         // skipped only when the form says the phone was loaded as exactly the submitted value; the service's locked stale
         // check then rejects the save if it changed underneath.
+        $phoneMoves = false;
         if (array_key_exists('phone_number', $validated)) {
-            $unchanged = array_key_exists('phone_number', $expected)
-                && trim((string) $expected['phone_number']) === trim((string) $validated['phone_number']);
-            if (! $unchanged) {
-                $passed = new \Symfony\Component\HttpFoundation\Response('', 204);
-                $stepUp = app(RequireRecentAdminMfa::class)->handle($request, static fn () => $passed);
-                if ($stepUp !== $passed) {
-                    return $stepUp;
-                }
+            $phoneMoves = ! (array_key_exists('phone_number', $expected)
+                && trim((string) $expected['phone_number']) === trim((string) $validated['phone_number']));
+        }
+        // Moving the member to another call plan, or flipping the paid-host switch, is the pricing change that
+        // PATCH users/{user}/host-plan already guards with step-up, so it needs the same check here.
+        $planMoves = (array_key_exists('host_call_plan_id', $validated)
+                && ($validated['host_call_plan_id'] === null ? null : (int) $validated['host_call_plan_id']) !== ($user->host_call_plan_id === null ? null : (int) $user->host_call_plan_id))
+            || (array_key_exists('is_paid_host', $validated) && (bool) $validated['is_paid_host'] !== (bool) $user->is_paid_host);
+        // The route-bound member was read before the service's lock, so a field submitted without an `expected` entry that
+        // matches it cannot prove it is unchanged (another admin may have moved it meanwhile): it needs the step-up too.
+        // The Edit page sends `expected` for the fields it changed only, so a no-change save still needs no MFA.
+        if (array_key_exists('host_call_plan_id', $validated)
+            && ! (array_key_exists('host_call_plan_id', $expected) && (string) $expected['host_call_plan_id'] === (string) $validated['host_call_plan_id'])) {
+            $planMoves = true;
+        }
+        if (array_key_exists('is_paid_host', $validated)
+            && ! (array_key_exists('is_paid_host', $expected) && filter_var($expected['is_paid_host'], FILTER_VALIDATE_BOOLEAN) === (bool) $validated['is_paid_host'])) {
+            $planMoves = true;
+        }
+        if ($phoneMoves || $planMoves) {
+            $passed = new \Symfony\Component\HttpFoundation\Response('', 204);
+            $stepUp = app(RequireRecentAdminMfa::class)->handle($request, static fn () => $passed);
+            if ($stepUp !== $passed) {
+                return $stepUp;
             }
         }
         $orderService = app(UserDisplayOrderService::class);

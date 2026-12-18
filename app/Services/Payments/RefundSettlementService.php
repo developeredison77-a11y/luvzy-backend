@@ -8,6 +8,7 @@ use App\Models\CoinPurchase;
 use App\Models\CoinPurchaseRefund;
 use App\Services\Wallet\EarningsHoldService;
 use App\Services\Wallet\MemberWalletService;
+use Carbon\CarbonInterface;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -148,6 +149,45 @@ final class RefundSettlementService
                 'failure_message' => 'Razorpay reported that the refund failed.',
             ])->save();
             $this->releaseHold($purchase, $local);
+
+            return 'refund_failed';
+        }, 3);
+    }
+
+    /**
+     * A refund request whose gateway answer was lost (CREATING / UNKNOWN, never linked to a Razorpay refund) that Razorpay
+     * still does not know about after the grace period: fail it and release its hold, so the member's coins and the
+     * purchase's refundable amount are not frozen forever. Same locks, same release and same final state as
+     * {@see applyFailedRefund()}, so it holds once. Re-checked under the locks, so a refund that was linked, settled or
+     * failed meanwhile (webhook, admin, another run) is left alone. If Razorpay did create the refund after all, its
+     * `refund.processed` webhook still resolves this row by `notes.local_refund_id` and claws the coins back from the
+     * wallet through {@see applyProcessedRefund()} (the hold is already released, so nothing is double counted).
+     *
+     * @return string `refund_failed`, `ignored_not_stuck` or MODE_MISMATCH
+     */
+    public function failUnconfirmedRefund(CoinPurchaseRefund $candidate, CarbonInterface $createdBefore): string
+    {
+        return DB::transaction(function () use ($candidate, $createdBefore): string {
+            $purchase = CoinPurchase::query()->lockForUpdate()->findOrFail($candidate->coin_purchase_id);
+            if ($this->purchases->modeMismatch($purchase)) {
+                return self::MODE_MISMATCH;
+            }
+            $local = CoinPurchaseRefund::query()->lockForUpdate()->findOrFail($candidate->getKey());
+
+            if (! in_array($local->status, [CoinPurchaseRefund::CREATING, CoinPurchaseRefund::UNKNOWN], true)
+                || $local->provider_refund_id !== null
+                || $local->created_at === null
+                || $local->created_at->greaterThan($createdBefore)) {
+                return 'ignored_not_stuck';
+            }
+
+            $local->forceFill([
+                'status' => CoinPurchaseRefund::FAILED,
+                'provider_status' => 'not_found',
+                'failure_message' => 'Razorpay has no record of this refund request after the waiting period; the request was cancelled and the held coins returned.',
+            ])->save();
+            $this->releaseHold($purchase, $local);
+            Log::warning('A refund request Razorpay never confirmed was failed and its hold released.', ['purchase_id' => $purchase->getKey(), 'refund_id' => $local->getKey()]);
 
             return 'refund_failed';
         }, 3);

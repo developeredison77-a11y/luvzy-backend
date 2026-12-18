@@ -34,7 +34,7 @@ class AdminAuditLogTest extends TestCase
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('Admin/Audit/Index')
-                ->where('scope', 'finance')
+                ->where('scope', 'finance-and-accounts analytics-and-spotlight')
                 ->has('logs.data', 1)
                 ->where('logs.data.0.id', $financeLog->id)
                 ->missing('logs.data.0.reason')

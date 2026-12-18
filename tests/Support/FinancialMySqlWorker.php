@@ -15,19 +15,28 @@ declare(strict_types=1);
 use App\Models\AdminUser;
 use App\Models\CallSession;
 use App\Models\ChatConversation;
+use App\Models\CallGiftRequest;
 use App\Models\CoinPurchase;
+use App\Models\CoinPurchaseRefund;
+use App\Models\SpotlightBooking;
 use App\Models\User;
 use App\Models\WalletAccount;
 use App\Models\WithdrawalRequest;
+use App\Services\Admin\WalletLedgerService;
 use App\Services\Admin\WithdrawalReviewService;
+use App\Services\Calls\CallException;
+use App\Services\Calls\CallGiftService;
 use App\Services\Calls\CallBillingService;
 use App\Services\Calls\CallService;
 use App\Services\ChatMessagingService;
 use App\Services\HostWithdrawalService;
+use App\Services\Payments\CoinPurchaseRefundService;
 use App\Services\Payments\CoinPurchaseService;
+use App\Services\Payments\OrderExpired;
 use App\Services\Payments\PaymentRepairService;
 use App\Services\Payments\RazorpayReconciliationService;
 use App\Services\Payments\RazorpayWebhookProcessor;
+use App\Services\Payments\RefundSettlementService;
 use App\Services\Spotlight\SpotlightBookingService;
 use App\Services\Wallet\HostEarningsCreditService;
 use App\Services\Wallet\InsufficientWalletBalance;
@@ -307,6 +316,76 @@ try {
             $attempt();
             echo 'ok:'.app(PaymentRepairService::class)->repairPurchase($purchase);
             break;
+        case 'gift-send':
+        case 'gift-accept':
+        case 'gift-cancel':
+            // In-call gifts. A billable ongoing call is only kept alive by lockAndSettle when paid calls are "ready": use the
+            // same synthetic readiness values as the call fixtures (the local-only REST endpoint prevents real Agora requests).
+            config([
+                'agora.app_id' => '970CA35de60c44645bbae8a215061b33', 'agora.app_certificate' => '5CFd2fd1755d40ecb72977518be15d3b',
+                'agora.paid_enforcement_verified' => true, 'agora.rest.customer_id' => 'fixture-customer',
+                'agora.rest.customer_secret' => 'fixture-secret', 'agora.rest.base_url' => 'http://127.0.0.1:9', 'agora.ncs_secret' => 'fixture-ncs',
+            ]);
+            $call = CallSession::query()->findOrFail((int) $payload['call_id']);
+            if ($operation === 'gift-send') {
+                $actor = User::query()->findOrFail((int) $payload['sender_id']);
+                $attempt();
+                $sent = app(CallGiftService::class)->send($actor, $call, (int) $payload['gift_id'], (string) $payload['key'], isset($payload['expected_coins']) ? (int) $payload['expected_coins'] : null);
+                echo 'ok:'.$sent->getKey();
+            } elseif ($operation === 'gift-accept') {
+                $actor = User::query()->findOrFail((int) $payload['caller_id']);
+                $request = CallGiftRequest::query()->findOrFail((int) $payload['request_id']);
+                $attempt();
+                $sent = app(CallGiftService::class)->accept($actor, $call, $request, (string) $payload['key']);
+                echo 'ok:'.$sent->getKey();
+            } else {
+                $actor = User::query()->findOrFail((int) $payload['host_id']);
+                $request = CallGiftRequest::query()->findOrFail((int) $payload['request_id']);
+                $attempt();
+                $closed = app(CallGiftService::class)->cancel($actor, $call, $request);
+                echo 'ok:'.$closed->status;
+            }
+            break;
+        case 'rzp-refund-request':
+            // The admin refund request (coin hold) through the real service; the gateway answers from Http::fake.
+            $rzpConfigure();
+            $admin = AdminUser::query()->findOrFail((int) $payload['admin_id']);
+            $purchase = CoinPurchase::query()->findOrFail((int) $payload['purchase_id']);
+            Http::fake(['api.razorpay.com/v1/payments/*/refund' => Http::response([
+                'id' => (string) $payload['provider_refund_id'], 'payment_id' => (string) $purchase->provider_payment_id,
+                'amount' => (int) $payload['amount_minor'], 'currency' => 'INR', 'status' => 'pending',
+            ])]);
+            $attempt();
+            $refundResult = app(CoinPurchaseRefundService::class)->request(Request::create('/admin/refunds', 'POST'), $admin, $purchase, (int) $payload['amount_minor'], (string) $payload['reason'], (string) $payload['key']);
+            echo 'ok:'.$refundResult['refund']->getKey().':'.($refundResult['replayed'] ? 'replayed' : 'new');
+            break;
+        case 'refund-fail-unconfirmed':
+            $rzpConfigure();
+            $refund = CoinPurchaseRefund::query()->findOrFail((int) $payload['refund_id']);
+            $attempt();
+            echo 'ok:'.app(RefundSettlementService::class)->failUnconfirmedRefund($refund, now()->subHours((int) $payload['hours']));
+            break;
+        case 'spotlight-cancel':
+            $admin = AdminUser::query()->findOrFail((int) $payload['admin_id']);
+            $booking = SpotlightBooking::query()->findOrFail((int) $payload['booking_id']);
+            $attempt();
+            app(SpotlightBookingService::class)->cancel($booking, $admin, (string) $payload['reason']);
+            echo 'ok';
+            break;
+        case 'withdraw-settle':
+            $withdrawal = WithdrawalRequest::query()->findOrFail((int) $payload['withdrawal_id']);
+            $admin = AdminUser::query()->findOrFail((int) $payload['admin_id']);
+            $attempt();
+            app(WithdrawalReviewService::class)->settle(Request::create('/admin/withdrawals/x', 'PATCH'), $admin, $withdrawal, (string) $payload['to'], (string) $payload['reason'], isset($payload['reference']) ? (string) $payload['reference'] : null);
+            echo 'ok';
+            break;
+        case 'admin-adjust':
+            $admin = AdminUser::query()->findOrFail((int) $payload['admin_id']);
+            $account = WalletAccount::query()->findOrFail((int) $payload['wallet_id']);
+            $attempt();
+            $entry = app(WalletLedgerService::class)->adjust(Request::create('/admin/wallets/x', 'POST'), $admin, $account, (string) $payload['direction'], (int) $payload['units'], (string) $payload['key'], (string) $payload['reason']);
+            echo 'ok:'.$entry->getKey();
+            break;
         default:
             fwrite(STDERR, 'Unknown operation: '.$operation);
             exit(4);
@@ -315,6 +394,11 @@ try {
     echo 'injected-fault';
 } catch (InsufficientWalletBalance) {
     echo 'insufficient';
+} catch (CallException $exception) {
+    // call-exception:<http status>:<error code or none>[:<cap limit>]
+    echo 'call-exception:'.$exception->status.':'.($exception->extra['code'] ?? 'none').(isset($exception->extra['limit']) ? ':'.$exception->extra['limit'] : '');
+} catch (OrderExpired) {
+    echo 'order-expired';
 } catch (ValidationException $exception) {
     if (($payload['outer_snapshot'] ?? false) === true && DB::transactionLevel() > 0) {
         DB::rollBack();

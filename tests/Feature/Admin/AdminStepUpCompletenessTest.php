@@ -16,14 +16,11 @@ final class AdminStepUpCompletenessTest extends TestCase
 {
     /** Routes that do not need step-up. Pre-auth and MFA flow routes are handled separately. */
     private const NO_STEP_UP = [
-        'admin.notification-templates.store', 'admin.notification-templates.update',
-        'admin.notification-templates.duplicate', 'admin.notification-templates.toggle', 'admin.notification-templates.destroy',
-        'admin.notification-images.store',
         'admin.notification-campaigns.cancel',
         'admin.users.order', 'admin.users.update', 'admin.users.status', 'admin.users.presence',
         'admin.users.verification', 'admin.users.notify-offline', 'admin.users.notifications', 'admin.users.explore-visibility', 'admin.users.host-plan-wait',
         'admin.spotlight.featured-girls.store', 'admin.spotlight.calendar.block', 'admin.spotlight.calendar.unblock',
-        'admin.stories.status', 'admin.stories.visibility', 'admin.stories.destroy', 'admin.stories.comments.remove', 'admin.stories.settings.update',
+        'admin.stories.status', 'admin.stories.visibility', 'admin.stories.destroy', 'admin.stories.comments.remove',
         'admin.profile-image-reviews.update', 'admin.story-reports.status', 'admin.reports.status',
         'admin.contact-requests.reply', 'admin.contact-requests.status',
         'admin.coin-economy.preview', 'admin.broadcasting.auth',

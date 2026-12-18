@@ -98,6 +98,12 @@ final class RazorpayReconciliationService
 
     private const DISPUTE_MAX_PAGES = 20;
 
+    /** Hours a refund request may stay unconfirmed (no Razorpay refund found) before reconciliation fails it and releases its hold. */
+    public static function unconfirmedRefundHours(): int
+    {
+        return max(1, (int) config('services.razorpay.refund_unconfirmed_fail_hours', 24));
+    }
+
     /** How far back the daily provider sweep looks (payment age for refunds, creation age for disputes), in days. */
     public static function sweepDays(): int
     {
@@ -241,10 +247,18 @@ final class RazorpayReconciliationService
         }
         $refund = $fresh;
 
+        $listedAll = false;
         $remote = $refund->provider_refund_id !== null
             ? $this->razorpay->fetchRefund($purchase->provider_payment_id, $refund->provider_refund_id)
-            : $this->findRemoteRefund($purchase->provider_payment_id, $refund);
+            : $this->findRemoteRefund($purchase->provider_payment_id, $refund, $listedAll);
         if ($remote === null) {
+            // Only a request that never got a Razorpay id, and that Razorpay's complete refund list does not contain,
+            // can be proven not to exist; and only after the grace period (a slow gateway call may still land).
+            if ($listedAll && $refund->provider_refund_id === null && in_array($refund->status, [CoinPurchaseRefund::CREATING, CoinPurchaseRefund::UNKNOWN], true)
+                && $refund->created_at !== null && $refund->created_at->lessThanOrEqualTo(now()->subHours(self::unconfirmedRefundHours()))) {
+                return $this->refunds->failUnconfirmedRefund($refund, now()->subHours(self::unconfirmedRefundHours()));
+            }
+
             return 'not_found';
         }
 
@@ -265,13 +279,17 @@ final class RazorpayReconciliationService
 
     /**
      * A refund created while the gateway answer got lost has no provider id: find it in the payment's refund list by the
-     * `notes.local_refund_id` we sent. No match means nothing proves it exists, so nothing is changed.
+     * `notes.local_refund_id` we sent. No match is not proof by itself ($listedAll says whether the list was complete); the
+     * caller decides, and only fails a request that is also older than the grace period.
      *
      * @return array<string, mixed>|null
      */
-    private function findRemoteRefund(string $paymentId, CoinPurchaseRefund $refund): ?array
+    private function findRemoteRefund(string $paymentId, CoinPurchaseRefund $refund, bool &$listedAll = false): ?array
     {
-        foreach ($this->razorpay->fetchPaymentRefunds($paymentId) as $candidate) {
+        $items = $this->razorpay->fetchPaymentRefunds($paymentId);
+        // The client reads one page of 100: a full page may hide the refund, so absence is only proven below that.
+        $listedAll = count($items) < 100;
+        foreach ($items as $candidate) {
             $notes = is_array($candidate['notes'] ?? null) ? $candidate['notes'] : [];
             if ((string) ($notes['local_refund_id'] ?? '') === (string) $refund->getKey()) {
                 return $candidate;

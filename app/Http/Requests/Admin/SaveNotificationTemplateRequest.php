@@ -16,7 +16,17 @@ final class SaveNotificationTemplateRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user('admin')?->hasPermission('notifications.templates.manage') ?? false;
+        $admin = $this->user('admin');
+        if (! ($admin?->hasPermission('notifications.templates.manage') ?? false)) {
+            return false;
+        }
+        // An automatic (transactional) template is the same content the Automatic notifications page governs: it needs that permission too.
+        $template = $this->route('template');
+        if ($template instanceof NotificationTemplate && $template->kind === NotificationTemplate::KIND_AUTOMATIC) {
+            return $admin->hasPermission('notifications.automatic.manage');
+        }
+
+        return true;
     }
 
     public function rules(): array

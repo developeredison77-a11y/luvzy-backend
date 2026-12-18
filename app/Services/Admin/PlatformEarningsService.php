@@ -20,7 +20,7 @@ use Illuminate\Support\Facades\DB;
  *
  * Source: the wallet ledger by posting time. Each paid minute / chat pack is one coin debit; its gross is priced with
  * the same coin value the host share was (calls: the value snapshotted on the call; chat packs: the value in force when
- * the pack was bought, as chat has no snapshot). Spending is not reversed by refunds or chargebacks, so these are
+ * the pack opened, snapshotted on its grant; older grants without one use the value in force at the debit). Spending is not reversed by refunds or chargebacks, so these are
  * gross of them: a refund claws the member's coins back and a chargeback holds the host's payout, but neither removes
  * the charge or the credited host share from this ledger.
  */
@@ -77,9 +77,28 @@ final class PlatformEarningsService
         return $gross;
     }
 
-    /** Chat packs are priced with the coin value that was in force when each pack was bought. */
+    /**
+     * Chat packs are priced with the coin value snapshotted on the grant when the pack opened (the same value the host
+     * share uses). Grants without a snapshot fall back to the value in force when the pack was debited.
+     */
     private function chatGrossPaise(?Carbon $from, ?Carbon $to): int
     {
+        $snapshotPath = 'grants.plan_snapshot->coin_value_micro_inr';
+        $gross = 0;
+
+        // Packs with a snapshot: aggregated in SQL per (coins, snapshotted coin value). The JSON selector compiles
+        // portably (MySQL, SQLite, Postgres).
+        $snapshotted = $this->chatDebits($from, $to)->whereNotNull($snapshotPath)
+            ->select(['wallet_ledger_entries.units as coins', $snapshotPath.' as snapshot_value'])->selectRaw('COUNT(*) as charges')
+            ->groupBy('wallet_ledger_entries.units', $snapshotPath)->get();
+        foreach ($snapshotted as $row) {
+            $value = (int) $row->snapshot_value;
+            if ($value > 0) {
+                $gross += (int) $row->charges * $this->priced((int) $row->coins, $value);
+            }
+        }
+
+        // Packs without a snapshot: priced with the coin value in force when each pack was debited.
         $changes = CoinRevenueSettingRevision::query()->where('setting_key', 'coin.inr_per_coin')
             ->orderBy('effective_from')->pluck('effective_from')->map(static fn ($at): Carbon => Carbon::instance($at))
             ->unique(static fn (Carbon $at): string => $at->toIso8601String())->values();
@@ -90,19 +109,25 @@ final class PlatformEarningsService
             $periods[] = [$change, $changes->get($index + 1), $this->revenue->coinValueMicroInr($change)];
         }
 
-        $gross = 0;
         foreach ($periods as [$start, $end, $coinValue]) {
-            $rows = $this->ledger($from, $to)
-                ->where('direction', 'debit')->where('reference_type', self::CHAT_DEBIT)
-                ->when($start, fn (Builder $query, Carbon $bound) => $query->where('created_at', '>=', $bound))
-                ->when($end, fn (Builder $query, Carbon $bound) => $query->where('created_at', '<', $bound))
-                ->selectRaw('units as coins, COUNT(*) as charges')->groupBy('units')->get();
+            $rows = $this->chatDebits($from, $to)->whereNull($snapshotPath)
+                ->when($start, fn ($query, Carbon $bound) => $query->where('wallet_ledger_entries.created_at', '>=', $bound))
+                ->when($end, fn ($query, Carbon $bound) => $query->where('wallet_ledger_entries.created_at', '<', $bound))
+                ->selectRaw('wallet_ledger_entries.units as coins, COUNT(*) as charges')->groupBy('wallet_ledger_entries.units')->get();
             foreach ($rows as $row) {
                 $gross += (int) $row->charges * $this->priced((int) $row->coins, $coinValue);
             }
         }
 
         return $gross;
+    }
+
+    /** @return Builder<WalletLedgerEntry> Chat pack debits in range, left-joined to the grant they paid for. */
+    private function chatDebits(?Carbon $from, ?Carbon $to): Builder
+    {
+        return $this->ledger($from, $to)
+            ->where('wallet_ledger_entries.direction', 'debit')->where('wallet_ledger_entries.reference_type', self::CHAT_DEBIT)
+            ->leftJoin('chat_message_allowance_grants as grants', 'grants.id', '=', 'wallet_ledger_entries.reference_id');
     }
 
     private function priced(int $coins, int $coinValueMicroInr): int

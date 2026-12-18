@@ -74,12 +74,12 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
         Route::get('/dashboard', DashboardController::class)->middleware('admin.permission:dashboard.view')->name('dashboard');
         Route::middleware('admin.permission:notifications.templates.manage')->group(function (): void {
             Route::get('/notification-templates', [NotificationTemplateController::class, 'index'])->name('notification-templates.index');
-            Route::post('/notification-templates', [NotificationTemplateController::class, 'store'])->name('notification-templates.store');
-            Route::patch('/notification-templates/{template}', [NotificationTemplateController::class, 'update'])->whereNumber('template')->name('notification-templates.update');
-            Route::post('/notification-templates/{template}/duplicate', [NotificationTemplateController::class, 'duplicate'])->whereNumber('template')->name('notification-templates.duplicate');
-            Route::patch('/notification-templates/{template}/toggle', [NotificationTemplateController::class, 'toggle'])->whereNumber('template')->name('notification-templates.toggle');
-            Route::delete('/notification-templates/{template}', [NotificationTemplateController::class, 'destroy'])->whereNumber('template')->name('notification-templates.destroy');
-            Route::post('/notification-images', [NotificationTemplateController::class, 'uploadImage'])->middleware('throttle:20,1')->name('notification-images.store');
+            Route::post('/notification-templates', [NotificationTemplateController::class, 'store'])->middleware('admin.mfa.recent')->name('notification-templates.store');
+            Route::patch('/notification-templates/{template}', [NotificationTemplateController::class, 'update'])->whereNumber('template')->middleware('admin.mfa.recent')->name('notification-templates.update');
+            Route::post('/notification-templates/{template}/duplicate', [NotificationTemplateController::class, 'duplicate'])->whereNumber('template')->middleware('admin.mfa.recent')->name('notification-templates.duplicate');
+            Route::patch('/notification-templates/{template}/toggle', [NotificationTemplateController::class, 'toggle'])->whereNumber('template')->middleware('admin.mfa.recent')->name('notification-templates.toggle');
+            Route::delete('/notification-templates/{template}', [NotificationTemplateController::class, 'destroy'])->whereNumber('template')->middleware('admin.mfa.recent')->name('notification-templates.destroy');
+            Route::post('/notification-images', [NotificationTemplateController::class, 'uploadImage'])->middleware(['throttle:20,1', 'admin.mfa.recent'])->name('notification-images.store');
             Route::get('/notification-campaigns', [NotificationCampaignController::class, 'index'])->name('notification-campaigns.index');
             Route::get('/notification-campaigns/recipients', [NotificationCampaignController::class, 'recipients'])->middleware('throttle:30,1')->name('notification-campaigns.recipients');
             Route::get('/notification-campaigns/recipient-count', [NotificationCampaignController::class, 'count'])->name('notification-campaigns.count');
@@ -132,7 +132,7 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
             Route::delete('/stories/{story}/comments/{comment}', [StoryController::class, 'removeComment'])->whereNumber('story')->whereNumber('comment')->middleware('admin.permission:stories.remove')->name('stories.comments.remove');
         });
         Route::get('/stories/settings', [StorySettingsController::class, 'show'])->middleware('admin.permission:stories.settings.manage')->name('stories.settings');
-        Route::put('/stories/settings', [StorySettingsController::class, 'update'])->middleware('admin.permission:stories.settings.manage')->name('stories.settings.update');
+        Route::put('/stories/settings', [StorySettingsController::class, 'update'])->middleware(['admin.permission:stories.settings.manage', 'admin.mfa.recent'])->name('stories.settings.update');
         Route::middleware('admin.permission:users.profile.moderate')->prefix('profile-image-reviews')->name('profile-image-reviews.')->group(function (): void {
             Route::get('/', [ProfileImageReviewController::class, 'index'])->name('index');
             Route::get('/{user}/media', [ProfileImageReviewController::class, 'media'])->whereNumber('user')->name('media');

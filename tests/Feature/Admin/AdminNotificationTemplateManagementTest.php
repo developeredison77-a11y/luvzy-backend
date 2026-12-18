@@ -154,7 +154,7 @@ final class AdminNotificationTemplateManagementTest extends TestCase
         $this->get('/admin/audit-logs')
             ->assertOk()
             ->assertInertia(fn ($page) => $page
-                ->where('scope', 'finance-and-notifications')
+                ->where('scope', 'finance-and-notifications-and-accounts analytics-and-spotlight')
                 ->where('logs.total', 2)
                 ->where('logs.data', fn ($rows): bool => $rows->pluck('action')->sort()->values()->all() === ['notification_templates.created', 'wallets.adjusted']));
     }

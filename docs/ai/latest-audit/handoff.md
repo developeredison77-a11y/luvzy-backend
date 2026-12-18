@@ -1,3 +1,46 @@
+# READ FIRST — production readiness, security and Google Play round, 2026-12-17/18
+
+- **Verdict:** NOT READY. Play: NOT READY FOR SUBMISSION. The full §22 report, with scores, counts and Play verdicts, is the top section of `production-audit-final.md`.
+- **Records:**
+  - `issues.md`: issue register, plus a remediation log with every check result;
+  - `google-play-compliance.md`: policy matrix with sources;
+  - `API-security-matrix.md`: all 414 routes;
+  - `owner-decisions.md`: OWNER APPROVAL REQUIRED.
+- **Git state:** NOTHING IS COMMITTED. Baseline: backend `17c9502`, website `9ef51ac`, app `2f71d38`, all on `main`. Push = production deploy; the owner approves every commit and push.
+  - Do not commit `luvzy-app/test/modules/discovery/matches_page_test.dart` (line endings only) or `android/app/google-services.json`.
+- **Uncommitted changes, backend:**
+  - Composer patch/minor updates (0 advisories);
+  - admin step-up on template writes, notification images, story settings and user plan changes; automatic templates need `notifications.automatic.manage`; 5 more audit scopes;
+  - stuck Razorpay refund holds auto-fail after `RAZORPAY_REFUND_UNCONFIRMED_FAIL_HOURS` (default 24);
+  - Razorpay analytics header total fix;
+  - chat pack coin-value snapshot, and chat gross aggregated in SQL;
+  - 19 new MySQL race tests, 2 new SQLite test files (16 tests) and added cases in 7 existing files.
+- **Uncommitted changes, website:** CSP without Agora origins; `camera=()` and `microphone=()`; ESLint `ignoreRestSiblings`.
+- **Uncommitted changes, app:**
+  - Android: targetSdk 36; Agora mediaProjection and `READ_PHONE_STATE` removed; `BLUETOOTH` maxSdk 30; `NFC` and Razorpay `DeeplinkActivity` removed in release; checkout pinned to 1.6.41; Razorpay flags forced off in release; `main()` refuses non-https or local API hosts; native logs debug-only.
+  - Release script hardening (AAB plus APKs, obfuscation, 9-key `.env` allowlist).
+  - Report/Block on the call summary and call history details.
+- **Verification:** independent security, code and app reviews, then a final judge: **PASS**. Backend full 2929 tests (only the known AUD-023 failure); MySQL races 83/83; website 614/614; Flutter 2454/0 failed; release AAB/APK built with a throwaway key; 16 KB alignment 15/15.
+- **Decisions in this round:**
+  - SEC-M-03 fix reverted, kept as an accepted risk (the fix would drop call pushes);
+  - ENV-01: the synthetic financial DB was forward-migrated (only that DB; `luvzy_db` untouched);
+  - TEST-01: stale test expectation corrected.
+- **Owner next steps:**
+  1. Approve commit and push.
+  2. Run the production deploy steps: `migrate --force` (no new migration this round), `config:cache`, `queue:restart`, admin build.
+  3. Decide A1–A5 and the business-rule table in `owner-decisions.md`.
+  4. Give VPS access, Agora staging, release keystore and package ID, final legal text, and a device session (checklist in `deployment-checklist.md`, "Owner-blocked open items").
+- **Open low follow-ups:**
+  - F2: a plan change inside `UserProfileUpdateService` skips the step-up;
+  - SEC-A-03 admin CSP nonce;
+  - SEC-A-06 prune of unattached notification images;
+  - SEC-M-04 `actor_id`;
+  - WEB-04/05 deployment config;
+  - WEB-06;
+  - an auto-failed refund writes only a log warning, no admin audit row;
+  - call history is not refreshed after Block;
+  - one unidentified Flutter flake under load.
+
 # READ FIRST — Razorpay final hardening round, 2026-12-01 (docs only)
 
 ## 2026-12-01 current macOS state

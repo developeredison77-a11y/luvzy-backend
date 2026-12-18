@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Tests\Feature\Admin;
 
 use App\Models\CallSession;
+use App\Models\ChatConversation;
+use App\Models\ChatMessageAllowanceGrant;
 use App\Models\User;
 use App\Services\Admin\CoinRevenueSettingsService;
 use Database\Seeders\AdminAccessSeeder;
@@ -68,6 +70,27 @@ final class AdminDashboardEarningsTest extends TestCase
             ->where('metrics.finance.earnings.totalPaise', 600 + 500)
             ->where('metrics.finance.earnings.hostPaise', 330)
             ->where('metrics.finance.earnings.companyPaise', 1100 - 330));
+    }
+
+    public function test_chat_pack_gross_uses_the_coin_value_snapshotted_when_the_pack_opened(): void
+    {
+        [$boy, $host] = [$this->member('Boy', '+919800000001'), $this->member('Host', '+919800000002')];
+        $admin = $this->loginAs('super-admin');
+        // Pack opened at INR 0.20 per coin; the value changed to INR 0.50 before the pack was completed and debited.
+        $conversation = ChatConversation::query()->create(['boy_user_id' => $boy->id, 'girl_user_id' => $host->id]);
+        $grant = ChatMessageAllowanceGrant::query()->create([
+            'conversation_id' => $conversation->id, 'host_user_id' => $host->id, 'grant_type' => 'extension', 'plan_name_snapshot' => 'Pack',
+            'plan_snapshot' => ['coin_value_micro_inr' => 200000], 'messages_granted' => 10, 'coins_charged' => 10, 'price_coins' => 10,
+            'idempotency_key' => 'snapshot-pack', 'created_at' => now()->subDays(6),
+        ]);
+        app(CoinRevenueSettingsService::class)->record('coin.inr_per_coin', 'coin_economy', '0.500000', 'decimal', Carbon::now()->subDays(5), true, $admin->id, 'Test change');
+        $this->ledgerEntry($boy, 'coins', 'debit', 10, 'chat_message_allowance', (string) $grant->id, now()->subDay());
+        $this->ledgerEntry($host, 'earnings', 'credit', 60, 'chat_extension_earning', (string) $grant->id, now()->subDay());
+
+        $this->get('/admin/dashboard?from='.now()->subDays(20)->toDateString().'&to='.now()->toDateString())->assertInertia(fn (Assert $page) => $page
+            ->where('metrics.finance.earnings.totalPaise', 200)
+            ->where('metrics.finance.earnings.hostPaise', 60)
+            ->where('metrics.finance.earnings.companyPaise', 140));
     }
 
     public function test_earnings_follow_the_selected_date_range(): void

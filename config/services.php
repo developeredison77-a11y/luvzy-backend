@@ -74,6 +74,8 @@ return [
         'order_expiry_minutes' => (int) env('RAZORPAY_ORDER_EXPIRY_MINUTES', 1440),
         // The daily provider sweep (payments:sweep-razorpay-refunds-disputes) looks this many days back for Dashboard refunds and disputes.
         'refund_sweep_days' => (int) env('RAZORPAY_REFUND_SWEEP_DAYS', 180),
+        // A refund request stuck CREATING/UNKNOWN that Razorpay has no record of is failed (hold released) after this many hours.
+        'refund_unconfirmed_fail_hours' => (int) env('RAZORPAY_REFUND_UNCONFIRMED_FAIL_HOURS', 24),
         // Test keys are refused in production unless this is set (for a deliberate production smoke test only).
         'allow_test_in_production' => (bool) env('RAZORPAY_ALLOW_TEST_IN_PRODUCTION', false),
         // Debug/sideloaded app builds only: lets the app channel buy coins in Razorpay TEST mode without the Android/iOS

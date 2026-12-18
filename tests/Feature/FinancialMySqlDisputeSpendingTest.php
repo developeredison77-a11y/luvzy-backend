@@ -46,7 +46,7 @@ final class FinancialMySqlDisputeSpendingTest extends TestCase
     public static function spendingOperations(): array
     {
         $cases = [];
-        foreach (['chat-send' => 'validation:coins', 'chat-send-first' => 'ok', 'chat-buy' => 'validation:coins', 'spotlight-book' => 'validation:wallet'] as $operation => $expected) {
+        foreach (['chat-send' => 'validation:coins', 'chat-send-first' => 'validation:coins', 'chat-buy' => 'validation:coins', 'spotlight-book' => 'validation:wallet'] as $operation => $expected) {
             $cases[$operation] = [$operation, $expected, false];
             $cases[$operation.' with existing snapshot'] = [$operation, $expected, true];
         }
@@ -69,7 +69,7 @@ final class FinancialMySqlDisputeSpendingTest extends TestCase
             ->first(fn (string $candidate): bool => ! DB::table('spotlight_slots')->where('spotlight_date', $candidate)->where('gender_category', 'boy')->where('status', 'reserved')->exists());
         $this->assertNotNull($date, 'The never-reset synthetic MySQL database needs an available Spotlight date.');
         // Packs are paid by their completing message. 'chat-send' sends that message (one left in an open unpaid pack);
-        // 'chat-send-first' is a non-completing send, which needs no coins and so is allowed under a pause.
+        // 'chat-send-first' would open a new pack, which a paused member may not start (see ChatPayPerUseTest).
         $openPack = null;
         if ($operation === 'chat-send') {
             $openPack = ChatMessageAllowanceGrant::query()->create([
@@ -109,10 +109,9 @@ final class FinancialMySqlDisputeSpendingTest extends TestCase
         $this->assertNotNull($buyer->fresh()->coin_spending_paused_at);
         $this->assertSame(500, (int) WalletAccount::query()->where('user_id', $buyer->id)->where('asset_type', 'coins')->value('balance_units'));
         $this->assertSame(0, WalletLedgerEntry::query()->whereIn('wallet_account_id', WalletAccount::query()->where('user_id', $buyer->id)->select('id'))->where('direction', 'debit')->count());
-        $sentFirst = $operation === 'chat-send-first';
-        $this->assertSame($sentFirst ? 1 : 0, ChatMessage::query()->where('conversation_id', $conversation->id)->count());
-        // 'chat-send': only the pre-made open pack remains, still unpaid and one message short. 'chat-send-first': a new unpaid pack.
-        $this->assertSame($operation === 'chat-send' || $sentFirst ? 1 : 0, ChatMessageAllowanceGrant::query()->where('conversation_id', $conversation->id)->count());
+        $this->assertSame(0, ChatMessage::query()->where('conversation_id', $conversation->id)->count());
+        // 'chat-send': only the pre-made open pack remains, still unpaid and one message short. 'chat-send-first': no pack is opened.
+        $this->assertSame($operation === 'chat-send' ? 1 : 0, ChatMessageAllowanceGrant::query()->where('conversation_id', $conversation->id)->count());
         if ($openPack !== null) {
             $fresh = $openPack->fresh();
             $this->assertSame(1, (int) $fresh->messages_used);

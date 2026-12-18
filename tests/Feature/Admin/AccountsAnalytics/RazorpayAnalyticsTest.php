@@ -696,7 +696,10 @@ final class RazorpayAnalyticsTest extends RazorpayTestCase
             ['date' => '2026-12-16', 'apiCapturedPaise' => null, 'apiCapturedCount' => null, 'appPaidPaise' => 4000, 'appPaidCount' => 1, 'diffPaise' => null, 'diffCount' => null],
             ['date' => '2026-12-17', 'apiCapturedPaise' => 15000, 'apiCapturedCount' => 2, 'appPaidPaise' => 10000, 'appPaidCount' => 1, 'diffPaise' => 5000, 'diffCount' => 1],
         ], $tab['reconciliation']['rows']);
-        $this->assertSame(['apiCapturedPaise' => 15000, 'appPaidPaise' => 14000, 'diffPaise' => 5000], $tab['reconciliation']['totals']);
+        // The unsynced 16th (4000 paise) is in neither header total, so the totals subtract to diffPaise.
+        $this->assertSame(['apiCapturedPaise' => 15000, 'appPaidPaise' => 10000, 'diffPaise' => 5000], $tab['reconciliation']['totals']);
+        $totals = $tab['reconciliation']['totals'];
+        $this->assertSame($totals['diffPaise'], $totals['apiCapturedPaise'] - $totals['appPaidPaise']);
         $this->assertNotSame('', $tab['reconciliation']['note']);
 
         $volume = collect($tab['metrics'])->firstWhere('key', 'razorpay.volume');

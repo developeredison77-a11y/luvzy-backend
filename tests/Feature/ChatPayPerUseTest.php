@@ -304,6 +304,47 @@ final class ChatPayPerUseTest extends TestCase
         $this->assertSame(2, DB::table('wallet_ledger_entries')->where('reference_type', 'chat_message_allowance')->count());
     }
 
+    public function test_a_coin_value_change_between_pack_open_and_completion_keeps_the_host_share_at_the_open_time_value(): void
+    {
+        [$boy, $girl, $c] = $this->chat(100);
+        $this->plan->forceFill(['chat_message_limit' => 2])->save();
+        $this->send($boy, $c, 'coinvalue-00000001')->assertCreated();
+        $grant = DB::table('chat_message_allowance_grants')->first();
+        $this->assertSame(200000, json_decode((string) $grant->plan_snapshot, true)['coin_value_micro_inr']);
+
+        // The admin raises the coin value from INR 0.20 to 0.50 while the pack is open.
+        $this->setCoinValue('0.500000');
+        $this->send($boy, $c, 'coinvalue-00000002')->assertCreated();
+
+        // 10 coins x INR 0.20 x 30% = 60 paise (at 0.50 it would be 150).
+        $this->assertSame([90, 60], $this->balances($boy, $girl));
+    }
+
+    public function test_a_grant_without_a_coin_value_snapshot_uses_the_current_value(): void
+    {
+        [$boy, $girl, $c] = $this->chat(100);
+        $this->plan->forceFill(['chat_message_limit' => 2])->save();
+        $this->send($boy, $c, 'legacyvalue-0000001')->assertCreated();
+        $grant = DB::table('chat_message_allowance_grants')->first();
+        $snapshot = json_decode((string) $grant->plan_snapshot, true);
+        unset($snapshot['coin_value_micro_inr']);
+        DB::table('chat_message_allowance_grants')->where('id', $grant->id)->update(['plan_snapshot' => json_encode($snapshot)]);
+
+        $this->setCoinValue('0.500000');
+        $this->send($boy, $c, 'legacyvalue-0000002')->assertCreated();
+
+        // Older grants keep the previous behaviour: 10 coins x INR 0.50 x 30% = 150 paise.
+        $this->assertSame([90, 150], $this->balances($boy, $girl));
+    }
+
+    private function setCoinValue(string $inrPerCoin): void
+    {
+        DB::table('coin_revenue_setting_revisions')->insert([
+            'setting_key' => 'coin.inr_per_coin', 'category' => 'coin_economy', 'setting_value' => $inrPerCoin, 'data_type' => 'decimal',
+            'effective_from' => now()->subSecond(), 'is_active' => true, 'updated_by_admin_id' => null, 'change_reason' => 'Test coin value change.', 'created_at' => now(),
+        ]);
+    }
+
     public function test_a_chargeback_hold_covers_a_pack_opened_before_the_purchase_and_completed_after_it(): void
     {
         [$boy, $girl, $c] = $this->chat(100);

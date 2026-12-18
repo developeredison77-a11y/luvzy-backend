@@ -155,7 +155,7 @@ final class ChatMessagingService
                     throw ValidationException::withMessages(['host_call_plan' => __('errors.chat.no_active_plan')]);
                 }
 
-                // No free messages: a boy's messages are paid from his coins as he sends them (see send()).
+                // Pay on completion: messages 1..N-1 of a pack are free and never balance-blocked; the pack's price is debited when its last message is sent (see send()).
                 return ChatConversation::query()->create(['boy_user_id' => $lockedBoy->id, 'girl_user_id' => $lockedGirl->id]);
             }, 3);
         } catch (QueryException $exception) {
@@ -632,7 +632,9 @@ final class ChatMessagingService
         // Paid hosts earn their plan share (30%) of the pack's revenue; the rest stays with the company.
         $hostEarned = false;
         if ($girl->is_paid_host) {
-            $paise = $this->revenue->split($coins, $commission)->hostPaise;
+            // Coin value snapshotted when the pack opened; grants that predate the snapshot use the current value.
+            $snapshotValue = $grant->plan_snapshot['coin_value_micro_inr'] ?? null;
+            $paise = $this->revenue->split($coins, $commission, is_int($snapshotValue) && $snapshotValue > 0 ? $snapshotValue : null)->hostPaise;
             if ($paise > 0) {
                 $this->hostEarnings->credit(
                     $girl,
@@ -830,6 +832,7 @@ final class ChatMessagingService
                 'chat_message_limit' => (int) $plan->chat_message_limit,
                 'chat_coins_per_package' => (int) $plan->chat_coins_per_package,
                 'commission_percentage' => (string) $plan->commission_percentage,
+                'coin_value_micro_inr' => $this->revenue->coinValueMicroInr(),
             ],
             'messages_granted' => (int) $plan->chat_message_limit,
             'messages_used' => 0,

@@ -1,5 +1,118 @@
 # LUVZY production audit — 2026-11-28
 
+## 2026-12-17/18 production readiness, security and Google Play compliance round (READ FIRST)
+
+Final verdict: **NOT READY**. Google Play verdict: **NOT READY FOR SUBMISSION**. Google Play approval is never guaranteed, and the app has not been submitted.
+
+Baseline: backend `17c9502`, website `9ef51ac`, app `2f71d38`. All fixes in this round are **uncommitted** on `main` in the three repos. Nothing was pushed or deployed, and no production system was touched. Razorpay stayed in Test Mode. Details are in `issues.md` (issue register and remediation log), `google-play-compliance.md`, `API-security-matrix.md` (all 414 routes) and `owner-decisions.md`.
+
+### Executive summary
+
+- **What the audit covered:** all three repos, the local MySQL schema and the integration code.
+- **How:** independent agents for Flutter/Android, website and dependencies, financial integrity, admin panel, member API and Google Play policy research.
+- **Findings:** 0 critical, 3 high, 9 medium, 16 low, 4 info. All 3 high findings are fixed and verified:
+  - target API 36;
+  - unused Agora mediaProjection foreground service removed;
+  - 27 Composer advisories, 8 of them high, removed with patch/minor updates.
+- **Fixes:** every remaining code defect was fixed with tests, then went through independent security review, code review, app review and a final judge (**PASS**).
+- **Not fixed in code:** what is left needs the owner:
+  - business rules with abuse paths (FIN-01, SEC-M-01, SEC-M-06, MOB-07);
+  - Google Play business-model decisions (Play Billing, compensated-dating risk);
+  - web account deletion, legal text, Play Console declarations;
+  - release signing, the production VPS audit, Agora staging and physical devices.
+- **Why NOT READY:** these owner items, plus paid calling still gated off until Agora cut-off is verified.
+
+### Scores (lead assessment, initial → final)
+
+These scores rest on code review plus the automated evidence in this round. They do not replace device, load or production evidence. Each score is capped where that evidence is missing. **The ≥ 9.5 targets (≥ 9.0 for performance) are NOT MET for security and reliability.** The missing evidence is owner-blocked, and a higher number would invent it.
+
+| Repo | Code quality | Security | Reliability | Financial integrity | Architecture | Performance |
+|---|---|---|---|---|---|---|
+| Backend | 9.0 → 9.3 | 8.6 → 9.3 (cap: VPS, TLS, workers not audited; admin CSP nonce open) | 8.7 → 9.2 (cap: no production worker or load evidence) | 8.9 → 9.4 (internal ledger; 83/83 MySQL race tests; cap: FIN-01 owner rule, Agora paid cut-off unverified) | 9.2 → 9.3 | 8.8 → 9.0 (code level: chat gross moved to SQL; no load test) |
+| Website | 9.1 → 9.4 (lint 0 errors) | 9.0 → 9.4 (CSP and Permissions-Policy tightened) | 9.1 → 9.1 | n/a (display only; server is the source of truth) | 9.0 → 9.0 (`App.tsx` very large) | 9.0 → 9.0 (not measured this round) |
+| App | 9.0 → 9.3 | 8.6 → 9.4 (release hardening, Razorpay off in release) | 8.5 → 8.8 (cap: no device run this round) | n/a (no purchase path in release) | 9.2 → 9.2 | 9.0 → 9.0 (earlier device scroll profiling; not re-measured) |
+
+### Security finding counts (this round)
+
+| Severity | Found | Fixed and verified | Open |
+|---|---|---|---|
+| Critical | 0 | 0 | 0 |
+| High | 3 (MOB-01, MOB-02, WEB-01) | 3 | 0 |
+| Medium | 9 | 7 (MOB-03..06, WEB-02, FIN-02, SEC-A-01) | 2, owner decision (FIN-01, SEC-M-01) |
+| Low | 16 | 9 (MOB-08..10, WEB-03, FIN-03, FIN-04, SEC-A-02, SEC-A-04, SEC-A-05) | 7: MOB-07 and SEC-M-02 (owner); WEB-04/05 (deployment config); SEC-A-03, SEC-A-06; SEC-M-03 (accepted risk) |
+| Info | 4 | 0 | 4 (WEB-06, SEC-M-04..06) |
+
+Review rounds raised 2 more medium findings, both fixed:
+- chat gross valued at completion time (FIX-R1);
+- Report/Block left enabled while a call rating is being sent.
+
+Tooling and test-infrastructure items, all fixed or verified:
+- WEB-07 lint;
+- ENV-01: the synthetic MySQL DB was 36 migrations behind;
+- TEST-01: a stale MySQL test expectation.
+
+Carried from earlier rounds, still open: AUD-005 (Agora paid cut-off), AUD-009 (legal draft), AUD-010 (web deletion), AUD-014 (release signing), AUD-023 (Windows Defender test environment).
+
+### Functional coverage
+
+- Automated suites run in all three repos (results below).
+- The route matrix covers all 414 routes: 257 API, 154 admin, 3 other.
+- Every admin route except login and password reset requires admin auth, a current session and MFA. Finance and destructive writes require the 10-minute step-up.
+- No browser end-to-end pass, physical-device run or live Agora call was done in this round. Those statuses stay NOT TESTED.
+
+### Testing evidence (this session, real output seen)
+
+| Check | Result |
+|---|---|
+| Backend full phpunit (SQLite) | 2929 tests, 50616 assertions. 1 failure: the known AUD-023 Windows Defender quarantine. 84 skipped (MySQL). Baseline was 2891 tests. |
+| Backend MySQL race suite (synthetic DB) | 83 tests, 1751 assertions, 0 failures. The 19 new tests each passed 3 consecutive runs. |
+| `composer audit --locked` | No advisories (was 27, 8 high) |
+| Website Vitest | 614/614. `tsc` 0. ESLint 0 errors, 1 pre-existing warning. |
+| Flutter | `analyze` clean. Full test: 2454 passed, 18 skipped, 0 failed. One earlier run under parallel load had 1 unidentified failure that did not reproduce. |
+| Android release build (throwaway key) | AAB and split APKs built. Merged manifest checked: targetSdk 36, no mediaProjection, no `READ_PHONE_STATE`, no `NFC` or `DeeplinkActivity` in release, foreground-service types `microphone\|camera` only, not debuggable. |
+| 16 KB page size | All 15 arm64 `.so` files have PT_LOAD align ≥ 16384, read from the ELF headers |
+| Final judge | PASS on 8 acceptance criteria. Focused re-runs: backend 130 tests OK, website 9/9, Flutter 636 passed, pint clean. |
+
+### Google Play verdicts
+
+| Area | Verdict | Note |
+|---|---|---|
+| Target API level 36 | PASS | Build level; Android 16 behaviour NOT TESTED on device |
+| 16 KB page size | PASS | ELF headers |
+| App bundle (AAB) | PASS | `tool/build_android_release.sh` |
+| Foreground service types | PASS (code) / BLOCKED (Console declaration and demo video) | microphone and camera only |
+| Permissions minimal | PASS | Unused Agora and Razorpay permissions removed in release |
+| Debuggable, cleartext, logging | PASS | |
+| UGC report and block | PASS (code) / NOT TESTED (device) | Profile, chat, stories and now calls |
+| In-app account deletion | PASS | |
+| Web account deletion | FAIL | AUD-010; owner decision A3 |
+| Payments / Play Billing | BLOCKED | Owner decision A1. The release build has no purchase path. Coins bought on the website are spent in the app. |
+| Compensated-dating policy | BLOCKED | Potential violation; owner decision A2 |
+| Child Safety Standards | BLOCKED | Legal text draft (AUD-009), CSAE page, point of contact |
+| Minors / age gate | BLOCKED | Restrict Minor Access in Console; MOB-07 owner decision |
+| Privacy policy and legal | BLOCKED | Draft (AUD-009) |
+| Data safety, IARC rating, dating declaration | BLOCKED | Play Console access |
+| Release signing and final package ID | BLOCKED | AUD-014 |
+| Physical device testing | NOT TESTED | No device run in this round |
+| Closed testing (12 testers, 14 days) | NOT TESTED | Owner |
+| Website calling | NOT APPLICABLE (Play) | Still disabled on the website, as approved |
+
+### Final result
+
+| Question | Answer |
+|---|---|
+| Technically secure | Code level for the audited scope: yes, with 0 open critical or high findings. Infrastructure: NOT VERIFIED (no VPS access). |
+| Functionally verified | Automated suites: yes. Devices, live calls, browser end-to-end in this round: no. |
+| Financially verified | Internal ledger and Razorpay Test Mode: yes (83/83 MySQL races). Live payments: no. Agora paid cut-off: no (paid calls stay gated off). |
+| Production deployed | No. Nothing from this round is committed or pushed. |
+| Google Play policy compliant | No. Owner decisions A1–A5 are open. |
+| Ready for submission | No |
+| Approved by Google Play | No. Not submitted, and approval is never guaranteed. |
+
+**Final verdict: NOT READY. Play: NOT READY FOR SUBMISSION.** The owner action list is in `owner-decisions.md`, sections A–C.
+
+---
+
 **2026-12-01 macOS payment continuation:** The original audit below excluded payment providers. The separate Razorpay Test Mode audit now includes real provider-originated webhook evidence from the isolated Windows stack, plus macOS financial hardening CR-1–CR-5. After the owner-confirmed concurrent Claude API changes, the lead-run complete backend SQLite suite passed 1,532 tests/25,508 assertions and the synthetic MySQL financial suite passed 60 tests/1,336 assertions. The local independent tester passed focused SQLite 56/373 but could not access private synthetic MySQL credentials; a separate GitHub Actions [run 46713432085](https://github.com/developeredison77-a11y/luvzy-backend/actions/runs/46713432085) on committed code passed the independent isolated MySQL gate, 60 tests/1,336 assertions with zero skips/failures/errors. The fresh independent judge returned PASS for scoped Test Mode financial hardening after verifying the remote CI run and separate-process harness. Website wallet tests passed 22/22; after fixing test timing and an async route assertion, the complete default parallel suite passed 465/465. No live Razorpay activation or public deployment occurred. Admin MFA/payment review received scoped browser verification only; this does not change other page/control statuses in the inventory. Agora provider-side paid enforcement, Android device/signing, legal approval and production infrastructure remain release blockers. **Overall verdict remains NOT READY.** Current payment evidence is in `razorpay-security-audit.md`, `razorpay-security-issues.md` and `razorpay-verification-matrix.md`.
 
 **Verdict: NOT READY — CRITICAL BLOCKERS REMAIN.** Payment gateway and payout provider integrations were excluded. The internal wallet, call billing, chat entitlement and host earnings were included.

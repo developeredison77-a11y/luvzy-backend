@@ -583,8 +583,8 @@ final class RazorpayAnalyticsProvider implements AnalyticsProvider, ProvidesOver
                 'diffPaise' => $apiPaise === null ? null : $apiPaise - $appPaise,
                 'diffCount' => $apiCount === null ? null : $apiCount - $appCount,
             ];
-            $appTotal += $appPaise;
             if ($apiPaise !== null) {
+                $appTotal += $appPaise;
                 $apiTotal = ($apiTotal ?? 0) + $apiPaise;
                 $diffTotal = ($diffTotal ?? 0) + ($apiPaise - $appPaise);
             }
