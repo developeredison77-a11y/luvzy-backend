@@ -40,6 +40,18 @@ final class AutomaticNotificationKeys
         ];
     }
 
+    /**
+     * Essential types are operational alerts, not marketing: the policy always allows them and the admin cannot switch them.
+     *
+     * @return list<string>
+     */
+    public const ESSENTIAL = [self::INCOMING_CALL];
+
+    public static function isEssential(string $key): bool
+    {
+        return in_array($key, self::ESSENTIAL, true);
+    }
+
     public static function isAutomatic(string $key): bool
     {
         return in_array($key, self::all(), true);

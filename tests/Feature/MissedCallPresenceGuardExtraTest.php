@@ -69,6 +69,7 @@ final class MissedCallPresenceGuardExtraTest extends TestCase
         ]);
     }
 
+    /** Writes a legacy skipped row: before the incoming-call push became essential the policy could deny it. New calls never get one. */
     private function delivery(User $girl, CallSession $call, string $reason): void
     {
         NotificationDelivery::query()->create([
@@ -78,7 +79,7 @@ final class MissedCallPresenceGuardExtraTest extends TestCase
         ]);
     }
 
-    public function test_a_decline_followed_by_the_sweeper_on_the_same_call_counts_once(): void
+    public function test_a_decline_followed_by_the_sweeper_on_the_same_call_never_counts(): void
     {
         $boy = $this->boy(1000);
         $girl = $this->girl();
@@ -89,7 +90,7 @@ final class MissedCallPresenceGuardExtraTest extends TestCase
         $this->actingAs($boy)->getJson("/api/v1/calls/{$id}")->assertOk();
 
         $this->assertSame(CallSession::STATUS_REJECTED, CallSession::query()->findOrFail($id)->status);
-        $this->assertSame(1, $girl->fresh()->missed_call_streak);
+        $this->assertSame(0, $girl->fresh()->missed_call_streak);
     }
 
     public function test_an_expiry_followed_by_a_late_decline_counts_once(): void
@@ -106,7 +107,7 @@ final class MissedCallPresenceGuardExtraTest extends TestCase
         $this->assertSame(1, $girl->fresh()->missed_call_streak);
     }
 
-    public function test_a_decline_replay_counts_once(): void
+    public function test_a_decline_replay_is_neutral(): void
     {
         $boy = $this->boy(1000);
         $girl = $this->girl();
@@ -114,10 +115,10 @@ final class MissedCallPresenceGuardExtraTest extends TestCase
         $this->actingAs($girl)->postJson("/api/v1/calls/{$id}/reject")->assertOk();
         $this->actingAs($girl)->postJson("/api/v1/calls/{$id}/reject")->assertOk();
 
-        $this->assertSame(1, $girl->fresh()->missed_call_streak);
+        $this->assertSame(0, $girl->fresh()->missed_call_streak);
     }
 
-    public function test_threshold_one_switches_her_offline_on_the_first_decline_and_on_the_first_expiry(): void
+    public function test_threshold_one_ignores_a_decline_and_switches_her_offline_on_the_first_expiry(): void
     {
         config(['agora.host_auto_offline_after_missed' => 1]);
         $boy = $this->boy(1000);
@@ -125,24 +126,25 @@ final class MissedCallPresenceGuardExtraTest extends TestCase
         $id = $this->ring($boy, $girl);
         $this->actingAs($girl)->postJson("/api/v1/calls/{$id}/reject")->assertOk();
 
-        $this->assertSame('offline', $girl->fresh()->presence_status);
-        $this->assertSame(0, $girl->fresh()->missed_call_streak);
-        $this->assertSame(1, $this->notices($girl));
+        $this->assertSame('online', $girl->fresh()->presence_status);
+        $this->assertSame(0, $this->notices($girl));
 
         $other = $this->girl();
         $this->ring($boy, $other);
         $this->travel(46)->seconds();
         app(CallService::class)->sweep();
         $this->assertSame('offline', $other->fresh()->presence_status);
+        $this->assertSame(0, $other->fresh()->missed_call_streak);
         $this->assertSame(1, $this->notices($other));
     }
 
-    public function test_the_run_survives_across_different_callers_and_call_types_for_declines(): void
+    public function test_the_run_survives_across_different_callers_and_call_types_for_ring_outs(): void
     {
         $girl = $this->girl();
         foreach ([$this->boy(1000), $this->boy(1000), $this->boy(1000)] as $i => $boy) {
-            $id = (int) $this->startVideoCall($boy, $girl, $this->key(), $i === 1 ? 'audio' : 'video')['call']['id'];
-            $this->actingAs($girl)->postJson("/api/v1/calls/{$id}/reject")->assertOk();
+            $this->startVideoCall($boy, $girl, $this->key(), $i === 1 ? 'audio' : 'video');
+            $this->travel(46)->seconds();
+            app(CallService::class)->sweep();
             $this->assertSame($i < 2 ? 'online' : 'offline', $girl->fresh()->presence_status);
         }
         $this->assertSame(1, $this->notices($girl));
@@ -165,7 +167,7 @@ final class MissedCallPresenceGuardExtraTest extends TestCase
 
     public function test_an_already_offline_girl_is_neither_counted_nor_notified_when_the_third_call_expires(): void
     {
-        $girl = $this->girl(true, ['presence_status' => 'offline', 'missed_call_streak' => 2]);
+        $girl = $this->girl(true, ['presence_status' => 'offline', 'missed_call_streak' => 2, 'missed_call_streak_callers' => [901, 902]]);
         $boy = $this->boy(1000);
         $call = $this->expiredRing($boy, $girl);
         app(CallService::class)->sweep();
@@ -176,18 +178,18 @@ final class MissedCallPresenceGuardExtraTest extends TestCase
         $this->assertSame(0, $this->notices($girl));
     }
 
-    public function test_a_policy_denied_ring_out_counts_when_she_was_active_during_the_ring(): void
+    public function test_a_legacy_policy_denied_ring_out_counts_when_she_was_active_during_the_ring(): void
     {
         $boy = $this->boy(1000);
         $girl = $this->girl();
         $girl->forceFill(['last_seen_at' => now()])->save();
         $call = $this->missedRow($boy, $girl);
         $this->delivery($girl, $call, PolicyDecision::MASTER_OFF);
-        $this->assertFalse(DB::transaction(fn (): bool => app(MissedCallPresenceGuard::class)->recordMiss($call, true)));
+        $this->assertFalse(DB::transaction(fn (): bool => app(MissedCallPresenceGuard::class)->recordRingOut($call)));
         $this->assertSame(1, (int) $girl->fresh()->missed_call_streak, 'The ring still reached her open app.');
     }
 
-    public function test_a_miss_whose_incoming_push_was_policy_denied_and_with_no_activity_does_not_count_but_other_skips_do(): void
+    public function test_a_legacy_miss_whose_incoming_push_was_policy_denied_and_with_no_activity_does_not_count_but_other_skips_do(): void
     {
         $boy = $this->boy(1000);
         $girl = $this->girl();
@@ -195,32 +197,21 @@ final class MissedCallPresenceGuardExtraTest extends TestCase
         foreach ([PolicyDecision::MASTER_OFF, PolicyDecision::TYPE_OFF, PolicyDecision::AUDIENCE_OFF, PolicyDecision::USER_OVERRIDE] as $reason) {
             $call = $this->missedRow($boy, $girl);
             $this->delivery($girl, $call, $reason);
-            $this->assertFalse(DB::transaction(fn (): bool => app(MissedCallPresenceGuard::class)->recordMiss($call, true)), $reason);
+            $this->assertFalse(DB::transaction(fn (): bool => app(MissedCallPresenceGuard::class)->recordRingOut($call)), $reason);
             $this->assertSame(0, (int) $girl->fresh()->missed_call_streak, $reason);
         }
 
         $girl->forceFill(['last_seen_at' => now()])->save();
         $call = $this->missedRow($boy, $girl);
         $this->delivery($girl, $call, 'no_device');
-        DB::transaction(fn (): bool => app(MissedCallPresenceGuard::class)->recordMiss($call, true));
-        $this->assertSame(1, (int) $girl->fresh()->missed_call_streak);
-    }
-
-    public function test_a_policy_denied_decline_still_counts_because_she_saw_and_refused_the_ring(): void
-    {
-        // Documents the existing decision: only a ring-out ($ringedOut = true) is discounted by a policy-denied push.
-        $boy = $this->boy(1000);
-        $girl = $this->girl();
-        $call = $this->missedRow($boy, $girl);
-        $this->delivery($girl, $call, PolicyDecision::MASTER_OFF);
-        DB::transaction(fn (): bool => app(MissedCallPresenceGuard::class)->recordMiss($call, false));
+        DB::transaction(fn (): bool => app(MissedCallPresenceGuard::class)->recordRingOut($call));
         $this->assertSame(1, (int) $girl->fresh()->missed_call_streak);
     }
 
     public function test_a_failed_accept_for_lack_of_balance_does_not_reset_the_run_or_count(): void
     {
         $boy = $this->boy(1000);
-        $girl = $this->girl(true, ['missed_call_streak' => 2]);
+        $girl = $this->girl(true, ['missed_call_streak' => 2, 'missed_call_streak_callers' => [901, 902]]);
         $id = $this->ring($boy, $girl);
         $this->fund($boy, 0);
         $response = $this->actingAs($girl)->postJson("/api/v1/calls/{$id}/accept");
@@ -234,7 +225,7 @@ final class MissedCallPresenceGuardExtraTest extends TestCase
     public function test_a_call_failed_before_the_ring_ends_does_not_count_when_the_sweeper_runs(): void
     {
         $boy = $this->boy(1000);
-        $girl = $this->girl(true, ['missed_call_streak' => 2]);
+        $girl = $this->girl(true, ['missed_call_streak' => 2, 'missed_call_streak_callers' => [901, 902]]);
         $id = $this->ring($boy, $girl);
         CallSession::query()->whereKey($id)->update(['status' => CallSession::STATUS_FAILED, 'end_reason' => 'admin_ended']);
         $this->travel(46)->seconds();

@@ -45,13 +45,13 @@ final class MissedCallPresencePatchTest extends TestCase
         UserInteraction::query()->create(['user_id' => $blocker->id, 'target_user_id' => $girl->id, 'type' => 'block']);
         UserInteraction::query()->create(['user_id' => $girl->id, 'target_user_id' => $blockedByHer->id, 'type' => 'block']);
 
-        $girl->forceFill(['missed_call_streak' => 2])->save();
+        $girl->forceFill(['missed_call_streak' => 2, 'missed_call_streak_callers' => [$viewer->id, $blocker->id]])->save();
         $id = $this->startVideoCall($caller, $girl, 'presence-patch-0')['call']['id'];
         CallSession::query()->whereKey($id)->update(['status' => CallSession::STATUS_MISSED, 'end_reason' => 'timeout', 'ended_at' => now()]);
         Event::fake([MemberPageUpdated::class, MemberPresencePatched::class]);
 
         $call = CallSession::query()->findOrFail($id);
-        $this->assertTrue(DB::transaction(fn (): bool => app(MissedCallPresenceGuard::class)->recordMiss($call, true)));
+        $this->assertTrue(DB::transaction(fn (): bool => app(MissedCallPresenceGuard::class)->recordRingOut($call)));
         app(MissedCallPresenceGuard::class)->afterAutoOffline($call);
 
         $this->assertSame('offline', $girl->fresh()->presence_status);

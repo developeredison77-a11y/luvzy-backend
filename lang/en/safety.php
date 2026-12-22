@@ -41,6 +41,8 @@ return [
         'deleting' => 'Deleting…',
         'reason_hint' => 'Why are you leaving?',
         'title' => 'Delete your account?',
+        'website_already_closed' => 'This account is already closed.',
+        'website_code_sent' => 'If this number has an account, we sent a code.',
     ],
     'dialog' => [
         'close_aria' => 'Close blocked users',

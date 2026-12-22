@@ -14,6 +14,7 @@ use App\Models\User;
 use App\Services\Api\Website\Auth\WebsiteOtpAuthService;
 use App\Services\Auth\CustomerRegistrationService;
 use App\Services\Auth\MemberAccountLock;
+use App\Services\Auth\RegistrationContext;
 use App\Services\Auth\SmsOtpDeliveryFailed;
 use App\Services\Auth\SmsOtpNotConfigured;
 use App\Services\Legal\HostTermsService;
@@ -28,7 +29,7 @@ final class WebsiteOtpAuthController extends Controller
 
     public function register(RegisterCustomerRequest $request, CustomerRegistrationService $registration): JsonResponse
     {
-        $user = $registration->registerWithVerifiedPhone($request->validated(), 'website');
+        $user = $registration->registerWithVerifiedPhone($request->validated(), 'website', new RegistrationContext($request->ip(), (string) $request->validated('challenge_id')));
         Auth::guard('web')->login($user);
         $request->session()->regenerate();
         app(MemberAccountLock::class)->markSession($request, $user);

@@ -12,6 +12,7 @@ use App\Models\UserInteraction;
 use App\Services\Legal\HostTermsService;
 use App\Support\MemberPhoto;
 use Illuminate\Contracts\Pagination\CursorPaginator;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -26,7 +27,10 @@ final class StoryFeedService
     public function feed(User $viewer, string $filter, ?string $cursor = null): CursorPaginator
     {
         $this->access->assertMayDiscover($viewer);
-        abort_unless(StorySetting::current()->enabled, 404, __('errors.stories.unavailable'));
+        if (! StorySetting::current()->enabled) {
+            // The code lets clients tell "stories are turned off" from any other 404.
+            throw new HttpResponseException(response()->json(['message' => __('errors.stories.unavailable'), 'code' => 'stories_disabled'], 404));
+        }
 
         $query = Story::query()->select('stories.*')
             ->whereIn('status', ['approved', 'active'])

@@ -39,6 +39,8 @@ final class SmsSendLogRecorder
     {
         $digits = preg_replace('/\D+/', '', $phone) ?? '';
         $sent = $status === 'sent';
+        // A sent row without a request id can never match a delivery report, so it is not left pending forever.
+        $noRequestId = $sent && ($receipt->requestId === null || $receipt->requestId === '');
 
         SmsSendLog::query()->create([
             'provider' => mb_substr($receipt->provider, 0, 20),
@@ -52,7 +54,8 @@ final class SmsSendLogRecorder
             'provider_message' => $receipt->providerMessage === null ? null : mb_substr($receipt->providerMessage, 0, 200),
             'cost' => $sent ? $receipt->cost : null,
             'currency' => $sent && $receipt->cost !== null && $receipt->currency !== null ? strtoupper(substr($receipt->currency, 0, 3)) : null,
-            'delivery_status' => $sent ? 'pending' : null,
+            'delivery_status' => $sent ? ($noRequestId ? 'unknown' : 'pending') : null,
+            'delivery_failed_reason' => $noRequestId ? 'no_request_id' : null,
         ]);
     }
 }

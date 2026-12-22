@@ -38,6 +38,7 @@ final class AppCustomerRegistrationTest extends TestCase
             'city' => 'Mysuru',
             'account_type' => 'girl',
             'adult_consent' => true,
+            'date_of_birth' => '1995-01-01',
         ])->assertCreated()->assertJsonPath('user.city', 'Mysuru');
 
         $user = User::query()->where('phone_number', $phone)->firstOrFail();

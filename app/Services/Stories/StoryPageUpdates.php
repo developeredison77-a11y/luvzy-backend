@@ -35,14 +35,14 @@ final class StoryPageUpdates
     /** Story settings (enabled, comments, reactions, limits) changed: every member's story strip and viewer re-reads them. */
     public function settingsChanged(): void
     {
-        $this->send(0, 'boy');
-        $this->send(0, 'girl');
+        $this->send(0, 'boy', true);
+        $this->send(0, 'girl', true);
     }
 
-    private function send(int $userId, ?string $audience): void
+    private function send(int $userId, ?string $audience, bool $immediate = false): void
     {
         try {
-            event(new MemberPageUpdated($userId, self::RESOURCES, $audience));
+            event(new MemberPageUpdated($userId, self::RESOURCES, $audience, $immediate));
         } catch (Throwable $exception) {
             // A realtime transport failure must never undo or fail a committed moderation action.
             report($exception);

@@ -26,7 +26,7 @@ final class HostTermsExposureTest extends TestCase
     use CallFixtures;
     use RefreshDatabase;
 
-    private const VERSION = '2026-11-24';
+    private const VERSION = '2026-12-22';
 
     private const UNAVAILABLE = 'This member is not available for chat right now.';
 

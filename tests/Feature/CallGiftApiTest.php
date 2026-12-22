@@ -272,10 +272,9 @@ final class CallGiftApiTest extends TestCase
 
         $before = $this->show($boy, $call);
         $this->assertSame(
-            ['can_send' => true, 'max_sendable' => 300, 'reserve_coins' => 100, 'limit' => 'balance', 'daily_remaining' => 2000, 'pair_remaining' => 1000],
-            array_diff_key($before['gift_options'], ['resets_at' => 0]),
+            ['can_send' => true, 'max_sendable' => 300, 'reserve_coins' => 100, 'limit' => 'balance', 'call_gifts_remaining' => 50, 'call_gift_limit' => 50],
+            $before['gift_options'],
         );
-        $this->assertArrayHasKey('resets_at', $before['gift_options']);
         $this->assertSame(['coins_sent' => 0], $before['gifts']);
         $this->assertNull($before['gift_request']);
 
@@ -284,6 +283,38 @@ final class CallGiftApiTest extends TestCase
         $this->assertSame(200, $after['gift_options']['max_sendable']);
         $this->assertSame(300, $after['billing']['balance']);
         $this->assertLessThan($before['billing']['talk_seconds_remaining'], $after['billing']['talk_seconds_remaining']);
+    }
+
+    public function test_gifts_above_2000_coins_in_one_day_are_never_refused_for_a_daily_total(): void
+    {
+        [$boy, , $callA] = $this->ongoing(9000);
+        $this->send($boy, $callA, 1000)->assertOk();
+        $this->send($boy, $callA, 1000, self::KEY_2)->assertOk();
+        $this->send($boy, $callA, 1000, 'gift-key-0000003')->assertOk();
+        $this->actingAs($boy)->postJson("/api/v1/calls/{$callA->id}/end")->assertOk();
+
+        $callB = $this->answeredCall($boy, $this->girl(), 'video', 'call-key-000002');
+        $options = $this->show($boy, $callB)['gift_options'];
+        $this->assertSame(['can_send', 'max_sendable', 'reserve_coins', 'limit', 'call_gifts_remaining', 'call_gift_limit'], array_keys($options));
+        $this->send($boy, $callB, 1000, 'gift-key-0000004')->assertOk();
+        $this->send($boy, $callB, 1000, 'gift-key-0000005')->assertOk();
+
+        $this->assertSame(5000, (int) CallGift::query()->where('sender_user_id', $boy->id)->sum('coins'));
+    }
+
+    public function test_the_host_can_request_any_price_and_neither_payload_has_daily_fields(): void
+    {
+        [$boy, $girl, $call] = $this->ongoing(9000);
+        $this->send($boy, $call, 1000)->assertOk();
+
+        $created = $this->ask($girl, $call, 5000)->assertOk();
+        $this->assertSame(5000, $created->json('data.gift_request.coins'));
+        $view = $this->actingAs($girl)->getJson("/api/v1/calls/{$call->id}")->assertOk();
+        $this->assertSame(['can_request', 'cooldown_until', 'call_gifts_remaining', 'call_gift_limit'], array_keys($view->json('data.call.gift_options')));
+        foreach (['resets_at', 'max_sendable'] as $needle) {
+            $this->assertStringNotContainsString($needle, $view->getContent());
+            $this->assertStringNotContainsString($needle, $created->getContent());
+        }
     }
 
     public function test_a_paused_caller_has_no_sendable_amount_and_the_send_is_refused(): void
@@ -315,7 +346,7 @@ final class CallGiftApiTest extends TestCase
         $hostView = $response->json('data.call');
         $this->assertTrue($hostView['gift_request']['mine']);
         $this->assertNull($hostView['billing']);
-        $this->assertSame(['can_request', 'cooldown_until'], array_keys($hostView['gift_options']));
+        $this->assertSame(['can_request', 'cooldown_until', 'call_gifts_remaining', 'call_gift_limit'], array_keys($hostView['gift_options']));
         $this->assertSame(['coins_received', 'earnings'], array_keys($hostView['gifts']));
         $this->assertSame('Test gift 5000', $hostView['gift_request']['name']);
         $this->assertStringNotContainsString('balance', $response->getContent());

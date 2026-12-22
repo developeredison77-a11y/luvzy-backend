@@ -191,6 +191,18 @@ final class ApiTxtSmsOtpTest extends TestCase
         Log::shouldHaveReceived('warning')->withArgs(static fn (string $message, array $context = []): bool => $message === 'APITxT OTP delivery failed.' && $context === ['reason' => 'ConnectionException'])->once();
     }
 
+    public function test_connection_failure_log_adds_only_the_curl_error_number(): void
+    {
+        Log::spy();
+        Http::fake(static function (): never {
+            throw new ConnectionException('cURL error 28: Connection timed out after 10001 milliseconds for https://apitxt.com/?authkey='.self::AUTH_KEY);
+        });
+
+        $this->requestOtp('website', self::PHONE)->assertStatus(503);
+
+        Log::shouldHaveReceived('warning')->withArgs(static fn (string $message, array $context = []): bool => $message === 'APITxT OTP delivery failed.' && $context === ['reason' => 'ConnectionException', 'curl_error' => 28])->once();
+    }
+
     #[DataProvider('clients')]
     public function test_phone_link_request_keeps_the_neutral_answer_when_delivery_fails(string $client): void
     {

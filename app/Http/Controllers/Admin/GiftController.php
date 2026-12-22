@@ -7,13 +7,13 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\AdminGiftIndexRequest;
 use App\Http\Requests\Admin\ExportGiftsRequest;
-use App\Http\Requests\Admin\UpdateGiftCapSettingsRequest;
+use App\Http\Requests\Admin\UpdateGiftSettingsRequest;
 use App\Models\CallGift;
 use App\Models\CoinRevenueSettingRevision;
 use App\Services\Admin\AdminAuditService;
 use App\Services\Admin\CoinRevenueSettingsService;
 use App\Services\Admin\GiftReportService;
-use App\Services\Calls\GiftDailyCapService;
+use App\Services\Calls\GiftCallLimitService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
@@ -29,7 +29,7 @@ final class GiftController extends Controller
 
     private const HISTORY_LIMIT = 10;
 
-    public function index(AdminGiftIndexRequest $request, GiftReportService $report, GiftDailyCapService $caps): Response
+    public function index(AdminGiftIndexRequest $request, GiftReportService $report, GiftCallLimitService $caps): Response
     {
         $filters = $request->filters();
         $admin = $request->user('admin');
@@ -39,7 +39,6 @@ final class GiftController extends Controller
             ->paginate((int) ($filters['per_page'] ?? 10))->withQueryString()
             ->through(fn (CallGift $gift): array => $report->row($gift));
 
-        $current = $caps->caps();
         $last = $this->giftRevisions(1)->first();
 
         return Inertia::render('Admin/Gifts/Index', [
@@ -47,11 +46,9 @@ final class GiftController extends Controller
             'filters' => $filters,
             'summary' => $report->summary($filters),
             'caps' => [
-                'perSender' => $current['sender'],
-                'perPair' => $current['pair'],
+                'perCall' => $caps->perCallLimit(),
                 'defaults' => [
-                    'perSender' => (int) config('call_gifts.daily_cap_per_sender_coins'),
-                    'perPair' => (int) config('call_gifts.daily_cap_per_pair_coins'),
+                    'perCall' => (int) config('call_gifts.per_call_max_gifts'),
                 ],
                 'lastChange' => $last === null ? null : ['by' => $last['by'], 'at' => $last['at'], 'reason' => $last['reason']],
                 'history' => $this->giftRevisions(self::HISTORY_LIMIT)->all(),
@@ -102,19 +99,17 @@ final class GiftController extends Controller
         }, 'luvzy-gifts-'.now()->toDateString().'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
-    public function updateSettings(UpdateGiftCapSettingsRequest $request, CoinRevenueSettingsService $settings, GiftDailyCapService $caps, AdminAuditService $audit): RedirectResponse
+    public function updateSettings(UpdateGiftSettingsRequest $request, CoinRevenueSettingsService $settings, GiftCallLimitService $caps, AdminAuditService $audit): RedirectResponse
     {
         $data = $request->validated();
         $admin = $request->user('admin');
         $reason = trim((string) $data['reason']);
-        $perSender = (int) $data['per_sender_coins'];
-        $perPair = (int) $data['per_pair_coins'];
+        $perCall = (int) $data['per_call_gifts'];
 
-        DB::transaction(function () use ($settings, $caps, $audit, $request, $admin, $reason, $perSender, $perPair): void {
-            $before = $caps->caps();
+        DB::transaction(function () use ($settings, $caps, $audit, $request, $admin, $reason, $perCall): void {
+            $beforeCall = $caps->perCallLimit();
             $now = Carbon::now();
-            $senderRevision = $settings->record(GiftDailyCapService::KEY_SENDER, GiftDailyCapService::CATEGORY, $perSender, 'integer', $now, true, $admin->id, $reason);
-            $pairRevision = $settings->record(GiftDailyCapService::KEY_PAIR, GiftDailyCapService::CATEGORY, $perPair, 'integer', $now, true, $admin->id, $reason);
+            $revision = $settings->record(GiftCallLimitService::KEY_PER_CALL, GiftCallLimitService::CATEGORY, $perCall, 'integer', $now, true, $admin->id, $reason);
             $audit->record(
                 $request,
                 'gifts.caps_updated',
@@ -123,8 +118,8 @@ final class GiftController extends Controller
                 CoinRevenueSettingRevision::class,
                 null,
                 $reason,
-                ['per_sender_coins' => $before['sender'], 'per_pair_coins' => $before['pair']],
-                ['per_sender_coins' => $perSender, 'per_pair_coins' => $perPair, 'effective_from' => $now->toIso8601String(), 'sender_revision_id' => $senderRevision->id, 'pair_revision_id' => $pairRevision->id],
+                ['per_call_gifts' => $beforeCall],
+                ['per_call_gifts' => $perCall, 'effective_from' => $now->toIso8601String(), 'call_revision_id' => $revision->id],
             );
         });
 
@@ -132,7 +127,7 @@ final class GiftController extends Controller
     }
 
     /**
-     * Newest first revisions of the two cap keys.
+     * Newest first revisions of the per-call gift limit.
      *
      * @return Collection<int, array{id:int,key:string,value:int,by:?string,at:?string,reason:?string}>
      */
@@ -140,16 +135,13 @@ final class GiftController extends Controller
     {
         return CoinRevenueSettingRevision::query()
             ->with('updatedBy:id,name')
-            ->whereIn('setting_key', [GiftDailyCapService::KEY_SENDER, GiftDailyCapService::KEY_PAIR])
+            ->where('setting_key', GiftCallLimitService::KEY_PER_CALL)
             ->orderByDesc('id')
             ->limit($limit)
             ->get()
             ->map(static fn (CoinRevenueSettingRevision $revision): array => [
                 'id' => $revision->id,
-                'key' => match ($revision->setting_key) {
-                    GiftDailyCapService::KEY_SENDER => 'per_sender',
-                    default => 'per_pair',
-                },
+                'key' => 'per_call',
                 'value' => (int) $revision->setting_value,
                 'by' => $revision->updatedBy?->name,
                 'at' => $revision->created_at?->toISOString(),

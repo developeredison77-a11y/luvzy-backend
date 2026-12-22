@@ -34,9 +34,10 @@ final class StorySettingsController extends Controller
         DB::transaction(function () use ($request, $after, $before, $audit): void {
             StorySetting::query()->lockForUpdate()->firstOrFail()->fill($after)->save();
             $audit->record($request, 'stories.settings_updated', 'succeeded', $request->user('admin'), StorySetting::class, 1, 'Story moderation and upload settings updated.', $before, $after);
-            // Members' open pages show or hide story comments/reactions (and the strip itself) right away.
-            app(StoryPageUpdates::class)->settingsChanged();
         });
+        // After the commit, so a member's page re-reading settings sees the saved values (and nothing is sent for a rolled-back save).
+        // Members' open pages show or hide story comments/reactions (and the strip itself) right away.
+        app(StoryPageUpdates::class)->settingsChanged();
 
         return back()->with('success', 'Story settings saved. Existing published stories keep their expiration time.');
     }

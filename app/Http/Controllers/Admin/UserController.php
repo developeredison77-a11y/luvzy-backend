@@ -32,6 +32,7 @@ use App\Services\Admin\UserDisplayOrderService;
 use App\Services\Admin\UserPresenceService;
 use App\Services\Admin\UserProfileUpdateService;
 use App\Services\Admin\UserStatusService;
+use App\Services\Admin\WithdrawalRiskPresenter;
 use App\Services\Auth\MemberSessionTerminator;
 use App\Services\Calls\CallService;
 use App\Services\Legal\HostTermsService;
@@ -39,6 +40,7 @@ use App\Services\Notifications\AutomaticNotificationDispatcher;
 use App\Services\Notifications\AutomaticNotificationKeys;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -298,38 +300,94 @@ final class UserController extends Controller
     }
 
     /**
-     * Every star rating a host received (newest first, paginated with its own ratings_page / ratings_per_page so it
-     * never clashes with the list filters kept in the URL). Skipped prompts are not ratings and are left out. Ratings
-     * sit with the calls data, so they need calls.view, the same rule as the summary in the calls section.
+     * The first page (10) of the star ratings a host received, newest first; the page loads the rest with "Load more"
+     * through the listings endpoint. Skipped prompts are not ratings and are left out. Ratings sit with the calls
+     * data, so they need calls.view, the same rule as the summary in the calls section.
      */
-    private function hostRatingList(Request $request, User $user, ?AdminUser $admin): ?LengthAwarePaginator
+    private function hostRatingList(User $user, ?AdminUser $admin): ?LengthAwarePaginator
     {
         if ($user->profile?->account_type !== 'girl' || ! ($admin?->hasPermission('calls.view') ?? false)) {
             return null;
         }
-        $perPage = (int) $request->query('ratings_per_page', 10);
-        $perPage = in_array($perPage, [10, 25, 50, 100], true) ? $perPage : 10;
 
+        return $this->hostRatingQuery($user)
+            ->paginate(10, ['id', 'call_session_id', 'rater_user_id', 'stars', 'comment', 'created_at'], 'ratings_page', 1)
+            ->through(fn (CallRating $rating): array => $this->ratingItem($rating));
+    }
+
+    private function hostRatingQuery(User $user): Builder
+    {
         return CallRating::query()
             ->where('rated_user_id', $user->getKey())
             ->where('skipped', false)
             ->whereNotNull('stars')
             ->with(['rater:id,name', 'rater.profile:id,user_id,account_type'])
-            ->orderByDesc('id')
-            ->paginate($perPage, ['id', 'call_session_id', 'rater_user_id', 'stars', 'comment', 'created_at'], 'ratings_page')
-            ->withQueryString()
-            ->through(static fn (CallRating $rating): array => [
-                'id' => (int) $rating->id,
-                'callId' => (int) $rating->call_session_id,
-                'stars' => (int) $rating->stars,
-                'comment' => $rating->comment,
-                'rater' => $rating->rater === null ? null : [
-                    'id' => (int) $rating->rater->id,
-                    'name' => $rating->rater->name ?: 'Unnamed user',
-                    'accountType' => $rating->rater->profile?->account_type,
-                ],
-                'createdAt' => $rating->created_at?->toISOString(),
+            ->orderByDesc('id');
+    }
+
+    /** @return array<string, mixed> */
+    private function ratingItem(CallRating $rating): array
+    {
+        return [
+            'id' => (int) $rating->id,
+            'callId' => (int) $rating->call_session_id,
+            'stars' => (int) $rating->stars,
+            'comment' => $rating->comment,
+            'rater' => $rating->rater === null ? null : [
+                'id' => (int) $rating->rater->id,
+                'name' => $rating->rater->name ?: 'Unnamed user',
+                'accountType' => $rating->rater->profile?->account_type,
+            ],
+            'createdAt' => $rating->created_at?->toISOString(),
+        ];
+    }
+
+    /**
+     * "Load more" for the member page: the next rows of one listing after `offset`, in the shape of the initial
+     * props. Each list needs the permission of its section (and the member's gender where the data is gender-only);
+     * a list that does not exist for this member is a 404.
+     */
+    public function listing(Request $request, User $user, string $list, AdminUserDetailsService $details): JsonResponse
+    {
+        $admin = Auth::guard('admin')->user();
+        $rules = [
+            'status-history' => [null, null],
+            'presence-history' => [null, null],
+            'plan-history' => [null, 'girl'],
+            'wallet' => ['wallets.view', null],
+            'payments' => ['payments.view', 'boy'],
+            'withdrawals' => ['withdrawals.review', 'girl'],
+            'calls' => ['calls.view', null],
+            'ratings' => ['calls.view', 'girl'],
+            'stories' => ['stories.view', null],
+            'reports' => ['reports.review', null],
+            'spotlight' => ['spotlight.view', 'boy'],
+        ];
+        abort_unless(isset($rules[$list]), 404);
+        [$permission, $gender] = $rules[$list];
+        abort_if($permission !== null && ! ($admin?->hasPermission($permission) ?? false), 403);
+        $user->loadMissing('profile:id,user_id,account_type');
+        abort_if($gender !== null && $user->profile?->account_type !== $gender, 404);
+
+        $validator = validator($request->query(), ['offset' => ['nullable', 'integer', 'min:0', 'max:100000']]);
+        if ($validator->fails()) {
+            return response()->json(['message' => 'Invalid offset.', 'errors' => $validator->errors()], 422);
+        }
+        $offset = (int) ($validator->validated()['offset'] ?? 0);
+        $limit = AdminUserDetailsService::LOAD_MORE;
+
+        if ($list === 'ratings') {
+            $rows = $this->hostRatingQuery($user)
+                ->offset($offset)->limit($limit + 1)
+                ->get(['id', 'call_session_id', 'rater_user_id', 'stars', 'comment', 'created_at']);
+
+            return response()->json([
+                'data' => $rows->take($limit)->map(fn (CallRating $rating): array => $this->ratingItem($rating))->values()->all(),
+                'hasMore' => $rows->count() > $limit,
             ]);
+        }
+
+        return response()->json($details->page((int) $user->getKey(), $list, $offset, $limit));
     }
 
     private static function csvSafeText(string $value): string
@@ -341,7 +399,7 @@ final class UserController extends Controller
     {
         $admin = Auth::guard('admin')->user();
         $user->load(['profile:id,user_id,account_type,date_of_birth,city,occupation,bio,interests,notifications_enabled', 'hostCallPlan']);
-        $user->load(['statusHistories' => fn ($query) => $query->with('actor:id,name')->limit(10)]);
+        $statusHistory = $details->statusHistory((int) $user->getKey());
 
         return Inertia::render('Admin/Users/Show', [
             'user' => [
@@ -358,17 +416,12 @@ final class UserController extends Controller
                     'city' => $user->profile->city,
                     'occupation' => $user->profile->occupation,
                 ] : null,
-                'statusHistory' => $user->statusHistories->map(static fn ($history): array => [
-                    'from' => $history->from_status,
-                    'to' => $history->to_status,
-                    'reason' => $history->reason,
-                    'actor' => $history->actor?->name ?? 'Administrator removed',
-                    'createdAt' => $history->created_at?->toISOString(),
-                ])->values(),
+                'statusHistory' => $statusHistory['data'],
+                'statusHistoryHasMore' => $statusHistory['hasMore'],
             ],
             // Closures: Inertia partial reloads (`only`) skip these heavy props.
             'details' => fn () => $details->details($user, $admin),
-            'ratingList' => fn () => $this->hostRatingList($request, $user, $admin),
+            'ratingList' => fn () => $this->hostRatingList($user, $admin),
             'filters' => $request->filters(),
             'can' => [
                 'suspend' => $admin?->hasPermission('users.suspend') ?? false,
@@ -746,10 +799,12 @@ final class UserController extends Controller
             if (($locked->earnings_held_at !== null) === $hold) {
                 return;
             }
+            // A release is recorded with the chargebacks still open on the people who paid this host (what the administrator saw).
+            $openDisputes = $hold ? [] : app(WithdrawalRiskPresenter::class)->openPayerDisputes((int) $locked->getKey());
             $locked->forceFill($hold
                 ? ['earnings_held_at' => now(), 'earnings_hold_reason' => mb_substr((string) $validated['reason'], 0, 255)]
                 : ['earnings_held_at' => null, 'earnings_hold_reason' => null])->save();
-            $audit->record($request, $hold ? 'users.earnings_held' : 'users.earnings_hold_released', 'succeeded', $request->user('admin'), User::class, $locked->getKey(), $validated['reason'], $before, ['earnings_held_at' => $locked->earnings_held_at?->toISOString(), 'earnings_hold_reason' => $locked->earnings_hold_reason]);
+            $audit->record($request, $hold ? 'users.earnings_held' : 'users.earnings_hold_released', 'succeeded', $request->user('admin'), User::class, $locked->getKey(), $validated['reason'], $before, ['earnings_held_at' => $locked->earnings_held_at?->toISOString(), 'earnings_hold_reason' => $locked->earnings_hold_reason] + ($hold ? [] : ['open_payer_disputes' => $openDisputes]));
             event(new MemberPageUpdated((int) $locked->getKey(), ['earnings']));
         });
 

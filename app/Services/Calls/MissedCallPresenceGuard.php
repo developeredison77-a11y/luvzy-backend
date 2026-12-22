@@ -23,15 +23,16 @@ use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
- * Sets a girl offline when she declines or leaves incoming calls unanswered several times in a row (config
+ * Sets a girl offline when incoming calls ring out unanswered from several different members in a row (config
  * `agora.host_auto_offline_after_missed`, default 3, 0 = off), so boys stop calling someone who is not there.
  *
- * `users.missed_call_streak` counts her run. It is bumped by {@see self::recordMiss()} inside the very transaction that
- * moves the call to missed or rejected (participants and call already locked, and a call leaves "ringing" only once, so
- * concurrent expiries cannot double-count or skip). It is reset when she answers a call and when she goes online
- * herself. A call the caller cancelled, or one that failed for a technical reason, never reaches this class.
- * Reaching the threshold flips her presence to offline in that same transaction and zeroes the run; the side effects
- * (end other rings, inbox notice, realtime) follow after commit in {@see self::afterAutoOffline()}.
+ * Only ring-outs count, and each caller counts at most once per streak: `users.missed_call_streak_callers` holds the caller
+ * ids of the run and `users.missed_call_streak` is their count. A decline or a caller's cancel is neutral (neither counts
+ * nor resets). The run is bumped by {@see self::recordRingOut()} inside the very transaction that moves the call to missed
+ * (participants and call already locked, and a call leaves "ringing" only once, so a double expiry cannot double-count).
+ * It is reset when she answers a call and when she goes online (herself or by an admin). A technical failure never reaches
+ * this class. Reaching the threshold flips her presence to offline in that same transaction and clears the run; the side
+ * effects (end other rings, inbox notice, realtime) follow after commit in {@see self::afterAutoOffline()}.
  * Presence stays a manual setting: she switches back online herself.
  */
 final class MissedCallPresenceGuard
@@ -47,14 +48,14 @@ final class MissedCallPresenceGuard
     }
 
     /**
-     * Count one declined (`$ringedOut` false) or rung-out (`$ringedOut` true) call for its callee. Call inside the
-     * transaction of the call's terminal transition. Returns true when she was just set offline (run on after commit).
+     * Count one rung-out call for its callee, once per caller per streak. Call inside the transaction of the call's terminal
+     * transition. Returns true when she was just set offline (run on after commit).
      */
-    public function recordMiss(CallSession $call, bool $ringedOut): bool
+    public function recordRingOut(CallSession $call): bool
     {
         // The streak is a side rule: a problem here must never undo the call's own transition.
         try {
-            return $this->count($call, $ringedOut);
+            return $this->count($call);
         } catch (Throwable $exception) {
             report($exception);
 
@@ -62,35 +63,48 @@ final class MissedCallPresenceGuard
         }
     }
 
-    private function count(CallSession $call, bool $ringedOut): bool
+    private function count(CallSession $call): bool
     {
         $threshold = self::threshold();
         $girlId = (int) $call->callee_id;
-        if ($threshold < 1 || $girlId < 1) {
+        $callerId = (int) $call->caller_id;
+        if ($threshold < 1 || $girlId < 1 || $callerId < 1) {
             return false;
         }
         $girl = User::query()->with('profile')->lockForUpdate()->find($girlId);
         if ($girl === null || $girl->presence_status !== 'online' || $girl->profile?->account_type !== 'girl') {
             return false;
         }
-        // The admin's policy only gates the push. A ring-out with a denied push still rang in her open app, so it counts when
-        // she was active around the ring (member activity is recorded at most once a minute); with no such sign she was
-        // never offered it and it says nothing about her presence.
-        if ($ringedOut && $this->policyDenied($call->getKey()) !== [] && ! $this->wasActiveDuringRing($girl, $call)) {
+        // Only rows written before the incoming-call push became essential can carry a policy denial (it is never denied now).
+        // Such a ring-out still rang in her open app, so it counts when she was active around the ring (member activity is
+        // recorded at most once a minute); with no such sign she was never offered it and it says nothing about her presence.
+        if ($this->policyDenied($call->getKey()) !== [] && ! $this->wasActiveDuringRing($girl, $call)) {
             return false;
         }
 
-        $streak = (int) $girl->missed_call_streak + 1;
-        if ($streak < $threshold) {
-            $girl->forceFill(['missed_call_streak' => $streak])->save();
+        $callers = array_values(array_unique(array_map('intval', (array) ($girl->missed_call_streak_callers ?? []))));
+        if (in_array($callerId, $callers, true)) {
+            return false; // This caller already counted in her current streak.
+        }
+        $callers[] = $callerId;
+        if (count($callers) < $threshold) {
+            $girl->forceFill(['missed_call_streak' => count($callers), 'missed_call_streak_callers' => $callers])->save();
 
             return false;
         }
 
-        $girl->forceFill(['missed_call_streak' => 0])->save();
+        $girl->forceFill(['missed_call_streak' => 0, 'missed_call_streak_callers' => null])->save();
         app(PresenceRecorder::class)->change($girl, 'offline', MemberPresenceChanged::SOURCE_MISSED_CALLS);
 
         return true;
+    }
+
+    /** Start her run over (she answered or went online). Clears the count and the caller list together. */
+    public static function resetStreak(int $userId): void
+    {
+        User::query()->whereKey($userId)
+            ->where(fn ($query) => $query->where('missed_call_streak', '>', 0)->orWhereNotNull('missed_call_streak_callers'))
+            ->update(['missed_call_streak' => 0, 'missed_call_streak_callers' => null]);
     }
 
     private function wasActiveDuringRing(User $girl, CallSession $call): bool
@@ -100,7 +114,7 @@ final class MissedCallPresenceGuard
         return $girl->last_seen_at !== null && $girl->last_seen_at->gte($from);
     }
 
-    /** After commit of the transaction in which recordMiss() returned true. Failures never undo the change. */
+    /** After commit of the transaction in which recordRingOut() returned true. Failures never undo the change. */
     public function afterAutoOffline(CallSession $call): void
     {
         try {

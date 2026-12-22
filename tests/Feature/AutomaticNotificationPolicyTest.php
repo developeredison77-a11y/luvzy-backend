@@ -48,6 +48,11 @@ final class AutomaticNotificationPolicyTest extends TestCase
         NotificationAutomaticSetting::current()->forceFill(['master_enabled' => false])->save();
         foreach (AutomaticNotificationKeys::all() as $key) {
             $decision = $this->policy->decide($girl, $key);
+            if (AutomaticNotificationKeys::isEssential($key)) {
+                $this->assertTrue($decision->allowed, $key.' is essential and ignores the master switch');
+
+                continue;
+            }
             $this->assertFalse($decision->allowed, $key);
             $this->assertSame(PolicyDecision::MASTER_OFF, $decision->reason, $key);
         }
@@ -106,6 +111,11 @@ final class AutomaticNotificationPolicyTest extends TestCase
         NotificationAutomaticSetting::current()->forceFill(['girls_enabled' => false])->save();
         $this->assertTrue($this->policy->decide($boy, 'new_message')->allowed);
         foreach (AutomaticNotificationKeys::all() as $key) {
+            if (AutomaticNotificationKeys::isEssential($key)) {
+                $this->assertTrue($this->policy->decide($girl, $key)->allowed, $key);
+
+                continue;
+            }
             $this->assertSame(PolicyDecision::AUDIENCE_OFF, $this->policy->decide($girl, $key)->reason, $key);
         }
 
@@ -178,5 +188,26 @@ final class AutomaticNotificationPolicyTest extends TestCase
         $user->profile()->create(['account_type' => $type, 'date_of_birth' => now()->subYears(25)->toDateString(), 'city' => 'Test City']);
 
         return $user->fresh(['profile']);
+    }
+
+    public function test_the_incoming_call_alert_is_essential_and_always_allowed_while_other_types_are_not(): void
+    {
+        $girl = $this->member('girl');
+        $this->assertSame(['incoming_call'], AutomaticNotificationKeys::ESSENTIAL);
+        $this->assertTrue(AutomaticNotificationKeys::isEssential('incoming_call'));
+        $this->assertFalse(AutomaticNotificationKeys::isEssential('missed_call'));
+
+        NotificationAutomaticSetting::current()->forceFill(['master_enabled' => false, 'girls_enabled' => false])->save();
+        $this->template('incoming_call')->forceFill(['enabled' => false, 'girls_enabled' => false])->save();
+        UserNotificationOverride::query()->create(['user_id' => $girl->id, 'template_key' => 'incoming_call', 'enabled' => false]);
+        $girl->profile()->update(['notifications_enabled' => false]);
+
+        $this->assertTrue($this->policy->decide($girl->fresh(), 'incoming_call')->allowed);
+        $this->assertTrue($this->policy->decideBulk('incoming_call', 'girl')->allowed);
+        $state = $this->policy->effectiveFor($girl->fresh())['incoming_call'];
+        $this->assertTrue($state['allowed']);
+        $this->assertNull($state['reason']);
+        $this->assertFalse($this->policy->decide($girl->fresh(), 'missed_call')->allowed);
+        $this->assertFalse($this->policy->decideBulk('missed_call', 'girl')->allowed);
     }
 }

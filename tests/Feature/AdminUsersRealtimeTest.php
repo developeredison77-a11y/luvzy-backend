@@ -44,7 +44,7 @@ final class AdminUsersRealtimeTest extends TestCase
 
     private const ADMIN_PASSWORD = 'correct-horse-battery-staple';
 
-    private const HOST_TERMS_VERSION = '2026-11-24';
+    private const HOST_TERMS_VERSION = '2026-12-22';
 
     private int $keys = 0;
 
@@ -436,11 +436,12 @@ final class AdminUsersRealtimeTest extends TestCase
     {
         $boy = $this->boy(1000);
         $girl = $this->girl();
+        // Each caller counts once per streak, so the three ring-outs come from three different members.
         $this->missed($boy, $girl);
-        $this->missed($boy, $girl);
+        $this->missed($this->boy(1000), $girl);
         Event::fake([AdminUsersUpdated::class]);
 
-        $this->missed($boy, $girl);
+        $this->missed($this->boy(1000), $girl);
 
         $this->assertSame('offline', $girl->fresh()->presence_status);
         $this->assertUsersEvent($girl->id, 'presence_status');

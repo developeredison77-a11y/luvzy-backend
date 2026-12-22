@@ -168,13 +168,13 @@
       "id": "faq-19",
       "category": "video",
       "question": "Will I be charged Coins for a video call?",
-      "answer": "Some video-call features may use Coins. Before starting a paid call, the app should show the applicable per-minute or other rate and any balance requirements. Check the call screen for the current price."
+      "answer": "Audio and video calls with hosts use Coins, charged per started minute. The host's per-minute rate is shown before the call starts. The first minute is charged when the call is answered."
     },
     {
       "id": "faq-20",
       "category": "video",
       "question": "What happens if I run out of Coins during a call?",
-      "answer": "When Coin-based calling is enabled, low-balance notices and automatic call ending may apply. Your actual balance and usage rules should be displayed during the call; contact support if the ledger appears incorrect."
+      "answer": "The call screen shows your balance and warns you when it is low. The call ends automatically when your Coins run out. Contact support if the ledger appears incorrect."
     },
     {
       "id": "faq-21",
@@ -186,7 +186,7 @@
       "id": "faq-22",
       "category": "video",
       "question": "Are video calls recorded?",
-      "answer": "Review the Privacy Policy and any notice shown on the call screen for LUVZY’s current media-handling practices. Other participants may still capture what appears on their screens, so avoid sharing sensitive information.",
+      "answer": "No. LUVZY does not record calls. Live audio and video are carried by a third-party video service. Other participants may still capture what appears on their own screens, so avoid sharing sensitive information.",
       "links": [
         "privacy-policy"
       ]
@@ -218,8 +218,8 @@
     {
       "id": "faq-27",
       "category": "coins",
-      "question": "Can I request a refund for a Coin purchase?",
-      "answer": "Refund eligibility depends on the payment method, app-store rules, the disclosed purchase terms and applicable law. Contact support with the order reference or use the purchase platform’s refund process."
+      "question": "Can I get a refund for coins?",
+      "answer": "No. Coin purchases by members are final and non-refundable, except where a refund is required by applicable law or the rules of the payment network or app store. If you see a failed credit, a duplicate charge or an unrecognised charge, contact support with the order reference. Refunds and bank or card disputes (chargebacks) reverse the Coins bought with that payment, and may hold related host earnings for review."
     },
     {
       "id": "faq-28",
@@ -255,7 +255,7 @@
       "id": "faq-33",
       "category": "earnings",
       "question": "How long does a withdrawal take?",
-      "answer": "Processing time depends on the actual payment programme and provider, and must be published before withdrawals are enabled. Do not rely on an estimated payout time unless it is displayed in your account or official programme terms."
+      "answer": "You can request a withdrawal as soon as your eligible earnings reach the minimum withdrawal shown on your Earnings page (currently ₹500). Our team then verifies the request and pays approved amounts by bank transfer to your registered bank account. Each request shows a suggested payout date (currently 7 days after the request). That date is an estimate for your information only, not a guaranteed or mandatory deadline: a request may be paid before or after it, and requests do not expire. Only eligible earnings can be withdrawn: held, disputed or under-review amounts are not withdrawable."
     },
     {
       "id": "faq-34",

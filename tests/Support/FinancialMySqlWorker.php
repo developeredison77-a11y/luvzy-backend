@@ -13,20 +13,22 @@ declare(strict_types=1);
  */
 
 use App\Models\AdminUser;
+use App\Models\CallGiftRequest;
 use App\Models\CallSession;
 use App\Models\ChatConversation;
-use App\Models\CallGiftRequest;
 use App\Models\CoinPurchase;
 use App\Models\CoinPurchaseRefund;
+use App\Models\ReferralReward;
 use App\Models\SpotlightBooking;
 use App\Models\User;
 use App\Models\WalletAccount;
 use App\Models\WithdrawalRequest;
 use App\Services\Admin\WalletLedgerService;
 use App\Services\Admin\WithdrawalReviewService;
+use App\Services\Admin\WithdrawalRiskPresenter;
+use App\Services\Calls\CallBillingService;
 use App\Services\Calls\CallException;
 use App\Services\Calls\CallGiftService;
-use App\Services\Calls\CallBillingService;
 use App\Services\Calls\CallService;
 use App\Services\ChatMessagingService;
 use App\Services\HostWithdrawalService;
@@ -37,6 +39,8 @@ use App\Services\Payments\PaymentRepairService;
 use App\Services\Payments\RazorpayReconciliationService;
 use App\Services\Payments\RazorpayWebhookProcessor;
 use App\Services\Payments\RefundSettlementService;
+use App\Services\Referrals\ReferralActionRejected;
+use App\Services\Referrals\ReferralRewardService;
 use App\Services\Spotlight\SpotlightBookingService;
 use App\Services\Wallet\HostEarningsCreditService;
 use App\Services\Wallet\InsufficientWalletBalance;
@@ -168,6 +172,12 @@ $rzpPayment = static fn (array $payload): array => [
     'currency' => 'INR', 'status' => (string) ($payload['payment_status'] ?? 'captured'),
 ];
 
+// Optional payload key sync_queue: run queued work (the referral evaluation hooks) in this process right after the
+// operation's commit, instead of dropping it on the null queue. Absent for every older test.
+if (($payload['sync_queue'] ?? false) === true) {
+    config(['queue.default' => 'sync']);
+}
+
 try {
     switch ($operation) {
         case 'debit':
@@ -233,7 +243,7 @@ try {
             $withdrawal = WithdrawalRequest::query()->findOrFail((int) $payload['withdrawal_id']);
             $admin = AdminUser::query()->findOrFail((int) $payload['admin_id']);
             $attempt();
-            app(WithdrawalReviewService::class)->transition(Request::create('/admin/withdrawals/x', 'PATCH'), $admin, $withdrawal, (string) $payload['to'], (string) $payload['reason']);
+            app(WithdrawalReviewService::class)->transition(Request::create('/admin/withdrawals/x', 'PATCH'), $admin, $withdrawal, (string) $payload['to'], (string) $payload['reason'], null, (bool) ($payload['acknowledge_funding_risk'] ?? false), false, $payload['seen_funding_flags'] ?? (! empty($payload['acknowledge_funding_risk']) ? app(WithdrawalRiskPresenter::class)->panel((int) $withdrawal->user_id)['flagsHash'] : null));
             echo 'ok';
             break;
         case 'rzp-create-order':
@@ -346,6 +356,25 @@ try {
                 echo 'ok:'.$closed->status;
             }
             break;
+        case 'referral-evaluate':
+            // The referral reward engine (the same call EvaluateReferral and the nightly sweep make); the gateway answers from Http::fake.
+            $rzpConfigure();
+            Http::fake(['api.razorpay.com/*' => Http::response(['status' => 'captured'])]);
+            $attempt();
+            echo 'ok:'.app(ReferralRewardService::class)->evaluate((int) $payload['referral_id'], 'race');
+            break;
+        case 'referral-resolve':
+            // Admin resolve of a referral case (releases its host earnings holds), the same service call the controller makes.
+            $reward = ReferralReward::query()->findOrFail((int) $payload['reward_id']);
+            $admin = AdminUser::query()->findOrFail((int) $payload['admin_id']);
+            $attempt();
+            try {
+                app(ReferralRewardService::class)->resolveCase($reward, $admin, (string) ($payload['note'] ?? 'Race resolve'));
+                echo 'ok';
+            } catch (ReferralActionRejected $rejected) {
+                echo 'rejected:'.$rejected->reason;
+            }
+            break;
         case 'rzp-refund-request':
             // The admin refund request (coin hold) through the real service; the gateway answers from Http::fake.
             $rzpConfigure();
@@ -372,6 +401,12 @@ try {
             app(SpotlightBookingService::class)->cancel($booking, $admin, (string) $payload['reason']);
             echo 'ok';
             break;
+        case 'withdraw-cancel':
+            $host = User::query()->findOrFail((int) $payload['host_id']);
+            $attempt();
+            app(HostWithdrawalService::class)->cancel($host, (int) $payload['withdrawal_id']);
+            echo 'ok';
+            break;
         case 'withdraw-settle':
             $withdrawal = WithdrawalRequest::query()->findOrFail((int) $payload['withdrawal_id']);
             $admin = AdminUser::query()->findOrFail((int) $payload['admin_id']);
@@ -385,6 +420,11 @@ try {
             $attempt();
             $entry = app(WalletLedgerService::class)->adjust(Request::create('/admin/wallets/x', 'POST'), $admin, $account, (string) $payload['direction'], (int) $payload['units'], (string) $payload['key'], (string) $payload['reason']);
             echo 'ok:'.$entry->getKey();
+            break;
+        case 'call-history-clear':
+            $member = User::query()->findOrFail((int) $payload['user_id']);
+            $attempt();
+            echo 'ok:'.app(CallService::class)->clearHistory($member, (int) $payload['up_to_id']);
             break;
         default:
             fwrite(STDERR, 'Unknown operation: '.$operation);

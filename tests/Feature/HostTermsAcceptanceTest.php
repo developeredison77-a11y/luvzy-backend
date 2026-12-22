@@ -30,7 +30,7 @@ final class HostTermsAcceptanceTest extends TestCase
     use CallFixtures;
     use RefreshDatabase;
 
-    private const VERSION = '2026-11-24';
+    private const VERSION = '2026-12-22';
 
     private const LOCKED_MESSAGE = 'Please accept the current Host Terms & Conditions to continue.';
 
@@ -284,7 +284,7 @@ final class HostTermsAcceptanceTest extends TestCase
         $girl = $this->member('girl', true);
         $this->actingAs($girl);
 
-        foreach (['/api/v1/home', '/api/v1/home/explore', '/api/v1/chat/conversations', '/api/v1/calls', '/api/v1/wallet', '/api/v1/notifications', '/api/v1/host/plans'] as $path) {
+        foreach (['/api/v1/home', '/api/v1/home/explore', '/api/v1/chat/conversations', '/api/v1/calls', '/api/v1/wallet', '/api/v1/host/plans'] as $path) {
             $this->getJson($path)->assertForbidden()->assertExactJson(['message' => self::LOCKED_MESSAGE, 'code' => 'host_terms_required']);
         }
         $this->patchJson('/api/v1/home/presence', ['online' => true])->assertForbidden()->assertJsonPath('code', 'host_terms_required');
@@ -295,6 +295,8 @@ final class HostTermsAcceptanceTest extends TestCase
         // The same allowlist as a pending girl, plus the accept route.
         $this->getJson('/api/v1/auth/me')->assertOk()->assertJsonPath('user.host_terms.status', 'required');
         $this->getJson('/api/v1/app/auth/me')->assertOk();
+        // Notifications are open to a locked host (see HostTermsReacceptanceTest).
+        $this->getJson('/api/v1/notifications')->assertOk();
         $this->getJson('/api/v1/support/requests')->assertOk();
         $this->postJson('/api/v1/host-terms/acceptance', ['version' => self::VERSION, 'accepted' => true])->assertOk();
     }
@@ -305,13 +307,15 @@ final class HostTermsAcceptanceTest extends TestCase
         $this->actingAs($this->member('girl', true))->postJson('/api/v1/app/auth/logout')->assertSuccessful();
     }
 
-    public function test_a_locked_girl_can_load_only_her_own_photo(): void
+    public function test_a_locked_girl_can_load_member_photos_for_her_notifications_and_safety_screens(): void
     {
         $girl = $this->member('girl', true);
         $this->actingAs($girl);
 
         $this->assertNotSame('host_terms_required', $this->get('/api/v1/home/profiles/'.$girl->id.'/photo')->json('code'));
-        $this->getJson('/api/v1/home/profiles/'.$this->member('boy', true)->id.'/photo')->assertForbidden()->assertJsonPath('code', 'host_terms_required');
+        // Other members' avatars show next to her notifications and blocked list; the photo controller keeps its own rules
+        // (this boy has no photo file: a plain 404, not the Host Terms lock). See HostTermsReacceptanceTest for a served photo.
+        $this->getJson('/api/v1/home/profiles/'.$this->member('boy', true)->id.'/photo')->assertNotFound();
     }
 
     public function test_accepting_opens_the_member_features(): void

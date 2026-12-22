@@ -46,6 +46,7 @@ final class AdminAuditController extends Controller
             'gifts.settings.manage' => ['gifts.catalog.%', 'finance'],
             'accounts_analytics.view' => ['accounts_analytics.%', 'accounts analytics'],
             'spotlight.view' => ['spotlight.%', 'spotlight'],
+            'referrals.view' => ['referrals.%', 'referrals'],
         ] as $permission => [$pattern, $scope]) {
             if ($actor->hasPermission($permission)) {
                 $allowedActions[] = $pattern;

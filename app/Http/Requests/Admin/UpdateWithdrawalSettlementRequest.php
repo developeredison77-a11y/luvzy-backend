@@ -28,6 +28,17 @@ final class UpdateWithdrawalSettlementRequest extends FormRequest
             'status' => ['required', 'in:completed,failed'],
             'settlement_reference' => ['nullable', 'required_if:status,completed', 'string', 'min:4', 'max:120', 'regex:/^[A-Za-z0-9][A-Za-z0-9._\\-\\/ ]*$/'],
             'reason' => ['required', 'string', 'max:1000'],
+            // Optional note shown to the host; only a failed payout can carry one.
+            'host_message' => ['exclude_unless:status,failed', 'nullable', 'string', 'max:500'],
+            // Required in practice only while the host's earnings are on hold; the service enforces it under lock.
+            'acknowledge_earnings_hold' => ['exclude_unless:status,completed', 'nullable', 'boolean'],
+            // Referral-held earnings: the amount (paise) the admin saw; the service enforces both under lock.
+            'acknowledge_referral_hold' => ['exclude_unless:status,completed', 'nullable', 'boolean'],
+            'expected_referral_held_minor' => ['exclude_unless:status,completed', 'nullable', 'integer', 'min:0'],
+            // Hash of the active hold ids the admin saw: the same amount from another hold set is a different review.
+            'expected_referral_hold_ids_hash' => ['exclude_unless:status,completed', 'nullable', 'string', 'max:64'],
+            // The hold time the admin saw when confirming; it must still be the current hold.
+            'expected_earnings_held_at' => ['exclude_unless:status,completed', 'nullable', 'string', 'max:40'],
         ];
     }
 }

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Services\Calls;
 
-use Carbon\CarbonInterface;
 use Illuminate\Http\JsonResponse;
 use RuntimeException;
 
@@ -32,6 +31,12 @@ final class CallException extends RuntimeException
     public static function notFound(?string $message = null): self
     {
         return new self(404, $message ?? __('errors.generic.not_found'));
+    }
+
+    /** Same body as the member middleware's Host Terms lock. */
+    public static function hostTermsRequired(): self
+    {
+        return new self(403, __('errors.host_terms.required'), ['code' => 'host_terms_required']);
     }
 
     public static function forbidden(string $message): self
@@ -100,25 +105,17 @@ final class CallException extends RuntimeException
         ]);
     }
 
-    /**
-     * A daily gift cap would be exceeded. `$limit` is `daily_cap` (all recipients) or `pair_cap` (this recipient);
-     * `$remaining` is what is left under that cap today and is also the `max_sendable`.
-     */
-    public static function giftDailyCapReached(string $limit, int $capCoins, int $remaining, CarbonInterface $resetsAt): self
+    /** The call already carries the most gifts one call may have. */
+    public static function giftCallLimitReached(int $max, int $sent): self
     {
-        $remaining = max(0, $remaining);
-        $pair = $limit === 'pair_cap';
-        $key = 'errors.calls.'.($pair ? 'gift_pair_cap_reached' : 'gift_daily_cap_reached').($remaining === 0 ? '_none' : '');
-        $message = __($key, ['remaining' => $remaining]);
+        $message = __('errors.calls.gift_call_limit_reached', ['max' => $max]);
 
         return new self(422, $message, [
-            'code' => 'gift_daily_cap_reached',
+            'code' => 'gift_call_limit_reached',
             'errors' => ['gift_id' => [$message]],
-            'limit' => $limit,
-            'cap_coins' => $capCoins,
-            'remaining_coins' => $remaining,
-            'max_sendable' => $remaining,
-            'resets_at' => $resetsAt->toIso8601String(),
+            'limit' => 'call_cap',
+            'max_gifts' => $max,
+            'gifts_sent' => $sent,
         ]);
     }
 

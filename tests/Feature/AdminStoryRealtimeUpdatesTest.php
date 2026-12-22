@@ -12,10 +12,12 @@ use App\Models\StoryComment;
 use App\Models\StorySetting;
 use App\Models\User;
 use Database\Seeders\AdminAccessSeeder;
+use Illuminate\Broadcasting\BroadcastEvent;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
@@ -120,6 +122,40 @@ final class AdminStoryRealtimeUpdatesTest extends TestCase
 
         $this->put('/admin/stories/settings', ['expiration_days' => 0])->assertSessionHasErrors();
 
+        Event::assertNotDispatched(MemberPageUpdated::class);
+    }
+
+    public function test_the_settings_event_is_broadcast_immediately_not_queued(): void
+    {
+        $this->assertTrue((new MemberPageUpdated(0, ['stories'], 'boy', true))->shouldBroadcastNow());
+        $this->assertFalse((new MemberPageUpdated(0, ['stories'], 'boy'))->shouldBroadcastNow());
+
+        $this->loginAdmin('super-admin');
+        Queue::fake();
+        $settings = StorySetting::current()->only([
+            'enabled', 'media_review_required', 'expiration_days', 'max_image_size_kb', 'max_video_size_kb',
+            'max_video_duration_seconds', 'daily_submission_limit', 'comments_enabled', 'reactions_enabled',
+        ]);
+
+        $this->put('/admin/stories/settings', [...$settings, 'reactions_enabled' => false])->assertRedirect()->assertSessionHasNoErrors();
+
+        Queue::assertNotPushed(BroadcastEvent::class);
+    }
+
+    public function test_a_stale_mfa_check_leaves_the_settings_unchanged_and_sends_nothing(): void
+    {
+        $this->loginAdmin('super-admin');
+        config(['admin.mfa.enforced' => true]);
+        Event::fake([MemberPageUpdated::class]);
+        $settings = StorySetting::current()->only([
+            'enabled', 'media_review_required', 'expiration_days', 'max_image_size_kb', 'max_video_size_kb',
+            'max_video_duration_seconds', 'daily_submission_limit', 'comments_enabled', 'reactions_enabled',
+        ]);
+
+        $response = $this->put('/admin/stories/settings', [...$settings, 'enabled' => false]);
+
+        $this->assertContains($response->getStatusCode(), [302, 303, 423]);
+        $this->assertSame($settings, StorySetting::current()->only(array_keys($settings)));
         Event::assertNotDispatched(MemberPageUpdated::class);
     }
 

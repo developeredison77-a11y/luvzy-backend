@@ -13,6 +13,7 @@ use App\Http\Controllers\Api\ChatController;
 use App\Http\Controllers\Api\HostCallPlanController;
 use App\Http\Controllers\Api\HostEarningsController;
 use App\Http\Controllers\Api\HostTermsController;
+use App\Http\Controllers\Api\ReferralController;
 use App\Http\Controllers\Api\SafetyController;
 use App\Http\Controllers\Api\SupportChatController;
 use App\Http\Controllers\Api\UserNotificationController;
@@ -58,9 +59,11 @@ Route::middleware(['auth:sanctum', 'member.active', 'member.last-seen', 'member.
         Route::get('/withdrawals/eligibility', [HostEarningsController::class, 'eligibility'])->name('withdrawals.eligibility');
         Route::post('/withdrawals', [HostEarningsController::class, 'createWithdrawal'])->middleware('throttle:6,1,host-withdrawal')->name('withdrawals.store');
         Route::get('/withdrawals', [HostEarningsController::class, 'withdrawals'])->name('withdrawals.index');
+        Route::post('/withdrawals/{withdrawal}/cancel', [HostEarningsController::class, 'cancelWithdrawal'])->whereNumber('withdrawal')->middleware('throttle:10,1,host-withdrawal-cancel')->name('withdrawals.cancel');
         Route::get('/payout-account', [HostEarningsController::class, 'payoutAccount'])->name('payout-account.show');
         Route::post('/payout-account', [HostEarningsController::class, 'savePayoutAccount'])->middleware('throttle:6,1,host-payout-account')->name('payout-account.store');
     });
+    Route::get('/referrals', [ReferralController::class, 'show'])->middleware(['throttle:api', 'throttle:30,1,referrals'])->name('api.referrals.show');
     // Records a host's acceptance of the current Host Terms. Open to a pending and a locked host (see EnsureVerifiedMember).
     Route::post('/host-terms/acceptance', [HostTermsController::class, 'accept'])->middleware('throttle:10,1,host-terms-accept')->name('api.host-terms.accept');
     Route::prefix('safety')->name('api.safety.')->middleware('throttle:api')->group(function (): void {
@@ -148,9 +151,10 @@ Route::prefix('calls')->name('api.calls.')->middleware(['auth:sanctum', 'member.
     // A 15s heartbeat from one participant is 4/min; the limits below leave generous headroom for retries.
     Route::get('/config', [CallController::class, 'config'])->name('config');
     Route::get('/gift-catalog', [CallGiftController::class, 'catalog'])->name('gift-catalog');
-    Route::get('/incoming', [CallController::class, 'incoming'])->middleware('throttle:60,1,calls-incoming')->name('incoming');
+    Route::get('/incoming', [CallController::class, 'incoming'])->withoutMiddleware('throttle:api')->middleware('throttle:calls-incoming')->name('incoming');
     Route::get('/', [CallController::class, 'index'])->name('index');
     Route::post('/', [CallController::class, 'store'])->middleware('throttle:10,1,calls-create')->name('store');
+    Route::post('/history/clear', [CallController::class, 'clearHistory'])->middleware('throttle:5,1,calls-history-clear')->name('history.clear');
     Route::get('/{call}', [CallController::class, 'show'])->whereNumber('call')->name('show');
     Route::delete('/{call}', [CallController::class, 'hide'])->whereNumber('call')->middleware('throttle:20,1,calls-hide')->name('hide');
     Route::post('/{call}/accept', [CallController::class, 'accept'])->whereNumber('call')->middleware('throttle:20,1,calls-action')->name('accept');

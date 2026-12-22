@@ -10,11 +10,17 @@ use App\Http\Requests\Admin\UpdatePayoutAccountVerificationRequest;
 use App\Http\Requests\Admin\UpdateWithdrawalSettlementRequest;
 use App\Http\Requests\Admin\UpdateWithdrawalStatusRequest;
 use App\Models\HostPayoutAccount;
+use App\Models\ReferralEarningHold;
 use App\Models\User;
+use App\Models\WalletAccount;
 use App\Models\WithdrawalPayoutDetails;
 use App\Models\WithdrawalRequest as Withdrawal;
 use App\Services\Admin\AdminAuditService;
+use App\Services\Admin\ReferralHoldPresenter;
 use App\Services\Admin\WithdrawalReviewService;
+use App\Services\Admin\WithdrawalRiskPresenter;
+use App\Services\HostWithdrawalService;
+use App\Services\Wallet\EarningsMaturationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -45,9 +51,21 @@ final class WithdrawalController extends Controller
             ->when($filters['to'] ?? null, fn ($builder, string $to) => $builder->where('requested_at', '<=', Carbon::parse($to)->endOfDay()));
 
         $sorts = ['requested_at' => 'requested_at', 'amount_minor' => 'amount_minor', 'status' => 'status'];
-        $rows = (clone $query)->orderBy($sorts[$filters['sort'] ?? 'requested_at'], $filters['direction'] ?? 'desc')
-            ->paginate((int) ($filters['per_page'] ?? 10))->withQueryString()
-            ->through(static fn (Withdrawal $withdrawal): array => [
+        $payoutDays = app(EarningsMaturationService::class)->holdDays();
+        $page = (clone $query)->orderBy($sorts[$filters['sort'] ?? 'requested_at'], $filters['direction'] ?? 'desc')
+            ->paginate((int) ($filters['per_page'] ?? 10))->withQueryString();
+        // One grouped query per page: paise of each host's earnings held for referral cases.
+        $hostIds = $page->getCollection()->pluck('user_id')->filter()->unique()->values()->all();
+        $heldByHost = $hostIds === [] ? collect() : ReferralEarningHold::query()->whereIn('host_user_id', $hostIds)->where('status', ReferralEarningHold::ACTIVE)
+            ->selectRaw('host_user_id, SUM(held_paise) as held')->groupBy('host_user_id')->pluck('held', 'host_user_id');
+        $cancelled = $this->cancelledCounts($hostIds);
+        $risk = app(WithdrawalRiskPresenter::class);
+        $rows = $page
+            ->through(fn (Withdrawal $withdrawal): array => [
+                'referralHeldMinor' => (int) ($withdrawal->user_id !== null ? $heldByHost->get($withdrawal->user_id, 0) : 0),
+                'hostCancelledLast30Days' => (int) ($withdrawal->user_id !== null ? ($cancelled[$withdrawal->user_id] ?? 0) : 0),
+                // Funding-risk warnings (the approval needs an acknowledgement): the cheap form (no reward-coin ledger walks), for open requests only.
+                'fundingRiskFlags' => $withdrawal->status === 'pending' && $withdrawal->user_id !== null ? count($risk->panel((int) $withdrawal->user_id, false)['flags']) : 0,
                 'id' => $withdrawal->id,
                 'reference' => $withdrawal->request_reference,
                 'userId' => $withdrawal->user_id,
@@ -55,6 +73,7 @@ final class WithdrawalController extends Controller
                 'currency' => $withdrawal->currency,
                 'status' => $withdrawal->status,
                 'requestedAt' => $withdrawal->requested_at?->toISOString(),
+                'suggestedPayoutAt' => ($withdrawal->suggested_payout_at ?? $withdrawal->requested_at?->copy()->addDays($payoutDays))?->toISOString(),
             ]);
 
         $summary = Withdrawal::query()->selectRaw('status, COUNT(*) as requests, SUM(amount_minor) as amount_minor')->groupBy('status')->get();
@@ -71,6 +90,7 @@ final class WithdrawalController extends Controller
 
         return Inertia::render('Admin/Withdrawals/Index', [
             'withdrawals' => $rows,
+            'payoutTargetDays' => $payoutDays,
             'filters' => $filters,
             'analytics' => [
                 'summary' => $summary->map(static fn ($row): array => ['status' => $row->status, 'requests' => (int) $row->requests, 'amountMinor' => (int) $row->amount_minor]),
@@ -83,11 +103,46 @@ final class WithdrawalController extends Controller
         ]);
     }
 
-    public function show(AdminWithdrawalIndexRequest $request, Withdrawal $withdrawal): Response
+    public function show(AdminWithdrawalIndexRequest $request, Withdrawal $withdrawal, ReferralHoldPresenter $holdPresenter, WithdrawalRiskPresenter $risk, HostWithdrawalService $hostWithdrawals): Response
     {
+        $admin = $request->user('admin');
         $withdrawal->load(['reviewer:id,name', 'histories.actor:id,name', 'payoutAccount']);
+        // A refund or chargeback that paid this host puts her earnings on hold: warn before anyone pays her.
+        $host = $withdrawal->user_id !== null ? User::query()->find($withdrawal->user_id, ['id', 'earnings_held_at', 'earnings_hold_reason']) : null;
+
+        $referralHolds = null;
+        $riskPanel = null;
+        $payoutMismatch = in_array($withdrawal->status, ['pending', 'approved'], true) && $withdrawal->payoutAccount !== null ? $risk->payoutMismatch($withdrawal, $withdrawal->payoutAccount) : null;
+        if ($withdrawal->user_id !== null) {
+            $hostUser = User::query()->find($withdrawal->user_id);
+            $holdRows = ReferralEarningHold::query()->where('host_user_id', $withdrawal->user_id)->where('status', ReferralEarningHold::ACTIVE)->orderBy('id')->get();
+            $released = ReferralEarningHold::query()->where('host_user_id', $withdrawal->user_id)->where('status', ReferralEarningHold::RELEASED)->orderByDesc('released_at')->orderByDesc('id')->limit(10)->get();
+            if ($hostUser !== null && ($holdRows->isNotEmpty() || $released->isNotEmpty())) {
+                $position = $hostWithdrawals->referralHoldPosition($hostUser, $withdrawal, false);
+                $balance = (int) WalletAccount::query()->where('user_id', $withdrawal->user_id)->where('asset_type', 'earnings')->value('balance_units');
+                $open = in_array($withdrawal->status, ['pending', 'approved'], true);
+                $referralHolds = [
+                    'summary' => [
+                        'heldPaise' => $position['held'],
+                        'balancePaise' => $balance,
+                        'requestPaise' => (int) $withdrawal->amount_minor,
+                        'approvalBlocked' => $open && $position['blocking'] > 0,
+                        'blockingPaise' => $open ? $position['blocking'] : 0,
+                        'uncoveredPaise' => max(0, $position['held'] - $balance),
+                        // The hold set the admin saw: a payout confirmation must carry it back (the service refuses a changed set).
+                        'holdIdsHash' => WithdrawalReviewService::holdIdsHash((int) $withdrawal->user_id),
+                    ],
+                    'holds' => $holdPresenter->rows($holdRows, $admin->hasPermission('referrals.view')),
+                    'released' => $holdPresenter->rows($released, $admin->hasPermission('referrals.view')),
+                ];
+            }
+            $riskPanel = $risk->panel((int) $withdrawal->user_id);
+        }
 
         return Inertia::render('Admin/Withdrawals/Show', [
+            'referralHolds' => $referralHolds,
+            'riskPanel' => $riskPanel,
+            'payoutMismatch' => $payoutMismatch,
             'withdrawal' => [
                 'id' => $withdrawal->id,
                 'reference' => $withdrawal->request_reference,
@@ -96,11 +151,18 @@ final class WithdrawalController extends Controller
                 'currency' => $withdrawal->currency,
                 'status' => $withdrawal->status,
                 'requestedAt' => $withdrawal->requested_at?->toISOString(),
+                'suggestedPayoutAt' => ($withdrawal->suggested_payout_at ?? $withdrawal->requested_at?->copy()->addDays(app(EarningsMaturationService::class)->holdDays()))?->toISOString(),
+                'payoutTargetDays' => app(EarningsMaturationService::class)->holdDays(),
                 'reviewedAt' => $withdrawal->reviewed_at?->toISOString(),
                 'reviewReason' => $withdrawal->review_reason,
                 'reviewer' => $withdrawal->reviewer?->name,
                 'completedAt' => $withdrawal->completed_at?->toISOString(),
                 'settlementReference' => $withdrawal->settlement_reference,
+                'hostMessage' => $withdrawal->host_message,
+                'cancelledAt' => $withdrawal->cancelled_at?->toISOString(),
+                'hostCancelledLast30Days' => $withdrawal->user_id !== null ? ($this->cancelledCounts([(int) $withdrawal->user_id])[(int) $withdrawal->user_id] ?? 0) : 0,
+                'hostEarningsHeldAt' => $host?->earnings_held_at?->toISOString(),
+                'hostEarningsHoldReason' => $host?->earnings_held_at !== null ? $host->earnings_hold_reason : null,
                 'payoutAccount' => $withdrawal->payoutAccount ? [
                     'id' => $withdrawal->payoutAccount->getKey(),
                     'bankName' => $withdrawal->payoutAccount->bank_name,
@@ -113,7 +175,10 @@ final class WithdrawalController extends Controller
                     'from' => $history->from_status,
                     'to' => $history->to_status,
                     'reason' => $history->reason,
-                    'actor' => $history->actor?->name ?? 'Removed administrator',
+                    // Only the request and a host cancel are written without an admin; any other row lost its admin.
+                    'actor' => $history->admin_user_id === null && ($history->from_status === null || $history->to_status === 'cancelled')
+                        ? 'Host'
+                        : ($history->actor?->name ?? 'Removed administrator'),
                     'createdAt' => $history->created_at?->toISOString(),
                 ]),
             ],
@@ -210,6 +275,12 @@ final class WithdrawalController extends Controller
             $request->string('status')->toString(),
             $request->string('reason')->trim()->toString(),
             $request->input('settlement_reference'),
+            $this->hostMessage($request->validated('host_message')),
+            $request->boolean('acknowledge_earnings_hold'),
+            $request->validated('expected_earnings_held_at'),
+            $request->boolean('acknowledge_referral_hold'),
+            $request->validated('expected_referral_held_minor') === null ? null : (int) $request->validated('expected_referral_held_minor'),
+            $request->validated('expected_referral_hold_ids_hash'),
         );
 
         return back()->with('success', $settled->status === 'completed'
@@ -217,9 +288,34 @@ final class WithdrawalController extends Controller
             : 'Payout recorded as failed. The held amount is back in the host\'s available balance.');
     }
 
+    /**
+     * Withdrawal requests each host cancelled in the last 30 days (display only: create-and-cancel churn).
+     *
+     * @param  list<int>  $hostIds
+     * @return array<int, int>
+     */
+    private function cancelledCounts(array $hostIds): array
+    {
+        if ($hostIds === []) {
+            return [];
+        }
+
+        return Withdrawal::query()->whereIn('user_id', $hostIds)->where('status', 'cancelled')
+            ->whereRaw('COALESCE(cancelled_at, updated_at) >= ?', [now()->subDays(30)])
+            ->selectRaw('user_id, COUNT(*) as cancelled')->groupBy('user_id')->pluck('cancelled', 'user_id')->map(fn ($count): int => (int) $count)->all();
+    }
+
+    /** Trimmed note for the host; blank counts as none. */
+    private function hostMessage(mixed $value): ?string
+    {
+        $message = is_string($value) ? trim($value) : '';
+
+        return $message === '' ? null : $message;
+    }
+
     public function updateStatus(UpdateWithdrawalStatusRequest $request, Withdrawal $withdrawal, WithdrawalReviewService $service): RedirectResponse
     {
-        $service->transition($request, $request->user('admin'), $withdrawal, $request->string('status')->toString(), $request->string('reason')->trim()->toString());
+        $service->transition($request, $request->user('admin'), $withdrawal, $request->string('status')->toString(), $request->string('reason')->trim()->toString(), $this->hostMessage($request->validated('host_message')), $request->boolean('acknowledge_funding_risk'), $request->boolean('acknowledge_payout_mismatch'), $request->validated('seen_funding_flags'));
 
         return back()->with('success', 'Withdrawal request review recorded. No payout was initiated.');
     }

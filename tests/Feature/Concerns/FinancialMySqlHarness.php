@@ -81,7 +81,8 @@ trait FinancialMySqlHarness
     protected function race(array $workers, ?callable $beforeWait = null): array
     {
         $count = count($workers);
-        $this->assertContains($count, [1, 2], 'race() supports one or two workers.');
+        $this->assertGreaterThanOrEqual(1, $count, 'race() needs a worker.');
+        $this->assertLessThanOrEqual(6, $count, 'race() supports up to six workers.');
         $barrier = sys_get_temp_dir().'/luvzy-financial-mysql-'.bin2hex(random_bytes(8));
         mkdir($barrier, 0700);
         $env = ['FINANCIAL_MYSQL_ENABLED' => '1', 'APP_ENV' => 'testing', 'DB_CONNECTION' => 'mysql',

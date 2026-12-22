@@ -16,7 +16,13 @@ use Illuminate\Support\Carbon;
  * they sit in the earnings wallet but are not withdrawable yet, so a later chargeback or refund can recover from
  * them. Debits other than withdrawal reservations (clawbacks, recoveries) are taken from pending first.
  *
- * N is the admin setting `finance.earnings_hold_days` (default config earnings.hold_days = 7). Earnings credited
+ * Since 2026-12-21 this no longer gates withdrawals: HostWithdrawalService treats fresh earnings as withdrawable at
+ * once. The admin setting `finance.earnings_hold_days` (default config earnings.hold_days = 7) is now the
+ * informational suggested payout window (requested_at + N days) shown to admins and hosts; it never blocks or
+ * expires a request. Nothing in production calls pending() any more (only maturity() did); clawbacks and
+ * recoveries never used it. Legacy description follows.
+ *
+ * N is the admin setting `finance.earnings_hold_days`. Earnings credited
  * before the hold was introduced (before the `finance.earnings_hold_started_at` marker) count as matured.
  */
 final class EarningsMaturationService

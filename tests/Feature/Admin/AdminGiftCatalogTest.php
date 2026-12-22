@@ -7,13 +7,12 @@ namespace Tests\Feature\Admin;
 use App\Models\CallGift;
 use App\Models\CallGiftRequest;
 use App\Models\Gift;
-use App\Services\Admin\CoinRevenueSettingsService;
-use App\Services\Calls\GiftDailyCapService;
 use App\Support\GiftImage;
 use App\Support\ImageNormalizer;
 use Database\Seeders\AdminAccessSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
@@ -98,7 +97,19 @@ final class AdminGiftCatalogTest extends TestCase
 
     public function test_the_permission_is_renamed_for_the_catalog(): void
     {
+        $this->assertDatabaseHas('admin_permissions', ['slug' => 'gifts.settings.manage', 'name' => 'Manage gift catalog and gift limits']);
+    }
+
+    public function test_the_rename_migration_goes_down_and_up_again(): void
+    {
+        $migration = require database_path('migrations/2026_12_19_000003_rename_gift_permission_to_gift_limits.php');
+
+        $migration->down();
         $this->assertDatabaseHas('admin_permissions', ['slug' => 'gifts.settings.manage', 'name' => 'Manage gift catalog and daily caps']);
+
+        $migration->up();
+        $this->assertDatabaseHas('admin_permissions', ['slug' => 'gifts.settings.manage', 'name' => 'Manage gift catalog and gift limits']);
+        $this->assertSame(1, DB::table('admin_permissions')->where('slug', 'gifts.settings.manage')->count());
     }
 
     public function test_create_update_and_audit(): void
@@ -132,41 +143,15 @@ final class AdminGiftCatalogTest extends TestCase
         $this->post('/admin/gift-catalog', $this->payload(['code' => 'x']))->assertSessionHasErrors('code');
     }
 
-    public function test_an_active_gift_cannot_cost_more_than_the_per_pair_daily_limit(): void
+    public function test_an_active_gift_priced_at_5000_coins_saves_fine(): void
     {
         $this->loginAs('finance-manager');
-        $caps = app(GiftDailyCapService::class)->caps();
-        $over = $caps['pair'] + 1;
 
-        // Create: refused with a clear message when active, allowed at the limit and when inactive.
-        $this->post('/admin/gift-catalog', $this->payload(['code' => 'too-dear', 'coin_price' => $over]))
-            ->assertSessionHasErrors(['coin_price' => 'This price ('.number_format($over).' coins) is higher than the daily limit per boy and host ('.number_format($caps['pair']).' coins), so the gift could never be sent. Lower the price or raise the limit on the Gifts page first.']);
-        $this->assertDatabaseMissing('gifts', ['code' => 'too-dear']);
-        $this->post('/admin/gift-catalog', $this->payload(['code' => 'at-limit', 'coin_price' => $caps['pair']]))->assertSessionHasNoErrors();
-        $this->post('/admin/gift-catalog', $this->payload(['code' => 'parked', 'coin_price' => $over, 'is_active' => '0']))->assertSessionHasNoErrors();
-
-        // Update: raising an active gift's price past the limit is refused; the stored price is untouched.
+        $this->post('/admin/gift-catalog', $this->payload(['code' => 'big-ticket', 'coin_price' => 5000]))->assertSessionHasNoErrors();
+        $this->assertTrue(Gift::query()->where('code', 'big-ticket')->firstOrFail()->is_active);
         $rose = $this->gift('rose', 5);
-        $this->update($rose, ['coin_price' => $over])->assertSessionHasErrors('coin_price');
-        $this->assertSame(5, $rose->fresh()->coin_price);
-        $this->update($rose, ['coin_price' => $caps['pair']])->assertSessionHasNoErrors();
-
-        // Activate: an inactive gift priced above the limit cannot be switched on.
-        $parked = Gift::query()->where('code', 'parked')->firstOrFail();
-        $this->update($parked, ['is_active' => '1'])->assertSessionHasErrors('coin_price');
-        $this->assertFalse($parked->fresh()->is_active);
-        $this->update($parked, ['is_active' => '1', 'coin_price' => $caps['pair']])->assertSessionHasNoErrors();
-        $this->assertTrue($parked->fresh()->is_active);
-    }
-
-    public function test_the_price_limit_follows_a_raised_per_pair_cap(): void
-    {
-        $admin = $this->loginAs('finance-manager');
-        app(CoinRevenueSettingsService::class)->record(GiftDailyCapService::KEY_SENDER, GiftDailyCapService::CATEGORY, 5000, 'integer', now(), true, $admin->id, 'Raise');
-        app(CoinRevenueSettingsService::class)->record(GiftDailyCapService::KEY_PAIR, GiftDailyCapService::CATEGORY, 3000, 'integer', now(), true, $admin->id, 'Raise');
-
-        $this->post('/admin/gift-catalog', $this->payload(['code' => 'big', 'coin_price' => 3000]))->assertSessionHasNoErrors();
-        $this->post('/admin/gift-catalog', $this->payload(['code' => 'bigger', 'coin_price' => 3001]))->assertSessionHasErrors('coin_price');
+        $this->update($rose, ['coin_price' => 5000])->assertSessionHasNoErrors();
+        $this->assertSame(5000, $rose->fresh()->coin_price);
     }
 
     public function test_price_and_reason_rules(): void
@@ -177,7 +162,7 @@ final class AdminGiftCatalogTest extends TestCase
             $this->post('/admin/gift-catalog', $this->payload(['coin_price' => $bad]))->assertSessionHasErrors('coin_price');
         }
         $this->post('/admin/gift-catalog', $this->payload(['coin_price' => 1]))->assertSessionHasNoErrors();
-        // Above the daily limits an active gift could never be sent, so only an inactive one may be that dear.
+        // The base price maximum (100000) applies to active and inactive gifts alike.
         $this->post('/admin/gift-catalog', $this->payload(['code' => 'top', 'coin_price' => 100000, 'is_active' => '0']))->assertSessionHasNoErrors();
         $this->post('/admin/gift-catalog', $this->payload(['code' => 'no-reason', 'reason' => '']))->assertSessionHasErrors('reason');
         $this->post('/admin/gift-catalog', $this->payload(['code' => 'long-name', 'name' => str_repeat('a', 81)]))->assertSessionHasErrors('name');

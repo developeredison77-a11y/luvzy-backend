@@ -200,7 +200,7 @@ export type ApiTxtTab = {
     byPurpose: { purpose: string; count: number }[];
     logs: Paginated<SmsLogRow>; // page param 'sms_page'
     logFilters: { sms_status?: string; sms_delivery?: string; sms_purpose?: string; sms_last4?: string };
-    webhook: { configured: boolean; lastReceivedAt: string | null };
+    webhook: { configured: boolean; lastReceivedAt: string | null; silent: boolean; silentMessage: string | null };
 };
 
 export type AccountsAnalyticsProps = {

@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace App\Services\Calls;
 
+use App\Http\Middleware\EnsureVerifiedMember;
 use App\Models\CallGift;
 use App\Models\CallGiftRequest;
 use App\Models\CallSession;
 use App\Models\Gift;
 use App\Models\User;
+use App\Services\Legal\HostTermsService;
 use App\Services\Wallet\EarningsHoldService;
 use App\Services\Wallet\HostEarningsCreditService;
 use App\Services\Wallet\MemberWalletService;
@@ -40,7 +42,7 @@ final class CallGiftService
         private readonly HostEarningsCreditService $earnings,
         private readonly RevenueShareCalculator $revenue,
         private readonly EarningsHoldService $holds,
-        private readonly GiftDailyCapService $caps,
+        private readonly GiftCallLimitService $caps,
         private readonly GiftCatalogPresenter $presenter,
     ) {}
 
@@ -89,6 +91,14 @@ final class CallGiftService
             }
             if (! $this->giftsAllowed($locked)) {
                 return CallException::giftUnavailable();
+            }
+            // She herself has to accept the current Host Terms first (same 403 body as the member lock).
+            if (app(HostTermsService::class)->requiresAcceptance($host)) {
+                return new CallException(403, __(EnsureVerifiedMember::HOST_TERMS_MESSAGE_KEY), ['code' => EnsureVerifiedMember::HOST_TERMS_CODE]);
+            }
+            $callLimit = $this->callLimitReached($locked);
+            if ($callLimit !== null) {
+                return $callLimit;
             }
             // After the request rows (expireDue above locked the pending ones), before any wallet. A shared lock: an admin
             // edit waits for this transaction, so the snapshot taken below is one consistent version of the gift.
@@ -179,8 +189,18 @@ final class CallGiftService
             if (! $this->giftsAllowed($locked)) {
                 return CallException::giftUnavailable();
             }
+            // A host who has not accepted the current Host Terms takes no NEW gift. The call itself is left alone (an
+            // ongoing call is never cut); the caller sees the same answer as for a call that takes no gifts.
+            if ($this->hostLocked($locked)) {
+                return CallException::giftUnavailable();
+            }
             if ($row !== null && $row->status !== CallGiftRequest::STATUS_PENDING) {
                 return CallException::giftRequestClosed();
+            }
+            // Per-call gift count: the call row is locked, so this count is exact.
+            $callLimit = $this->callLimitReached($locked);
+            if ($callLimit !== null) {
+                return $callLimit;
             }
             // A host could swap the amount just as the caller taps Accept: a request must be on screen for a moment first.
             if ($row !== null && CarbonImmutable::instance($row->created_at)->addSecond()->gt(CarbonImmutable::now())) {
@@ -219,16 +239,7 @@ final class CallGiftService
             $balance = (int) $wallet->balance_units;
             $reserve = (int) config('call_gifts.reserve_coins');
             if ($coins > $balance - $reserve) {
-                // Advice for the app only (a plain read): the largest gift he could send now, caps included.
-                $advice = $this->caps->allowance((int) $sender->getKey(), (int) $locked->callee_id);
-
-                return CallException::giftNotEnoughCoins($balance, $reserve, min($balance - $reserve, $advice->remaining()));
-            }
-
-            // Daily caps: the sender's user row is locked, so his gifts run one at a time and this sum is exact.
-            $allowance = $this->caps->allowance((int) $sender->getKey(), (int) $locked->callee_id, lock: true);
-            if ($coins > $allowance->remaining()) {
-                return CallException::giftDailyCapReached($allowance->limit(), $allowance->capCoins(), $allowance->remaining(), $allowance->resetsAt);
+                return CallException::giftNotEnoughCoins($balance, $reserve, $balance - $reserve);
             }
 
             $callId = (string) $locked->getKey();
@@ -269,6 +280,7 @@ final class CallGiftService
             $gift->forceFill(['debit_ledger_entry_id' => $debit->getKey(), 'earning_ledger_entry_id' => $earning?->getKey()])->save();
             $locked->forceFill([
                 'gift_coins' => (int) $locked->gift_coins + $coins,
+                'gift_count' => (int) $locked->gift_count + 1,
                 'gift_host_earnings_paise' => (int) $locked->gift_host_earnings_paise + ($earning === null ? 0 : $split->hostPaise),
             ])->save();
             $row?->forceFill([
@@ -333,6 +345,16 @@ final class CallGiftService
         return $result;
     }
 
+    /** The per-call gift limit refusal when the call already carries the most gifts, else null. Call row must be locked. */
+    private function callLimitReached(CallSession $call): ?CallException
+    {
+        $max = $this->caps->perCallLimit();
+        // From the counter on the locked call row: a locking count over call_gifts would take gap locks and could deadlock with another call.
+        $sent = (int) $call->gift_count;
+
+        return $sent >= $max ? CallException::giftCallLimitReached($max, $sent) : null;
+    }
+
     /** Ongoing, billable, with both participants and the earnings snapshots the host share needs. */
     private function giftsAllowed(CallSession $call): bool
     {
@@ -342,6 +364,14 @@ final class CallGiftService
             && $call->callee_id !== null
             && $call->commission_percentage !== null
             && $call->coin_value_micro_inr !== null;
+    }
+
+    /** The call's host has not accepted the current Host Terms (no new gift reaches her until she does). */
+    private function hostLocked(CallSession $call): bool
+    {
+        $callee = User::query()->find($call->callee_id);
+
+        return $callee !== null && app(HostTermsService::class)->requiresAcceptance($callee);
     }
 
     /** Write every pending request of the call whose time is up as expired (judged to the microsecond, in PHP). */

@@ -37,6 +37,8 @@ final class WalletController extends Controller
         'chat_message_allowance' => 'chat',
         'spotlight_booking' => 'spotlight',
         'admin_adjustment' => 'adjustment',
+        'referral_reward' => 'adjustment',
+        'referral_reward_reversal' => 'adjustment',
     ];
 
     /** Catalogue keys of the ledger descriptions (shown in the reader's language at read time). */
@@ -48,6 +50,8 @@ final class WalletController extends Controller
         'spotlight_booking' => 'wallet.transactions.spotlight_booking',
         'spotlight_refund' => 'wallet.transactions.spotlight_refund',
         'admin_adjustment' => 'wallet.transactions.balance_adjustment',
+        'referral_reward' => 'wallet.transactions.referral_reward',
+        'referral_reward_reversal' => 'wallet.transactions.referral_reward_reversed',
     ];
 
     public function __construct(

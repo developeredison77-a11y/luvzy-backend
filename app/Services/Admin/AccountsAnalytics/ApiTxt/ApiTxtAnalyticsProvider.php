@@ -17,9 +17,11 @@ use App\Services\Admin\AccountsAnalytics\Support\ProviderNotConfigured;
 use App\Services\Admin\AccountsAnalytics\Support\ProviderSettings;
 use App\Services\Admin\AccountsAnalytics\Support\SyncContext;
 use App\Services\Admin\AccountsAnalytics\Support\SyncResult;
+use Carbon\CarbonImmutable;
 use Generator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
+use Throwable;
 
 /**
  * APITxT has a Balance API and nothing else: there is no SMS list or report API. Counts, delivery results and cost
@@ -257,7 +259,7 @@ final class ApiTxtAnalyticsProvider implements AnalyticsProvider, ProvidesOvervi
                 'to' => $paginator->lastItem(),
             ],
             'logFilters' => array_intersect_key($filters, array_flip(['sms_status', 'sms_delivery', 'sms_purpose', 'sms_last4'])),
-            'webhook' => ['configured' => $webhookConfigured, 'lastReceivedAt' => $this->stateString($settings->state['webhook_last_received_at'] ?? null)],
+            'webhook' => $this->webhookPayload($webhookConfigured, $this->stateString($settings->state['webhook_last_received_at'] ?? null)),
         ];
     }
 
@@ -414,6 +416,39 @@ final class ApiTxtAnalyticsProvider implements AnalyticsProvider, ProvidesOvervi
     private function mask(?string $last4): string
     {
         return str_repeat('•', 6).($last4 ?? '••••');
+    }
+
+    /**
+     * Silent when the webhook is configured, SMS that can be matched (they carry a request id) were sent in the last 24 hours,
+     * and no delivery report arrived in those 24 hours.
+     *
+     * @return array{configured: bool, lastReceivedAt: string|null, silent: bool, silentMessage: string|null}
+     */
+    private function webhookPayload(bool $configured, ?string $lastReceivedAt): array
+    {
+        $silent = false;
+        if ($configured) {
+            // Sends from the last hour do not count: their report may simply not have arrived yet.
+            $since = now()->subDay();
+            $received = null;
+            if ($lastReceivedAt !== null) {
+                try {
+                    $received = CarbonImmutable::parse($lastReceivedAt);
+                } catch (Throwable) {
+                    $received = null;
+                }
+            }
+            $silent = ($received === null || $received->lessThan($since))
+                && SmsSendLog::query()->where('provider', 'apitxt')->where('status', 'sent')->whereNotNull('request_id')
+                    ->whereBetween('created_at', [$since, now()->subHour()])->exists();
+        }
+
+        return [
+            'configured' => $configured,
+            'lastReceivedAt' => $lastReceivedAt,
+            'silent' => $silent,
+            'silentMessage' => $silent ? 'SMS were sent in the last 24 hours but no delivery report arrived. Check the callback URL registered in the APITxT dashboard and APITXT_WEBHOOK_TOKEN.' : null,
+        ];
     }
 
     private function webhookConfigured(): bool

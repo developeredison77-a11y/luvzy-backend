@@ -7,6 +7,7 @@ namespace App\Services\Wallet;
 use App\Events\AdminUsersUpdated;
 use App\Events\MemberPageUpdated;
 use App\Models\CoinPurchase;
+use App\Models\PaymentAlert;
 use App\Models\User;
 use App\Services\Calls\CallService;
 use Illuminate\Support\Facades\DB;
@@ -28,6 +29,9 @@ final class EarningsHoldService
 {
     /** Reason stored when a chargeback pauses spending; only such pauses lift automatically when the dispute is won. */
     public const CHARGEBACK_PAUSE_REASON = 'A chargeback on one of your coin purchases is being reviewed.';
+
+    /** Alert rule: a host was already paid out for money that was refunded or charged back afterwards (count = paise paid out). */
+    public const RULE_REVERSAL_AFTER_PAYOUT = 'reversal_after_payout';
 
     /** @return list<int> */
     public function hostsPaidBy(CoinPurchase $purchase): array
@@ -141,6 +145,8 @@ final class EarningsHoldService
             return [];
         }
 
+        $this->recordRealizedLoss($purchase, $hostIds);
+
         $held = User::query()->whereIn('id', $hostIds)->whereNull('earnings_held_at')->pluck('id')->map(fn ($id): int => (int) $id)->all();
         if ($held !== []) {
             User::query()->whereIn('id', $held)->update(['earnings_held_at' => now(), 'earnings_hold_reason' => mb_substr($reason, 0, 255)]);
@@ -152,6 +158,33 @@ final class EarningsHoldService
         }
 
         return $held;
+    }
+
+    /**
+     * A reversal that arrives after a host was already paid cannot be held: record the loss that is already out of the door.
+     * One alert per purchase and host (amount = paise of completed withdrawals paid since the purchase). Alerts only.
+     *
+     * @param  list<int>  $hostIds
+     */
+    private function recordRealizedLoss(CoinPurchase $purchase, array $hostIds): void
+    {
+        $paidAt = $purchase->paid_at ?? $purchase->created_at;
+        if ($paidAt === null) {
+            return;
+        }
+        $paidOut = DB::table('withdrawal_requests')->whereIn('user_id', $hostIds)->where('status', 'completed')->where('completed_at', '>=', $paidAt)
+            ->selectRaw('user_id, SUM(amount_minor) as paise')->groupBy('user_id')->pluck('paise', 'user_id');
+        foreach ($paidOut as $hostId => $paise) {
+            $exists = PaymentAlert::query()->where('rule', self::RULE_REVERSAL_AFTER_PAYOUT)->where('user_id', $hostId)->where('coin_purchase_id', $purchase->getKey())->exists();
+            if ($exists || (int) $paise <= 0) {
+                continue;
+            }
+            PaymentAlert::query()->create([
+                'user_id' => (int) $hostId, 'coin_purchase_id' => $purchase->getKey(), 'rule' => self::RULE_REVERSAL_AFTER_PAYOUT,
+                'count' => (int) $paise, 'window_minutes' => 0, 'status' => PaymentAlert::OPEN, 'first_seen_at' => now(), 'last_seen_at' => now(),
+            ]);
+            Log::warning('A payment reversal arrived after the host was paid.', ['purchase_id' => $purchase->getKey(), 'host_id' => (int) $hostId, 'paid_out_paise' => (int) $paise]);
+        }
     }
 
     /** The buyer cannot spend coins while a chargeback is open. */

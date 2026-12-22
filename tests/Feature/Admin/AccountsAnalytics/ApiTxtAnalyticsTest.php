@@ -280,7 +280,7 @@ final class ApiTxtAnalyticsTest extends AccountsAnalyticsTestCase
         $this->assertSame(['settings', 'balance', 'metrics', 'daily', 'balanceHistory', 'byPurpose', 'logs', 'logFilters', 'webhook'], array_keys($apitxt));
         $this->assertSame(500.0, (float) $apitxt['balance']['value']);
         $this->assertSame('INR', $apitxt['balance']['currency']);
-        $this->assertSame(['configured' => false, 'lastReceivedAt' => null], $apitxt['webhook']);
+        $this->assertSame(['configured' => false, 'lastReceivedAt' => null, 'silent' => false, 'silentMessage' => null], $apitxt['webhook']);
         $this->assertCount(1, $apitxt['daily']);
         $this->assertEquals(['date' => '2026-12-17', 'sent' => 5, 'sendFailed' => 1, 'delivered' => 3, 'deliveryFailed' => 1, 'pending' => 1, 'unknown' => 0, 'cost' => 1.0], $apitxt['daily'][0]);
         $metrics = array_column($apitxt['metrics'], null, 'key');
@@ -361,6 +361,37 @@ final class ApiTxtAnalyticsTest extends AccountsAnalyticsTestCase
         $this->assertNull($metrics['sms_delivered']['unavailableReason']);
     }
 
+    public function test_silence_warning_cases(): void
+    {
+        $this->loginWithPermissions(['accounts_analytics.view']);
+        $silent = fn (): bool => $this->get('/admin/accounts-analytics?tab=apitxt')->assertOk()->inertiaProps()['apitxt']['webhook']['silent'];
+        $sms = fn (array $o = []) => tap(SmsSendLog::query()->create(array_diff_key($o, ['created_at' => true]) + ['provider' => 'apitxt', 'request_id' => 'SMS-'.uniqid(), 'phone_hash' => str_repeat('a', 64), 'status' => 'sent', 'delivery_status' => 'pending']), fn (SmsSendLog $row) => $row->forceFill(['created_at' => $o['created_at'] ?? now()->subHours(2)])->save());
+
+        // Not configured: never silent, even with recent sends.
+        config(['services.apitxt.webhook_token' => null]);
+        $sms();
+        $this->assertFalse($silent());
+
+        config(['services.apitxt.webhook_token' => str_repeat('t', 32)]);
+        $this->assertTrue($silent()); // recent send, no report ever
+
+        $setting = AccountAnalyticsSetting::query()->updateOrCreate(['provider' => 'apitxt'], ['enabled' => true, 'state' => ['webhook_last_received_at' => now()->subHours(2)->toIso8601String()]]);
+        $this->assertFalse($silent()); // report within 24 h
+
+        $setting->update(['state' => ['webhook_last_received_at' => now()->subHours(30)->toIso8601String()]]);
+        $this->assertTrue($silent()); // stale report, recent send
+
+        SmsSendLog::query()->delete();
+        $this->assertFalse($silent()); // no sends in 24 h
+
+        $sms(['request_id' => null]);
+        $this->assertFalse($silent()); // a send without request id cannot get a report
+
+        SmsSendLog::query()->delete();
+        $sms(['created_at' => now()->subMinutes(20)]);
+        $this->assertFalse($silent()); // a send from the last hour may still get its report
+    }
+
     public function test_the_webhook_state_shows_when_configured(): void
     {
         config(['services.apitxt.webhook_token' => str_repeat('t', 32)]);
@@ -368,7 +399,7 @@ final class ApiTxtAnalyticsTest extends AccountsAnalyticsTestCase
         $this->loginWithPermissions(['accounts_analytics.view']);
 
         $this->get('/admin/accounts-analytics?tab=apitxt')->assertOk()->assertInertia(fn (Assert $page) => $page
-            ->where('apitxt.webhook', ['configured' => true, 'lastReceivedAt' => '2026-12-17T05:00:00+00:00']));
+            ->where('apitxt.webhook', ['configured' => true, 'lastReceivedAt' => '2026-12-17T05:00:00+00:00', 'silent' => false, 'silentMessage' => null]));
     }
 
     public function test_overview_metrics_and_series(): void

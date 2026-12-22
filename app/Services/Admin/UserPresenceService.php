@@ -8,7 +8,9 @@ use App\Events\MemberPageUpdated;
 use App\Events\MemberPresenceChanged;
 use App\Models\AdminUser;
 use App\Models\User;
+use App\Services\Calls\CalleeReachability;
 use App\Services\Calls\CallService;
+use App\Services\Calls\MissedCallPresenceGuard;
 use App\Services\Notifications\GirlOnlineAlerts;
 use App\Services\Presence\PresenceRecorder;
 use App\Services\Realtime\PresencePayload;
@@ -32,13 +34,18 @@ final class UserPresenceService
                 throw ValidationException::withMessages(['presence' => 'The user already has this manual presence status.']);
             }
 
+            // A girl without a phone that can ring would be listed as online but never reachable (flag-gated, see CalleeReachability).
+            if ($presence === 'online' && $locked->profile?->account_type === 'girl' && ! app(CalleeReachability::class)->hasRingDevice($locked)) {
+                throw ValidationException::withMessages(['presence' => 'This girl has no phone that can ring (install the app, sign in, allow notifications), so she cannot be set online.']);
+            }
+
             app(PresenceRecorder::class)->change($locked, $presence, MemberPresenceChanged::SOURCE_ADMIN, $actor);
-            // Going online starts her run of declined or unanswered calls over. Guarded and after commit: a streak problem
+            // Going online starts her run of unanswered calls over. Guarded and after commit: a streak problem
             // (e.g. code deployed before the migration) must never fail or roll back the presence change.
             if ($presence === 'online') {
                 $lockedId = (int) $locked->getKey();
                 DB::afterCommit(fn () => rescue(
-                    fn () => User::query()->whereKey($lockedId)->where('missed_call_streak', '>', 0)->update(['missed_call_streak' => 0]),
+                    fn () => MissedCallPresenceGuard::resetStreak($lockedId),
                     report: true,
                 ));
             }

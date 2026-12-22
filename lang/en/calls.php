@@ -461,6 +461,10 @@ return [
             'message' => 'The call has ended.',
             'title' => 'Call ended',
         ],
+        'history_cleared' => [
+            'message' => 'Your finished calls were removed from your history.',
+            'title' => 'Call history cleared',
+        ],
         'removed' => [
             'message' => 'The call was removed from your history.',
             'title' => 'Call removed',

@@ -9,6 +9,7 @@ use App\Models\CoinPurchaseRefund;
 use App\Models\PaymentAlert;
 use App\Models\WalletAccount;
 use App\Models\WalletLedgerEntry;
+use App\Services\Fraud\HostGiftAnomalyDetector;
 use App\Support\PaymentSecurityLog;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Cache;
@@ -272,6 +273,11 @@ final class PaymentAnomalyService
             }
         }
 
+        // Host gift velocity and concentration (alerts only; the alert's user is the host). Thresholds: config/fraud.php.
+        foreach (app(HostGiftAnomalyDetector::class)->findings() as $gift) {
+            $found[] = ['user_id' => $gift['user_id'], 'admin_user_id' => null, 'coin_purchase_id' => null, 'rule' => $gift['rule'], 'count' => $gift['count'], 'window' => $gift['window']];
+        }
+
         return $found;
     }
 
@@ -297,7 +303,7 @@ final class PaymentAnomalyService
         foreach ($credits as $credit) {
             $spent = (int) WalletLedgerEntry::query()->where('wallet_account_id', $credit->wallet_account_id)->where('direction', 'debit')
                 ->where('id', '>', $credit->id)->where('created_at', '<=', $credit->created_at->addMinutes($minutes))
-                ->whereNotIn('reference_type', ['coin_purchase_refund', 'admin_adjustment'])->sum('units');
+                ->whereNotIn('reference_type', ['coin_purchase_refund', 'admin_adjustment', 'referral_reward_reversal'])->sum('units');
             $userId = (int) ($owners[$credit->wallet_account_id] ?? 0);
             if ($userId > 0 && $spent * 100 >= (int) $credit->units * $percent) {
                 $offenders[] = ['user_id' => $userId, 'coin_purchase_id' => ctype_digit((string) $credit->reference_id) ? (int) $credit->reference_id : null, 'spent' => $spent];

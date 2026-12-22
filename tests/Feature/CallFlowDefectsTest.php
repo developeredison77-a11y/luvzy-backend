@@ -32,7 +32,7 @@ final class CallFlowDefectsTest extends TestCase
     {
         $boy = $this->boy(1000);
         $girl = $this->girl();
-        $girl->forceFill(['missed_call_streak' => 2])->save();
+        $girl->forceFill(['missed_call_streak' => 2, 'missed_call_streak_callers' => [901, 902]])->save();
         $id = $this->startVideoCall($boy, $girl, $this->key())['call']['id'];
         $this->failQueriesMatching('/^update .*missed_call_streak/is');
 
@@ -44,7 +44,7 @@ final class CallFlowDefectsTest extends TestCase
     public function test_a_failing_streak_reset_does_not_undo_going_online(): void
     {
         $girl = $this->girl();
-        $girl->forceFill(['presence_status' => 'offline', 'missed_call_streak' => 2])->save();
+        $girl->forceFill(['presence_status' => 'offline', 'missed_call_streak' => 2, 'missed_call_streak_callers' => [901, 902]])->save();
         $this->failQueriesMatching('/^update .*missed_call_streak/is');
 
         $this->actingAs($girl->fresh())->patchJson('/api/v1/home/presence', ['online' => true])->assertOk()->assertJsonPath('online', true);
@@ -56,7 +56,7 @@ final class CallFlowDefectsTest extends TestCase
     {
         $boy = $this->boy(1000);
         $girl = $this->girl();
-        $girl->forceFill(['missed_call_streak' => 2])->save();
+        $girl->forceFill(['missed_call_streak' => 2, 'missed_call_streak_callers' => [901, 902]])->save();
         $id = $this->startVideoCall($boy, $girl, $this->key())['call']['id'];
         $this->travel(46)->seconds();
 
@@ -72,7 +72,7 @@ final class CallFlowDefectsTest extends TestCase
     {
         $boy = $this->boy(1000);
         $girl = $this->girl();
-        $girl->forceFill(['missed_call_streak' => 2])->save();
+        $girl->forceFill(['missed_call_streak' => 2, 'missed_call_streak_callers' => [901, 902]])->save();
         $id = $this->startVideoCall($boy, $girl, $this->key())['call']['id'];
         $this->travel(46)->seconds();
 
@@ -87,7 +87,7 @@ final class CallFlowDefectsTest extends TestCase
     {
         $boy = $this->boy(1000);
         $girl = $this->girl();
-        $girl->forceFill(['missed_call_streak' => 2])->save();
+        $girl->forceFill(['missed_call_streak' => 2, 'missed_call_streak_callers' => [901, 902]])->save();
         $id = $this->startVideoCall($boy, $girl, $this->key())['call']['id'];
         $this->travel(46)->seconds();
 
@@ -103,13 +103,13 @@ final class CallFlowDefectsTest extends TestCase
     {
         $boy = $this->boy(1000);
         $girl = $this->girl();
-        $girl->forceFill(['missed_call_streak' => 1])->save();
+        $girl->forceFill(['missed_call_streak' => 1, 'missed_call_streak_callers' => [901]])->save();
         $id = $this->startVideoCall($boy, $girl, $this->key())['call']['id'];
         $this->travel(46)->seconds();
         $this->actingAs($boy)->getJson("/api/v1/calls/{$id}")->assertOk()->assertJsonPath('data.call.status', 'missed');
         $this->assertSame(2, $girl->fresh()->missed_call_streak);
 
-        $this->startVideoCall($boy, $girl, $this->key());
+        $this->startVideoCall($this->boy(1000), $girl, $this->key());
         $this->travel(46)->seconds();
         app(CallService::class)->sweep();
 

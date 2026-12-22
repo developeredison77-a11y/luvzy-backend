@@ -51,10 +51,16 @@ final class ApiTxtSmsOtpSender implements SmsOtpSender
         }
 
         try {
-            // No retries: a retry after a timeout could send a second SMS.
-            $response = Http::asForm()->acceptJson()->connectTimeout(5)->timeout(10)->post($url, $params);
+            // No retries: a retry after a timeout could send a second SMS. The connect phase (DNS, TCP and TLS) gets
+            // 10 seconds because slow mobile networks can need about 5 seconds for the TLS handshake alone.
+            $response = Http::asForm()->acceptJson()->connectTimeout(10)->timeout(15)->post($url, $params);
         } catch (Throwable $exception) {
-            Log::warning('APITxT OTP delivery failed.', ['reason' => class_basename($exception)]);
+            // Only the class and the cURL error number are logged: the message can carry the URL.
+            $context = ['reason' => class_basename($exception)];
+            if (preg_match('/\bcURL error (\d{1,3})\b/', $exception->getMessage(), $match) === 1) {
+                $context['curl_error'] = (int) $match[1];
+            }
+            Log::warning('APITxT OTP delivery failed.', $context);
 
             throw new SmsOtpDeliveryFailed('SMS provider could not complete the delivery request.', previous: $exception, receipt: SmsSendReceipt::none('apitxt'));
         }

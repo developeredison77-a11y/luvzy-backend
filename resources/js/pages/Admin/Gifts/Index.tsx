@@ -12,12 +12,12 @@ type GiftRow = {
     coins: number; hostPaise: number; grossPaise: number; platformPaise: number; fromRequest: boolean; requestId: number | null;
 };
 type CapChange = { by: string | null; at: string | null; reason: string | null };
-type CapHistory = CapChange & { id: number; key: 'per_sender' | 'per_pair'; value: number };
+type CapHistory = CapChange & { id: number; key: 'per_call'; value: number };
 type Props = {
     gifts: { data: GiftRow[]; links: { url: string | null; label: string; active: boolean }[]; from: number | null; to: number | null; total: number; per_page?: number };
     filters: Record<string, string>;
     summary: { count: number; coins: number; hostPaise: number; grossPaise: number; platformPaise: number };
-    caps: { perSender: number; perPair: number; defaults: { perSender: number; perPair: number }; lastChange: CapChange | null; history: CapHistory[] };
+    caps: { perCall: number; defaults: { perCall: number }; lastChange: CapChange | null; history: CapHistory[] };
     can: { export: boolean; manageCaps: boolean };
 };
 
@@ -43,7 +43,7 @@ export default function GiftsIndex({ gifts, filters, summary, caps, can }: Props
     const exportDialog = useRef<HTMLDialogElement>(null);
     const [exportReason, setExportReason] = useState('');
     const [exportReasonError, setExportReasonError] = useState('');
-    const form = useForm({ per_sender_coins: String(caps.perSender), per_pair_coins: String(caps.perPair), reason: '' });
+    const form = useForm({ per_call_gifts: String(caps.perCall), reason: '' });
     const [hint, setHint] = useState('');
 
     const apply = (event?: FormEvent) => {
@@ -63,22 +63,20 @@ export default function GiftsIndex({ gifts, filters, summary, caps, can }: Props
     };
     const saveCaps = (event: FormEvent) => {
         event.preventDefault();
-        const perSender = Number(form.data.per_sender_coins);
-        const perPair = Number(form.data.per_pair_coins);
-        if (!Number.isInteger(perSender) || !Number.isInteger(perPair) || perSender < 1 || perPair < 1) { setHint('Each cap must be a whole number of at least 1 coin.'); return; }
-        if (perPair > perSender) { setHint('The per pair cap cannot be higher than the per boy cap.'); return; }
+        const perCall = Number(form.data.per_call_gifts);
+        if (!Number.isInteger(perCall) || perCall < 1 || perCall > 500) { setHint('Gifts per call must be a whole number from 1 to 500.'); return; }
         if (form.data.reason.trim().length === 0) { setHint('Enter a reason.'); return; }
         setHint('');
         form.patch('/admin/gifts/settings', { preserveScroll: true, onSuccess: () => form.reset('reason') });
     };
     const personLink = (person: Person) => !person ? <span className="text-slate-400">Deleted account</span> : canViewUser ? <Link href={`/admin/users/${person.id}`} className="font-semibold text-violet-700 underline-offset-4 hover:underline">{person.name}</Link> : <span>{person.name}</span>;
-    const readOnlyCaps = [['Per boy per day', caps.perSender, caps.defaults.perSender], ['Per pair per day', caps.perPair, caps.defaults.perPair]] as const;
+    const readOnlyCaps = [['Gifts per call', caps.perCall, caps.defaults.perCall, 'gifts']] as const;
     const exportFields = Object.entries({ from, to, sender: sender.trim(), recipient: recipient.trim(), min_coins: minCoins.trim(), source }).filter(([, value]) => value);
     const changeText = (change: CapChange) => `${change.by ?? 'Unknown'} on ${ist(change.at)}${change.reason ? `: ${change.reason}` : ''}`;
     const fieldError = (message?: string) => message ? <span role="alert" className="text-xs font-normal text-rose-700">{message}</span> : null;
 
     return <AdminLayout><Head title="Gifts" /><div className="space-y-6">
-        <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-sm font-medium text-[#705caa]">Finance operations</p><h1 className="mt-1 text-3xl font-semibold tracking-[-.035em] text-[#24134b]">Gifts</h1><p className="mt-2 text-sm text-slate-500">Coin gifts sent during calls, with host earnings and platform share. Daily caps reset at midnight IST.</p></div>
+        <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-sm font-medium text-[#705caa]">Finance operations</p><h1 className="mt-1 text-3xl font-semibold tracking-[-.035em] text-[#24134b]">Gifts</h1><p className="mt-2 text-sm text-slate-500">Coin gifts sent during calls, with host earnings and platform share.</p></div>
             {can.export && <button type="button" onClick={() => exportDialog.current?.showModal()} className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-violet-200 bg-white px-4 text-[13px] font-semibold text-violet-800 hover:bg-violet-50"><Download aria-hidden="true" className="size-4 shrink-0" />Export CSV</button>}</div>
         <section aria-label="Gift summary" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
             <article className={cardClass}><p className="text-xs font-medium text-slate-500">Gifts</p><p className="mt-2 text-2xl font-semibold text-[#24134b]">{number(summary.count)}</p><p className="mt-1 text-xs text-slate-400">Matching the filters</p></article>
@@ -89,16 +87,15 @@ export default function GiftsIndex({ gifts, filters, summary, caps, can }: Props
         </section>
         <section aria-labelledby="gift-caps-title" className={cardClass}>
             <h2 id="gift-caps-title" className="text-lg font-semibold text-[#24134b]">Gift limits</h2>
-            <p className="mt-1 text-sm text-slate-500">Both limits count total gift coins per IST day. Per boy: everything one boy gifts across all hosts. Per pair: what one boy gifts to one host. Every active gift must fit inside both, so neither limit can be lower than the most expensive active gift, and a gift price cannot be higher than the per-pair limit. Gift prices are set in Gift Management. Changes apply to the next gift.</p>
+            <p className="mt-1 text-sm text-slate-500">The only gift limit is how many gifts one call can carry. A gift is also limited by the sender's balance, which always keeps a reserve. Gift prices are set in Gift Management. Changes apply to the next gift.</p>
             {can.manageCaps ? <form noValidate onSubmit={saveCaps} className="mt-4 grid gap-4 md:grid-cols-2">
-                <label className={labelClass}>Per boy (coins per day)<input type="number" inputMode="numeric" min={1} step={1} value={form.data.per_sender_coins} onChange={(event) => form.setData('per_sender_coins', event.target.value)} aria-invalid={Boolean(form.errors.per_sender_coins)} className={inputClass} /><span className="text-xs font-normal text-slate-500">Default {number(caps.defaults.perSender)}. Minimum 1.</span>{fieldError(form.errors.per_sender_coins)}</label>
-                <label className={labelClass}>Per pair (coins per day)<input type="number" inputMode="numeric" min={1} step={1} value={form.data.per_pair_coins} onChange={(event) => form.setData('per_pair_coins', event.target.value)} aria-invalid={Boolean(form.errors.per_pair_coins)} className={inputClass} /><span className="text-xs font-normal text-slate-500">Default {number(caps.defaults.perPair)}. Minimum 1, and not above the per boy cap.</span>{fieldError(form.errors.per_pair_coins)}</label>
-                <label className={`${labelClass} md:col-span-2`}>Reason for change<textarea value={form.data.reason} maxLength={1000} onChange={(event) => form.setData('reason', event.target.value)} aria-invalid={Boolean(form.errors.reason)} placeholder="Why are the caps changing" className="min-h-20 rounded-xl border border-[#e9e5f5] p-3 text-[13px] font-normal text-[#3b3156] focus-visible:outline-violet-300" /><span className="text-xs font-normal text-slate-500">Required for the audit record.</span>{fieldError(form.errors.reason)}</label>
+                <label className={labelClass}>Gifts per call<input type="number" inputMode="numeric" min={1} max={500} step={1} value={form.data.per_call_gifts} onChange={(event) => form.setData('per_call_gifts', event.target.value)} aria-invalid={Boolean(form.errors.per_call_gifts)} className={inputClass} /><span className="text-xs font-normal text-slate-500">Default {number(caps.defaults.perCall)}. From 1 to 500.</span>{fieldError(form.errors.per_call_gifts)}</label>
+                <label className={`${labelClass} md:col-span-2`}>Reason for change<textarea value={form.data.reason} maxLength={1000} onChange={(event) => form.setData('reason', event.target.value)} aria-invalid={Boolean(form.errors.reason)} placeholder="Why is the limit changing" className="min-h-20 rounded-xl border border-[#e9e5f5] p-3 text-[13px] font-normal text-[#3b3156] focus-visible:outline-violet-300" /><span className="text-xs font-normal text-slate-500">Required for the audit record.</span>{fieldError(form.errors.reason)}</label>
                 {hint && <p role="alert" className="text-xs text-rose-700 md:col-span-2">{hint}</p>}
-                <div className="md:col-span-2"><button type="submit" disabled={form.processing} className="inline-flex h-10 items-center gap-2 rounded-xl bg-[#6c4dff] px-4 text-sm font-semibold text-white disabled:opacity-60"><Save aria-hidden="true" className="size-4" />{form.processing ? 'Saving…' : 'Save caps'}</button></div>
-            </form> : <dl className="mt-4 grid gap-3 sm:grid-cols-2">{readOnlyCaps.map(([label, value, fallback]) => <div key={label} className="rounded-xl bg-slate-50 p-3"><dt className="text-xs font-medium text-slate-500">{label}</dt><dd className="mt-1 text-xl font-semibold text-[#24134b]">{number(value)} coins</dd><dd className="text-xs text-slate-400">Default {number(fallback)}</dd></div>)}</dl>}
+                <div className="md:col-span-2"><button type="submit" disabled={form.processing} className="inline-flex h-10 items-center gap-2 rounded-xl bg-[#6c4dff] px-4 text-sm font-semibold text-white disabled:opacity-60"><Save aria-hidden="true" className="size-4" />{form.processing ? 'Saving…' : 'Save limit'}</button></div>
+            </form> : <dl className="mt-4 grid gap-3">{readOnlyCaps.map(([label, value, fallback, unit]) => <div key={label} className="rounded-xl bg-slate-50 p-3"><dt className="text-xs font-medium text-slate-500">{label}</dt><dd className="mt-1 text-xl font-semibold text-[#24134b]">{number(value)} {unit}</dd><dd className="text-xs text-slate-400">Default {number(fallback)}</dd></div>)}</dl>}
             <p className="mt-4 text-xs text-slate-500">{caps.lastChange ? `Last changed by ${changeText(caps.lastChange)}` : 'Never changed. Defaults apply.'}</p>
-            {caps.history.length > 0 && <details className="mt-3"><summary className="cursor-pointer text-xs font-semibold text-violet-700">Change history ({caps.history.length})</summary><ul className="mt-2 space-y-1.5 text-xs text-slate-600">{caps.history.map((item) => <li key={item.id}><span className="font-semibold">{item.key === 'per_sender' ? 'Per boy' : 'Per pair'} set to {number(item.value)}</span> by {changeText(item)}</li>)}</ul></details>}
+            {caps.history.length > 0 && <details className="mt-3"><summary className="cursor-pointer text-xs font-semibold text-violet-700">Change history ({caps.history.length})</summary><ul className="mt-2 space-y-1.5 text-xs text-slate-600">{caps.history.map((item) => <li key={item.id}><span className="font-semibold">Gifts per call set to {number(item.value)}</span> by {changeText(item)}</li>)}</ul></details>}
         </section>
         <section className="overflow-hidden rounded-2xl border border-[#e9e5f5] bg-white shadow-sm admin-table-panel"><form noValidate onSubmit={apply} className="admin-table-toolbar flex flex-wrap items-end gap-3 border-b border-slate-100 p-4">
             <label className={labelClass}>From (IST)<AdminDatePicker ariaLabel="From date, IST" value={from} max={to || undefined} onChange={setFrom} /></label>

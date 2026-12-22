@@ -13,15 +13,19 @@ use App\Models\HostPayoutAccount;
 use App\Models\User;
 use App\Models\WalletLedgerEntry;
 use App\Models\WithdrawalRequest;
+use App\Services\Fraud\PayoutAccountFingerprintService;
 use App\Services\HostEarningsService;
 use App\Services\HostWithdrawalService;
 use App\Services\Wallet\CallEarningsReceivableService;
+use App\Services\Wallet\EarningsMaturationService;
 use App\Support\GiftImage;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 final class HostEarningsController extends Controller
 {
@@ -38,10 +42,11 @@ final class HostEarningsController extends Controller
             'currency' => 'INR',
             'withdrawable_balance' => $eligibility['withdrawable_balance'],
             'available_balance' => $eligibility['withdrawable_balance'],
-            // Earnings newer than the hold period are in the wallet but not withdrawable yet (EarningsMaturationService).
+            // Legacy keys: earnings are withdrawable immediately, so pending is always 0.00 and the day count is informational.
             'pending_earnings' => $eligibility['pending_balance'] ?? '0.00',
             'pending_next_release_at' => $eligibility['pending_next_release_at'],
             'earnings_hold_days' => $eligibility['earnings_hold_days'],
+            'payout_target_days' => $eligibility['payout_target_days'],
             'reserved_withdrawals' => $earnings->balanceRupees($reserved),
             'lifetime_earnings' => $earnings->balanceRupees($earnings->interactionPaise($host)),
             'total_withdrawn' => $earnings->balanceRupees($completed),
@@ -195,6 +200,13 @@ final class HostEarningsController extends Controller
         return $this->privateJson($this->withdrawalResource($withdrawal), 201);
     }
 
+    public function cancelWithdrawal(Request $request, HostEarningsService $earnings, HostWithdrawalService $service, int $withdrawal): JsonResponse
+    {
+        $host = $earnings->eligibleHost($request->user());
+
+        return $this->privateJson($this->withdrawalResource($service->cancel($host, $withdrawal)));
+    }
+
     public function withdrawals(HostEarningsQueryRequest $request, HostEarningsService $earnings): JsonResponse
     {
         $host = $earnings->eligibleHost($request->user());
@@ -235,6 +247,11 @@ final class HostEarningsController extends Controller
                 $attributes['account_number_last4'] = substr($values['account_number'], -4);
             }
             $account->fill($attributes);
+            // Keyed hash of number + IFSC so a bank account shared by several hosts can be found (review signal only).
+            $account->forceFill(['account_fingerprint' => PayoutAccountFingerprintService::forAccount($account)]);
+            if (Schema::hasColumn('host_payout_accounts', 'bank_fingerprint')) {
+                $account->forceFill(['bank_fingerprint' => PayoutAccountFingerprintService::bankForAccount($account)]);
+            }
             // New or changed bank details always need verifying again (set explicitly: these are not mass-assignable).
             if ($isNew || $changed !== []) {
                 $account->forceFill(['verification_status' => 'pending', 'verified_at' => null]);
@@ -368,14 +385,20 @@ final class HostEarningsController extends Controller
             'currency' => $withdrawal->currency,
             'status' => $withdrawal->status,
             'requested_at' => $withdrawal->requested_at?->toIso8601String(),
+            // Informational only (snapshot taken at creation: request date + payout days then); it never blocks or expires the request.
+            'suggested_payout_at' => ($withdrawal->suggested_payout_at ?? $withdrawal->requested_at?->copy()->addDays(app(EarningsMaturationService::class)->holdDays()))?->toIso8601String(),
             'processed_at' => $withdrawal->reviewed_at?->toIso8601String(),
             'completed_at' => $withdrawal->completed_at?->toIso8601String(),
+            'cancelled_at' => $withdrawal->cancelled_at?->toIso8601String(),
             'settlement_reference' => $withdrawal->settlement_reference,
             'payout_method' => $withdrawal->payoutDetails ? [
                 'bank_name' => $withdrawal->payoutDetails->bank_name,
                 'masked_account_number' => '••••'.substr($withdrawal->payoutDetails->account_number, -4),
             ] : null,
-            'rejection_reason' => $withdrawal->status === 'rejected' ? $withdrawal->review_reason : null,
+            // Only the admin's note written for the host; the internal review_reason never leaves the admin panel.
+            'host_message' => in_array($withdrawal->status, ['rejected', 'failed'], true) ? $withdrawal->host_message : null,
+            'rejection_reason' => $withdrawal->status === 'rejected' ? $withdrawal->host_message : null,
+            'can_cancel' => $withdrawal->status === 'pending',
         ];
     }
 }

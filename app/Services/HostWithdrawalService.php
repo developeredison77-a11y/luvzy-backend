@@ -12,12 +12,15 @@ use App\Models\WithdrawalPayoutDetails;
 use App\Models\WithdrawalRequest;
 use App\Models\WithdrawalStatusHistory;
 use App\Services\Admin\CoinRevenueSettingsService;
+use App\Services\Fraud\PayoutAccountFingerprintService;
+use App\Services\Referrals\ReferralEarningsHoldService;
 use App\Services\Wallet\CallEarningsReceivableService;
 use App\Services\Wallet\EarningsMaturationService;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -57,10 +60,14 @@ final class HostWithdrawalService
             'minimum_withdrawal' => app(HostEarningsService::class)->balanceRupees($minimum),
             'withdrawable_balance' => app(HostEarningsService::class)->balanceRupees($balance),
             'maximum_withdrawal' => app(HostEarningsService::class)->balanceRupees($balance),
-            // Earnings newer than the hold period are pending: counted in the wallet, not withdrawable yet.
+            // Kept for older clients; earnings no longer wait before they are withdrawable, so pending is always 0.
             'pending_balance' => app(HostEarningsService::class)->balanceRupees($maturity['pending'] ?? null),
+            // Part of her balance under review because referral reward coins paid it (ReferralEarningsHoldService); never withdrawable meanwhile.
+            'referral_review_balance' => app(HostEarningsService::class)->balanceRupees($maturity['referral_held'] ?? 0),
             'pending_next_release_at' => ($maturity['next_release_at'] ?? null)?->toIso8601String(),
             'earnings_hold_days' => app(EarningsMaturationService::class)->holdDays(),
+            // Informational suggested payout window after a request; never blocks or expires a request.
+            'payout_target_days' => app(EarningsMaturationService::class)->holdDays(),
             'currency' => 'INR',
             'checks' => $checks,
             'blocking_reasons' => $blocking,
@@ -70,6 +77,9 @@ final class HostWithdrawalService
     public function create(User $host, string $amount, int $payoutAccountId, string $idempotencyKey): WithdrawalRequest
     {
         $amountPaise = $this->toPaise($amount);
+
+        // Outside the transaction, engine lock order: bring pending-dispute holds of this host up to date first.
+        app(ReferralEarningsHoldService::class)->refreshPendingForHost((int) $host->getKey());
 
         try {
             return DB::transaction(function () use ($host, $amountPaise, $payoutAccountId, $idempotencyKey): WithdrawalRequest {
@@ -114,13 +124,15 @@ final class HostWithdrawalService
 
                 $reference = (string) Str::uuid();
                 $withdrawal = new WithdrawalRequest;
+                $now = now();
                 $withdrawal->forceFill([
                     'request_reference' => $reference,
                     'user_id' => $host->getKey(),
                     'amount_minor' => $amountPaise,
                     'currency' => 'INR',
                     'status' => 'pending',
-                    'requested_at' => now(),
+                    'requested_at' => $now,
+                    'suggested_payout_at' => $now->copy()->addDays(app(EarningsMaturationService::class)->holdDays()),
                     'idempotency_key' => $idempotencyKey,
                     'payout_account_id' => $payout->getKey(),
                 ]);
@@ -140,14 +152,23 @@ final class HostWithdrawalService
                     'reason' => 'Funds reserved for host withdrawal request.',
                 ]);
 
-                WithdrawalPayoutDetails::query()->create([
+                $snapshot = [
                     'withdrawal_request_id' => $withdrawal->getKey(),
                     'account_holder_name' => $payout->account_holder_name,
                     'bank_name' => $payout->bank_name,
                     'account_number' => $payout->account_number,
                     'ifsc_code' => $payout->ifsc_code,
                     'is_demo' => false,
-                ]);
+                ];
+                // Keyed hashes of the account and the bank, so shared accounts can be found without decrypting every snapshot.
+                if (Schema::hasColumn('withdrawal_payout_details', 'account_fingerprint')) {
+                    $snapshot['account_fingerprint'] = PayoutAccountFingerprintService::fingerprint((string) $payout->account_number, (string) $payout->ifsc_code);
+                    $bankFingerprint = PayoutAccountFingerprintService::bankFingerprint((string) $payout->account_number, (string) $payout->ifsc_code);
+                    // bankFingerprint() returns '' when it cannot fingerprint; store none rather than an empty string.
+                    $snapshot['bank_fingerprint'] = $bankFingerprint !== '' ? $bankFingerprint : null;
+                }
+                // forceFill: the fingerprints are not mass assignable on the immutable snapshot model.
+                (new WithdrawalPayoutDetails)->forceFill($snapshot)->save();
                 WithdrawalStatusHistory::query()->create([
                     'withdrawal_request_id' => $withdrawal->getKey(),
                     'from_status' => null,
@@ -166,6 +187,38 @@ final class HostWithdrawalService
 
             return $existing;
         }
+    }
+
+    /**
+     * The host cancels her own pending request and gets the reserved amount back. Lock order: withdrawal row, then
+     * earnings wallet and receivables (inside releaseReservation); the user row is never locked here.
+     */
+    public function cancel(User $host, int $withdrawalId): WithdrawalRequest
+    {
+        return DB::transaction(function () use ($host, $withdrawalId): WithdrawalRequest {
+            $locked = WithdrawalRequest::query()->lockForUpdate()->find($withdrawalId);
+            if ($locked === null || (int) $locked->user_id !== (int) $host->getKey()) {
+                abort(404);
+            }
+            if ($locked->status === 'cancelled') {
+                return $locked->load('payoutDetails');
+            }
+            if ($locked->status !== 'pending') {
+                throw ValidationException::withMessages(['withdrawal' => __('errors.withdrawals.cannot_cancel')]);
+            }
+
+            $locked->forceFill(['status' => 'cancelled', 'cancelled_at' => now()])->save();
+            WithdrawalStatusHistory::query()->create([
+                'withdrawal_request_id' => $locked->getKey(),
+                'admin_user_id' => null,
+                'from_status' => 'pending',
+                'to_status' => 'cancelled',
+                'reason' => 'Host cancelled the withdrawal request; the reserved amount was released.',
+            ]);
+            $this->releaseReservation($locked);
+
+            return $locked->load('payoutDetails');
+        });
     }
 
     public function releaseReservation(WithdrawalRequest $withdrawal): void
@@ -199,25 +252,57 @@ final class HostWithdrawalService
                 'idempotency_key' => $releaseKey,
                 'reference_type' => 'withdrawal_release',
                 'reference_id' => $withdrawal->request_reference,
-                'reason' => 'Withdrawal reservation released after request rejection.',
+                'reason' => match ($withdrawal->status) {
+                    'failed' => 'Withdrawal reservation released after a failed payout.',
+                    'cancelled' => 'Withdrawal reservation released after the host cancelled the request.',
+                    default => 'Withdrawal reservation released after request rejection.',
+                },
             ]);
             app(CallEarningsReceivableService::class)->collect($wallet);
         });
     }
 
     /**
-     * Wallet balance split into what can be withdrawn now and what is still maturing (EarningsMaturationService).
-     * Pending is capped at what is left after receivables and legacy requests, so available never goes below zero.
+     * Withdrawable split. Fresh earnings are withdrawable immediately: available is the wallet balance minus legacy
+     * unreserved requests and call-earnings receivables, and nothing is pending. The admin day setting
+     * (EarningsMaturationService::holdDays) is only an informational suggested payout window.
      *
-     * @return array{available: int, pending: int, next_release_at: ?Carbon}
+     * Active referral holds (ReferralEarningsHoldService) are subtracted too: only the attributed paise stay put, the rest remains withdrawable.
+     *
+     * @return array{available: int, pending: int, next_release_at: ?Carbon, referral_held: int}
      */
     private function maturity(User $host, WalletAccount $wallet, bool $lock): array
     {
-        $free = max(0, $wallet->balance_units - $this->unreservedOutstandingPaise($host) - app(CallEarningsReceivableService::class)->outstanding((int) $host->getKey(), $lock));
-        $pending = app(EarningsMaturationService::class)->pending($wallet);
-        $held = min($free, $pending['pending']);
+        $others = $this->unreservedOutstandingPaise($host) + app(CallEarningsReceivableService::class)->outstanding((int) $host->getKey(), $lock);
+        $held = app(ReferralEarningsHoldService::class)->activeHeldPaise((int) $host->getKey(), $lock);
+        $free = max(0, $wallet->balance_units - $others - $held);
 
-        return ['available' => $free - $held, 'pending' => $held, 'next_release_at' => $held > 0 ? $pending['next_release_at'] : null];
+        return ['available' => $free, 'pending' => 0, 'next_release_at' => null, 'referral_held' => min($held, max(0, $wallet->balance_units - $others))];
+    }
+
+    /**
+     * What approving or paying this request would release of the host's referral-held earnings. The request's amount is
+     * already out of the wallet (reserved), so only the remaining balance protects the held paise. A request without a
+     * reservation entry (older rows) is still inside the balance, so it counts as outstanding like any other. Caller holds the host
+     * and earnings wallet locks inside a transaction (lock = true); false is a plain read for display.
+     *
+     * @return array{held: int, blocking: int, referral_ids: list<int>}
+     */
+    public function referralHoldPosition(User $host, WithdrawalRequest $request, bool $lock = true): array
+    {
+        // Earnings wallet first, then receivables, then hold rows (the lock order of every path).
+        $walletQuery = WalletAccount::query()->where('user_id', $host->getKey())->where('asset_type', 'earnings')->where('unit_code', 'INR_PAISE');
+        $balance = (int) ($lock ? $walletQuery->lockForUpdate() : $walletQuery)->value('balance_units');
+        $remaining = max(0, $balance - $this->unreservedOutstandingPaise($host) - app(CallEarningsReceivableService::class)->outstanding((int) $host->getKey(), $lock));
+        $held = app(ReferralEarningsHoldService::class)->activeHeldPaise((int) $host->getKey(), $lock);
+        if ($held <= 0) {
+            return ['held' => 0, 'blocking' => 0, 'referral_ids' => []];
+        }
+        $referralIds = DB::table('referral_earning_holds')->join('referral_rewards', 'referral_rewards.id', '=', 'referral_earning_holds.referral_reward_id')
+            ->where('referral_earning_holds.host_user_id', $host->getKey())->where('referral_earning_holds.status', 'active')
+            ->distinct()->orderBy('referral_rewards.referral_id')->pluck('referral_rewards.referral_id')->map(static fn ($id): int => (int) $id)->all();
+
+        return ['held' => $held, 'blocking' => max(0, $held - $remaining), 'referral_ids' => $referralIds];
     }
 
     private function minimumAmountPaise(): ?int

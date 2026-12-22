@@ -62,8 +62,38 @@ final class EnsureVerifiedMember
         'api.host.withdrawals.eligibility',
         'api.host.withdrawals.store',
         'api.host.withdrawals.index',
+        'api.host.withdrawals.cancel',
         'api.host.payout-account.show',
         'api.host.payout-account.store',
+        // Safety: she can always block, unblock and report a member.
+        'api.safety.blocked.index',
+        'api.safety.blocked.store',
+        'api.safety.blocked.destroy',
+        'api.safety.reports.store',
+        // Avatars next to her notifications and blocked members. The photo controller keeps its own rules (verified,
+        // eligible counterpart, blocked, deleted); nothing here lists, finds or exposes anyone.
+        'api.website.home.profile-photo',
+        // An ongoing call is never cut by a Host Terms version bump: she can still keep it alive and hang up. New calls
+        // (store, accept, incoming) and gifts stay locked. `api.calls.token` renews the Agora token of that ongoing call (a
+        // paid call only holds about one funded minute of token); CallService::renewToken refuses a locked host for any
+        // call that is not ongoing, so a ringing call she placed herself stays closed.
+        'api.calls.show',
+        'api.calls.heartbeat',
+        'api.calls.end',
+        'api.calls.token',
+    ];
+
+    /**
+     * Notification routes are unnamed, so they are matched by their route URI (canonical `api/v1` form, parameters
+     * unfilled). A locked host can read her notifications, mark them read and change her notification preferences.
+     */
+    private const HOST_TERMS_ALLOWED_URIS = [
+        'GET api/v1/notifications',
+        'PATCH api/v1/notifications/read-all',
+        'PATCH api/v1/notifications/{notification}/read',
+        'POST api/v1/notifications/{notification}/engagement',
+        'GET api/v1/notification-preferences',
+        'PATCH api/v1/notification-preferences',
     ];
 
     /** Unnamed account routes a waiting member may still use (canonical paths: mobile twins map onto these, see ApiRoutes). */
@@ -90,7 +120,8 @@ final class EnsureVerifiedMember
         // Verified, but she has not accepted the current Host Terms (boys never reach the query).
         if ($this->hostTerms->requiresAcceptance($user)) {
             $allowed = $this->allowed($request, $user)
-                || in_array(ApiRoutes::canonicalName($request), self::HOST_TERMS_ALLOWED_ROUTES, true);
+                || in_array(ApiRoutes::canonicalName($request), self::HOST_TERMS_ALLOWED_ROUTES, true)
+                || $this->hostTermsAllowedUri($request);
 
             return $allowed ? $next($request) : $this->refuse(self::HOST_TERMS_MESSAGE_KEY, self::HOST_TERMS_CODE);
         }
@@ -106,6 +137,19 @@ final class EnsureVerifiedMember
         }
 
         return response()->json(['message' => $message, 'code' => $code], 403);
+    }
+
+    private function hostTermsAllowedUri(Request $request): bool
+    {
+        $uri = $request->route()?->uri();
+        if (! is_string($uri)) {
+            return false;
+        }
+        if (str_starts_with($uri, ApiRoutes::MOBILE_PATH_PREFIX)) {
+            $uri = 'api/v1/'.substr($uri, strlen(ApiRoutes::MOBILE_PATH_PREFIX));
+        }
+
+        return in_array($request->method().' '.$uri, self::HOST_TERMS_ALLOWED_URIS, true);
     }
 
     private function allowed(Request $request, User $user): bool

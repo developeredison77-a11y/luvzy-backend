@@ -12,7 +12,8 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /**
- * One policy for the six automatic notification types. Evaluation order:
+ * One policy for the eight automatic notification types. Essential types (AutomaticNotificationKeys::ESSENTIAL, the incoming-call alert)
+ * are always allowed and skip every step below. Evaluation order for the rest:
  *  1. master switch off: deny (absolute);
  *  2. template soft-deleted or disabled: deny (absolute); a template that was never seeded counts as enabled for everyone;
  *  3. a per-user override decides (a disabled one denies; an enabled one skips the audience check);
@@ -41,6 +42,10 @@ final class AutomaticNotificationPolicy
 
     public function decide(User|int $user, string $key): PolicyDecision
     {
+        if (AutomaticNotificationKeys::isEssential($key)) {
+            return PolicyDecision::allow();
+        }
+
         $settings = $this->settings();
         if (! $settings['master']) {
             return PolicyDecision::deny(PolicyDecision::MASTER_OFF);
@@ -77,6 +82,10 @@ final class AutomaticNotificationPolicy
      */
     public function decideBulk(string $key, string $accountType): PolicyDecision
     {
+        if (AutomaticNotificationKeys::isEssential($key)) {
+            return PolicyDecision::allow();
+        }
+
         $settings = $this->settings();
         if (! $settings['master']) {
             return PolicyDecision::deny(PolicyDecision::MASTER_OFF);
@@ -100,10 +109,6 @@ final class AutomaticNotificationPolicy
         $result = [];
         foreach (AutomaticNotificationKeys::all() as $key) {
             $decision = $this->decide($user, $key);
-            // The member's own notifications switch governs inbox rows only; an incoming call still rings (CallSessionPushObserver).
-            if ($key === AutomaticNotificationKeys::INCOMING_CALL && $decision->reason === PolicyDecision::USER_OPTED_OUT) {
-                $decision = PolicyDecision::allow();
-            }
             $override = $overrides->has($key) ? (bool) $overrides->get($key) : null;
             $result[$key] = ['allowed' => $decision->allowed, 'reason' => $decision->reason, 'override' => $override];
         }

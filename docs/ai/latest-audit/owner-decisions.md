@@ -2,6 +2,26 @@
 
 Nothing in this file has been changed in code. Each item needs an explicit owner decision. Silence is not approval. Policy sources and quotes are in `google-play-compliance.md`; code evidence is in `issues.md`.
 
+## Owner decisions recorded 2026-12-19
+
+| ID | Decision |
+|---|---|
+| A1 | **India user choice billing**: Android app offers Google Play Billing coin packs and Razorpay side by side. Razorpay stays in TEST mode until the owner says otherwise. Needs Play Console enrollment by the owner. |
+| A2 | **Approved**: reword the store listing and in-app copy to conversation and companionship (no "date", "girlfriend" or earning promises) and tighten photo and solicitation moderation. Drafts go to the owner for review before any change ships. No business model change. |
+| A3 | **Phone OTP web form**: signed-out users request deletion on the website by verifying an SMS OTP; the request goes to the existing deletion service. |
+| FIN-01 | **Keep as today**: chat pack messages 1..N-1 stay free with no balance check. Abuse risk accepted by the owner. |
+| SEC-M-01 | **Count fairly**: each caller counts at most once per missed-call streak, and only ring-outs count (declines do not). No per-pair cooldown. |
+| SEC-M-06 | **Add 50 gifts per call** on top of the daily caps (2000 per sender, 1000 per pair) and the 100-coin reserve. The daily caps were removed later the same day (see GIFT-CAPS). |
+| GIFT-CAPS | **Daily gift coin caps removed** by the owner (per boy 2000, per pair 1000). Only the 50 gifts per call limit remains, plus the 100-coin reserve. |
+| MOB-07 | **Date of birth at sign-up** with a server-side 18+ check. |
+| A1 prices | Play coin packs priced **higher** than the website to cover the Play fee; the owner sets exact prices in Play Console. Coin amounts per pack, coin value and host earnings unchanged. |
+| A1 GST | Current coin pack prices are **GST-inclusive** (18%); external transaction reports split pre-tax and tax from that. |
+| A1 welcome pack | Welcome / first-purchase pack is **also a Play product**; the server still enforces first purchase only. |
+| A1 defaults (orchestrator) | Razorpay test-mode orders are never reported to Google from production; a daily voided-purchases poll ships first, the Pub/Sub push endpoint later; iOS Razorpay stays blocked. |
+| Store category | **Dating**, with the dating declaration. |
+| A2 defaults (orchestrator) | MOB-07 requires DOB for every new registration (no app build is with real users yet); existing users are not gated. SEC-M-01: a decline neither counts nor resets the streak. A3: an already closed account returns `already_closed`. |
+| Commit | Audit fixes committed locally on main 2026-12-19 (backend `f4bf5d7`, website `018b881`, app `f2d11e5`). **Not pushed.** |
+
 Classification key: COMPLIANT, REQUIRES VERIFICATION, REQUIRES REDESIGN, POTENTIAL POLICY VIOLATION, CONFIRMED POLICY VIOLATION, OWNER DECISION REQUIRED.
 
 ## A. Google Play release blockers
@@ -80,7 +100,7 @@ Each item below needs Play Console access:
 |---|---|---|---|---|
 | FIN-01 / SEC-M-02 | Chat pack messages 1..N-1 are free and never balance-checked (owner rule 2026-12-10). | A boy with 0 coins sends N-1 (19 with seeded plans) free messages to every girl; hosts earn nothing for them. | Require `balance >= pack price` to OPEN a pack (no debit until completion). | Boys with no coins can no longer start chats until they buy. |
 | SEC-M-01 | Host auto-offline after 3 missed calls counts every caller and every decline. | One boy (or a few accounts) can force a host offline in seconds and repeat whenever she returns; a host declining a harasser 3 times takes herself offline. | Count at most one miss per caller per streak and count ring-outs only (not declines); optional per-pair call cooldown. | Unresponsive hosts still go offline; targeted abuse no longer works. |
-| SEC-M-06 | No per-call gift count limit; bounded by daily coin caps (2000/sender, 1000/pair), the 100-coin reserve and 20 requests/min. 2026-12-11 notes said "max 50 per call". | None known; confirm the intended rule. | Confirm the current catalog/cap rules, or reinstate a per-call limit. | — |
+| SEC-M-06 | Resolved 2026-12-19: the daily gift coin caps (2000/sender, 1000/pair) were removed; only the 50-gifts-per-call limit remains, plus the 100-coin reserve and 20 requests/min. | None. | None. | — |
 | SEC-M-03 | A push registration (FCM fid) re-registered by another account moves to it. | If a fid leaked, an attacker could redirect a victim's pushes. No API exposes fids. | Keep as accepted risk (a stricter fix would silently drop call pushes for members who log out offline). | — |
 | MOB-07 | Registration takes an 18+ checkbox; date of birth is checked only on profile edit and discovery. | A minor can tick the box. | Collect DOB at registration with a server-side 18+ check, or gate chat/calls on a completed profile with DOB. | One more sign-up field. |
 | AUD-028 | Flutter shows an Earnings tab to boys (403 state); the website redirects them. | — | Hide for boys, or keep. | Presentation only. |

@@ -4,19 +4,36 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Admin;
 
+use App\Http\Requests\Admin\Concerns\ConfirmsNegativeMargin;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Validator;
 
 final class UpdateCoinRevenueSettingsRequest extends FormRequest
 {
+    use ConfirmsNegativeMargin;
+
     public function authorize(): bool
     {
         return $this->user('admin')?->hasPermission('coin_revenue.manage') ?? false;
+    }
+
+    public function after(): array
+    {
+        return [fn (Validator $validator) => $this->checkMargin($validator)];
+    }
+
+    protected function marginProposal(): array
+    {
+        // The default commission setting is not part of the margin: billing never applies it (only host plans' commissions).
+        return ['inr_per_coin' => (string) $this->input('inr_per_coin')];
     }
 
     public function rules(): array
     {
         return [
             'reason' => ['required', 'string', 'max:1000'],
+            // Needed only when the new coin value leaves no margin against the cheapest pack (audited in the settings revision).
+            'confirm_negative_margin' => ['sometimes', 'boolean'],
             'effective_from' => ['required', 'date'],
             // Plain form only (e.g. 0.20, not .2 or +0.2): this exact string prices every chat pack and call.
             'inr_per_coin' => ['required', 'numeric', 'decimal:1,6', 'regex:/^(0|[1-9]\d{0,6})\.\d{1,6}$/', 'gt:0', 'max:1000000'],

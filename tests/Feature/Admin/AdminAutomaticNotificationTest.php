@@ -60,7 +60,8 @@ final class AdminAutomaticNotificationTest extends TestCase
             ->where('types.0.effective', true)
             ->where('types.1.key', 'incoming_call')
             ->where('types.1.boysApplicable', false)
-            ->where('types.1.warning', 'When off, members whose app is closed will not ring; those calls will be missed.')
+            ->where('types.1.warning', 'Essential call alert. Always sent to girls when a call rings, whatever the master, audience, type and member switches say. It is not a marketing notification.')
+            ->where('types.1.essential', true)
             ->where('types.2.key', 'missed_call')
             ->where('types.2.girlsEnabled', false)
             ->where('types.3.key', 'purchase_success')
@@ -133,13 +134,33 @@ final class AdminAutomaticNotificationTest extends TestCase
         $this->get('/admin/notifications/automatic')->assertInertia(fn ($page) => $page->where('types.2.seeded', true)->where('types.2.effective', false));
     }
 
-    public function test_the_incoming_call_warning_says_closed_apps_will_not_ring(): void
+    public function test_the_incoming_call_is_shown_as_essential_and_still_effective_with_the_master_off(): void
     {
         $this->loginAs('super-admin');
+        NotificationAutomaticSetting::current()->forceFill(['master_enabled' => false])->save();
 
         $this->get('/admin/notifications/automatic')->assertInertia(fn ($page) => $page
             ->where('types.1.key', 'incoming_call')
-            ->where('types.1.warning', 'When off, members whose app is closed will not ring; those calls will be missed.'));
+            ->where('types.1.essential', true)
+            ->where('types.1.effective', true)
+            ->where('types.1.warning', 'Essential call alert. Always sent to girls when a call rings, whatever the master, audience, type and member switches say. It is not a marketing notification.')
+            ->where('types.2.essential', false));
+    }
+
+    public function test_an_essential_type_and_its_member_override_cannot_be_changed(): void
+    {
+        $this->loginAs('super-admin');
+        $girl = $this->member('girl', 'Meera');
+        $before = NotificationTemplate::query()->where('key', 'incoming_call')->first()?->only(['enabled', 'boys_enabled', 'girls_enabled']);
+        $audits = DB::table('admin_audit_logs')->count();
+
+        $this->patch('/admin/notifications/automatic/types/incoming_call', ['enabled' => false, 'girls_enabled' => false, 'reason' => self::REASON])->assertStatus(422);
+        $this->putJson('/admin/notifications/automatic/users/'.$girl->id.'/overrides', ['template_key' => 'incoming_call', 'enabled' => false, 'reason' => self::REASON])->assertStatus(422)
+            ->assertJsonPath('message', 'Essential call alert. Always sent to girls when a call rings, whatever the master, audience, type and member switches say. It is not a marketing notification.');
+
+        $this->assertSame($before, NotificationTemplate::query()->where('key', 'incoming_call')->first()?->only(['enabled', 'boys_enabled', 'girls_enabled']));
+        $this->assertSame(0, UserNotificationOverride::query()->where('user_id', $girl->id)->count());
+        $this->assertSame($audits, DB::table('admin_audit_logs')->count());
     }
 
     public function test_a_type_switch_changes_only_that_type_and_both_directions_take_effect_at_once(): void

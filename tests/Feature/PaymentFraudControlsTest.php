@@ -304,6 +304,10 @@ final class PaymentFraudControlsTest extends TestCase
         $clawback = $this->member('Clawback', '+919666666666');
         $this->purchase($clawback);
         $this->ledgerEntry($clawback, 'coins', 'debit', 110, 'coin_purchase_refund', '4', now()->addMinutes(1));
+        // A referral reward reversal is a clawback too, not spending.
+        $reversal = $this->member('Reversal', '+919666666667');
+        $this->purchase($reversal);
+        $this->ledgerEntry($reversal, 'coins', 'debit', 110, 'referral_reward_reversal', '5', now()->addMinutes(1));
 
         $this->artisan('payments:detect-anomalies')->assertSuccessful();
 

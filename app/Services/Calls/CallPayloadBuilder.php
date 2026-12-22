@@ -9,6 +9,7 @@ use App\Models\CallGiftRequest;
 use App\Models\CallSession;
 use App\Models\Gift;
 use App\Models\User;
+use App\Services\Legal\HostTermsService;
 use App\Services\Wallet\MemberWalletService;
 use App\Support\MemberPhoto;
 use Carbon\CarbonInterface;
@@ -18,7 +19,7 @@ final class CallPayloadBuilder
 {
     public function __construct(
         private readonly MemberWalletService $wallets,
-        private readonly GiftDailyCapService $giftCaps,
+        private readonly GiftCallLimitService $giftCaps,
         private readonly CallRatingService $ratings,
         private readonly GiftCatalogPresenter $presenter,
     ) {}
@@ -63,7 +64,7 @@ final class CallPayloadBuilder
             'billing' => $isCaller && $call->is_billable ? $this->billing($call, $callerBalance, $now) : null,
             'earnings' => ! $isCaller && $call->is_billable ? $this->earnings($call) : null,
             'gifts' => $call->is_billable ? $this->gifts($call, $isCaller, $giftsOpen) : null,
-            'gift_options' => $giftsOpen ? $this->giftOptions($call, $isCaller, $latestRequest, $callerBalance, $now) : null,
+            'gift_options' => $giftsOpen ? $this->giftOptions($call, $viewer, $isCaller, $latestRequest, $callerBalance, $now) : null,
             'gift_request' => $giftsOpen ? $this->giftRequest($latestRequest, $viewer, $now) : null,
             'rating' => $isCaller ? $this->rating($call, $viewer, $blockedPeerIds) : null,
         ];
@@ -162,46 +163,45 @@ final class CallPayloadBuilder
     }
 
     /**
-     * The caller's `max_sendable` is balance minus the reserve, capped by the two daily caps (0 when spending is paused);
-     * `can_send` says it covers the cheapest active gift. The host's options carry no balance, only the cooldown after
-     * her last declined, cancelled or expired request.
+     * The caller's `max_sendable` is balance minus the reserve (0 when spending is paused); the per-call gift count does not
+     * change it. `can_send` says it covers the cheapest active gift and the call still has gifts left
+     * (`call_gifts_remaining` > 0); `limit` names why sending is blocked or limited. The host's options carry no balance,
+     * only the cooldown after her last declined, cancelled or expired request.
      *
      * @return array<string,mixed>
      */
-    private function giftOptions(CallSession $call, bool $isCaller, ?CallGiftRequest $latest, ?int $callerBalance, CarbonInterface $now): array
+    private function giftOptions(CallSession $call, User $viewer, bool $isCaller, ?CallGiftRequest $latest, ?int $callerBalance, CarbonInterface $now): array
     {
+        // Plain read, advice only: the gift transaction enforces the per-call limit.
+        $callRemaining = max(0, $this->giftCaps->perCallLimit() - (int) $call->gift_count);
         if ($isCaller) {
             $call->loadMissing('caller');
             $balance = $callerBalance ?? $this->wallets->balance((int) $call->caller_id);
             $reserve = (int) config('call_gifts.reserve_coins');
-            // A plain (non-locking) read: the numbers are advice, the gift transaction enforces them.
-            $allowance = $this->giftCaps->allowance((int) $call->caller_id, (int) $call->callee_id);
             $paused = $call->caller?->coin_spending_paused_at !== null;
             $byBalance = max(0, $balance - $reserve);
-            $max = max(0, min($byBalance, $allowance->senderRemaining, $allowance->pairRemaining));
-            // The constraint that sets max_sendable; a tie goes paused > balance > daily_cap > pair_cap.
-            $limit = match (true) {
-                $paused => 'paused',
-                $byBalance === $max => 'balance',
-                $allowance->senderRemaining === $max => 'daily_cap',
-                default => 'pair_cap',
-            };
+            $max = $byBalance;
+            $limit = $paused ? 'paused' : 'balance';
             if ($paused) {
                 $max = 0;
+            }
+            if ($callRemaining === 0 && ! $paused) {
+                $limit = 'call_cap';
             }
             $cheapest = Gift::query()->active()->min('coin_price');
 
             return [
-                'can_send' => $cheapest !== null && $max >= (int) $cheapest,
+                'can_send' => $callRemaining > 0 && $cheapest !== null && $max >= (int) $cheapest,
                 'max_sendable' => $max,
                 'reserve_coins' => $reserve,
                 'limit' => $limit,
-                'daily_remaining' => $allowance->senderRemaining,
-                'pair_remaining' => $allowance->pairRemaining,
-                'resets_at' => $allowance->resetsAt->toIso8601String(),
+                'call_gifts_remaining' => $callRemaining,
+                'call_gift_limit' => $this->giftCaps->perCallLimit(),
             ];
         }
 
+        // A host who has not accepted the current Host Terms cannot ask for gifts (the route refuses it); her ongoing call goes on.
+        $hostLocked = app(HostTermsService::class)->requiresAcceptance($viewer);
         $cooldownUntil = null;
         if ($latest !== null) {
             // A pending request whose time is up counts as expired even before a transaction writes it.
@@ -216,8 +216,10 @@ final class CallPayloadBuilder
         }
 
         return [
-            'can_request' => $cooldownUntil === null && ! $this->livePending($latest, $now) && Gift::query()->active()->exists(),
+            'can_request' => $callRemaining > 0 && ! $hostLocked && $cooldownUntil === null && ! $this->livePending($latest, $now) && Gift::query()->active()->exists(),
             'cooldown_until' => $cooldownUntil?->format('Y-m-d\TH:i:s.uP'),
+            'call_gifts_remaining' => $callRemaining,
+            'call_gift_limit' => $this->giftCaps->perCallLimit(),
         ];
     }
 

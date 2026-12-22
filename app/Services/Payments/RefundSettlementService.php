@@ -6,6 +6,7 @@ namespace App\Services\Payments;
 
 use App\Models\CoinPurchase;
 use App\Models\CoinPurchaseRefund;
+use App\Services\Referrals\ReferralHooks;
 use App\Services\Wallet\EarningsHoldService;
 use App\Services\Wallet\MemberWalletService;
 use Carbon\CarbonInterface;
@@ -109,6 +110,7 @@ final class RefundSettlementService
                 'applied_refund_ids' => [...$applied, $refundId],
                 'status' => $refunded >= $locked->amount_minor ? CoinPurchase::REFUNDED : CoinPurchase::PARTIALLY_REFUNDED,
             ])->save();
+            app(ReferralHooks::class)->purchaseChanged($locked->user_id === null ? null : (int) $locked->user_id, (int) $locked->getKey(), 'refund');
 
             if ($owedNow > $debit) {
                 $this->holds->holdHostsPaidBy($locked, 'A coin purchase that paid you was refunded after the coins were spent.');
@@ -149,6 +151,7 @@ final class RefundSettlementService
                 'failure_message' => 'Razorpay reported that the refund failed.',
             ])->save();
             $this->releaseHold($purchase, $local);
+            app(ReferralHooks::class)->purchaseChanged($purchase->user_id === null ? null : (int) $purchase->user_id, (int) $purchase->getKey(), 'refund_failed');
 
             return 'refund_failed';
         }, 3);
@@ -187,6 +190,7 @@ final class RefundSettlementService
                 'failure_message' => 'Razorpay has no record of this refund request after the waiting period; the request was cancelled and the held coins returned.',
             ])->save();
             $this->releaseHold($purchase, $local);
+            app(ReferralHooks::class)->purchaseChanged($purchase->user_id === null ? null : (int) $purchase->user_id, (int) $purchase->getKey(), 'refund_failed');
             Log::warning('A refund request Razorpay never confirmed was failed and its hold released.', ['purchase_id' => $purchase->getKey(), 'refund_id' => $local->getKey()]);
 
             return 'refund_failed';

@@ -12,6 +12,7 @@ use App\Services\Auth\CustomerRegistrationService;
 use App\Services\Auth\MemberAccountLock;
 use App\Services\Calls\CalleeReachability;
 use App\Services\Calls\CallService;
+use App\Services\Calls\RingDevicePresence;
 use App\Services\Legal\HostTermsService;
 use App\Services\Presence\SessionEndPresence;
 use App\Support\MemberPhoto;
@@ -83,6 +84,10 @@ final class CustomerAuthController extends Controller
 
         if ($member instanceof User) {
             app(SessionEndPresence::class)->afterSessionEnded($member);
+            // Signing out of her phone deletes its ring registration (push_devices cascade with the token). If that was her
+            // last phone that can ring, she goes offline now instead of staying listed online, unreachable, until the
+            // scheduled sweep. Never throws.
+            app(RingDevicePresence::class)->reconcile($member->refresh());
         }
 
         return response()->json(['message' => __('auth.api.signed_out')]);

@@ -30,7 +30,7 @@ return [
     // Seconds an unanswered ringing call stays answerable before it becomes "missed".
     'ring_timeout' => (int) env('CALL_RING_TIMEOUT_SECONDS', 45),
 
-    // A host is set offline after this many incoming calls in a row that she declined or left unanswered. 0 turns it off.
+    // A host is set offline after her calls rang out unanswered from this many different members in a row (each caller counts once per streak; declines and cancels are neutral). 0 turns it off.
     'host_auto_offline_after_missed' => (int) env('CALL_HOST_AUTO_OFFLINE_AFTER_MISSED', 3),
 
     // Cadence clients should use for POST /api/v1/calls/{call}/heartbeat.
@@ -52,4 +52,10 @@ return [
     // Backgrounded window: with a push device registered on a live token, activity (an API call or a device
     // registration) within this many hours keeps her callable, because FCM can wake her app.
     'callee_push_window_hours' => max(1, (int) env('CALL_CALLEE_PUSH_WINDOW_HOURS', 24)),
+
+    // Ring-capable phone rule (CalleeReachability): a girl counts as reachable only while she has a push device that can
+    // ring (Android, live token, notifications not denied, incoming-call channel not blocked, seen within the fresh days).
+    // Off by default (owner decision 2026-12-21: the stored online value is enough). Never turn it on without asking the owner.
+    'require_ring_device' => filter_var(env('CALLS_REQUIRE_RING_DEVICE', false), FILTER_VALIDATE_BOOLEAN),
+    'ring_device_fresh_days' => max(1, (int) env('CALLS_RING_DEVICE_FRESH_DAYS', 30)),
 ];

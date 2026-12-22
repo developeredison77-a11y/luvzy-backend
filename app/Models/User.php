@@ -277,6 +277,7 @@ class User extends Authenticatable implements HasLocalePreference
             'is_verified' => 'boolean',
             'explore_visible' => 'boolean',
             'is_paid_host' => 'boolean',
+            'missed_call_streak_callers' => 'array',
             'last_seen_at' => 'datetime',
             'host_plan_selected_at' => 'datetime',
             'host_plan_wait_reset_at' => 'datetime',

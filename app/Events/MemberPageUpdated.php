@@ -24,7 +24,14 @@ final class MemberPageUpdated implements ShouldBroadcast, ShouldDispatchAfterCom
         public readonly int $userId,
         public readonly array $resources,
         public readonly ?string $audienceRole = null,
+        public readonly bool $immediate = false,
     ) {}
+
+    /** Admin settings changes are sent in the request itself: a queued broadcast could lag behind the saved change. */
+    public function shouldBroadcastNow(): bool
+    {
+        return $this->immediate;
+    }
 
     public function broadcastOn(): array
     {

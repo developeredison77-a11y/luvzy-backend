@@ -156,7 +156,19 @@ return [
     // An unconsumed code younger than this is never cancelled by a newer request (so a stranger cannot void the owner's code).
     'otp_keep_pending_seconds' => (int) env('OTP_KEEP_PENDING_SECONDS', 120),
     // Legacy email/password sign-in and sign-up (no phone verification). No client uses it; off unless re-enabled.
+    // Phone-OTP registration (app + website) requires date_of_birth and enforces 18+. Set false only to fall back to the placeholder adult date.
+    'registration_requires_date_of_birth' => (bool) env('REGISTRATION_REQUIRES_DOB', true),
     'legacy_email_auth_enabled' => (bool) env('LEGACY_EMAIL_AUTH_ENABLED', false),
     'legacy_login_failed_limit' => (int) env('LEGACY_LOGIN_FAILED_LIMIT', 10),
+
+    // Google Play reviewer login (OFF by default, never enable without owner approval; see docs/ai/latest-audit/play-reviewer-access.md).
+    // Active only when enabled AND expires_at is a future date-time AND code_hash is set. Works only for allowlisted phones that
+    // already belong to an active account. code_hash is a bcrypt/argon hash (Hash::make) of the reviewer code, never the plain code.
+    'play_reviewer' => [
+        'enabled' => (bool) env('PLAY_REVIEWER_LOGIN_ENABLED', false),
+        'phones' => env('PLAY_REVIEWER_PHONES', ''),
+        'code_hash' => env('PLAY_REVIEWER_CODE_HASH', ''),
+        'expires_at' => env('PLAY_REVIEWER_LOGIN_EXPIRES_AT', ''),
+    ],
 
 ];

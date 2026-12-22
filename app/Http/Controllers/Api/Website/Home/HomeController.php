@@ -22,6 +22,7 @@ use App\Models\UserInteraction;
 use App\Models\UserProfile;
 use App\Services\Calls\CalleeReachability;
 use App\Services\Calls\CallService;
+use App\Services\Calls\MissedCallPresenceGuard;
 use App\Services\HostCallPricingService;
 use App\Services\Legal\HostTermsService;
 use App\Services\Notifications\GirlOnlineAlerts;
@@ -376,8 +377,8 @@ final class HomeController extends Controller
             404,
         );
         $data = $request->validate(['active' => ['required', 'boolean']]);
-        // A block hides each member from the other: no new like across one (undoing an old like still works).
-        abort_if($data['active'] && $this->isBlockedEitherWay($viewer, $person), 404);
+        // A block hides each member from the other, and a host who has not accepted the current Host Terms takes no new like (undoing an old like still works).
+        abort_if($data['active'] && ($this->isBlockedEitherWay($viewer, $person) || app(HostTermsService::class)->requiresAcceptance($person)), 404);
 
         if ($data['active']) {
             $created = DB::table('user_interactions')->insertOrIgnore([
@@ -426,7 +427,7 @@ final class HomeController extends Controller
             404,
         );
         $data = $request->validate(['active' => ['required', 'boolean']]);
-        abort_if($data['active'] && $this->isBlockedEitherWay($viewer, $person), 404);
+        abort_if($data['active'] && ($this->isBlockedEitherWay($viewer, $person) || app(HostTermsService::class)->requiresAcceptance($person)), 404);
 
         if ($data['active']) {
             $created = Interest::query()->firstOrCreate([
@@ -578,7 +579,7 @@ final class HomeController extends Controller
         $this->preloadReachable($people->concat($receivedInterests));
 
         return response()->json([
-            'profile' => $this->profilePayload($user),
+            'profile' => $this->profilePayload($user) + ['call_readiness' => $user->profile?->account_type === 'girl' ? app(CalleeReachability::class)->ringReadiness($user) : null],
             'profile_complete' => $viewerEligible,
             'people' => $people->map(fn (User $person): array => $this->profilePayload($person)),
             'people_count' => $peopleCount,
@@ -857,6 +858,8 @@ final class HomeController extends Controller
             abort_if($data['type'] !== 'block' && ! $target->is_verified, 404);
             // Blocking is the one interaction that is allowed across (and toward) a blocked member.
             abort_if($data['type'] !== 'block' && $this->isBlockedEitherWay($current, $target), 404);
+            // A host who has not accepted the current Host Terms takes no NEW like, follow or interest (undoing one still works).
+            abort_if($data['type'] !== 'block' && app(HostTermsService::class)->requiresAcceptance($target), 404);
         }
 
         $created = false;
@@ -931,15 +934,26 @@ final class HomeController extends Controller
         abort_unless($this->isDiscoverableProfile($request->user()), 403);
         $request->user()->loadMissing('profile');
         $online = $request->user()->profile?->account_type === 'boy' || $request->validated('online');
+        // A girl can only switch herself online while she owns a phone that can ring (going offline is always allowed).
+        if ($online && $request->user()->profile?->account_type === 'girl') {
+            $readiness = app(CalleeReachability::class)->ringReadiness($request->user());
+            if (! $readiness['ready']) {
+                return response()->json([
+                    'message' => __('errors.presence.ring_device_required.'.$readiness['reason']),
+                    'code' => 'ring_device_required',
+                    'reason' => $readiness['reason'],
+                ], 409);
+            }
+        }
         $before = $request->user()->presence_status;
         // Heartbeat first, then the status: the recorder leaves `wasChanged('presence_status')` set for the realtime middleware.
         $request->user()->forceFill(['last_seen_at' => now()])->save();
         app(PresenceRecorder::class)->change($request->user(), $online ? 'online' : 'offline', MemberPresenceChanged::SOURCE_MEMBER);
-        // Switching herself online starts her run of declined or unanswered calls over. Separate and guarded: it must never
+        // Switching herself online starts her run of unanswered calls over. Separate and guarded: it must never
         // fail the presence change (e.g. code deployed before the migration).
         if ($online) {
             $userId = (int) $request->user()->getKey();
-            rescue(fn () => User::query()->whereKey($userId)->where('missed_call_streak', '>', 0)->update(['missed_call_streak' => 0]), report: true);
+            rescue(fn () => MissedCallPresenceGuard::resetStreak($userId), report: true);
         }
         app(GirlOnlineAlerts::class)->presenceChanged($request->user(), $before, $online ? 'online' : 'offline');
         // A host who goes offline stops every ring that is still waiting for her (the caller and her devices are told).

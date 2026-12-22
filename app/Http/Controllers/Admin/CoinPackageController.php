@@ -213,7 +213,7 @@ final class CoinPackageController extends Controller
 
     public function store(SaveCoinPackageRequest $request, AdminAuditService $audit): RedirectResponse
     {
-        $data = $request->safe()->except(['reason', 'image', 'remove_image']);
+        $data = $request->safe()->except(['reason', 'image', 'remove_image', 'confirm_negative_margin']);
         $data['currency_code'] = 'INR';
         $encoded = $request->file('image') === null ? null : CoinPackageImage::encode($request->file('image'));
         $stored = null;
@@ -225,6 +225,7 @@ final class CoinPackageController extends Controller
                     $package->forceFill(['image_path' => $stored])->save();
                 }
                 $audit->record($request, 'coin_packages.created', 'succeeded', $request->user('admin'), CoinPackage::class, $package->id, $request->string('reason')->trim()->toString(), null, $this->safeValues($package));
+                $this->auditNegativeMargin($request, $audit, $package->id);
             });
         } catch (Throwable $e) {
             // The transaction rolled back: the file just written has no row, so it must not stay behind.
@@ -237,7 +238,7 @@ final class CoinPackageController extends Controller
 
     public function update(SaveCoinPackageRequest $request, CoinPackage $package, AdminAuditService $audit): RedirectResponse
     {
-        $data = $request->safe()->except(['reason', 'image', 'remove_image']);
+        $data = $request->safe()->except(['reason', 'image', 'remove_image', 'confirm_negative_margin']);
         unset($data['currency_code']);
         $encoded = $request->file('image') === null ? null : CoinPackageImage::encode($request->file('image'));
         $removeImage = $encoded === null && $request->boolean('remove_image');
@@ -261,6 +262,7 @@ final class CoinPackageController extends Controller
                 }
                 $reason = $request->string('reason')->trim()->toString();
                 $audit->record($request, 'coin_packages.updated', 'succeeded', $request->user('admin'), CoinPackage::class, $locked->id, $reason, $before, $this->safeValues($locked));
+                $this->auditNegativeMargin($request, $audit, $locked->id);
 
                 // Orders already created for the old terms must not be paid under the new ones: close the open, uncredited
                 // ones (no money moves; an authorized payment on a closed order is never captured, a captured one still credits).
@@ -278,6 +280,15 @@ final class CoinPackageController extends Controller
         }
 
         return back()->with('success', 'Coin package updated for future purchases.');
+    }
+
+    /** Records that an administrator saved this package knowing the coin economy has no margin (see CoinMarginGuard). */
+    private function auditNegativeMargin(SaveCoinPackageRequest $request, AdminAuditService $audit, int $packageId): void
+    {
+        $margin = $request->confirmedNegativeMargin();
+        if ($margin !== null) {
+            $audit->record($request, 'coin_packages.negative_margin_confirmed', 'succeeded', $request->user('admin'), CoinPackage::class, $packageId, $request->string('reason')->trim()->toString(), null, ['confirm_negative_margin' => true] + $margin);
+        }
     }
 
     /** @param array<string, mixed> $before */

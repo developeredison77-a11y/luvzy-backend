@@ -8,6 +8,7 @@ use App\Models\AdminUser;
 use App\Models\CallSession;
 use App\Models\CoinPurchase;
 use App\Models\User;
+use App\Services\Calls\CalleeReachability;
 use App\Services\HostWithdrawalService;
 use App\Services\Legal\HostTermsService;
 use App\Services\Wallet\MemberWalletService;
@@ -28,6 +29,64 @@ final class AdminUserDetailsService
     private const PRESENCE_STALE_MINUTES = 15;
 
     private const PRESENCE_HISTORY = 20;
+
+    private const STATUS_HISTORY = 10;
+
+    /** Rows added by one "Load more" click on any listing. */
+    public const LOAD_MORE = 20;
+
+    /**
+     * One page of a listing (items in the same shape as the initial props) and whether more rows follow it.
+     * Fetches one extra row to know; ordering is the same as the initial lists, with an id tiebreak, so pages continue it.
+     *
+     * @return array{data: list<array<string, mixed>>, hasMore: bool}
+     */
+    public function page(int $id, string $list, int $offset, int $limit): array
+    {
+        $rows = match ($list) {
+            'status-history' => $this->statusHistoryRows($id, $offset, $limit + 1),
+            'presence-history' => $this->presenceHistoryRows($id, $offset, $limit + 1),
+            'plan-history' => $this->planHistoryRows($id, $offset, $limit + 1),
+            'wallet' => $this->walletRows($id, $offset, $limit + 1),
+            'payments' => $this->paymentRows($id, $offset, $limit + 1),
+            'withdrawals' => $this->withdrawalRows($id, $offset, $limit + 1),
+            'calls' => $this->callRows($id, $offset, $limit + 1),
+            'stories' => $this->storyRows($id, $offset, $limit + 1),
+            'reports' => $this->reportRows($id, $offset, $limit + 1),
+            'spotlight' => $this->spotlightRows($id, $offset, $limit + 1),
+            default => [],
+        };
+
+        return ['data' => array_slice($rows, 0, $limit), 'hasMore' => count($rows) > $limit];
+    }
+
+    /**
+     * The newest status changes with the admin's name (a removed admin shows as "Administrator removed").
+     *
+     * @return array{data: list<array<string, mixed>>, hasMore: bool}
+     */
+    public function statusHistory(int $id): array
+    {
+        return $this->page($id, 'status-history', 0, self::STATUS_HISTORY);
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function statusHistoryRows(int $id, int $offset, int $limit): array
+    {
+        return DB::table('user_status_histories as history')
+            ->leftJoin('admin_users as admin', 'admin.id', '=', 'history.admin_user_id')
+            ->where('history.user_id', $id)
+            ->orderByDesc('history.created_at')->orderByDesc('history.id')
+            ->offset($offset)->limit($limit)
+            ->get(['history.from_status', 'history.to_status', 'history.reason', 'history.created_at', 'admin.name as admin_name'])
+            ->map(fn ($row): array => [
+                'from' => $row->from_status,
+                'to' => $row->to_status,
+                'reason' => $row->reason,
+                'actor' => $row->admin_name ?? 'Administrator removed',
+                'createdAt' => $this->iso($row->created_at),
+            ])->all();
+    }
 
     /** @return array<string, mixed> */
     public function details(User $user, ?AdminUser $admin): array
@@ -78,7 +137,9 @@ final class AdminUserDetailsService
             // A girl shown online whose app has not been used for a while may have closed it without switching offline.
             'presenceStale' => $isGirl && $user->presence_status === 'online'
                 && ($user->last_seen_at === null || $user->last_seen_at->lt(now()->subMinutes(self::PRESENCE_STALE_MINUTES))),
-            'presenceHistory' => $this->presenceHistory((int) $user->getKey()),
+            ...$this->withHasMore('presenceHistory', $this->page((int) $user->getKey(), 'presence-history', 0, self::PRESENCE_HISTORY)),
+            // Girls only: whether one of her phones can ring for an incoming call (reason: no_device, notifications_denied, call_alerts_blocked).
+            'callReadiness' => $isGirl ? app(CalleeReachability::class)->ringReadiness($user) : null,
             'isVerified' => (bool) $user->is_verified,
             // Girls only: whether she accepted the current Host Terms (versions and time; never IP or user agent).
             'hostTerms' => $this->hostTerms($user),
@@ -86,6 +147,8 @@ final class AdminUserDetailsService
             // Withdrawals pause while held (after a refunded or charged-back payment paid this host).
             'earningsHeldAt' => $user->earnings_held_at?->toISOString(),
             'earningsHoldReason' => $user->earnings_hold_reason,
+            // Chargebacks still open on the people who paid this host: shown in the release form and recorded in the audit on release.
+            'earningsHoldDisputes' => $isGirl && $user->earnings_held_at !== null ? app(WithdrawalRiskPresenter::class)->openPayerDisputes((int) $user->getKey()) : [],
             // Coin spending pauses while a chargeback on this member's purchase is open.
             'coinSpendingPausedAt' => $user->coin_spending_paused_at?->toISOString(),
             'coinSpendingPauseReason' => $user->coin_spending_pause_reason,
@@ -102,13 +165,13 @@ final class AdminUserDetailsService
      *
      * @return list<array{from: string|null, to: string, source: string, admin: string|null, createdAt: string|null}>
      */
-    private function presenceHistory(int $id): array
+    private function presenceHistoryRows(int $id, int $offset, int $limit): array
     {
         return DB::table('member_presence_changes as pc')
             ->leftJoin('admin_users as admin', 'admin.id', '=', 'pc.admin_user_id')
             ->where('pc.user_id', $id)
             ->orderByDesc('pc.created_at')->orderByDesc('pc.id')
-            ->limit(self::PRESENCE_HISTORY)
+            ->offset($offset)->limit($limit)
             ->get(['pc.from_status', 'pc.to_status', 'pc.source', 'pc.created_at', 'admin.name as admin_name'])
             ->map(fn ($row): array => [
                 'from' => $row->from_status,
@@ -183,14 +246,29 @@ final class AdminUserDetailsService
                 'chatCoinsPerPackage' => (int) $plan->chat_coins_per_package,
                 'commissionPercentage' => (string) $plan->commission_percentage,
             ] : null,
-            'planHistory' => $isGirl ? DB::table('host_call_plan_selections')
-                ->where('host_user_id', $user->getKey())
-                ->orderByDesc('selected_at')->orderByDesc('id')
-                ->limit(self::RECENT)
-                ->get(['plan_name', 'selected_at'])
-                ->map(fn ($row): array => ['name' => $row->plan_name, 'selectedAt' => $this->iso($row->selected_at)])
-                ->all() : [],
+            ...$this->withHasMore('planHistory', $isGirl ? $this->page((int) $user->getKey(), 'plan-history', 0, self::RECENT) : ['data' => [], 'hasMore' => false]),
         ];
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function planHistoryRows(int $id, int $offset, int $limit): array
+    {
+        return DB::table('host_call_plan_selections')
+            ->where('host_user_id', $id)
+            ->orderByDesc('selected_at')->orderByDesc('id')
+            ->offset($offset)->limit($limit)
+            ->get(['plan_name', 'selected_at'])
+            ->map(fn ($row): array => ['name' => $row->plan_name, 'selectedAt' => $this->iso($row->selected_at)])
+            ->all();
+    }
+
+    /**
+     * @param  array{data: list<array<string, mixed>>, hasMore: bool}  $page
+     * @return array<string, mixed>
+     */
+    private function withHasMore(string $key, array $page): array
+    {
+        return [$key => $page['data'], $key.'HasMore' => $page['hasMore']];
     }
 
     /** @return array<string, int> */
@@ -222,22 +300,28 @@ final class AdminUserDetailsService
         return [
             'coins' => $describe($wallets->get(MemberWalletService::COINS)),
             'earnings' => $describe($wallets->get(MemberWalletService::EARNINGS)),
-            'recent' => DB::table('wallet_ledger_entries as entry')
-                ->join('wallet_accounts as wallet', 'wallet.id', '=', 'entry.wallet_account_id')
-                ->where('wallet.user_id', $id)
-                ->orderByDesc('entry.created_at')->orderByDesc('entry.id')
-                ->limit(self::RECENT)
-                ->get(['entry.id', 'wallet.asset_type', 'entry.direction', 'entry.units', 'entry.balance_after', 'entry.reference_type', 'entry.reason', 'entry.created_at'])
-                ->map(fn ($row): array => [
-                    'id' => (int) $row->id,
-                    'asset' => $row->asset_type,
-                    'direction' => $row->direction,
-                    'units' => (int) $row->units,
-                    'balanceAfter' => (int) $row->balance_after,
-                    'description' => $row->reason ?: $this->humanize((string) $row->reference_type),
-                    'createdAt' => $this->iso($row->created_at),
-                ])->all(),
+            ...$this->withHasMore('recent', $this->page($id, 'wallet', 0, self::RECENT)),
         ];
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function walletRows(int $id, int $offset, int $limit): array
+    {
+        return DB::table('wallet_ledger_entries as entry')
+            ->join('wallet_accounts as wallet', 'wallet.id', '=', 'entry.wallet_account_id')
+            ->where('wallet.user_id', $id)
+            ->orderByDesc('entry.created_at')->orderByDesc('entry.id')
+            ->offset($offset)->limit($limit)
+            ->get(['entry.id', 'wallet.asset_type', 'entry.direction', 'entry.units', 'entry.balance_after', 'entry.reference_type', 'entry.reason', 'entry.created_at'])
+            ->map(fn ($row): array => [
+                'id' => (int) $row->id,
+                'asset' => $row->asset_type,
+                'direction' => $row->direction,
+                'units' => (int) $row->units,
+                'balanceAfter' => (int) $row->balance_after,
+                'description' => $row->reason ?: $this->humanize((string) $row->reference_type),
+                'createdAt' => $this->iso($row->created_at),
+            ])->all();
     }
 
     /** @return array<string, mixed> */
@@ -258,19 +342,25 @@ final class AdminUserDetailsService
             'paidMinor' => (int) $totals->paid_minor,
             'refundedMinor' => (int) $totals->refunded_minor,
             'coinsBought' => (int) $totals->coins_bought,
-            'recent' => DB::table('coin_purchases')->where('user_id', $id)
-                ->orderByDesc('created_at')->orderByDesc('id')->limit(self::RECENT)
-                ->get(['id', 'package_name', 'total_coins', 'amount_minor', 'currency', 'status', 'created_at'])
-                ->map(fn ($row): array => [
-                    'id' => (int) $row->id,
-                    'package' => $row->package_name,
-                    'coins' => (int) $row->total_coins,
-                    'amountMinor' => (int) $row->amount_minor,
-                    'currency' => $row->currency,
-                    'status' => $row->status,
-                    'createdAt' => $this->iso($row->created_at),
-                ])->all(),
+            ...$this->withHasMore('recent', $this->page($id, 'payments', 0, self::RECENT)),
         ];
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function paymentRows(int $id, int $offset, int $limit): array
+    {
+        return DB::table('coin_purchases')->where('user_id', $id)
+            ->orderByDesc('created_at')->orderByDesc('id')->offset($offset)->limit($limit)
+            ->get(['id', 'package_name', 'total_coins', 'amount_minor', 'currency', 'status', 'created_at'])
+            ->map(fn ($row): array => [
+                'id' => (int) $row->id,
+                'package' => $row->package_name,
+                'coins' => (int) $row->total_coins,
+                'amountMinor' => (int) $row->amount_minor,
+                'currency' => $row->currency,
+                'status' => $row->status,
+                'createdAt' => $this->iso($row->created_at),
+            ])->all();
     }
 
     /** @return array<string, mixed> */
@@ -293,18 +383,24 @@ final class AdminUserDetailsService
                 'last4' => $account->account_number_last4,
                 'verificationStatus' => $account->verification_status,
             ] : null,
-            'recent' => DB::table('withdrawal_requests')->where('user_id', $id)
-                ->orderByDesc('requested_at')->orderByDesc('id')->limit(self::RECENT)
-                ->get(['id', 'request_reference', 'amount_minor', 'currency', 'status', 'requested_at'])
-                ->map(fn ($row): array => [
-                    'id' => (int) $row->id,
-                    'reference' => $row->request_reference,
-                    'amountMinor' => (int) $row->amount_minor,
-                    'currency' => $row->currency,
-                    'status' => $row->status,
-                    'requestedAt' => $this->iso($row->requested_at),
-                ])->all(),
+            ...$this->withHasMore('recent', $this->page($id, 'withdrawals', 0, self::RECENT)),
         ];
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function withdrawalRows(int $id, int $offset, int $limit): array
+    {
+        return DB::table('withdrawal_requests')->where('user_id', $id)
+            ->orderByDesc('requested_at')->orderByDesc('id')->offset($offset)->limit($limit)
+            ->get(['id', 'request_reference', 'amount_minor', 'currency', 'status', 'requested_at'])
+            ->map(fn ($row): array => [
+                'id' => (int) $row->id,
+                'reference' => $row->request_reference,
+                'amountMinor' => (int) $row->amount_minor,
+                'currency' => $row->currency,
+                'status' => $row->status,
+                'requestedAt' => $this->iso($row->requested_at),
+            ])->all();
     }
 
     /** @return array<string, mixed> */
@@ -316,9 +412,6 @@ final class AdminUserDetailsService
             .'SUM(CASE WHEN caller_id = ? THEN coins_charged END) as coins_spent, SUM(CASE WHEN callee_id = ? THEN host_earnings_paise END) as earnings_paise',
             [$id, $id],
         )->first();
-        $recent = $involving()->orderByDesc('created_at')->orderByDesc('id')->limit(self::RECENT)
-            ->get(['id', 'type', 'status', 'caller_id', 'callee_id', 'billed_minutes', 'created_at']);
-        $names = DB::table('users')->whereIn('id', $recent->map(fn ($row): int => $this->otherParty($row, $id))->unique()->all())->pluck('name', 'id');
 
         return [
             'ratings' => $isGirl ? $this->ratings($id) : null,
@@ -327,17 +420,28 @@ final class AdminUserDetailsService
             'billedMinutes' => (int) $totals->billed_minutes,
             'coinsSpent' => (int) $totals->coins_spent,
             'earningsPaise' => (int) $totals->earnings_paise,
-            'recent' => $recent->map(fn ($row): array => [
-                'id' => (int) $row->id,
-                'type' => $row->type,
-                'status' => $row->status,
-                'direction' => (int) $row->caller_id === $id ? 'outgoing' : 'incoming',
-                'otherUser' => $names->has($other = $this->otherParty($row, $id)) ? ['id' => $other, 'name' => $names->get($other) ?: 'Unnamed user'] : null,
-                'billedMinutes' => (int) $row->billed_minutes,
-                'active' => in_array($row->status, CallSession::ACTIVE_STATUSES, true),
-                'createdAt' => $this->iso($row->created_at),
-            ])->all(),
+            ...$this->withHasMore('recent', $this->page($id, 'calls', 0, self::RECENT)),
         ];
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function callRows(int $id, int $offset, int $limit): array
+    {
+        $recent = DB::table('call_sessions')->where(fn ($query) => $query->where('caller_id', $id)->orWhere('callee_id', $id))
+            ->orderByDesc('created_at')->orderByDesc('id')->offset($offset)->limit($limit)
+            ->get(['id', 'type', 'status', 'caller_id', 'callee_id', 'billed_minutes', 'created_at']);
+        $names = DB::table('users')->whereIn('id', $recent->map(fn ($row): int => $this->otherParty($row, $id))->unique()->all())->pluck('name', 'id');
+
+        return $recent->map(fn ($row): array => [
+            'id' => (int) $row->id,
+            'type' => $row->type,
+            'status' => $row->status,
+            'direction' => (int) $row->caller_id === $id ? 'outgoing' : 'incoming',
+            'otherUser' => $names->has($other = $this->otherParty($row, $id)) ? ['id' => $other, 'name' => $names->get($other) ?: 'Unnamed user'] : null,
+            'billedMinutes' => (int) $row->billed_minutes,
+            'active' => in_array($row->status, CallSession::ACTIVE_STATUSES, true),
+            'createdAt' => $this->iso($row->created_at),
+        ])->all();
     }
 
     /**
@@ -388,17 +492,23 @@ final class AdminUserDetailsService
             'byStatus' => DB::table('stories')->where('user_id', $id)->whereNull('deleted_at')
                 ->select('status', DB::raw('count(*) as total'))->groupBy('status')->pluck('total', 'status')
                 ->map(fn ($total): int => (int) $total)->all(),
-            'recent' => DB::table('stories')->where('user_id', $id)
-                ->orderByDesc('created_at')->orderByDesc('id')->limit(self::RECENT)
-                ->get(['id', 'media_type', 'status', 'caption', 'hidden_at', 'deleted_at', 'created_at'])
-                ->map(fn ($row): array => [
-                    'id' => (int) $row->id,
-                    'mediaType' => $row->media_type,
-                    'status' => $row->deleted_at ? 'deleted' : ($row->hidden_at ? 'hidden' : $row->status),
-                    'caption' => $row->caption,
-                    'createdAt' => $this->iso($row->created_at),
-                ])->all(),
+            ...$this->withHasMore('recent', $this->page($id, 'stories', 0, self::RECENT)),
         ];
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function storyRows(int $id, int $offset, int $limit): array
+    {
+        return DB::table('stories')->where('user_id', $id)
+            ->orderByDesc('created_at')->orderByDesc('id')->offset($offset)->limit($limit)
+            ->get(['id', 'media_type', 'status', 'caption', 'hidden_at', 'deleted_at', 'created_at'])
+            ->map(fn ($row): array => [
+                'id' => (int) $row->id,
+                'mediaType' => $row->media_type,
+                'status' => $row->deleted_at ? 'deleted' : ($row->hidden_at ? 'hidden' : $row->status),
+                'caption' => $row->caption,
+                'createdAt' => $this->iso($row->created_at),
+            ])->all();
     }
 
     /** @return array<string, mixed> */
@@ -409,19 +519,25 @@ final class AdminUserDetailsService
             'openAgainst' => DB::table('user_reports')->where('reported_user_id', $id)->whereIn('status', ['open', 'under_review'])->count(),
             'made' => DB::table('user_reports')->where('reporter_user_id', $id)->count(),
             'storyReportsMade' => DB::table('story_reports')->where('reporter_user_id', $id)->count(),
-            'recent' => DB::table('user_reports')
-                ->where(fn ($query) => $query->where('reported_user_id', $id)->orWhere('reporter_user_id', $id))
-                ->orderByDesc('created_at')->orderByDesc('id')->limit(self::RECENT)
-                ->get(['id', 'reported_user_id', 'category', 'status', 'priority', 'created_at'])
-                ->map(fn ($row): array => [
-                    'id' => (int) $row->id,
-                    'role' => (int) $row->reported_user_id === $id ? 'reported' : 'reporter',
-                    'category' => $row->category,
-                    'status' => $row->status,
-                    'priority' => $row->priority,
-                    'createdAt' => $this->iso($row->created_at),
-                ])->all(),
+            ...$this->withHasMore('recent', $this->page($id, 'reports', 0, self::RECENT)),
         ];
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function reportRows(int $id, int $offset, int $limit): array
+    {
+        return DB::table('user_reports')
+            ->where(fn ($query) => $query->where('reported_user_id', $id)->orWhere('reporter_user_id', $id))
+            ->orderByDesc('created_at')->orderByDesc('id')->offset($offset)->limit($limit)
+            ->get(['id', 'reported_user_id', 'category', 'status', 'priority', 'created_at'])
+            ->map(fn ($row): array => [
+                'id' => (int) $row->id,
+                'role' => (int) $row->reported_user_id === $id ? 'reported' : 'reporter',
+                'category' => $row->category,
+                'status' => $row->status,
+                'priority' => $row->priority,
+                'createdAt' => $this->iso($row->created_at),
+            ])->all();
     }
 
     /** @return array<string, mixed> */
@@ -430,18 +546,24 @@ final class AdminUserDetailsService
         return [
             'count' => DB::table('spotlight_bookings')->where('user_id', $id)->count(),
             'coinsSpent' => (int) DB::table('spotlight_bookings')->where('user_id', $id)->where('payment_status', 'paid')->sum('coins_charged'),
-            'recent' => DB::table('spotlight_bookings')->where('user_id', $id)
-                ->orderByDesc('created_at')->orderByDesc('id')->limit(self::RECENT)
-                ->get(['id', 'reference', 'day_count', 'coins_charged', 'status', 'created_at'])
-                ->map(fn ($row): array => [
-                    'id' => (int) $row->id,
-                    'reference' => $row->reference,
-                    'days' => (int) $row->day_count,
-                    'coins' => (int) $row->coins_charged,
-                    'status' => $row->status,
-                    'createdAt' => $this->iso($row->created_at),
-                ])->all(),
+            ...$this->withHasMore('recent', $this->page($id, 'spotlight', 0, self::RECENT)),
         ];
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function spotlightRows(int $id, int $offset, int $limit): array
+    {
+        return DB::table('spotlight_bookings')->where('user_id', $id)
+            ->orderByDesc('created_at')->orderByDesc('id')->offset($offset)->limit($limit)
+            ->get(['id', 'reference', 'day_count', 'coins_charged', 'status', 'created_at'])
+            ->map(fn ($row): array => [
+                'id' => (int) $row->id,
+                'reference' => $row->reference,
+                'days' => (int) $row->day_count,
+                'coins' => (int) $row->coins_charged,
+                'status' => $row->status,
+                'createdAt' => $this->iso($row->created_at),
+            ])->all();
     }
 
     private function otherParty(object $call, int $id): int

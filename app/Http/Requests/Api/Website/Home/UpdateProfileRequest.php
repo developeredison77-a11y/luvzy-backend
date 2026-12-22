@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Api\Website\Home;
 
+use App\Http\Requests\Api\Concerns\ValidatesAdultBirthDate;
 use Illuminate\Foundation\Http\FormRequest;
 
 final class UpdateProfileRequest extends FormRequest
 {
+    use ValidatesAdultBirthDate;
+
     protected function prepareForValidation(): void
     {
         if (is_string($this->input('city'))) {
@@ -24,8 +27,7 @@ final class UpdateProfileRequest extends FormRequest
     public function rules(): array
     {
         return [
-            // 18 to 110 years old, the same range the app checks before sending.
-            'date_of_birth' => ['required', 'date', 'before_or_equal:'.now()->subYears(18)->toDateString(), 'after:'.now()->subYears(111)->toDateString()],
+            'date_of_birth' => $this->adultBirthDateRules(),
             'city' => ['required', 'string', 'min:2', 'max:120', 'regex:/\pL/u', 'not_regex:/[\p{Cc}\p{Cf}]/u'],
             'bio' => ['nullable', 'string', 'max:500'],
             'occupation' => ['nullable', 'string', 'max:160'],
@@ -37,10 +39,7 @@ final class UpdateProfileRequest extends FormRequest
     /** @return array<string, string> */
     public function messages(): array
     {
-        return [
-            'date_of_birth.required' => __('validation.dob.required'),
-            'date_of_birth.before_or_equal' => __('validation.dob.min_age'),
-            'date_of_birth.after' => __('validation.dob.year'),
+        return $this->adultBirthDateMessages() + [
             'city.regex' => __('validation.city.letters'),
         ];
     }

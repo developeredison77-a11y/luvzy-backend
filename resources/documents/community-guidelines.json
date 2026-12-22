@@ -1,19 +1,18 @@
 {
   "title": "Community Guidelines",
-  "lastUpdated": "13 November 2026",
-  "status": "Draft — verify operations before publication",
+  "lastUpdated": "22 December 2026",
   "sections": [
     {
       "id": "everyone-is-an-adult",
       "title": "Adults only: 18+ eligibility",
       "tag": "Eligibility",
-      "intro": "LUVZY is intended exclusively for adults aged 18 and above. People under 18 must not create accounts, use the service or appear as participants in user profiles or live dating interactions.",
+      "intro": "LUVZY is intended exclusively for adults aged 18 and above. People under 18 must not create accounts, use the service or appear as participants in user profiles or live interactions.",
       "bullets": [
         "Use your correct age and birth date. Do not pretend to be older or help anyone bypass age controls.",
         "Do not invite, contact, recruit or deliberately connect minors through LUVZY.",
         "If you suspect an account belongs to a minor, stop interacting and report it promptly."
       ],
-      "callout": "A declaration of age is not a substitute for actual technical age restrictions. LUVZY must configure app and server-side age safeguards before launch."
+      "callout": "Date of birth is required at sign-up, and the Service accepts only dates that show you are at least 18 years old."
     },
     {
       "id": "be-real",
@@ -67,7 +66,7 @@
       "id": "sexual-content",
       "title": "Sexual content and exploitation are prohibited",
       "tag": "Content",
-      "intro": "LUVZY is for respectful dating and communication, not pornography, coercion, sexual services, or exploitation. Rules also apply during private video calls and direct messages.",
+      "intro": "LUVZY is for respectful conversation and companionship, not pornography, coercion, sexual services, or exploitation. Rules also apply during private video calls and direct messages.",
       "bullets": [
         "No pornography, explicit sexual acts, unsolicited nudity or obscene sexual displays on profiles, stories, messages or video calls.",
         "No non-consensual intimate images, deepfake sexual images, sexual blackmail, recording or distribution of intimate media without permission.",
@@ -87,7 +86,7 @@
         "Do not share suspicious material with other users. Use the in-app reporting route when available or the official support channel.",
         "LUVZY may remove prohibited content, disable accounts and report suspected exploitation to competent authorities where required by applicable law."
       ],
-      "callout": "If a child is in immediate danger, contact local emergency services or law enforcement. The operator must establish a trained child-safety contact, a CSAM response process, and legally required reporting procedures before launch."
+      "callout": "If a child is in immediate danger, contact local emergency services or law enforcement. Report suspected child sexual exploitation through the in-app Report option or Help & FAQ. [OWNER INFORMATION REQUIRED: child-safety point of contact, CSAM response process and legal reporting procedure]"
     },
     {
       "id": "protect-privacy",
@@ -123,8 +122,7 @@
         "Do not secretly record, stream, photograph or repost another member’s call without valid consent and legal authority.",
         "Do not impersonate another user, show an unrelated video in place of yourself to deceive, or threaten a participant.",
         "If someone makes you uncomfortable, end the call and report or block them using available controls."
-      ],
-      "callout": "App-store rules are especially strict about random or anonymous live chat. The operator should verify whether the planned random-call model is allowed on every distribution platform before release."
+      ]
     },
     {
       "id": "coins-and-earnings",
@@ -137,7 +135,7 @@
         "No attempt to manipulate balances, use stolen payment methods, create fraudulent transactions or exploit payout systems.",
         "Only rely on official in-app prices, eligibility criteria, balances and verified payment or withdrawal flows."
       ],
-      "callout": "Coin values, call rates, payment processors and withdrawals must match the final Terms of Service and the implemented backend before publication."
+      "callout": "Coin prices and call rates are shown in the app before you pay or start a paid call. Withdrawals follow the Terms of Service."
     },
     {
       "id": "scams",
@@ -186,7 +184,7 @@
         "For account, safety or abuse concerns, use the official Help & FAQ support route. Never publish sensitive evidence publicly.",
         "For an immediate threat or crime in progress, contact emergency services; a platform report is not an emergency-response channel."
       ],
-      "callout": "Before launch, implement and test in-app reporting for users and content, blocking in direct interactions, a support intake path, and a process for reviewing urgent safety reports."
+      "callout": "Report and Block are available in the app on profiles, messages, stories and calls. Support requests are sent through Help & FAQ."
     },
     {
       "id": "moderation",
@@ -211,7 +209,7 @@
         "Do not create new accounts to evade an active suspension while your case is reviewed.",
         "The availability and scope of an appeal may depend on applicable law, the type of decision and the available review process."
       ],
-      "callout": "Publish an accessible review/appeal route, verified safety contact details and serviceable response procedures before launch."
+      "callout": "[OWNER INFORMATION REQUIRED: appeal route, verified safety contact details and response timeline]"
     },
     {
       "id": "updates-and-contact",
@@ -222,7 +220,7 @@
         "Read the Terms of Service for legal terms, coins, payments and eligibility conditions.",
         "Read the Privacy Policy for data handling, retention and account-deletion information.",
         "Use Help & FAQ for account assistance, reports or questions about these standards.",
-        "The published version should include the responsible operator’s verified safety and child-safety contact information."
+        "[OWNER INFORMATION REQUIRED: the operator’s verified safety and child-safety contact information]"
       ]
     }
   ]

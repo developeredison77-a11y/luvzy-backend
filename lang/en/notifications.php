@@ -14,7 +14,7 @@ return [
         'title' => 'New call rating',
     ],
     'calls' => [
-        'auto_offline_message' => "You declined or missed :calls in a row, so we set you offline. Go online again when you're ready to take calls.",
+        'auto_offline_message' => "You didn't answer calls from :count members in a row, so we set you offline. Go online again when you're ready to take calls.",
         'auto_offline_title' => "You're offline",
         'missed_message_audio' => 'You missed an audio call.',
         'missed_message_audio_from' => 'You missed an audio call from :name.',

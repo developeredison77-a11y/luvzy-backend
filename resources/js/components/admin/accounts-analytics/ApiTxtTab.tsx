@@ -40,6 +40,7 @@ export default function ApiTxtTab({ data, period, tab }: { data: ApiTxtData; per
         <Panel id="sms-metrics" title="SMS volume, delivery and cost" description="Sends are counted by LUVZY. Delivery results come from the provider delivery webhook. Charged amounts are what the provider billed per message.">
             <MetricGrid metrics={data.metrics} label="SMS metrics" emptyMessage="No SMS activity in this period." />
             <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-slate-600">{webhook.configured ? <span>Delivery webhook last received: <strong>{istDateTime(webhook.lastReceivedAt)}</strong></span> : <Notice tone="warning">The delivery webhook is not configured, so delivery figures stay pending or unavailable.</Notice>}</div>
+            {webhook.silent && webhook.silentMessage && <div className="mt-2"><Notice tone="warning">{webhook.silentMessage}</Notice></div>}
         </Panel>
 
         <div className="grid min-w-0 gap-5 xl:grid-cols-2">

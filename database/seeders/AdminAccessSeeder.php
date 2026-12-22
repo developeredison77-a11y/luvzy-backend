@@ -49,7 +49,7 @@ class AdminAccessSeeder extends Seeder
             'withdrawals.execute' => ['Record payout execution', 'finance'],
             'settings.update' => ['Update settings', 'settings'],
             'gifts.view' => ['View gift transactions', 'finance'],
-            'gifts.settings.manage' => ['Manage gift catalog and daily caps', 'finance'],
+            'gifts.settings.manage' => ['Manage gift catalog and gift limits', 'finance'],
             'support.manage' => ['Manage contact requests', 'support'],
             'notifications.templates.manage' => ['Manage notification templates and campaigns', 'notifications'],
             'notifications.automatic.manage' => ['Manage automatic notifications', 'notifications'],
@@ -59,6 +59,9 @@ class AdminAccessSeeder extends Seeder
             'accounts_analytics.view' => ['View accounts analytics', 'accounts_analytics'],
             'accounts_analytics.sync' => ['Sync provider analytics and acknowledge alerts', 'accounts_analytics'],
             'accounts_analytics.manage' => ['Manage accounts analytics settings', 'accounts_analytics'],
+            'referrals.view' => ['View referrals and referral rewards', 'referrals'],
+            'referrals.manage' => ['Review, approve and void referral rewards and manage referral codes', 'referrals'],
+            'referrals.settings.manage' => ['Manage referral programme settings', 'referrals'],
             'exports.create' => ['Export authorized data', 'exports'],
         ];
 
@@ -72,7 +75,7 @@ class AdminAccessSeeder extends Seeder
         $roles = [
             'super-admin' => ['Super Admin', array_keys($definitions)],
             'operations-admin' => ['Operations Admin', ['dashboard.view', 'users.view', 'users.profile.view', 'users.update', 'users.suspend', 'reports.review', 'conversations.view', 'calls.view', 'calls.end', 'spotlight.view', 'spotlight.calendar.manage', 'spotlight.cancel']],
-            'finance-manager' => ['Finance Manager', ['dashboard.view', 'payments.view', 'payments.refund', 'payments.reconcile', 'calls.view', 'wallets.view', 'wallets.adjust', 'coin_packages.manage', 'host_plans.manage', 'coin_revenue.manage', 'withdrawals.review', 'withdrawals.approve', 'withdrawals.execute', 'gifts.view', 'gifts.settings.manage', 'audit_logs.view', 'spotlight.view', 'spotlight.analytics.view', 'spotlight.settings.manage', 'spotlight.calendar.manage', 'spotlight.cancel', 'spotlight.refund', 'accounts_analytics.view', 'accounts_analytics.sync', 'accounts_analytics.manage']],
+            'finance-manager' => ['Finance Manager', ['dashboard.view', 'payments.view', 'payments.refund', 'payments.reconcile', 'calls.view', 'wallets.view', 'wallets.adjust', 'coin_packages.manage', 'host_plans.manage', 'coin_revenue.manage', 'withdrawals.review', 'withdrawals.approve', 'withdrawals.execute', 'gifts.view', 'gifts.settings.manage', 'audit_logs.view', 'spotlight.view', 'spotlight.analytics.view', 'spotlight.settings.manage', 'spotlight.calendar.manage', 'spotlight.cancel', 'spotlight.refund', 'accounts_analytics.view', 'accounts_analytics.sync', 'accounts_analytics.manage', 'referrals.view', 'referrals.manage', 'referrals.settings.manage']],
             'customer-support' => ['Customer Support', ['dashboard.view', 'users.view', 'users.contact.view', 'conversations.view', 'support.manage']],
             'content-moderator' => ['Content Moderator', ['dashboard.view', 'users.view', 'users.suspend', 'users.profile.moderate', 'stories.view', 'stories.approve', 'stories.reject', 'stories.remove', 'stories.moderate', 'reports.review', 'audit_logs.view', 'conversations.view']],
             'analytics-viewer' => ['Analytics Viewer', ['dashboard.view']],

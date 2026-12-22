@@ -239,6 +239,7 @@ Agora fires token-privilege-will-expire. That endpoint first settles every due m
 | POST | `/calls/{call}/token` | participant of ringing/ongoing call | `{"data":{"rtc"}}` (reconnect/renew) |
 | GET | `/calls?page=1` | participant | history, `{"data":[CallPayload],"meta":{...}}`; excludes calls the viewer has removed |
 | DELETE | `/calls/{call}` | participant | remove a finished call from the viewer's own history → `200 {"data":{"id":5,"hidden":true}}`; idempotent; `409 {"message":"You can remove a call after it has ended."}` while ringing/ongoing; `404` for a non-participant |
+| POST | `/calls/history/clear` | participant | body `{"up_to_id":int>=1}` (the highest call id the client has loaded) → `200 {"data":{"cleared_through_id":1230,"cleared":true},"toast":{...}}`. Raises the member's own watermark (table `call_history_clears`) to `min(up_to_id, own newest call id, oldest unfinished call id - 1)`; it never goes down, and no calls gives the existing watermark or 0. Calls with an id at or below it leave `GET /calls` for this member only; `GET /calls/{id}` still opens them. Ringing/ongoing calls always stay. Writes no `call_sessions` or money row; the other participant is unaffected. `throttle:5,1` (429), `422` on `up_to_id`. Realtime hint `member.page.updated` `["calls"]` to the caller only. Also on `/api/mobile/v1` |
 | any | `/calls/gift-catalog` and the gift and gift-request routes | participants | see "In-call gifts" below |
 
 Errors: `503` calling not configured; `422` `{"message":"Not enough coins...","errors":{"coins":[...]},"required_coins":40,"balance":10}`;
@@ -257,7 +258,7 @@ call, directly or by accepting the host's request for a specific gift. Gifts are
 amount anywhere. The host earns her plan share of the gift's coins (the call's own `commission_percentage` and
 `coin_value_micro_inr` snapshots, exactly as for minutes); the coins are debited and the share credited in one
 transaction, then both participants get a realtime hint. Config: `config/call_gifts.php` (reserve, request TTL and
-cooldown, daily caps). The catalog is managed in the admin "Gift management" module.
+cooldown, per-call gift count). The catalog is managed in the admin "Gift management" module.
 
 **Contract exception for `v1`:** the gift bodies changed from `coins` to `gift_id` without a version bump. Old app builds
 receive `422` on send, request and accept (see "Legacy bodies"): released builds also send `coins` when accepting, so they must update to use gifts at all.
@@ -284,7 +285,7 @@ receive `422` on send, request and accept (see "Legacy bodies"): released builds
   without a second debit; reusing it for another gift/request is `422 {"errors":{"idempotency_key":[...]}}`. Accepting a
   request that is no longer pending with a new key is `409`. Accepting a request in its first second is `409`
   ("This request just arrived. Please try again."); the app retries after a moment.
-- Daily caps (per sender, per sender-recipient pair; `gifts.daily_cap_*`, admin-editable, floor 1) apply as before.
+- There are no daily coin caps. Only the per-call gift count (`gifts.per_call_max_count`, default 50, admin-editable), the 100-coin reserve and the spending pause limit a gift.
 
 Endpoints:
 
@@ -308,24 +309,24 @@ Errors: `403` wrong role (host sending, caller requesting); `404` non-participan
 - `422` `gift_unknown`: `{"message":"This gift is no longer available.","errors":{"gift_id":[..]}}` for an unknown or inactive gift.
 - `409` `gift_price_changed`: `{"message","code":"gift_price_changed","gift":{"id","name","image_url","coin_price"}}` (the current gift).
 - `422` not enough coins (caller only): `{"message","errors":{"gift_id":[..]},"balance":400,"reserve_coins":100,"max_sendable":300}`.
-- `422` daily cap: `{"message","errors":{"gift_id":[..]},"limit":"daily_cap|pair_cap","cap_coins","remaining_coins","max_sendable":remaining,"resets_at"}`.
-- Every one of these four bodies also carries a machine-readable `"code"` (additive; message, `errors` and the other fields are unchanged): `gift_unknown` (422), `gift_price_changed` (409), `gift_not_enough_coins` (422) and `gift_daily_cap_reached` (422). Apps match on `code` first; on `gift_unknown` and `gift_price_changed` they reload `GET /calls/gift-catalog`.
+- `422` `gift_call_limit_reached` (the call already carries the most gifts): `{"message","code":"gift_call_limit_reached","errors":{"gift_id":[..]},"limit":"call_cap","max_gifts":50,"gifts_sent":50}`.
+- Every one of these four bodies also carries a machine-readable `"code"` (additive; message, `errors` and the other fields are unchanged): `gift_unknown` (422), `gift_price_changed` (409), `gift_not_enough_coins` (422) and `gift_call_limit_reached` (422). Apps match on `code` first; on `gift_unknown` and `gift_price_changed` they reload `GET /calls/gift-catalog`.
 
 CallPayload additions (all `null` unless stated; viewer-specific):
 ```json
 "gifts": {"coins_sent": 300, "latest": {"id":91,"gift_id":1,"name":"Rose","image_url":null,"coins":5,"from_request":false,"created_at":"..."}}   // caller, billable calls
 "gifts": {"coins_received": 300, "earnings": {"paise": 1800, "amount": "18.00"}, "latest": {...}}   // callee, billable calls
 "earnings": {"paise": 240, "amount": "2.40", "gift_paise": 1800, "total_paise": 2040, "total_amount": "20.40"}  // callee
-"gift_options": {"can_send": true, "max_sendable": 300, "reserve_coins": 100, "limit": "balance", "daily_remaining": 2000, "pair_remaining": 1000, "resets_at": "..."}   // caller, ongoing billable
-"gift_options": {"can_request": true, "cooldown_until": null}   // callee, ongoing billable
+"gift_options": {"can_send": true, "max_sendable": 300, "reserve_coins": 100, "limit": "balance", "call_gifts_remaining": 50, "call_gift_limit": 50}   // caller, ongoing billable
+"gift_options": {"can_request": true, "cooldown_until": null, "call_gifts_remaining": 50, "call_gift_limit": 50}   // callee, ongoing billable
 "gift_request": {"id": 7, "gift_id": 1, "name": "Rose", "image_url": null, "coins": 5, "expires_at": "...", "expires_in_seconds": 41, "mine": false}  // pending, unexpired
 ```
 - `gifts.latest` is present only while gifts are open (ongoing billable call) and at least one gift was sent; it is the
   newest gift of the call.
-- Caller `max_sendable = paused ? 0 : max(0, min(balance - reserve_coins, sender daily remaining, pair daily remaining))`;
-  `can_send` is `max_sendable >= the cheapest active gift price` (false when the catalog is empty). `limit` is the
-  constraint that sets it (`paused|balance|daily_cap|pair_cap`). Removed: `min_coins`, `packages`, `manual_max`, `max_coins`.
-- Host `can_request` is false while cooling down, while one is pending, or when the catalog is empty.
+- Caller `max_sendable = paused ? 0 : max(0, balance - reserve_coins)`;
+  `can_send` is `not paused AND balance - reserve >= the cheapest active gift price AND call_gifts_remaining > 0` (false when the catalog is empty). `limit` is the reason sending is blocked or limited
+  (`paused|call_cap|balance`); `call_cap` does not change `max_sendable`. Removed: `min_coins`, `packages`, `manual_max`, `max_coins`.
+- Host `can_request` is false while cooling down, while one is pending, when the catalog is empty, or when no gifts are left on this call (`call_gifts_remaining` is 0).
 - A row created before the catalog existed (no `gift_id`, no name) is shown as `name:"Coins gift"`, `image_url:null`.
 - `cooldown_until` is the last declined/expired/cancelled request's time plus the cooldown while it is in the future
   (ISO 8601 with microseconds, as is `gift_request.expires_at`).

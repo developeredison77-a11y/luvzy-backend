@@ -1,5 +1,4 @@
 import AdminLayout from '@/components/admin/AdminLayout';
-import AdminTablePagination from '@/components/admin/AdminTablePagination';
 import AdminConfirmDialog from '@/components/admin/AdminConfirmDialog';
 import { AdminDetailField, AdminDetailPage, AdminDetailSection } from '@/components/admin/AdminDetailPage';
 import UserProfileAvatar from '@/components/admin/UserProfileAvatar';
@@ -7,11 +6,11 @@ import { useAdminUserUpdates, useThrottledRun } from '@/components/admin/useAdmi
 import { affectsUser } from '@/components/admin/userUpdates';
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import { Activity, Ban, BookImage, Camera, Check, Clock3, CreditCard, Flag, Landmark, MessageCircle, Pencil, Phone, ShieldCheck, Sparkles, UserRound, Video, Wallet } from 'lucide-react';
-import { useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 
 type Recent<T> = T[];
 type Details = {
-    account: { orderNumber: number; presenceStatus: string; lastSeenAt: string | null; presenceStale: boolean; presenceHistory: { from: string | null; to: string; source: string; admin: string | null; createdAt: string | null }[]; isVerified: boolean; hostTerms?: { status: 'accepted' | 'required'; currentVersion: string; acceptedVersion: string | null; acceptedAt: string | null } | null; exploreVisible: boolean; earningsHeldAt?: string | null; earningsHoldReason?: string | null; coinSpendingPausedAt?: string | null; coinSpendingPauseReason?: string | null; notificationsEnabled: boolean; updatedAt: string | null; lastActiveAt: string | null; signInMethod: string };
+    account: { orderNumber: number; presenceStatus: string; lastSeenAt: string | null; presenceStale: boolean; callReadiness?: { ready: boolean; reason: 'no_device' | 'notifications_denied' | 'call_alerts_blocked' | null } | null; presenceHistory: { from: string | null; to: string; source: string; admin: string | null; createdAt: string | null }[]; presenceHistoryHasMore?: boolean; isVerified: boolean; hostTerms?: { status: 'accepted' | 'required'; currentVersion: string; acceptedVersion: string | null; acceptedAt: string | null } | null; exploreVisible: boolean; earningsHeldAt?: string | null; earningsHoldReason?: string | null; earningsHoldDisputes?: { purchaseId: number; payerUserId: number; status: string; amountMinor: number; disputedAt: string | null }[]; coinSpendingPausedAt?: string | null; coinSpendingPauseReason?: string | null; notificationsEnabled: boolean; updatedAt: string | null; lastActiveAt: string | null; signInMethod: string };
     contactDetails: { phoneNumber: string | null; phoneVerifiedAt: string | null; email: string | null; emailVerifiedAt: string | null } | null;
     profileDetails: {
         dateOfBirth: string | null; age: number | null; bio: string | null; interests: string[]; notificationsEnabled: boolean;
@@ -20,25 +19,27 @@ type Details = {
     communication: {
         videoCallEnabled: boolean; audioCallEnabled: boolean; chatEnabled: boolean; isPaidHost: boolean;
         hostPlan: { name: string; selectedAt: string | null; videoCoinsPerMinute: number; audioCoinsPerMinute: number; chatMessageLimit: number; chatCoinsPerPackage: number; commissionPercentage: string } | null;
-        planHistory: { name: string; selectedAt: string | null }[];
+        planHistory: { name: string; selectedAt: string | null }[]; planHistoryHasMore?: boolean;
     };
     activity: Record<'likesSent' | 'likesReceived' | 'interestsSent' | 'interestsReceived' | 'blockedByThem' | 'blockedThem' | 'storyViews' | 'storyComments' | 'storyReactions' | 'notifications' | 'unreadNotifications', number>;
     wallet: {
         coins: { id: number; balance: number; isActive: boolean } | null;
         earnings: { id: number; balance: number; isActive: boolean } | null;
         recent: Recent<{ id: number; asset: string; direction: string; units: number; balanceAfter: number; description: string; createdAt: string | null }>;
+        recentHasMore?: boolean;
     } | null;
-    payments: { count: number; paidCount: number; paidMinor: number; refundedMinor: number; coinsBought: number; recent: Recent<{ id: number; package: string; coins: number; amountMinor: number; currency: string; status: string; createdAt: string | null }> } | null;
+    payments: { count: number; paidCount: number; paidMinor: number; refundedMinor: number; coinsBought: number; recent: Recent<{ id: number; package: string; coins: number; amountMinor: number; currency: string; status: string; createdAt: string | null }>; recentHasMore?: boolean } | null;
     withdrawals: {
         count: number; pendingCount: number; paidMinor: number;
         payoutAccount: { bankName: string | null; last4: string | null; verificationStatus: string | null } | null;
         recent: Recent<{ id: number; reference: string; amountMinor: number; currency: string; status: string; requestedAt: string | null }>;
+        recentHasMore?: boolean;
     } | null;
-    calls: { ratings: { count: number; average: number | null; skippedCount: number; distribution: Record<string, number>; recent: { id: number; callId: number; stars: number; comment: string | null; rater: { id: number; name: string } | null; createdAt: string | null }[] } | null; count: number; answeredCount: number; billedMinutes: number; coinsSpent: number; earningsPaise: number; recent: Recent<{ id: number; type: string; status: string; direction: string; otherUser: { id: number; name: string } | null; billedMinutes: number; active: boolean; createdAt: string | null }> } | null;
+    calls: { ratings: { count: number; average: number | null; skippedCount: number; distribution: Record<string, number>; recent: { id: number; callId: number; stars: number; comment: string | null; rater: { id: number; name: string } | null; createdAt: string | null }[] } | null; count: number; answeredCount: number; billedMinutes: number; coinsSpent: number; earningsPaise: number; recent: Recent<{ id: number; type: string; status: string; direction: string; otherUser: { id: number; name: string } | null; billedMinutes: number; active: boolean; createdAt: string | null }>; recentHasMore?: boolean } | null;
     chats: { conversations: number; messagesSent: number; messagesReceived: number } | null;
-    stories: { count: number; byStatus: Record<string, number>; recent: Recent<{ id: number; mediaType: string; status: string; caption: string | null; createdAt: string | null }> } | null;
-    reports: { against: number; openAgainst: number; made: number; storyReportsMade: number; recent: Recent<{ id: number; role: string; category: string; status: string; priority: string; createdAt: string | null }> } | null;
-    spotlight: { count: number; coinsSpent: number; recent: Recent<{ id: number; reference: string; days: number; coins: number; status: string; createdAt: string | null }> } | null;
+    stories: { count: number; byStatus: Record<string, number>; recent: Recent<{ id: number; mediaType: string; status: string; caption: string | null; createdAt: string | null }>; recentHasMore?: boolean } | null;
+    reports: { against: number; openAgainst: number; made: number; storyReportsMade: number; recent: Recent<{ id: number; role: string; category: string; status: string; priority: string; createdAt: string | null }>; recentHasMore?: boolean } | null;
+    spotlight: { count: number; coinsSpent: number; recent: Recent<{ id: number; reference: string; days: number; coins: number; status: string; createdAt: string | null }>; recentHasMore?: boolean } | null;
 };
 
 type Props = {
@@ -46,7 +47,7 @@ type Props = {
         id: number; name: string; profileImageUrl: string | null; status: string; createdAt: string | null;
         contact: { email: string } | null;
         profile: { accountType: string | null; city: string | null; occupation: string | null } | null;
-        statusHistory: { from: string; to: string; reason: string; actor: string; createdAt: string | null }[];
+        statusHistory: { from: string; to: string; reason: string; actor: string; createdAt: string | null }[]; statusHistoryHasMore?: boolean;
     };
     details: Details;
     /** Every star rating this host received; null for members who are not hosts or without calls.view. */
@@ -57,7 +58,8 @@ type Props = {
 
 const formatDate = (value: string | null) => value ? new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) : '—';
 const formatDay = (value: string | null) => value ? new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium' }).format(new Date(`${value}T00:00:00`)) : '—';
-const presenceSourceLabels: Record<string, string> = { member: 'Member (app)', admin: 'Admin', missed_calls: 'Automatic: missed calls', session_ended: 'Signed out' };
+const presenceSourceLabels: Record<string, string> = { member: 'Member (app)', admin: 'Admin', missed_calls: 'Automatic: missed calls', session_ended: 'Signed out', no_ring_device: 'No phone that can ring' };
+const callReadinessLabels: Record<string, string> = { no_device: 'No phone that can ring', notifications_denied: 'Notifications denied', call_alerts_blocked: 'Incoming calls category off' };
 const relativeTime = (value: string) => {
     const seconds = Math.round((new Date(value).getTime() - Date.now()) / 1000);
     const units: [Intl.RelativeTimeFormatUnit, number][] = [['day', 86400], ['hour', 3600], ['minute', 60]];
@@ -75,15 +77,90 @@ type RatingList = {
     from: number | null; to: number | null; total: number; per_page: number; current_page: number; last_page: number;
 };
 
+const EMPTY: never[] = [];
+const loadMoreButtonClass = 'inline-flex h-8 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100 disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-violet-500';
+
+type LoadMore<T> = { items: T[]; hasMore: boolean; loading: boolean; error: boolean; loadMore: () => void };
+
+/** Shows the first page from the server props, then appends further pages from the listings endpoint. */
+function useLoadMore<T>(userId: number, list: string, initialItems: T[], initialHasMore: boolean): LoadMore<T> {
+    const [items, setItems] = useState<T[]>(initialItems);
+    const [hasMore, setHasMore] = useState(initialHasMore);
+    const [loading, setLoading] = useState(false);
+    const [error, setError] = useState(false);
+    const controller = useRef<AbortController | null>(null);
+    const busy = useRef(false);
+    const itemsRef = useRef<T[]>(initialItems);
+    itemsRef.current = items;
+    const latestInitial = useRef({ items: initialItems, hasMore: initialHasMore });
+    latestInitial.current = { items: initialItems, hasMore: initialHasMore };
+    // Live updates and the fallback poll reload the page props often; compare the first page by value so an
+    // unchanged list keeps the rows the admin already loaded, and only a changed first page starts over.
+    const firstPage = JSON.stringify([initialItems, initialHasMore]);
+
+    useEffect(() => {
+        controller.current?.abort();
+        busy.current = false;
+        setItems(latestInitial.current.items);
+        setHasMore(latestInitial.current.hasMore);
+        setLoading(false);
+        setError(false);
+    }, [firstPage]);
+
+    useEffect(() => () => controller.current?.abort(), []);
+
+    const loadMore = useCallback(() => {
+        if (busy.current) return;
+        busy.current = true;
+        controller.current?.abort();
+        const request = new AbortController();
+        controller.current = request;
+        setLoading(true);
+        setError(false);
+        void (async () => {
+            try {
+                const response = await fetch(`/admin/users/${userId}/listings/${list}?offset=${itemsRef.current.length}`, {
+                    credentials: 'same-origin',
+                    headers: { Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+                    signal: request.signal,
+                });
+                if (!response.ok) throw new Error('load failed');
+                const payload = await response.json() as { data: T[]; hasMore: boolean };
+                if (request.signal.aborted) return;
+                setItems((current) => {
+                    const seen = new Set(current.map((item) => (item as { id?: unknown }).id).filter((id) => id !== undefined));
+                    return [...current, ...payload.data.filter((item) => { const id = (item as { id?: unknown }).id; return id === undefined || !seen.has(id); })];
+                });
+                setHasMore(Boolean(payload.hasMore));
+            } catch {
+                if (!request.signal.aborted) setError(true);
+            } finally {
+                if (!request.signal.aborted) { busy.current = false; setLoading(false); }
+            }
+        })();
+    }, [userId, list]);
+
+    return { items, hasMore, loading, error, loadMore };
+}
+
+function LoadMoreControls({ state }: { state: LoadMore<unknown> }) {
+    if (!state.hasMore && !state.error) return null;
+    return <div className="mt-3 flex flex-wrap items-center gap-3">
+        {state.hasMore && <button type="button" onClick={state.loadMore} disabled={state.loading} aria-busy={state.loading} className={loadMoreButtonClass}>{state.loading ? 'Loading…' : 'Load more'}</button>}
+        {state.error && <p role="alert" className="text-xs text-rose-700">Could not load more. Try again.</p>}
+    </div>;
+}
+
 /** All star ratings a host received, newest first, with who rated (linked to their member page) and the call. */
-function RatingsTable({ ratings }: { ratings: RatingList | null }) {
+function RatingsTable({ ratings, userId }: { ratings: RatingList | null; userId: number }) {
+    const more = useLoadMore(userId, 'ratings', ratings?.data ?? (EMPTY as RatingList['data']), ratings ? ratings.current_page < ratings.last_page : false);
     if (!ratings) return null;
     return <div className="mt-4" data-testid="all-ratings">
         <h3 className="text-sm font-semibold text-[#24134b]">All ratings <span className="font-normal text-slate-400">({number(ratings.total)})</span></h3>
-        {ratings.data.length === 0 ? <p className="mt-2 text-sm text-slate-500">No ratings yet.</p> : <div className="mt-2 overflow-hidden rounded-xl border border-slate-100">
+        {more.items.length === 0 ? <p className="mt-2 text-sm text-slate-500">No ratings yet.</p> : <div className="mt-2 overflow-hidden rounded-xl border border-slate-100">
             <div role="region" aria-label="All ratings. Scroll horizontally to view all columns." tabIndex={0} className="overflow-x-auto"><table className="w-full min-w-[640px] border-collapse text-left text-sm">
                 <thead className="bg-slate-50/70"><tr className="text-[10px] font-bold uppercase tracking-[.12em] text-slate-400"><th scope="col" className="px-4 py-3">Stars</th><th scope="col" className="px-4 py-3">Rated by</th><th scope="col" className="px-4 py-3">Comment</th><th scope="col" className="px-4 py-3">Call</th><th scope="col" className="px-4 py-3">Date</th></tr></thead>
-                <tbody className="divide-y divide-slate-100">{ratings.data.map((rating) => <tr key={rating.id}>
+                <tbody className="divide-y divide-slate-100">{more.items.map((rating) => <tr key={rating.id}>
                     <td className="whitespace-nowrap px-4 py-3" aria-label={`${rating.stars} out of 5 stars`}><span aria-hidden="true" className="text-amber-500">{'★'.repeat(rating.stars)}</span><span aria-hidden="true" className="text-slate-300">{'★'.repeat(5 - rating.stars)}</span></td>
                     <td className="px-4 py-3">{rating.rater ? <Link href={`/admin/users/${rating.rater.id}${rating.rater.accountType ? `?account_type=${rating.rater.accountType}` : ''}`} className={linkClass}>{rating.rater.name}</Link> : <span className="text-slate-400">Deleted member</span>}{rating.rater && <span className="block text-[11px] text-slate-400">User #{rating.rater.id}</span>}</td>
                     <td className="max-w-[320px] px-4 py-3 text-slate-600">{rating.comment ? <span className="whitespace-pre-wrap break-words">“{rating.comment}”</span> : <span className="text-slate-400">—</span>}</td>
@@ -91,7 +168,7 @@ function RatingsTable({ ratings }: { ratings: RatingList | null }) {
                     <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-500">{formatDate(rating.createdAt)}</td>
                 </tr>)}</tbody>
             </table></div>
-            <AdminTablePagination pagination={ratings} pageParam="ratings_page" perPageParam="ratings_per_page" label="Ratings pages" />
+            {(more.hasMore || more.error) && <div className="border-t border-slate-100 px-4 pb-3"><LoadMoreControls state={more} /></div>}
         </div>}
     </div>;
 }
@@ -119,10 +196,12 @@ function Fields({ children }: { children: ReactNode }) {
 }
 
 /** A short "latest items" list under a section; each row links to its own admin page when there is one. */
-function RecentList<T>({ title, items, empty, row }: { title: string; items: T[]; empty: string; row: (item: T) => ReactNode }) {
+function RecentList<T>({ title, items, empty, row, loadMore }: { title: string; items: T[]; empty: string; row: (item: T) => ReactNode; loadMore?: LoadMore<T> }) {
+    const shown = loadMore ? loadMore.items : items;
     return <div className="mt-4"><p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-500">{title}</p>
-        {items.length ? <ul className="divide-y divide-slate-100 rounded-xl border border-slate-100">{items.map((item, index) => <li key={index} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3 py-2.5 text-sm text-slate-700">{row(item)}</li>)}</ul>
+        {shown.length ? <ul className="divide-y divide-slate-100 rounded-xl border border-slate-100">{shown.map((item, index) => <li key={(item as { id?: string | number }).id ?? index} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3 py-2.5 text-sm text-slate-700">{row(item)}</li>)}</ul>
             : <p className="rounded-xl bg-slate-50 px-4 py-4 text-center text-sm text-slate-400">{empty}</p>}
+        {loadMore && <LoadMoreControls state={loadMore} />}
     </div>;
 }
 
@@ -226,6 +305,16 @@ export default function UserShow({ user, details, ratingList, filters, can }: Pr
     const { account, contactDetails: contact, profileDetails: profile, communication, activity, wallet, payments, withdrawals, calls, chats, stories, reports, spotlight } = details;
     const isGirl = user.profile?.accountType === 'girl';
     const isBoy = user.profile?.accountType === 'boy';
+    const moreStatus = useLoadMore(user.id, 'status-history', user.statusHistory, user.statusHistoryHasMore ?? false);
+    const morePresence = useLoadMore(user.id, 'presence-history', account.presenceHistory, account.presenceHistoryHasMore ?? false);
+    const morePlans = useLoadMore(user.id, 'plan-history', communication.planHistory, communication.planHistoryHasMore ?? false);
+    const moreWallet = useLoadMore(user.id, 'wallet', wallet?.recent ?? (EMPTY as NonNullable<Details['wallet']>['recent']), wallet?.recentHasMore ?? false);
+    const morePayments = useLoadMore(user.id, 'payments', payments?.recent ?? (EMPTY as NonNullable<Details['payments']>['recent']), payments?.recentHasMore ?? false);
+    const moreWithdrawals = useLoadMore(user.id, 'withdrawals', withdrawals?.recent ?? (EMPTY as NonNullable<Details['withdrawals']>['recent']), withdrawals?.recentHasMore ?? false);
+    const moreCalls = useLoadMore(user.id, 'calls', calls?.recent ?? (EMPTY as NonNullable<Details['calls']>['recent']), calls?.recentHasMore ?? false);
+    const moreStories = useLoadMore(user.id, 'stories', stories?.recent ?? (EMPTY as NonNullable<Details['stories']>['recent']), stories?.recentHasMore ?? false);
+    const moreReports = useLoadMore(user.id, 'reports', reports?.recent ?? (EMPTY as NonNullable<Details['reports']>['recent']), reports?.recentHasMore ?? false);
+    const moreSpotlight = useLoadMore(user.id, 'spotlight', spotlight?.recent ?? (EMPTY as NonNullable<Details['spotlight']>['recent']), spotlight?.recentHasMore ?? false);
     const nextPresence = account.presenceStatus === 'online' ? 'offline' : 'online';
 
     // Each change asks for a reason first, then hands over to a confirmation; nothing is sent until it is confirmed.
@@ -277,6 +366,7 @@ export default function UserShow({ user, details, ratingList, filters, can }: Pr
                 <AdminDetailField label="Presence"><span className="flex flex-wrap items-center justify-between gap-2">{isBoy ? <YesNo value yes="Always online" /> : <YesNo value={account.presenceStatus === 'online'} yes="Online" no={account.presenceStatus === 'offline' ? 'Offline' : 'Unknown'} />}
                     {can.managePresence && !isBoy && <button type="button" onClick={() => openChange({ kind: 'presence', next: nextPresence })} aria-label={`Set ${user.name} ${nextPresence}`} className={`${manageButton} ${nextPresence === 'online' ? 'border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100' : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'}`}>{nextPresence === 'online' ? 'Make online' : 'Make offline'}</button>}</span>
                     {isBoy && <span className="mt-1 block text-xs font-normal text-slate-400">Boy accounts are always shown as online.</span>}</AdminDetailField>
+                {account.callReadiness && <AdminDetailField label="Call readiness"><YesNo value={account.callReadiness.ready} yes="Ready" no={callReadinessLabels[account.callReadiness.reason ?? ''] ?? 'Not ready'} /></AdminDetailField>}
                 <AdminDetailField label="Last seen">{account.lastSeenAt ? <>{relativeTime(account.lastSeenAt)} <span className="text-xs font-normal text-slate-400">· {formatDate(account.lastSeenAt)}</span></> : 'No recorded activity'}
                     {account.presenceStale && <span role="status" className="mt-1 block text-xs font-normal text-amber-700">Shown online, but not seen for over 15 minutes — she may have closed the app.</span>}</AdminDetailField>
                 <AdminDetailField label="Verified"><span className="flex flex-wrap items-center justify-between gap-2"><YesNo value={account.isVerified} yes="Verified" no="Not verified" />
@@ -291,14 +381,15 @@ export default function UserShow({ user, details, ratingList, filters, can }: Pr
                     {account.coinSpendingPausedAt && <span className="mt-1 block text-xs font-normal text-rose-600">Paused {formatDate(account.coinSpendingPausedAt)}{account.coinSpendingPauseReason ? ` · ${account.coinSpendingPauseReason}` : ''}</span>}</AdminDetailField>}
                 {isGirl && <AdminDetailField label="Earnings"><span className="flex flex-wrap items-center justify-between gap-2"><YesNo value={!account.earningsHeldAt} yes="Withdrawals allowed" no="On hold" />
                     {can.manageEarningsHold && <SwitchButton checked={!account.earningsHeldAt} label={`${account.earningsHeldAt ? 'Release' : 'Hold'} ${user.name}’s earnings`} onClick={() => openChange({ kind: 'earningsHold', next: String(!account.earningsHeldAt) })} />}</span>
-                    {account.earningsHeldAt && <span className="mt-1 block text-xs font-normal text-rose-600">Held {formatDate(account.earningsHeldAt)}{account.earningsHoldReason ? ` · ${account.earningsHoldReason}` : ''}</span>}</AdminDetailField>}
+                    {account.earningsHeldAt && <span className="mt-1 block text-xs font-normal text-rose-600">Held {formatDate(account.earningsHeldAt)}{account.earningsHoldReason ? ` · ${account.earningsHoldReason}` : ''}</span>}
+                    {account.earningsHeldAt && Boolean(account.earningsHoldDisputes?.length) && <span role="note" className="mt-2 block rounded-lg border border-amber-200 bg-amber-50 p-2 text-xs font-normal text-amber-900"><strong>Open chargebacks on people who paid this host.</strong> Releasing the hold records this list in the audit log.<ul className="mt-1 list-disc pl-4">{account.earningsHoldDisputes?.map((dispute) => <li key={dispute.purchaseId}>Purchase #{dispute.purchaseId} by user #{dispute.payerUserId} · {(dispute.amountMinor / 100).toLocaleString('en-IN', { style: 'currency', currency: 'INR' })} · {dispute.status.replace(/_/g, ' ')}</li>)}</ul></span>}</AdminDetailField>}
                 <AdminDetailField label="Sign-in method">{account.signInMethod}</AdminDetailField>
                 <AdminDetailField label="Website listing position">{account.orderNumber || '—'}</AdminDetailField>
                 <AdminDetailField label="Registered">{formatDate(user.createdAt)}</AdminDetailField>
                 <AdminDetailField label="Last active">{account.lastActiveAt ? formatDate(account.lastActiveAt) : 'No recorded activity'}</AdminDetailField>
                 <AdminDetailField label="Last updated">{formatDate(account.updatedAt)}</AdminDetailField>
             </Fields>
-            <RecentList title="Presence history" items={account.presenceHistory} empty="No presence changes recorded yet." row={(entry) => <><span className="min-w-0 font-semibold"><span className="capitalize">{entry.from ?? 'unknown'}</span><span className="mx-2 text-slate-300">→</span><span className="capitalize">{entry.to}</span></span><span className="text-xs text-slate-500">{presenceSourceLabels[entry.source] ?? label(entry.source)}{entry.source === 'admin' && entry.admin ? ` · ${entry.admin}` : ''} · {formatDate(entry.createdAt)}</span></>} />
+            <RecentList title="Presence history" items={account.presenceHistory} loadMore={morePresence} empty="No presence changes recorded yet." row={(entry) => <><span className="min-w-0 font-semibold"><span className="capitalize">{entry.from ?? 'unknown'}</span><span className="mx-2 text-slate-300">→</span><span className="capitalize">{entry.to}</span></span><span className="text-xs text-slate-500">{presenceSourceLabels[entry.source] ?? label(entry.source)}{entry.source === 'admin' && entry.admin ? ` · ${entry.admin}` : ''} · {formatDate(entry.createdAt)}</span></>} />
         </AdminDetailSection>
 
         <AdminDetailSection title="Contact" description="How this member signs in and can be reached." icon={<Phone aria-hidden="true" className="size-4" />}>
@@ -340,7 +431,7 @@ export default function UserShow({ user, details, ratingList, filters, can }: Pr
                     </>}
                 </>}
             </Fields>
-            {isGirl && communication.planHistory.length > 1 && <RecentList title="Plan history" items={communication.planHistory} empty="" row={(entry) => <><span className="font-semibold">{entry.name}</span><time className="text-xs text-slate-400">{formatDate(entry.selectedAt)}</time></>} />}
+            {isGirl && communication.planHistory.length > 1 && <RecentList title="Plan history" items={communication.planHistory} loadMore={morePlans} empty="" row={(entry) => <><span className="font-semibold">{entry.name}</span><time className="text-xs text-slate-400">{formatDate(entry.selectedAt)}</time></>} />}
         </AdminDetailSection>
 
         <AdminDetailSection title="Activity" description="Likes, interests, blocks and story activity." icon={<Activity aria-hidden="true" className="size-4" />}>
@@ -364,7 +455,7 @@ export default function UserShow({ user, details, ratingList, filters, can }: Pr
                     <AdminDetailField label="Coin balance">{wallet.coins ? <Link href={`/admin/wallets/${wallet.coins.id}`} className={linkClass}>{number(wallet.coins.balance)} coins</Link> : 'No wallet yet'}{wallet.coins && !wallet.coins.isActive && <span className="ml-2"><Badge>Inactive</Badge></span>}</AdminDetailField>
                     {isGirl && <AdminDetailField label="Earnings balance">{wallet.earnings ? <Link href={`/admin/wallets/${wallet.earnings.id}`} className={linkClass}>{money(wallet.earnings.balance)}</Link> : money(0)}</AdminDetailField>}
                 </Fields>
-                <RecentList title="Latest wallet entries" items={wallet.recent} empty="No wallet entries yet." row={(entry) => <><span className="min-w-0"><span className={`font-semibold ${entry.direction === 'credit' ? 'text-emerald-700' : 'text-rose-700'}`}>{entry.direction === 'credit' ? '+' : '−'}{entry.asset === 'earnings' ? money(entry.units) : `${number(entry.units)} coins`}</span> <span className="text-slate-500">{entry.description}</span></span><span className="text-xs text-slate-400">Balance {entry.asset === 'earnings' ? money(entry.balanceAfter) : number(entry.balanceAfter)} · {formatDate(entry.createdAt)}</span></>} />
+                <RecentList title="Latest wallet entries" items={wallet.recent} loadMore={moreWallet} empty="No wallet entries yet." row={(entry) => <><span className="min-w-0"><span className={`font-semibold ${entry.direction === 'credit' ? 'text-emerald-700' : 'text-rose-700'}`}>{entry.direction === 'credit' ? '+' : '−'}{entry.asset === 'earnings' ? money(entry.units) : `${number(entry.units)} coins`}</span> <span className="text-slate-500">{entry.description}</span></span><span className="text-xs text-slate-400">Balance {entry.asset === 'earnings' ? money(entry.balanceAfter) : number(entry.balanceAfter)} · {formatDate(entry.createdAt)}</span></>} />
             </> : <Restricted permission="wallets.view" />}
         </AdminDetailSection>
 
@@ -376,7 +467,7 @@ export default function UserShow({ user, details, ratingList, filters, can }: Pr
                     <AdminDetailField label="Coins bought">{number(payments.coinsBought)}</AdminDetailField>
                     {payments.refundedMinor > 0 && <AdminDetailField label="Refunded">{money(payments.refundedMinor)}</AdminDetailField>}
                 </Fields>
-                <RecentList title="Latest purchases" items={payments.recent} empty="No coin purchases yet." row={(purchase) => <><Link href={`/admin/payments/${purchase.id}`} className={linkClass}>{purchase.package} · {number(purchase.coins)} coins</Link><span className="flex items-center gap-2 text-xs text-slate-500">{money(purchase.amountMinor, purchase.currency)} <Badge>{label(purchase.status)}</Badge> {formatDate(purchase.createdAt)}</span></>} />
+                <RecentList title="Latest purchases" items={payments.recent} loadMore={morePayments} empty="No coin purchases yet." row={(purchase) => <><Link href={`/admin/payments/${purchase.id}`} className={linkClass}>{purchase.package} · {number(purchase.coins)} coins</Link><span className="flex items-center gap-2 text-xs text-slate-500">{money(purchase.amountMinor, purchase.currency)} <Badge>{label(purchase.status)}</Badge> {formatDate(purchase.createdAt)}</span></>} />
             </> : <Restricted permission="payments.view" />}
         </AdminDetailSection>}
 
@@ -387,7 +478,7 @@ export default function UserShow({ user, details, ratingList, filters, can }: Pr
                     <AdminDetailField label="Paid out">{money(withdrawals.paidMinor)}</AdminDetailField>
                     <AdminDetailField label="Payout account">{withdrawals.payoutAccount ? <>{withdrawals.payoutAccount.bankName ?? 'Bank'} ····{withdrawals.payoutAccount.last4 ?? '—'} <span className="ml-1"><Badge>{label(withdrawals.payoutAccount.verificationStatus)}</Badge></span></> : 'Not added'}</AdminDetailField>
                 </Fields>
-                <RecentList title="Latest requests" items={withdrawals.recent} empty="No withdrawal requests yet." row={(request) => <><Link href={`/admin/withdrawals/${request.id}`} className={linkClass}>{request.reference}</Link><span className="flex items-center gap-2 text-xs text-slate-500">{money(request.amountMinor, request.currency)} <Badge>{label(request.status)}</Badge> {formatDate(request.requestedAt)}</span></>} />
+                <RecentList title="Latest requests" items={withdrawals.recent} loadMore={moreWithdrawals} empty="No withdrawal requests yet." row={(request) => <><Link href={`/admin/withdrawals/${request.id}`} className={linkClass}>{request.reference}</Link><span className="flex items-center gap-2 text-xs text-slate-500">{money(request.amountMinor, request.currency)} <Badge>{label(request.status)}</Badge> {formatDate(request.requestedAt)}</span></>} />
             </> : <Restricted permission="withdrawals.review" />}
         </AdminDetailSection>}
 
@@ -398,14 +489,14 @@ export default function UserShow({ user, details, ratingList, filters, can }: Pr
                     <AdminDetailField label="Billed minutes">{number(calls.billedMinutes)}</AdminDetailField>
                     {isGirl ? <AdminDetailField label="Earned from calls">{money(calls.earningsPaise)}</AdminDetailField> : <AdminDetailField label="Coins spent on calls">{number(calls.coinsSpent)}</AdminDetailField>}
                 </Fields>
-                <RecentList title="Latest calls" items={calls.recent} empty="No calls yet." row={(call) => <><span className="min-w-0"><Link href={`/admin/calls/${call.id}`} className={`${linkClass} capitalize`}>{call.direction} {call.type} call</Link>{call.otherUser && <> with <Link href={`/admin/users/${call.otherUser.id}`} className={linkClass}>{call.otherUser.name}</Link></>}</span><span className="flex items-center gap-2 text-xs text-slate-500">{number(call.billedMinutes)} min <Badge>{label(call.status)}</Badge> {formatDate(call.createdAt)}</span></>} />
+                <RecentList title="Latest calls" items={calls.recent} loadMore={moreCalls} empty="No calls yet." row={(call) => <><span className="min-w-0"><Link href={`/admin/calls/${call.id}`} className={`${linkClass} capitalize`}>{call.direction} {call.type} call</Link>{call.otherUser && <> with <Link href={`/admin/users/${call.otherUser.id}`} className={linkClass}>{call.otherUser.name}</Link></>}</span><span className="flex items-center gap-2 text-xs text-slate-500">{number(call.billedMinutes)} min <Badge>{label(call.status)}</Badge> {formatDate(call.createdAt)}</span></>} />
                 {calls.ratings && <div className="mt-4 border-t border-slate-100 pt-4" data-testid="call-ratings">
                     <Fields>
                         <AdminDetailField label="Average rating">{calls.ratings.average === null ? 'No ratings yet' : `${calls.ratings.average.toFixed(2)} / 5`}</AdminDetailField>
                         <AdminDetailField label="Ratings">{number(calls.ratings.count)} rated · {number(calls.ratings.skippedCount)} skipped</AdminDetailField>
                         <AdminDetailField label="Stars">{[5, 4, 3, 2, 1].map((stars) => `${stars}★ ${number(calls.ratings!.distribution[stars] ?? 0)}`).join(' · ')}</AdminDetailField>
                     </Fields>
-                    <RatingsTable ratings={ratingList} />
+                    <RatingsTable ratings={ratingList} userId={user.id} />
                 </div>}
             </> : <Restricted permission="calls.view" />}
         </AdminDetailSection>
@@ -416,7 +507,7 @@ export default function UserShow({ user, details, ratingList, filters, can }: Pr
                     <AdminDetailField label="Stories">{number(stories.count)}</AdminDetailField>
                     {Object.entries(stories.byStatus).map(([status, total]) => <AdminDetailField key={status} label={label(status)}>{number(total)}</AdminDetailField>)}
                 </Fields>
-                <RecentList title="Latest stories" items={stories.recent} empty="No stories yet." row={(story) => <><Link href={`/admin/stories/${story.id}`} className={`${linkClass} min-w-0 truncate`}>{story.caption || `${label(story.mediaType)} story #${story.id}`}</Link><span className="flex items-center gap-2 text-xs text-slate-500"><Badge>{label(story.status)}</Badge> {formatDate(story.createdAt)}</span></>} />
+                <RecentList title="Latest stories" items={stories.recent} loadMore={moreStories} empty="No stories yet." row={(story) => <><Link href={`/admin/stories/${story.id}`} className={`${linkClass} min-w-0 truncate`}>{story.caption || `${label(story.mediaType)} story #${story.id}`}</Link><span className="flex items-center gap-2 text-xs text-slate-500"><Badge>{label(story.status)}</Badge> {formatDate(story.createdAt)}</span></>} />
             </> : <Restricted permission="stories.view" />}
         </AdminDetailSection>
 
@@ -426,7 +517,7 @@ export default function UserShow({ user, details, ratingList, filters, can }: Pr
                     <AdminDetailField label="Reported by others">{number(reports.against)} total · <span className={reports.openAgainst ? 'text-rose-700' : ''}>{number(reports.openAgainst)} open</span></AdminDetailField>
                     <AdminDetailField label="Reports sent">{number(reports.made)} members · {number(reports.storyReportsMade)} stories</AdminDetailField>
                 </Fields>
-                <RecentList title="Latest member reports" items={reports.recent} empty="No reports." row={(report) => <><Link href={`/admin/reports/${report.id}`} className={`${linkClass} capitalize`}>{label(report.category)}</Link><span className="flex items-center gap-2 text-xs text-slate-500">{report.role === 'reported' ? 'About this member' : 'Sent by this member'} <Badge>{label(report.status)}</Badge> <Badge>{label(report.priority)}</Badge> {formatDate(report.createdAt)}</span></>} />
+                <RecentList title="Latest member reports" items={reports.recent} loadMore={moreReports} empty="No reports." row={(report) => <><Link href={`/admin/reports/${report.id}`} className={`${linkClass} capitalize`}>{label(report.category)}</Link><span className="flex items-center gap-2 text-xs text-slate-500">{report.role === 'reported' ? 'About this member' : 'Sent by this member'} <Badge>{label(report.status)}</Badge> <Badge>{label(report.priority)}</Badge> {formatDate(report.createdAt)}</span></>} />
             </> : <Restricted permission="reports.review" />}
         </AdminDetailSection>
 
@@ -436,14 +527,14 @@ export default function UserShow({ user, details, ratingList, filters, can }: Pr
                     <AdminDetailField label="Bookings">{number(spotlight.count)}</AdminDetailField>
                     <AdminDetailField label="Coins spent">{number(spotlight.coinsSpent)}</AdminDetailField>
                 </Fields>
-                <RecentList title="Latest bookings" items={spotlight.recent} empty="No spotlight bookings yet." row={(booking) => <><Link href={`/admin/spotlight/bookings/${booking.id}`} className={linkClass}>{booking.reference}</Link><span className="flex items-center gap-2 text-xs text-slate-500">{number(booking.days)} {booking.days === 1 ? 'day' : 'days'} · {number(booking.coins)} coins <Badge>{label(booking.status)}</Badge> {formatDate(booking.createdAt)}</span></>} />
+                <RecentList title="Latest bookings" items={spotlight.recent} loadMore={moreSpotlight} empty="No spotlight bookings yet." row={(booking) => <><Link href={`/admin/spotlight/bookings/${booking.id}`} className={linkClass}>{booking.reference}</Link><span className="flex items-center gap-2 text-xs text-slate-500">{number(booking.days)} {booking.days === 1 ? 'day' : 'days'} · {number(booking.coins)} coins <Badge>{label(booking.status)}</Badge> {formatDate(booking.createdAt)}</span></>} />
             </> : <Restricted permission="spotlight.view" />}
         </AdminDetailSection>}
 
         {!chats && <AdminDetailSection title="Chats" description="Conversation and message counts." icon={<MessageCircle aria-hidden="true" className="size-4" />}><Restricted permission="conversations.view" /></AdminDetailSection>}
 
         <AdminDetailSection title="Account status history" description="Administrative status changes and their recorded reasons." icon={<Clock3 aria-hidden="true" className="size-4" />}>
-            {user.statusHistory.length ? <ol className="divide-y divide-slate-100">{user.statusHistory.map((entry, index) => <li key={`${entry.createdAt}-${index}`} className="grid gap-2 py-4 first:pt-0 last:pb-0 sm:grid-cols-[1fr_auto] sm:items-start"><div><p className="text-sm font-semibold text-slate-700"><span className="capitalize">{entry.from}</span><span className="mx-2 text-slate-300">→</span><span className="capitalize">{entry.to}</span></p><p className="mt-1 text-sm leading-6 text-slate-600">{entry.reason}</p><p className="mt-1 text-xs text-slate-400">By {entry.actor}</p></div><time className="text-xs text-slate-400">{formatDate(entry.createdAt)}</time></li>)}</ol> : <div className="rounded-xl bg-slate-50 px-4 py-8 text-center text-sm text-slate-400">No status changes recorded.</div>}
+            {moreStatus.items.length ? <><ol className="divide-y divide-slate-100">{moreStatus.items.map((entry, index) => <li key={`${entry.createdAt}-${index}`} className="grid gap-2 py-4 first:pt-0 last:pb-0 sm:grid-cols-[1fr_auto] sm:items-start"><div><p className="text-sm font-semibold text-slate-700"><span className="capitalize">{entry.from}</span><span className="mx-2 text-slate-300">→</span><span className="capitalize">{entry.to}</span></p><p className="mt-1 text-sm leading-6 text-slate-600">{entry.reason}</p><p className="mt-1 text-xs text-slate-400">By {entry.actor}</p></div><time className="text-xs text-slate-400">{formatDate(entry.createdAt)}</time></li>)}</ol><LoadMoreControls state={moreStatus} /></> : <div className="rounded-xl bg-slate-50 px-4 py-8 text-center text-sm text-slate-400">No status changes recorded.</div>}
         </AdminDetailSection>
 
         <AdminDetailSection title="Profile photo" description="The photo members see, and any new photo waiting for review." icon={<Camera aria-hidden="true" className="size-4" />}>

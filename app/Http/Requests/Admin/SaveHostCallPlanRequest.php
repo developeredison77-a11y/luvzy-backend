@@ -4,12 +4,15 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Admin;
 
+use App\Http\Requests\Admin\Concerns\ConfirmsNegativeMargin;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
 final class SaveHostCallPlanRequest extends FormRequest
 {
+    use ConfirmsNegativeMargin;
+
     public function authorize(): bool
     {
         return $this->user('admin')?->hasPermission('host_plans.manage') ?? false;
@@ -30,7 +33,16 @@ final class SaveHostCallPlanRequest extends FormRequest
                     ? 'The default plan is given to every new host, so its minimum lifetime withdrawals must stay at 0. Make another plan the default first.'
                     : 'A plan that needs withdrawals cannot be the default plan. Set its minimum lifetime withdrawals to 0 or keep it non-default.');
             }
-        }];
+        }, fn (Validator $validator) => $this->checkMargin($validator)];
+    }
+
+    protected function marginProposal(): array
+    {
+        return ['plan' => [
+            'id' => $this->route('plan')?->id,
+            'commission' => (string) $this->input('commission_percentage'),
+            'active' => $this->boolean('is_active'),
+        ]];
     }
 
     public function rules(): array
@@ -51,6 +63,8 @@ final class SaveHostCallPlanRequest extends FormRequest
             'is_default' => ['required', 'boolean'],
             'sort_order' => ['required', 'integer', 'min:0', 'max:1000000'],
             'reason' => ['required', 'string', 'max:1000'],
+            // Needed only when this commission leaves no margin against the cheapest pack (audited by the controller).
+            'confirm_negative_margin' => ['sometimes', 'boolean'],
         ];
     }
 }

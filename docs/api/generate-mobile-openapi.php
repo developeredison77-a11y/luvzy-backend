@@ -8,14 +8,14 @@ require 'vendor/autoload.php';
 use Symfony\Component\Yaml\Yaml;
 
 $routes = json_decode(file_get_contents($argv[1]), true);
-$docs = ['auth' => 'notifications-and-customer-auth.md', 'calls' => 'payments-and-calls-api.md', 'wallet' => 'payments-and-calls-api.md', 'home' => 'stories-api.md', 'safety' => 'member-safety-account-api.md', 'account' => 'member-safety-account-api.md', 'host' => 'host-earnings-api.md', 'notifications' => 'notifications-and-customer-auth.md'];
+$docs = ['auth' => 'notifications-and-customer-auth.md', 'calls' => 'payments-and-calls-api.md', 'wallet' => 'payments-and-calls-api.md', 'home' => 'stories-api.md', 'safety' => 'member-safety-account-api.md', 'account' => 'member-safety-account-api.md', 'host' => 'host-earnings-api.md', 'notifications' => 'notifications-and-customer-auth.md', 'referrals' => 'referrals-api.md'];
 $bodies = [
     'auth/otp/request' => ['phone'],
     'auth/otp/verify' => ['phone', 'challenge_id', 'otp'],
-    'auth/register' => ['phone', 'challenge_id', 'registration_token', 'name', 'city', 'account_type', 'adult_consent', 'notifications_enabled?'],
+    'auth/register' => ['phone', 'challenge_id', 'registration_token', 'name', 'city', 'account_type', 'adult_consent', 'notifications_enabled?', 'referral_code?'],
     'auth/phone/link/request' => ['email', 'password', 'phone'],
     'auth/phone/link/verify' => ['phone', 'challenge_id', 'otp'],
-    'devices' => ['fid', 'platform', 'app_version?'],
+    'devices' => ['fid', 'platform', 'app_version?', 'notifications_permission?', 'incoming_call_channel?', 'full_screen_intent?'],
 ];
 $props = [
     'phone' => ['type' => 'string', 'description' => 'Indian mobile number in E.164 form', 'example' => '+919876543210'],
@@ -27,11 +27,15 @@ $props = [
     'account_type' => ['type' => 'string', 'enum' => ['boy', 'girl']],
     'adult_consent' => ['type' => 'boolean', 'description' => 'Must be accepted (true)'],
     'notifications_enabled' => ['type' => 'boolean'],
+    'referral_code' => ['type' => 'string', 'maxLength' => 32, 'description' => 'Optional referral code; send only for boy accounts. Any problem with it returns a generic 422 on this field.'],
     'email' => ['type' => 'string', 'format' => 'email', 'maxLength' => 255],
     'password' => ['type' => 'string', 'maxLength' => 255, 'format' => 'password'],
     'fid' => ['type' => 'string', 'minLength' => 8, 'maxLength' => 255, 'description' => 'Firebase registration id of this install (never returned by the API)'],
     'platform' => ['type' => 'string', 'enum' => ['android']],
     'app_version' => ['type' => 'string', 'maxLength' => 32],
+    'notifications_permission' => ['type' => 'string', 'enum' => ['granted', 'denied', 'unknown'], 'description' => 'OS notification permission. Optional; omitted keeps the stored value. `denied` means the phone cannot ring.'],
+    'incoming_call_channel' => ['type' => 'string', 'enum' => ['enabled', 'blocked', 'unknown'], 'description' => 'State of the Incoming calls notification channel. Optional; omitted keeps the stored value. `blocked` means the phone cannot ring.'],
+    'full_screen_intent' => ['type' => 'string', 'enum' => ['granted', 'denied', 'unknown'], 'description' => 'Lock-screen call screen permission (Android 14+). Optional, diagnostics only: never decides whether she can ring.'],
 ];
 $paths = [];
 foreach ($routes as $r) {
@@ -98,6 +102,10 @@ foreach ($routes as $r) {
             default => ['200' => ['$ref' => '#/components/responses/Json']],
         };
         $errs = ['422' => ['$ref' => '#/components/responses/ValidationError'], '429' => ['$ref' => '#/components/responses/TooManyRequests']];
+        if ($rel === 'home/presence' && $verb === 'PATCH') {
+            $op['description'] .= ' A girl going online without a phone that can ring gets 409 `{message, code: "ring_device_required", reason: no_device|notifications_denied|call_alerts_blocked}` and nothing changes; going offline is always allowed. Boys are unaffected. `GET /home` returns `profile.call_readiness: {ready, reason}` for girls (null for boys).';
+            $errs = ['409' => ['description' => 'ring_device_required: this girl has no phone that can ring', 'content' => ['application/json' => ['schema' => ['$ref' => '#/components/schemas/Error']]]]] + $errs;
+        }
         if ($secured) {
             $errs = ['401' => ['$ref' => '#/components/responses/Unauthenticated'], '403' => ['$ref' => '#/components/responses/Forbidden'], '404' => ['$ref' => '#/components/responses/NotFound']] + $errs;
         }

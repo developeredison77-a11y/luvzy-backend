@@ -14,6 +14,7 @@ use App\Models\User;
 use App\Services\Api\App\Auth\AppOtpAuthService;
 use App\Services\Auth\CustomerRegistrationService;
 use App\Services\Auth\MemberAccountLock;
+use App\Services\Auth\RegistrationContext;
 use App\Services\Auth\SmsOtpDeliveryFailed;
 use App\Services\Auth\SmsOtpNotConfigured;
 use App\Services\Legal\HostTermsService;
@@ -26,7 +27,7 @@ final class AppAuthController extends Controller
 
     public function register(RegisterCustomerRequest $request, CustomerRegistrationService $registration): JsonResponse
     {
-        $user = $registration->registerWithVerifiedPhone($request->validated(), 'app');
+        $user = $registration->registerWithVerifiedPhone($request->validated(), 'app', new RegistrationContext($request->ip(), (string) $request->validated('challenge_id')));
 
         return $this->authenticate($user, 201);
     }

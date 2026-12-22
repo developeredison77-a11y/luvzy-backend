@@ -4,11 +4,9 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Admin;
 
-use App\Services\Calls\GiftDailyCapService;
 use App\Support\GiftImage;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
-use Illuminate\Validation\Validator;
 
 final class SaveGiftRequest extends FormRequest
 {
@@ -34,26 +32,6 @@ final class SaveGiftRequest extends FormRequest
             'remove_image' => ['sometimes', 'boolean'],
             'reason' => ['required', 'string', 'max:1000'],
         ];
-    }
-
-    /**
-     * An active gift must fit inside the per-pair daily limit (which is never above the per-boy limit); otherwise nobody
-     * could ever send it. Applies to creating, editing the price of and activating a gift.
-     *
-     * @return array<int, callable(Validator): void>
-     */
-    public function after(): array
-    {
-        return [function (Validator $validator): void {
-            if ($validator->errors()->has('coin_price') || $validator->errors()->has('is_active') || ! $this->boolean('is_active')) {
-                return;
-            }
-            $cap = app(GiftDailyCapService::class)->caps()['pair'];
-            $price = (int) $this->input('coin_price');
-            if ($price > $cap) {
-                $validator->errors()->add('coin_price', 'This price ('.number_format($price).' coins) is higher than the daily limit per boy and host ('.number_format($cap).' coins), so the gift could never be sent. Lower the price or raise the limit on the Gifts page first.');
-            }
-        }];
     }
 
     public function messages(): array

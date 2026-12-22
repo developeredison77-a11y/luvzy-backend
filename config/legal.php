@@ -10,7 +10,7 @@
  */
 return [
     'host_terms' => [
-        'version' => '2026-11-24',
-        'sha256' => '590e757aa775a2627dcb071c4f2e5cd4274c8dc3e2035356b25a953857e12366',
+        'version' => '2026-12-22',
+        'sha256' => '50f673bf5bed94ecd1bfe316da487c945d955dcefb11ed93d4636ed8cc7682c3',
     ],
 ];

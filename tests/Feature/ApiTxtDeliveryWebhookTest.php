@@ -6,7 +6,9 @@ namespace Tests\Feature;
 
 use App\Models\AccountAnalyticsSetting;
 use App\Models\SmsSendLog;
+use App\Services\Auth\SmsSendReceipt;
 use App\Services\Sms\ApiTxtDeliveryReportProcessor;
+use App\Services\Sms\SmsSendLogRecorder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -220,9 +222,127 @@ final class ApiTxtDeliveryWebhookTest extends TestCase
         foreach (['failed', 'Undelivered', 'UNDELIV', 'rejected', 'expired', 'blocked', 'dnd', 'error'] as $raw) {
             $this->assertSame('failed', $processor->classify($raw));
         }
-        foreach (['', 'queued', 'submitted'] as $raw) {
+        foreach (['', 'unknown', 'weird'] as $raw) {
             $this->assertSame('unknown', $processor->classify($raw));
         }
+    }
+
+    public function test_new_failure_codes_map_to_failed_and_interim_codes_to_pending(): void
+    {
+        $processor = new ApiTxtDeliveryReportProcessor;
+        foreach (['REJECTD', 'DELETED', 'UNDELIV', 'EXPIRED'] as $raw) {
+            $this->assertSame('failed', $processor->classify($raw));
+        }
+        foreach (['ACCEPTD', 'ENROUTE', 'SUBMITTED', 'PENDING', 'BUFFERED'] as $raw) {
+            $this->assertSame('pending', $processor->classify($raw));
+        }
+        $this->assertSame('unknown', $processor->classify('UNKNOWN'));
+    }
+
+    public function test_interim_report_keeps_the_row_pending_and_a_later_final_report_wins(): void
+    {
+        $row = $this->row('SMS-OTP-1');
+
+        $this->post($this->url(self::TOKEN), ['data' => $this->payload('SMS-OTP-1', 'ENROUTE', '2026-12-17 10:00:00')])->assertOk();
+        $this->assertSame('pending', $row->fresh()->delivery_status);
+        $this->post($this->url(self::TOKEN), ['data' => $this->payload('SMS-OTP-1', 'ACCEPTD', '2026-12-17 10:00:05')])->assertOk();
+        $this->assertSame('pending', $row->fresh()->delivery_status);
+
+        $this->post($this->url(self::TOKEN), ['data' => $this->payload('SMS-OTP-1', 'DELIVRD', '2026-12-17 10:00:10')])->assertOk();
+        $this->assertSame('delivered', $row->fresh()->delivery_status);
+    }
+
+    public function test_an_interim_report_never_downgrades_a_final_status(): void
+    {
+        $delivered = $this->row('SMS-OTP-D');
+        $failed = $this->row('SMS-OTP-F');
+        $this->post($this->url(self::TOKEN), ['data' => $this->payload('SMS-OTP-D', 'Delivered', '2026-12-17 10:00:00')])->assertOk();
+        $this->post($this->url(self::TOKEN), ['data' => $this->payload('SMS-OTP-F', 'REJECTD', '2026-12-17 10:00:00')])->assertOk();
+
+        $this->post($this->url(self::TOKEN), ['data' => $this->payload('SMS-OTP-D', 'ENROUTE', '2026-12-17 11:00:00')])->assertOk();
+        $this->post($this->url(self::TOKEN), ['data' => $this->payload('SMS-OTP-F', 'BUFFERED', '2026-12-17 11:00:00')])->assertOk();
+
+        $this->assertSame('delivered', $delivered->fresh()->delivery_status);
+        $this->assertSame('failed', $failed->fresh()->delivery_status);
+    }
+
+    public function test_a_sent_row_without_request_id_is_not_left_pending(): void
+    {
+        $recorder = app(SmsSendLogRecorder::class);
+        $recorder->recordSent(SmsSendReceipt::none('apitxt'), '+919876543210', 'website_login');
+        $recorder->recordSent(new SmsSendReceipt(provider: 'apitxt', requestId: 'SMS-OTP-OK'), '+919876543211', 'website_login');
+
+        $none = SmsSendLog::query()->whereNull('request_id')->sole();
+        $this->assertSame('unknown', $none->delivery_status);
+        $this->assertSame('no_request_id', $none->delivery_failed_reason);
+        $this->assertSame('pending', SmsSendLog::query()->where('request_id', 'SMS-OTP-OK')->sole()->delivery_status);
+    }
+
+    public function test_stale_sweep_moves_only_pending_rows_older_than_72_hours_and_is_idempotent(): void
+    {
+        $this->travelTo(now()->startOfSecond());
+        $old = $this->row('SMS-OLD', ['created_at' => now()->subHours(72)->subMinute()]);
+        $edge = $this->row('SMS-EDGE', ['created_at' => now()->subHours(72)->addMinute()]);
+        $done = $this->row('SMS-DONE', ['created_at' => now()->subDays(10), 'delivery_status' => 'delivered']);
+        $failedSend = $this->row('SMS-NOSEND', ['created_at' => now()->subDays(10), 'status' => 'failed', 'delivery_status' => null]);
+
+        $this->artisan('sms:expire-stale-delivery')->expectsOutput('Marked 1 stale pending SMS deliveries as unknown.')->assertSuccessful();
+        $this->artisan('sms:expire-stale-delivery')->expectsOutput('Marked 0 stale pending SMS deliveries as unknown.')->assertSuccessful();
+
+        $this->assertSame('unknown', $old->fresh()->delivery_status);
+        $this->assertSame('pending', $edge->fresh()->delivery_status);
+        $this->assertSame('delivered', $done->fresh()->delivery_status);
+        $this->assertNull($failedSend->fresh()->delivery_status);
+    }
+
+    public function test_stale_sweep_handles_more_rows_than_one_chunk(): void
+    {
+        $this->travelTo(now()->startOfSecond());
+        $stamp = now()->subDays(4)->toDateTimeString();
+        $rows = [];
+        for ($i = 0; $i < 1203; $i++) {
+            $rows[] = ['provider' => 'apitxt', 'request_id' => 'SMS-BULK-'.$i, 'phone_hash' => str_repeat('a', 64), 'status' => 'sent', 'delivery_status' => 'pending', 'created_at' => $stamp, 'updated_at' => $stamp];
+        }
+        foreach (array_chunk($rows, 300) as $chunk) {
+            SmsSendLog::query()->insert($chunk);
+        }
+
+        $this->artisan('sms:expire-stale-delivery')->expectsOutput('Marked 1203 stale pending SMS deliveries as unknown.')->assertSuccessful();
+        $this->assertSame(0, SmsSendLog::query()->where('delivery_status', 'pending')->count());
+    }
+
+    public function test_an_interim_report_after_unknown_is_ignored(): void
+    {
+        $row = $this->row('SMS-OTP-U', ['delivery_status' => 'unknown', 'delivery_failed_reason' => 'no_report_in_time']);
+
+        $this->post($this->url(self::TOKEN), ['data' => $this->payload('SMS-OTP-U', 'ENROUTE')])->assertOk();
+
+        $fresh = $row->fresh();
+        $this->assertSame('unknown', $fresh->delivery_status);
+        $this->assertSame('no_report_in_time', $fresh->delivery_failed_reason);
+        $this->assertNull($fresh->delivery_raw_status);
+    }
+
+    public function test_a_final_report_after_the_stale_sweep_still_wins(): void
+    {
+        $row = $this->row('SMS-OTP-L', ['delivery_status' => 'unknown']);
+
+        $this->post($this->url(self::TOKEN), ['data' => $this->payload('SMS-OTP-L', 'DELIVRD')])->assertOk();
+
+        $this->assertSame('delivered', $row->fresh()->delivery_status);
+    }
+
+    public function test_stale_sweep_treats_exactly_72_hours_as_not_stale(): void
+    {
+        $this->travelTo(now()->startOfSecond());
+        $exact = $this->row('SMS-EXACT', ['created_at' => now()->subHours(72)]);
+        $justOver = $this->row('SMS-OVER', ['created_at' => now()->subHours(72)->subSecond()]);
+
+        $this->artisan('sms:expire-stale-delivery')->expectsOutput('Marked 1 stale pending SMS deliveries as unknown.')->assertSuccessful();
+
+        $this->assertSame('pending', $exact->fresh()->delivery_status);
+        $this->assertSame('unknown', $justOver->fresh()->delivery_status);
+        $this->assertSame('no_report_in_time', $justOver->fresh()->delivery_failed_reason);
     }
 
     private function url(string $token): string
@@ -238,9 +358,16 @@ final class ApiTxtDeliveryWebhookTest extends TestCase
     /** @param  array<string, mixed>  $overrides */
     private function row(string $requestId, array $overrides = []): SmsSendLog
     {
-        return SmsSendLog::query()->create($overrides + [
+        $created = $overrides['created_at'] ?? null;
+        unset($overrides['created_at']);
+        $row = SmsSendLog::query()->create($overrides + [
             'provider' => 'apitxt', 'purpose' => 'website_login', 'request_id' => $requestId, 'phone_hash' => str_repeat('a', 64),
             'phone_last4' => '3210', 'status' => 'sent', 'delivery_status' => 'pending',
         ]);
+        if ($created !== null) {
+            SmsSendLog::query()->whereKey($row->id)->update(['created_at' => $created]);
+        }
+
+        return $row->fresh();
     }
 }

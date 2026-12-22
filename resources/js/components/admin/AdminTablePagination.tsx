@@ -19,9 +19,11 @@ type Props = {
     perPageParam?: string;
     /** Accessible name of the page navigation, unique when a page has two tables. */
     label?: string;
+    /** Page sizes offered in the selector; must match what the server accepts. */
+    pageSizes?: number[];
 };
 
-export default function AdminTablePagination({ pagination, defaultPerPage = 10, pageParam = 'page', perPageParam = 'per_page', label = 'Table pages' }: Props) {
+export default function AdminTablePagination({ pagination, defaultPerPage = 10, pageParam = 'page', perPageParam = 'per_page', label = 'Table pages', pageSizes = [10, 25, 50, 100] }: Props) {
     const pageSize = Number(pagination.per_page ?? defaultPerPage);
     const currentPage = pagination.current_page ?? (pagination.from ? Math.floor((pagination.from - 1) / pageSize) + 1 : 1);
     const totalPages = pagination.last_page ?? Math.max(1, Math.ceil(pagination.total / pageSize));
@@ -47,7 +49,7 @@ export default function AdminTablePagination({ pagination, defaultPerPage = 10, 
         <div className="flex flex-wrap items-center justify-end gap-4">
             <label className="flex items-center gap-3 whitespace-nowrap">Rows per page
                 <select aria-label="Rows per page" value={pageSize} onChange={(event) => navigate(1, Number(event.target.value))} className="h-11 min-w-[76px] rounded-xl border border-[#e5e0f2] bg-white px-3 text-sm text-slate-700 shadow-sm outline-none focus:border-violet-300 focus:ring-4 focus:ring-violet-100">
-                    {[10, 25, 50, 100].map((size) => <option key={size} value={size}>{size}</option>)}
+                    {pageSizes.map((size) => <option key={size} value={size}>{size}</option>)}
                 </select>
             </label>
             <div className="flex items-center gap-2">

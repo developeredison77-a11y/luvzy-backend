@@ -1,3 +1,9 @@
+> **Latest: owner decisions 2026-12-22, see `owner-decisions-2026-12-22.md`** (nine items: `luvzy_db` migrated and fingerprints backfilled, host terms re-acceptance gaps closed, margin guard default commission, alert thresholds, Play reviewer login prepared and disabled, `lang/en/legal.php` removed; docs only for F1-b hold, Play Billing / ₹500 referral threshold and the Play listing). Nothing committed.
+>
+> **Previous: release-blocker completion 2026-12-22, see `release-blockers-2026-12-22.md`** (hero text, referral earnings holds, combined fraud protections, legal documents, Play checklist; report sections A to E). The 4 migrations have since run on `luvzy_db`. Nothing committed.
+>
+> **Previous: incremental re-audit 2026-12-22, see `reaudit-2026-12-22.md`.** Verdict still NOT READY (payment verification owner reserved, legal docs draft, Play Console declarations pending). No critical or high findings; 6 low/medium fixes with reviewer PASS. Nothing committed.
+
 # READ FIRST — production readiness, security and Google Play round, 2026-12-17/18
 
 - **Verdict:** NOT READY. Play: NOT READY FOR SUBMISSION. The full §22 report, with scores, counts and Play verdicts, is the top section of `production-audit-final.md`.

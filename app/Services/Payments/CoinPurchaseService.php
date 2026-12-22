@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Models\WalletLedgerEntry;
 use App\Services\Notifications\AutomaticNotificationDispatcher;
 use App\Services\Notifications\AutomaticNotificationKeys;
+use App\Services\Referrals\ReferralHooks;
 use App\Services\Wallet\MemberWalletService;
 use App\Support\ClientPlatform;
 use App\Support\CoinPackageImage;
@@ -597,6 +598,7 @@ final class CoinPurchaseService
                 // delay a credit, and a rolled-back credit must never notify. The dedupe key keeps it once-only.
                 DB::afterCommit(fn () => $this->notifyCredited($locked));
                 $this->broadcastMemberUpdate((int) $locked->user_id, ['wallet', 'notifications']);
+                app(ReferralHooks::class)->purchaseChanged((int) $locked->user_id, (int) $locked->getKey(), 'settled');
 
                 return $locked;
                 // A deadlock rolls the transaction back before anything is written, so a retry is safe. When this runs nested

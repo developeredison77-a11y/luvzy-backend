@@ -211,7 +211,7 @@ final class WalletApiTest extends TestCase
         $handoff = $this->postJson('/api/v1/app/auth/otp/verify', ['phone' => $phone, 'challenge_id' => $challengeId, 'otp' => '123456'])->assertAccepted()->json();
         $this->postJson('/api/v1/app/auth/register', [
             'phone' => $phone, 'challenge_id' => $challengeId, 'registration_token' => $handoff['registration_token'],
-            'name' => 'Phone Member', 'city' => 'Mysuru', 'account_type' => 'boy', 'adult_consent' => true,
+            'name' => 'Phone Member', 'city' => 'Mysuru', 'account_type' => 'boy', 'adult_consent' => true, 'date_of_birth' => '1995-01-01',
         ])->assertCreated();
         $phoneUser = User::query()->where('phone_number', $phone)->firstOrFail();
 

@@ -98,46 +98,48 @@ final class AutomaticTriggerCallsTest extends TestCase
         $this->assertSame(0, app(NotificationDeliveryStats::class)->forAutomatic(['incoming_call'])['incoming_call']['stored']);
     }
 
-    public function test_a_denied_incoming_call_sends_no_push_even_when_recording_the_skip_fails(): void
+    public function test_the_incoming_push_still_goes_out_when_recording_its_delivery_row_fails(): void
     {
-        NotificationAutomaticSetting::current()->forceFill(['master_enabled' => false])->save();
         NotificationDelivery::creating(static function (): void {
             throw new RuntimeException('statistics table unavailable');
         });
 
         $id = $this->ring();
 
-        Queue::assertNotPushed(SendCallPush::class);
+        Queue::assertPushed(SendCallPush::class, fn (SendCallPush $job): bool => $job->callId === $id && $job->kind === SendCallPush::KIND_INCOMING && $job->deliveryId === null);
         $this->assertSame(CallSession::STATUS_RINGING, CallSession::query()->findOrFail($id)->status);
     }
 
-    public function test_policy_denied_misses_count_only_when_she_was_active_during_the_ring(): void
+    public function test_with_the_master_off_misses_count_with_or_without_recent_activity_and_nothing_is_skipped(): void
     {
+        // The incoming push is essential, so a master-off policy never denies it: there is no policy-denied exemption to hide behind.
         NotificationAutomaticSetting::current()->forceFill(['master_enabled' => false])->save();
-        // No sign of her app being open (no recent activity): the denied ring was never offered to her.
         $this->girl->forceFill(['last_seen_at' => now()->subDay()])->save();
 
         foreach (['call-key-000101', 'call-key-000102', 'call-key-000103'] as $key) {
-            $id = (int) $this->startVideoCall($this->boy, $this->girl, $key)['call']['id'];
+            $caller = $this->boy(500);
+            $id = (int) $this->startVideoCall($caller, $this->girl, $key)['call']['id'];
             $this->travel(46)->seconds();
             // The caller's poll applies the timeout (her own request would record activity).
-            $this->actingAs($this->boy)->getJson("/api/v1/calls/{$id}")->assertOk();
+            $this->actingAs($caller)->getJson("/api/v1/calls/{$id}")->assertOk();
         }
 
-        $this->assertSame('online', $this->girl->fresh()->presence_status);
-        $this->assertSame(3, NotificationDelivery::query()->where('template_key', 'incoming_call')->where('skip_reason', 'master_off')->count());
+        $this->assertSame('offline', $this->girl->fresh()->presence_status);
+        $this->assertSame(0, NotificationDelivery::query()->where('template_key', 'incoming_call')->where('push_status', 'skipped')->count());
+        $this->assertSame(3, NotificationDelivery::query()->where('template_key', 'incoming_call')->count());
     }
 
-    public function test_policy_denied_misses_still_set_an_active_girl_offline(): void
+    public function test_misses_with_the_master_off_still_set_an_active_girl_offline(): void
     {
         NotificationAutomaticSetting::current()->forceFill(['master_enabled' => false])->save();
 
         foreach (['call-key-000111', 'call-key-000112', 'call-key-000113'] as $key) {
+            $caller = $this->boy(500); // each caller counts once per streak
             $this->girl->forceFill(['last_seen_at' => now()])->save();
-            $id = (int) $this->startVideoCall($this->boy, $this->girl, $key)['call']['id'];
+            $id = (int) $this->startVideoCall($caller, $this->girl, $key)['call']['id'];
             $this->travel(46)->seconds();
             // The caller's poll applies the timeout: her own late accept or read never counts as a miss.
-            $this->actingAs($this->boy)->getJson("/api/v1/calls/{$id}")->assertOk();
+            $this->actingAs($caller)->getJson("/api/v1/calls/{$id}")->assertOk();
         }
 
         $this->assertSame('offline', $this->girl->fresh()->presence_status);
@@ -207,34 +209,33 @@ final class AutomaticTriggerCallsTest extends TestCase
     }
 
     #[DataProvider('disabledIncomingCall')]
-    public function test_a_disabled_incoming_call_sends_no_push_but_the_call_still_rings_and_the_cancel_still_goes_out(callable $disable, string $reason): void
+    public function test_a_disabled_incoming_call_switch_never_stops_the_push_and_the_delivery_row_is_recorded(callable $disable, string $reason): void
     {
         $disable($this);
 
         $id = $this->ring();
 
-        // The call itself is untouched: created, ringing, visible to the callee in the app.
         $this->assertSame(CallSession::STATUS_RINGING, CallSession::query()->findOrFail($id)->status);
-        $this->actingAs($this->girl)->getJson('/api/v1/calls/'.$id)->assertOk()->assertJsonPath('data.call.status', 'ringing');
-        Queue::assertNotPushed(SendCallPush::class, fn (SendCallPush $job): bool => $job->kind === SendCallPush::KIND_INCOMING);
-        $this->assertTrue(NotificationDelivery::query()->where('user_id', $this->girl->id)->where('template_key', 'incoming_call')
-            ->where('push_status', 'skipped')->where('skip_reason', $reason)->exists());
+        $delivery = NotificationDelivery::query()->where('user_id', $this->girl->id)->where('template_key', 'incoming_call')->sole();
+        $this->assertSame('queued', $delivery->push_status, $reason);
+        $this->assertNull($delivery->skip_reason, $reason);
+        Queue::assertPushed(SendCallPush::class, fn (SendCallPush $job): bool => $job->callId === $id && $job->kind === SendCallPush::KIND_INCOMING && $job->deliveryId === $delivery->id);
         $this->assertSame(0, UserNotification::query()->where('user_id', $this->girl->id)->count());
 
-        // Cancel is never gated: she must stop ringing when the call stops.
+        // Cancel is never gated either: she must stop ringing when the call stops.
         $this->actingAs($this->boy)->postJson("/api/v1/calls/{$id}/cancel")->assertOk();
         Queue::assertPushed(SendCallPush::class, fn (SendCallPush $job): bool => $job->callId === $id && $job->kind === SendCallPush::KIND_CANCEL);
     }
 
-    public function test_master_off_beats_an_enabling_override_for_incoming_calls(): void
+    public function test_master_off_does_not_beat_an_enabling_override_nor_stop_incoming_calls(): void
     {
         UserNotificationOverride::query()->create(['user_id' => $this->girl->id, 'template_key' => 'incoming_call', 'enabled' => true]);
         NotificationAutomaticSetting::current()->forceFill(['master_enabled' => false])->save();
 
         $this->ring();
 
-        Queue::assertNotPushed(SendCallPush::class);
-        $this->assertSame('master_off', NotificationDelivery::query()->where('template_key', 'incoming_call')->sole()->skip_reason);
+        Queue::assertPushed(SendCallPush::class, fn (SendCallPush $job): bool => $job->kind === SendCallPush::KIND_INCOMING);
+        $this->assertSame('queued', NotificationDelivery::query()->where('template_key', 'incoming_call')->sole()->push_status);
     }
 
     public function test_an_enabling_override_lifts_the_girls_off_audience_level(): void

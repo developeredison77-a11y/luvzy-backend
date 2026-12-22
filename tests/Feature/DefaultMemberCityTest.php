@@ -113,6 +113,7 @@ final class DefaultMemberCityTest extends TestCase
             'name' => 'City Member',
             'account_type' => $type,
             'adult_consent' => true,
+            'date_of_birth' => '1995-01-01',
             ...$extra,
         ]);
     }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Services\Fraud\CoinMarginGuard;
 use App\Services\Payments\PaymentConsistencyAuditService;
 use App\Services\Payments\PaymentDiscrepancyService;
 use App\Support\PaymentSecurityLog;
@@ -48,6 +49,12 @@ final class AuditPaymentConsistency extends Command
             if ($check['count'] > 0 && ! $informational) {
                 PaymentSecurityLog::warning('Payment consistency discrepancy found.', ['check' => $name, 'discrepancies' => $check['count']]);
             }
+        }
+        // Configuration risk, not a ledger discrepancy: reported as a warning and never changes the exit code (F7).
+        $margin = app(CoinMarginGuard::class)->evaluate();
+        if ($margin['negative']) {
+            $this->components->warn(sprintf('Coin economy has no margin: host share INR %s per coin (%s%%) is at or above the cheapest active pack at INR %s per coin%s.',
+                $margin['host_share_per_coin_inr'], $margin['max_host_share_percent'], $margin['cheapest_pack_per_coin_inr'], $margin['package_id'] === null ? '' : ' (package '.$margin['package_id'].')'));
         }
         $this->components->info(sprintf('Findings: %d new, %d reopened, %d cleared by this audit.', $sync['opened'], $sync['reopened'], $sync['cleared']));
 

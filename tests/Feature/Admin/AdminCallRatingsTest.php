@@ -232,13 +232,14 @@ final class AdminCallRatingsTest extends TestCase
             ->where('ratingList.data.0.rater', ['id' => $boy->id, 'name' => 'Boy One', 'accountType' => 'boy'])
             ->where('filters.account_type', 'girl'));
 
-        $this->get('/admin/users/'.$girl->id.'?ratings_page=2')->assertOk()->assertInertia(fn (Assert $page) => $page
-            ->where('ratingList.current_page', 2)
-            ->has('ratingList.data', 2));
-        $this->get('/admin/users/'.$girl->id.'?ratings_per_page=25')->assertOk()->assertInertia(fn (Assert $page) => $page
-            ->has('ratingList.data', 12));
-        $this->get('/admin/users/'.$girl->id.'?ratings_per_page=999')->assertOk()->assertInertia(fn (Assert $page) => $page
-            ->where('ratingList.per_page', 10));
+        // The table loads more with a button (the listings endpoint): the page always starts at the first 10, whatever the URL says.
+        $this->get('/admin/users/'.$girl->id.'?ratings_page=2&ratings_per_page=50')->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->where('ratingList.current_page', 1)
+            ->where('ratingList.per_page', 10)
+            ->where('ratingList.total', 12)
+            ->has('ratingList.data', 10));
+        $this->getJson('/admin/users/'.$girl->id.'/listings/ratings?offset=10')->assertOk()
+            ->assertJsonCount(2, 'data')->assertJsonPath('hasMore', false);
 
         // A rater whose account was deleted stays listed without a link.
         $newest = (int) DB::table('call_ratings')->where('rated_user_id', $girl->id)->where('skipped', false)->max('id');

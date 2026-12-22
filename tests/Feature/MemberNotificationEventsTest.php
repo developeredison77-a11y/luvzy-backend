@@ -30,6 +30,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Tests\Support\PayoutAccountFixture;
 use Tests\TestCase;
 
 final class MemberNotificationEventsTest extends TestCase
@@ -309,7 +310,7 @@ final class MemberNotificationEventsTest extends TestCase
     private function withdrawal(User $host, int $amountMinor): WithdrawalRequest
     {
         $id = DB::table('withdrawal_requests')->insertGetId([
-            'request_reference' => (string) Str::uuid(), 'user_id' => $host->id, 'amount_minor' => $amountMinor, 'currency' => 'INR',
+            'request_reference' => (string) Str::uuid(), 'user_id' => $host->id, 'payout_account_id' => PayoutAccountFixture::verifiedFor($host->id), 'amount_minor' => $amountMinor, 'currency' => 'INR',
             'status' => 'pending', 'requested_at' => now(), 'created_at' => now(), 'updated_at' => now(),
         ]);
 

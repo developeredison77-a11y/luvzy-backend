@@ -58,7 +58,7 @@ final class HostCallPlanController extends Controller
 
     public function store(SaveHostCallPlanRequest $request, AdminAuditService $audit): RedirectResponse
     {
-        $data = $request->safe()->except('reason');
+        $data = $request->safe()->except(['reason', 'confirm_negative_margin']);
         DB::transaction(function () use ($request, $audit, $data): void {
             HostCallPlanSetting::query()->lockForUpdate()->findOrFail(1);
             HostCallPlan::query()->orderBy('id')->lockForUpdate()->get(['id']);
@@ -70,6 +70,7 @@ final class HostCallPlanController extends Controller
             }
             $plan = HostCallPlan::query()->create($data);
             $audit->record($request, 'host_plans.created', 'succeeded', $request->user('admin'), HostCallPlan::class, $plan->id, $request->string('reason')->trim()->toString(), null, $this->safeValues($plan));
+            $this->auditNegativeMargin($request, $audit, $plan->id);
         });
 
         return back()->with('success', 'Host plan created. Existing selections and interaction terms are unchanged.');
@@ -77,7 +78,7 @@ final class HostCallPlanController extends Controller
 
     public function update(SaveHostCallPlanRequest $request, HostCallPlan $plan, AdminAuditService $audit, HostPlanEligibilityEnforcer $enforcer): RedirectResponse
     {
-        $data = $request->safe()->except('reason');
+        $data = $request->safe()->except(['reason', 'confirm_negative_margin']);
         $minimumRaised = false;
         DB::transaction(function () use ($request, $plan, $audit, $data, &$minimumRaised): void {
             HostCallPlanSetting::query()->lockForUpdate()->findOrFail(1);
@@ -93,6 +94,7 @@ final class HostCallPlanController extends Controller
             $locked->fill($data)->save();
             $minimumRaised = (int) $locked->minimum_lifetime_withdrawal_minor > (int) ($before['minimum_lifetime_withdrawal_minor'] ?? 0);
             $audit->record($request, 'host_plans.updated', 'succeeded', $request->user('admin'), HostCallPlan::class, $locked->id, $request->string('reason')->trim()->toString(), $before, $this->safeValues($locked));
+            $this->auditNegativeMargin($request, $audit, $locked->id);
         });
 
         if ($minimumRaised) {
@@ -134,6 +136,15 @@ final class HostCallPlanController extends Controller
         });
 
         return back()->with('success', 'Host plan and chat warning settings updated.');
+    }
+
+    /** Records that an administrator saved this plan knowing the coin economy has no margin (see CoinMarginGuard). */
+    private function auditNegativeMargin(SaveHostCallPlanRequest $request, AdminAuditService $audit, int $planId): void
+    {
+        $margin = $request->confirmedNegativeMargin();
+        if ($margin !== null) {
+            $audit->record($request, 'host_plans.negative_margin_confirmed', 'succeeded', $request->user('admin'), HostCallPlan::class, $planId, $request->string('reason')->trim()->toString(), null, ['confirm_negative_margin' => true] + $margin);
+        }
     }
 
     private function serializePlan(HostCallPlan $plan): array

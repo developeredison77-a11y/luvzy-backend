@@ -389,7 +389,7 @@ final class MemberVerificationGateTest extends TestCase
 
         return $this->postJson('/api/v1/website/auth/register', [
             'phone' => $phone, 'challenge_id' => $challengeId, 'registration_token' => $handoff['registration_token'],
-            'name' => 'Otp Member', 'account_type' => $type, 'adult_consent' => true, 'preferred_locale' => 'en',
+            'name' => 'Otp Member', 'account_type' => $type, 'adult_consent' => true, 'preferred_locale' => 'en', 'date_of_birth' => '1995-01-01',
         ]);
     }
 }

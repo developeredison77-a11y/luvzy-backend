@@ -6,6 +6,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\Calls\CallHistoryRequest;
+use App\Http\Requests\Api\Calls\ClearCallHistoryRequest;
 use App\Http\Requests\Api\Calls\CreateCallRequest;
 use App\Http\Requests\Api\Calls\EndCallRequest;
 use App\Models\CallSession;
@@ -83,6 +84,14 @@ final class CallController extends Controller
         $hidden = $this->calls->hide($request->user(), $call);
 
         return $this->json(['data' => ['id' => $hidden->getKey(), 'hidden' => true]]);
+    }
+
+    /** Hide every finished call up to the client's newest loaded id from this member's own history (a watermark; no call row changes). */
+    public function clearHistory(ClearCallHistoryRequest $request): JsonResponse
+    {
+        $through = $this->calls->clearHistory($request->user(), (int) $request->validated('up_to_id'));
+
+        return $this->json(['data' => ['cleared_through_id' => $through, 'cleared' => true]]);
     }
 
     public function accept(Request $request, CallSession $call): JsonResponse

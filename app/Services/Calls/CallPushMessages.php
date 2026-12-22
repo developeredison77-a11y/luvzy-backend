@@ -45,6 +45,8 @@ final class CallPushMessages
                 'call_type' => (string) $call->type,
                 'caller_name' => Str::limit((string) ($call->caller?->name ?? ''), 60, ''),
                 'ring_seconds' => (string) $remainingSeconds,
+                // Absolute server expiry (epoch ms): the phone caps its own ring clock with it. ring_seconds stays for older apps.
+                'ring_expires_at_ms' => (string) ($call->ring_expires_at?->getTimestampMs() ?? 0),
                 'decline_url' => $this->declineUrl($call, $callee),
             ],
             'android' => [
@@ -64,7 +66,7 @@ final class CallPushMessages
                 'status' => (string) $call->status,
             ],
             'android' => [
-                'priority' => 'NORMAL',
+                'priority' => 'HIGH', // A normal-priority cancel can wait for a Doze window while the phone still rings.
                 'ttl' => self::CANCEL_TTL_SECONDS.'s',
                 'collapse_key' => 'call-'.$call->getKey(),
             ],

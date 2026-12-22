@@ -18,7 +18,7 @@ final class HostTermsLockCoverageTest extends TestCase
 {
     use RefreshDatabase;
 
-    private const VERSION = '2026-11-24';
+    private const VERSION = '2026-12-22';
 
     protected function setUp(): void
     {

@@ -15,6 +15,7 @@ use App\Models\WalletAccount;
 use App\Models\WalletLedgerEntry;
 use App\Models\WithdrawalRequest;
 use App\Services\Admin\WithdrawalReviewService;
+use App\Services\Admin\WithdrawalRiskPresenter;
 use App\Services\HostWithdrawalService;
 use App\Services\Payments\CoinPurchaseService;
 use App\Services\Wallet\MemberWalletService;
@@ -155,7 +156,8 @@ final class MoneyHardeningTest extends TestCase
         $this->assertNull($girl->fresh()->earnings_held_at);
         $this->assertDatabaseHas('admin_audit_logs', ['action' => 'users.earnings_hold_released', 'subject_id' => (string) $girl->id]);
 
-        app(WithdrawalReviewService::class)->transition(Request::create('/'), $finance, $withdrawal, 'approved', 'Reviewed and approved.');
+        // The new boy account that just paid her is a funding-risk warning: the approver confirms it.
+        app(WithdrawalReviewService::class)->transition(Request::create('/'), $finance, $withdrawal, 'approved', 'Reviewed and approved.', acknowledgeFundingRisk: true, seenFundingFlags: WithdrawalRiskPresenter::flagsHash(app(WithdrawalRiskPresenter::class)->panel((int) $girl->id)['flags']));
         $this->assertSame('approved', $withdrawal->fresh()->status);
     }
 

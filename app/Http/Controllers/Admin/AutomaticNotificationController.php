@@ -38,6 +38,8 @@ final class AutomaticNotificationController extends Controller
     /** Types only a boy can receive. */
     private const BOYS_ONLY = [AutomaticNotificationKeys::HOST_ONLINE_BROADCAST];
 
+    private const ESSENTIAL_MESSAGE = 'Essential call alert. Always sent to girls when a call rings, whatever the master, audience, type and member switches say. It is not a marketing notification.';
+
     public function index(Request $request, NotificationDeliveryStats $stats): Response
     {
         $setting = NotificationAutomaticSetting::current();
@@ -66,10 +68,9 @@ final class AutomaticNotificationController extends Controller
                 'boysApplicable' => ! in_array($key, self::GIRLS_ONLY, true),
                 'girlsApplicable' => ! in_array($key, self::BOYS_ONLY, true),
                 // On now = the master switch and the type switch are both on.
-                'effective' => $setting->master_enabled && $typeEnabled,
-                'warning' => $key === AutomaticNotificationKeys::INCOMING_CALL
-                    ? 'When off, members whose app is closed will not ring; those calls will be missed.'
-                    : null,
+                'essential' => AutomaticNotificationKeys::isEssential($key),
+                'effective' => AutomaticNotificationKeys::isEssential($key) || ($setting->master_enabled && $typeEnabled),
+                'warning' => AutomaticNotificationKeys::isEssential($key) ? self::ESSENTIAL_MESSAGE : null,
                 'content' => $template === null ? null : NotificationAdminPresenter::template($template, $week[$key]),
                 'stats7d' => $week[$key],
             ];
@@ -138,6 +139,7 @@ final class AutomaticNotificationController extends Controller
     public function updateType(UpdateAutomaticNotificationRequest $request, string $key, AdminAuditService $audit): RedirectResponse
     {
         abort_unless(AutomaticNotificationKeys::isAutomatic($key), 404);
+        abort_if(AutomaticNotificationKeys::isEssential($key), 422, self::ESSENTIAL_MESSAGE);
         $admin = $request->user('admin');
         abort_unless($admin instanceof AdminUser, 403);
         $input = $request->safe()->only(['enabled', 'boys_enabled', 'girls_enabled']);
@@ -209,6 +211,7 @@ final class AutomaticNotificationController extends Controller
         $admin = $request->user('admin');
         abort_unless($admin instanceof AdminUser, 403);
         $key = (string) $request->validated('template_key');
+        abort_if(AutomaticNotificationKeys::isEssential($key), 422, self::ESSENTIAL_MESSAGE);
         $enabled = $request->validated('enabled');
         $reason = (string) $request->validated('reason');
 
@@ -265,6 +268,7 @@ final class AutomaticNotificationController extends Controller
             $types[] = [
                 'key' => $key,
                 'label' => NotificationTemplateCatalog::find($key)['title'] ?? $key,
+                'essential' => AutomaticNotificationKeys::isEssential($key),
                 'allowed' => $state['allowed'],
                 'reason' => $state['reason'],
                 'override' => $state['override'],

@@ -7,6 +7,7 @@ namespace Tests\Feature\Admin;
 use App\Events\MemberPresenceChanged;
 use App\Models\AdminRole;
 use App\Models\AdminUser;
+use App\Models\PushDevice;
 use App\Models\User;
 use App\Models\UserProfile;
 use App\Services\Wallet\MemberWalletService;
@@ -226,6 +227,43 @@ final class AdminUserDetailsTest extends TestCase
         $this->assertDatabaseHas('member_presence_changes', ['user_id' => $this->girl->id, 'from_status' => 'online', 'to_status' => 'offline', 'source' => 'admin', 'admin_user_id' => $admin->id]);
         $this->assertDatabaseHas('admin_audit_logs', ['action' => 'users.presence_changed']);
         Event::assertDispatched(MemberPresenceChanged::class, fn (MemberPresenceChanged $event): bool => $event->userId === $this->girl->id && $event->from === 'online' && $event->to === 'offline' && $event->source === 'admin');
+    }
+
+    public function test_a_girl_gets_call_readiness_from_her_phones_and_a_boy_gets_none(): void
+    {
+        config(['agora.require_ring_device' => true, 'agora.ring_device_fresh_days' => 30]);
+        $this->loginAs('super-admin');
+        $url = '/admin/users/'.$this->girl->id;
+
+        $this->get($url)->assertInertia(fn ($page) => $page
+            ->where('details.account.callReadiness.ready', false)
+            ->where('details.account.callReadiness.reason', 'no_device'));
+
+        $device = $this->ringDevice($this->girl, ['notifications_permission' => 'denied']);
+        $this->get($url)->assertInertia(fn ($page) => $page
+            ->where('details.account.callReadiness.ready', false)
+            ->where('details.account.callReadiness.reason', 'notifications_denied'));
+
+        $device->forceFill(['notifications_permission' => 'granted', 'incoming_call_channel' => 'blocked'])->save();
+        $this->get($url)->assertInertia(fn ($page) => $page->where('details.account.callReadiness.reason', 'call_alerts_blocked'));
+
+        $device->forceFill(['incoming_call_channel' => 'enabled'])->save();
+        $this->get($url)->assertInertia(fn ($page) => $page
+            ->where('details.account.callReadiness.ready', true)
+            ->where('details.account.callReadiness.reason', null));
+
+        $this->get('/admin/users/'.$this->boy->id)->assertInertia(fn ($page) => $page->where('details.account.callReadiness', null));
+    }
+
+    /** @param array<string, mixed> $extra */
+    private function ringDevice(User $user, array $extra = []): PushDevice
+    {
+        $token = $user->createToken('app')->accessToken;
+
+        return PushDevice::query()->create($extra + [
+            'user_id' => $user->id, 'personal_access_token_id' => $token->id, 'fid' => 'fid_'.str_pad('1', 22, 'A'),
+            'platform' => 'android', 'last_seen_at' => now(),
+        ]);
     }
 
     /** @param array<string, mixed> $extra */

@@ -51,6 +51,8 @@ Updated: 2026-11-29
 - [ ] Set MYSQL_ATTR_SSL_CA for TLS to the database.
 - [ ] Run `php artisan migrate --force` BEFORE restarting web/PHP-FPM, queue workers and Reverb, then run `php artisan queue:restart` and restart Reverb. New code reads columns (for example `users.missed_call_streak`) that only the migration creates.
 - [ ] Back up before every migration.
+- [ ] 2026-12-19 release: the migrations `2026_12_19_000001` (`users.missed_call_streak_callers`) and `2026_12_19_000002` (`call_sessions.gift_count`, backfilled) must run before the new code serves calls; without `gift_count`, gift sends fail.
+- [ ] 2026-12-19 release: `REGISTRATION_REQUIRES_DOB` defaults to true, so a website bundle or app build without the date of birth field gets a 422 at sign-up. Deploy the website together with or before the backend, and set `REGISTRATION_REQUIRES_DOB=false` until an app build with the date of birth field is in users' hands, if an older build is installed anywhere.
 - [ ] Confirm the financial race suite was verified on local MySQL 9.7.1 only (AUD-018); staging MySQL verification remains open.
 
 ## Queue
@@ -61,7 +63,10 @@ Updated: 2026-11-29
 - [ ] Confirm DeliverNotificationCampaign (queue `push-bulk`) uses timeout 80, unique per run, insertOrIgnore inserts and the unique (campaign_run_id, user_id) delivery index (migration 2026_12_12_000005). It works in ~50 s slices and releases itself to continue, so a large audience never outlives retry_after.
 - [ ] Confirm SendNotificationPush uses timeout 60 and claims rows atomically (`queued` to `sending`); `notifications:sweep-stale-pushes` (every 10 minutes) fails rows stuck queued or sending for over an hour.
 - [ ] Keep DB_QUEUE_RETRY_AFTER or REDIS_QUEUE_RETRY_AFTER (default 90) above every job timeout; the notification jobs time out at 60-80 s.
-- [ ] Run supervised workers with `php artisan queue:work --queue=push,default,push-bulk --timeout=80 --tries=5` under systemd or supervisor. Required order: `push` (incoming-call FCM pushes, first so a call rings within about a second), `default` (automatic notification pushes), `push-bulk` (campaigns, last).
+- [ ] Run two supervised workers under systemd or supervisor. (1) Dedicated push worker: `php artisan queue:work --queue=push --timeout=30 --tries=1 --sleep=1` (incoming-call and cancel FCM pushes; a running bulk job must never delay a ring). (2) `php artisan queue:work --queue=default,push-bulk --timeout=80 --tries=5` (automatic notification pushes, then campaigns). Run `php artisan queue:restart` after deploy.
+- [ ] Ring-device rule: `CALLS_REQUIRE_RING_DEVICE` defaults to true. With it on, a girl can go online only with a ring-capable Android phone, and online girls without one are set offline within 10 minutes (source `no_ring_device`). Rollback switch: set `CALLS_REQUIRE_RING_DEVICE=false`, then `php artisan config:cache`. Optional `CALLS_RING_DEVICE_FRESH_DAYS` (default 30).
+- [ ] Incoming-call alerts are essential: they ignore the admin automatic-notification switches (master, type, audience, per-member override). Check the production switches before deploy; other automatic types still obey them. `call.cancel` is HIGH priority and `call.incoming` carries `ring_expires_at_ms`.
+- [ ] `GET /calls/incoming` uses its own `calls-incoming` limiter (90/min per member) and no longer shares the 120/min `api` budget.
 - [ ] Seed the notification templates: `php artisan db:seed --class=NotificationTemplateSeeder --force` (idempotent; never touches existing rows).
 - [ ] Run `php artisan queue:restart` on every deploy.
 - [ ] Monitor failed_jobs.

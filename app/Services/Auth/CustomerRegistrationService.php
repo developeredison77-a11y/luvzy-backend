@@ -6,8 +6,14 @@ namespace App\Services\Auth;
 
 use App\Models\HostCallPlan;
 use App\Models\HostCallPlanSelection;
+use App\Models\Referral;
 use App\Models\User;
 use App\Models\UserProfile;
+use App\Models\UserRiskSignal;
+use App\Services\Referrals\ReferralAttributionService;
+use App\Services\Referrals\ReferralCodeAttemptLimiter;
+use App\Services\Referrals\ReferralCodeRejected;
+use App\Services\Referrals\UserRiskSignalRecorder;
 use App\Services\Wallet\MemberWalletService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -20,6 +26,9 @@ final class CustomerRegistrationService
         private readonly OtpChallengeService $otp,
         private readonly MemberWalletService $wallets,
         private readonly DefaultProfilePhotoService $defaultPhotos,
+        private readonly ReferralAttributionService $referrals,
+        private readonly ReferralCodeAttemptLimiter $referralLimiter,
+        private readonly UserRiskSignalRecorder $signals,
     ) {}
 
     /** `$client` is where the member signed up: `web` or `app` (null = the website). */
@@ -49,10 +58,17 @@ final class CustomerRegistrationService
         return $user;
     }
 
-    public function registerWithVerifiedPhone(array $data, string $client): User
+    public function registerWithVerifiedPhone(array $data, string $client, ?RegistrationContext $context = null): User
     {
+        $referralCode = isset($data['referral_code']) && is_string($data['referral_code']) ? trim($data['referral_code']) : '';
+        $wantsReferral = $referralCode !== '';
+        $limiterChallenge = $context->challengeId ?? (string) ($data['challenge_id'] ?? '');
+        if ($wantsReferral && $this->referralLimiter->exhausted($limiterChallenge, $context?->ip)) {
+            throw $this->referralError('too_many_attempts', 429);
+        }
+
         $failure = null;
-        $user = DB::transaction(function () use ($data, $client, &$failure): ?User {
+        $create = function () use ($data, $client, $context, $referralCode, $wantsReferral, &$failure): ?User {
             $failure = $this->otp->consumeVerifiedRegistrationChallenge(
                 $data['phone'],
                 $data['challenge_id'],
@@ -75,16 +91,33 @@ final class CustomerRegistrationService
             ])->save();
             $user->profile()->create([
                 'account_type' => $data['account_type'],
-                // No birth date is asked at sign-up (18+ is confirmed instead): save the default adult date.
-                'date_of_birth' => UserProfile::defaultSignupBirthDate(),
+                // Owner decision MOB-07: sign-up sends date_of_birth (18+ validated in the request); the placeholder only applies when REGISTRATION_REQUIRES_DOB is off.
+                'date_of_birth' => $data['date_of_birth'] ?? UserProfile::defaultSignupBirthDate(),
                 'city' => UserProfile::normalizeCity($data['city'] ?? null) ?? UserProfile::DEFAULT_CITY,
                 'notifications_enabled' => (bool) ($data['notifications_enabled'] ?? true),
             ]);
             $this->assignInitialGirlPlan($user, $data['account_type']);
             $this->wallets->coinWallet($user);
 
+            if ($wantsReferral) {
+                $this->referrals->attachAtRegistration($user, $data['account_type'], $referralCode, $context ?? new RegistrationContext(null, $data['challenge_id']), $client === 'website' ? Referral::SOURCE_WEBSITE : Referral::SOURCE_APP);
+            }
+            // Recorded for every account type (hashed): host/payer links are compared at withdrawal review.
+            if ($context?->ip !== null) {
+                $this->signals->record((int) $user->getKey(), UserRiskSignal::SIGNUP_IP, $context->ip);
+            }
+
             return $user;
-        });
+        };
+
+        try {
+            $user = DB::transaction($create);
+        } catch (ReferralCodeRejected) {
+            // The transaction rolled back: no account, and the challenge and token are still usable.
+            $this->referralLimiter->hit($limiterChallenge, $context?->ip);
+
+            throw $this->referralError('code_unusable', 422);
+        }
 
         if (! $user) {
             if ($failure === 'phone') {
@@ -104,6 +137,14 @@ final class CustomerRegistrationService
         $this->defaultPhotos->assign($user, $data['account_type']);
 
         return $user;
+    }
+
+    private function referralError(string $key, int $status): ValidationException
+    {
+        $exception = ValidationException::withMessages(['referral_code' => __('errors.referrals.'.$key)]);
+        $exception->status = $status;
+
+        return $exception;
     }
 
     private function isVerifiedByDefault(string $accountType): bool

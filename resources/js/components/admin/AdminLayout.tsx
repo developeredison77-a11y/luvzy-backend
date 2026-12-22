@@ -1,5 +1,5 @@
 import { Link, router, usePage } from '@inertiajs/react';
-import { BanknoteArrowDown, Bell, BellRing, Camera, ChevronDown, ClipboardList, Coins, FileWarning, LayoutDashboard, LayoutGrid, KeyRound, LogOut, Menu, Moon, Search, Settings, Shield, ShieldAlert, UserRound, Users, WalletCards, type LucideIcon, X, BadgeDollarSign, ChartLine, Sparkles, PhoneCall, ReceiptText, Mail, Webhook, Gift, Zap, MessagesSquare, MessageCircle } from 'lucide-react';
+import { BanknoteArrowDown, Bell, BellRing, Camera, ChevronDown, ClipboardList, Coins, FileWarning, LayoutDashboard, LayoutGrid, KeyRound, LogOut, Menu, Moon, Search, Settings, Shield, ShieldAlert, UserRound, Users, WalletCards, type LucideIcon, X, BadgeDollarSign, ChartLine, Sparkles, PhoneCall, ReceiptText, Mail, Webhook, Gift, Zap, MessagesSquare, MessageCircle, UserPlus } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import FlashToast from '@/components/admin/FlashToast';
 import type { SharedPageProps } from '@/types/admin';
@@ -30,6 +30,7 @@ const navigationGroups: NavigationGroup[] = [
         { label: 'Featured Spotlight', href: '/admin/spotlight?tab=bookings', Icon: Sparkles, permission: 'spotlight.view' },
         { label: 'Gift Management', href: '/admin/gift-catalog', Icon: Gift, permission: 'gifts.view' },
         { label: 'Gift Transactions', href: '/admin/gifts', Icon: Gift, permission: 'gifts.view' },
+        { label: 'Referrals', href: '/admin/referrals', Icon: UserPlus, permission: 'referrals.view' },
         { label: 'Payment Webhooks', href: '/admin/payments/webhooks', Icon: Webhook, permission: 'payments.view' },
     ] },
     { label: 'Trust & Safety', Icon: ShieldAlert, collapsible: true, items: [

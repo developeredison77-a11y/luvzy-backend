@@ -95,6 +95,33 @@ final class PushDeviceApiTest extends TestCase
         $this->assertSame('granted', $device->notifications_permission);
     }
 
+    public function test_call_alert_fields_are_validated_stored_and_kept_when_an_old_client_omits_them(): void
+    {
+        $headers = $this->bearer($this->girl());
+
+        // An old client sends neither field.
+        $this->postJson('/api/mobile/v1/devices', ['fid' => self::FID, 'platform' => 'android'], $headers)->assertOk();
+        $device = PushDevice::query()->firstOrFail();
+        $this->assertNull($device->incoming_call_channel);
+        $this->assertNull($device->full_screen_intent);
+
+        $this->postJson('/api/mobile/v1/devices', ['fid' => self::FID, 'platform' => 'android', 'incoming_call_channel' => 'bogus'], $headers)->assertStatus(422)->assertJsonValidationErrors('incoming_call_channel');
+        $this->postJson('/api/mobile/v1/devices', ['fid' => self::FID, 'platform' => 'android', 'full_screen_intent' => 'maybe'], $headers)->assertStatus(422)->assertJsonValidationErrors('full_screen_intent');
+
+        $this->postJson('/api/mobile/v1/devices', ['fid' => self::FID, 'platform' => 'android', 'incoming_call_channel' => 'blocked', 'full_screen_intent' => 'denied'], $headers)->assertOk();
+        $device = PushDevice::query()->firstOrFail();
+        $this->assertSame('blocked', $device->incoming_call_channel);
+        $this->assertSame('denied', $device->full_screen_intent);
+
+        $this->postJson('/api/mobile/v1/devices', ['fid' => self::FID, 'platform' => 'android'], $headers)->assertOk();
+        $device = PushDevice::query()->firstOrFail();
+        $this->assertSame('blocked', $device->incoming_call_channel);
+        $this->assertSame('denied', $device->full_screen_intent);
+
+        $this->postJson('/api/mobile/v1/devices', ['fid' => self::FID, 'platform' => 'android', 'incoming_call_channel' => 'enabled', 'full_screen_intent' => 'unknown', 'notifications_permission' => 'granted'], $headers)->assertOk();
+        $this->assertSame('enabled', PushDevice::query()->firstOrFail()->incoming_call_channel);
+    }
+
     public function test_the_notification_permission_is_optional_validated_and_kept_when_not_sent_again(): void
     {
         $headers = $this->bearer($this->girl());

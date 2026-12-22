@@ -4,15 +4,34 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Admin;
 
+use App\Http\Requests\Admin\Concerns\ConfirmsNegativeMargin;
 use App\Support\CoinPackageImage;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 final class SaveCoinPackageRequest extends FormRequest
 {
+    use ConfirmsNegativeMargin;
+
     public function authorize(): bool
     {
         return $this->user('admin')?->hasPermission('coin_packages.manage') ?? false;
+    }
+
+    public function after(): array
+    {
+        return [fn (Validator $validator) => $this->checkMargin($validator)];
+    }
+
+    protected function marginProposal(): array
+    {
+        return ['package' => [
+            'id' => $this->route('package')?->id,
+            'coins' => (int) $this->input('coin_amount') + (int) $this->input('bonus_coins'),
+            'price_minor' => (int) $this->input('price_minor'),
+            'active' => $this->boolean('is_active'),
+        ]];
     }
 
     public function rules(): array
@@ -36,6 +55,8 @@ final class SaveCoinPackageRequest extends FormRequest
                 'dimensions:min_width='.CoinPackageImage::MIN_PIXELS.',min_height='.CoinPackageImage::MIN_PIXELS.',max_width='.CoinPackageImage::MAX_PIXELS.',max_height='.CoinPackageImage::MAX_PIXELS],
             'remove_image' => ['sometimes', 'boolean'],
             'reason' => ['required', 'string', 'max:1000'],
+            // Needed only when this price leaves no margin against the host share (audited by the controller).
+            'confirm_negative_margin' => ['sometimes', 'boolean'],
         ];
     }
 

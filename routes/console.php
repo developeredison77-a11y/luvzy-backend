@@ -43,5 +43,9 @@ Schedule::command('accounts-analytics:sync agora')->cron('15 */3 * * *')->withou
 Schedule::command('accounts-analytics:sync razorpay')->cron('5,35 * * * *')->withoutOverlapping()->onOneServer();
 // Late refunds and settlements change days that were already synced: re-read the last 35 days once a night.
 Schedule::command('accounts-analytics:sync razorpay --days=35')->dailyAt('04:10')->withoutOverlapping()->onOneServer();
+// A sent SMS still without a delivery report after 72 hours becomes unknown (idempotent).
+Schedule::command('sms:expire-stale-delivery')->hourlyAt(40)->withoutOverlapping()->onOneServer();
 Schedule::command('accounts-analytics:sync apitxt')->hourlyAt(20)->withoutOverlapping()->onOneServer();
 Schedule::command('accounts-analytics:prune')->dailyAt('04:30')->withoutOverlapping()->onOneServer();
+// Re-evaluates referrals whose queued evaluation was lost, then checks reward ledger entries (read-only; non-zero exit on mismatch).
+Schedule::command('referrals:reconcile')->dailyAt('03:30')->withoutOverlapping(30)->onOneServer();

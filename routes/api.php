@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\App\Auth\AppAuthController;
 use App\Http\Controllers\Api\CustomerAuthController;
 use App\Http\Controllers\Api\DocumentController;
+use App\Http\Controllers\Api\Website\Account\WebsiteAccountDeletionController;
 use App\Http\Controllers\Api\Website\Auth\WebsiteOtpAuthController;
 use App\Http\Middleware\EnsureLegacyEmailAuthEnabled;
 use Illuminate\Support\Facades\Route;
@@ -14,6 +15,12 @@ Route::prefix('v1')->group(function (): void {
         Route::post('/otp/verify', [WebsiteOtpAuthController::class, 'verifyOtp'])->middleware('throttle:customer-otp-verify')->name('otp.verify');
         Route::post('/phone/link/request', [WebsiteOtpAuthController::class, 'requestPhoneLinkOtp'])->middleware('throttle:customer-otp-request')->name('phone.link.request');
         Route::post('/phone/link/verify', [WebsiteOtpAuthController::class, 'verifyPhoneLinkOtp'])->middleware('throttle:customer-otp-verify')->name('phone.link.verify');
+    });
+
+    // Signed-out account deletion (Google Play requirement): SMS code to the account phone, then the same closing as in the app.
+    Route::prefix('website/account')->name('api.website.account.')->group(function (): void {
+        Route::post('/deletion/otp', [WebsiteAccountDeletionController::class, 'requestOtp'])->middleware('throttle:customer-otp-request')->name('deletion.otp');
+        Route::post('/deletion/confirm', [WebsiteAccountDeletionController::class, 'confirm'])->middleware(['throttle:customer-otp-verify', 'throttle:5,60,website-account-deletion'])->name('deletion.confirm');
     });
 
     Route::prefix('app/auth')->name('api.app.auth.')->group(function (): void {

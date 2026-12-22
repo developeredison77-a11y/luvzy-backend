@@ -39,7 +39,7 @@ final class CallSession extends Model
     protected $fillable = [
         'caller_id', 'callee_id', 'type', 'mode', 'status', 'channel_name', 'idempotency_key',
         'rate_coins_per_minute', 'is_billable', 'commission_percentage', 'coin_value_micro_inr', 'host_call_plan_id',
-        'billed_minutes', 'coins_charged', 'host_earnings_paise', 'gift_coins', 'gift_host_earnings_paise',
+        'billed_minutes', 'coins_charged', 'host_earnings_paise', 'gift_coins', 'gift_count', 'gift_host_earnings_paise',
         'ring_expires_at', 'answered_at', 'ended_at', 'funded_until', 'end_reason', 'ended_by_user_id',
         'caller_last_seen_at', 'callee_last_seen_at',
     ];
@@ -55,6 +55,7 @@ final class CallSession extends Model
             'coins_charged' => 'integer',
             'host_earnings_paise' => 'integer',
             'gift_coins' => 'integer',
+            'gift_count' => 'integer',
             'gift_host_earnings_paise' => 'integer',
             'ring_expires_at' => 'immutable_datetime',
             'caller_hidden_at' => 'immutable_datetime',

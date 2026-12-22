@@ -11,10 +11,9 @@ use App\Models\CallGift;
 use App\Models\CallGiftRequest;
 use App\Models\CallSession;
 use App\Models\CoinRevenueSettingRevision;
-use App\Models\Gift;
 use App\Models\User;
 use App\Services\Admin\CoinRevenueSettingsService;
-use App\Services\Calls\GiftDailyCapService;
+use App\Services\Calls\GiftCallLimitService;
 use App\Services\Wallet\RevenueShareCalculator;
 use Database\Seeders\AdminAccessSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -27,7 +26,7 @@ use Tests\Feature\Concerns\AdminFinanceFixtures;
 use Tests\Feature\Concerns\CallFixtures;
 use Tests\TestCase;
 
-/** Admin Gifts module: list, filters, totals, daily cap settings and CSV export. Time is frozen at 12:00 IST. */
+/** Admin Gifts module: list, filters, totals, per-call gift limit settings and CSV export. Time is frozen at 12:00 IST. */
 final class AdminGiftsTest extends TestCase
 {
     use AdminFinanceFixtures;
@@ -97,7 +96,7 @@ final class AdminGiftsTest extends TestCase
 
     private function settingsPayload(array $overrides = []): array
     {
-        return $overrides + ['per_sender_coins' => 3000, 'per_pair_coins' => 1500, 'reason' => 'Raise the caps for the festival week'];
+        return $overrides + ['per_call_gifts' => 40, 'reason' => 'Raise the limit for the festival week'];
     }
 
     public function test_routes_are_forbidden_without_the_gifts_permissions(): void
@@ -259,118 +258,94 @@ final class AdminGiftsTest extends TestCase
         $this->loginAs('finance-manager');
 
         $this->get('/admin/gifts')->assertInertia(fn (Assert $page) => $page
-            ->where('caps.perSender', 2000)->where('caps.perPair', 1000)
-            ->where('caps.defaults', ['perSender' => 2000, 'perPair' => 1000])
+            ->where('caps.perCall', 50)
+            ->where('caps.defaults', ['perCall' => 50])
+            ->missing('caps.perSender')->missing('caps.perPair')
             ->where('caps.lastChange', null)->where('caps.history', []));
 
         $this->patch('/admin/gifts/settings', $this->settingsPayload())->assertRedirect();
 
         $this->get('/admin/gifts')->assertInertia(fn (Assert $page) => $page
-            ->where('caps.perSender', 3000)->where('caps.perPair', 1500)
-            ->where('caps.defaults', ['perSender' => 2000, 'perPair' => 1000])
+            ->where('caps.perCall', 40)
+            ->where('caps.defaults', ['perCall' => 50])
             ->where('caps.lastChange.by', 'Finance Operator finance-manager')
-            ->where('caps.lastChange.reason', 'Raise the caps for the festival week')
+            ->where('caps.lastChange.reason', 'Raise the limit for the festival week')
             ->has('caps.lastChange.at')
-            ->has('caps.history', 2)
+            ->has('caps.history', 1)
             ->has('caps.history.0', fn (Assert $row) => $row->hasAll(['id', 'key', 'value', 'by', 'at', 'reason'])));
     }
 
-    public function test_each_cap_must_cover_the_most_expensive_active_gift(): void
-    {
-        $this->loginAs('finance-manager');
-        Gift::query()->delete();
-        Gift::query()->create(['code' => 'cheap', 'name' => 'Cheap', 'coin_price' => 50, 'is_active' => true, 'display_order' => 0]);
-        Gift::query()->create(['code' => 'dear', 'name' => 'Dear', 'coin_price' => 500, 'is_active' => true, 'display_order' => 1]);
-        Gift::query()->create(['code' => 'retired', 'name' => 'Retired', 'coin_price' => 9000, 'is_active' => false, 'display_order' => 2]);
-
-        // Per boy below the dearest active gift: refused with a clear message, nothing saved.
-        $this->patch('/admin/gifts/settings', $this->settingsPayload(['per_sender_coins' => 499, 'per_pair_coins' => 499]))
-            ->assertSessionHasErrors(['per_sender_coins', 'per_pair_coins']);
-        $this->assertStringContainsString('most expensive active gift (500 coins)', session('errors')->first('per_pair_coins'));
-        $this->patch('/admin/gifts/settings', $this->settingsPayload(['per_sender_coins' => 5000, 'per_pair_coins' => 499]))->assertSessionHasErrors('per_pair_coins')->assertSessionDoesntHaveErrors('per_sender_coins');
-        $this->assertSame(0, CoinRevenueSettingRevision::query()->where('category', 'call_gifts')->count());
-
-        // Exactly the dearest active gift is fine (the inactive 9000-coin gift does not count).
-        $this->patch('/admin/gifts/settings', $this->settingsPayload(['per_sender_coins' => 500, 'per_pair_coins' => 500]))->assertSessionHasNoErrors();
-        $this->assertSame(['sender' => 500, 'pair' => 500], app(GiftDailyCapService::class)->caps());
-
-        // Deactivating the dear gift frees the floor.
-        Gift::query()->where('code', 'dear')->update(['is_active' => false]);
-        $this->patch('/admin/gifts/settings', $this->settingsPayload(['per_sender_coins' => 50, 'per_pair_coins' => 50]))->assertSessionHasNoErrors();
-    }
-
-    public function test_settings_validation_rejects_pair_above_sender_values_below_one_and_a_missing_reason(): void
+    public function test_settings_validation_rejects_a_missing_reason(): void
     {
         $this->loginAs('finance-manager');
 
-        $this->patch('/admin/gifts/settings', $this->settingsPayload(['per_sender_coins' => 1000, 'per_pair_coins' => 1001]))->assertSessionHasErrors('per_pair_coins');
-        $this->patch('/admin/gifts/settings', $this->settingsPayload(['per_sender_coins' => 0]))->assertSessionHasErrors('per_sender_coins');
-        $this->patch('/admin/gifts/settings', $this->settingsPayload(['per_pair_coins' => 0]))->assertSessionHasErrors('per_pair_coins');
-        $this->patch('/admin/gifts/settings', $this->settingsPayload(['per_sender_coins' => 0, 'per_pair_coins' => 0]))->assertSessionHasErrors(['per_sender_coins', 'per_pair_coins']);
-        $this->patch('/admin/gifts/settings', $this->settingsPayload(['per_sender_coins' => 1000001, 'per_pair_coins' => 1000]))->assertSessionHasErrors('per_sender_coins');
-        $this->patch('/admin/gifts/settings', ['per_sender_coins' => 3000, 'per_pair_coins' => 1500])->assertSessionHasErrors('reason');
+        $this->patch('/admin/gifts/settings', ['per_call_gifts' => 40])->assertSessionHasErrors('reason');
         $this->patch('/admin/gifts/settings', $this->settingsPayload(['reason' => '']))->assertSessionHasErrors('reason');
-        $this->patch('/admin/gifts/settings', $this->settingsPayload(['per_pair_coins' => 3000]))->assertSessionHasNoErrors();
 
-        $this->assertSame(2, CoinRevenueSettingRevision::query()->where('category', 'call_gifts')->count());
+        $this->assertSame(0, CoinRevenueSettingRevision::query()->where('category', 'call_gifts')->count());
     }
 
-    public function test_a_save_writes_two_revisions_and_one_audit_row_and_the_next_send_uses_the_new_caps(): void
+    public function test_legacy_daily_cap_fields_are_ignored_and_only_the_per_call_limit_is_stored(): void
+    {
+        $this->loginAs('finance-manager');
+
+        $this->patch('/admin/gifts/settings', $this->settingsPayload(['per_sender_coins' => 10, 'per_pair_coins' => 5, 'per_call_gifts' => 33]))->assertSessionHasNoErrors();
+
+        $revisions = CoinRevenueSettingRevision::query()->where('category', 'call_gifts')->get();
+        $this->assertCount(1, $revisions);
+        $this->assertSame(GiftCallLimitService::KEY_PER_CALL, $revisions[0]->setting_key);
+        $this->assertSame(33, app(GiftCallLimitService::class)->perCallLimit());
+        $audit = AdminAuditLog::query()->where('action', 'gifts.caps_updated')->firstOrFail();
+        $this->assertArrayNotHasKey('per_sender_coins', $audit->after_values);
+        $this->assertArrayNotHasKey('per_pair_coins', $audit->after_values);
+        $this->assertSame(33, $audit->after_values['per_call_gifts']);
+    }
+
+    public function test_the_per_call_gift_limit_is_required_and_between_1_and_500(): void
+    {
+        $this->loginAs('finance-manager');
+
+        $this->patch('/admin/gifts/settings', $this->settingsPayload(['per_call_gifts' => 0]))->assertSessionHasErrors('per_call_gifts');
+        $this->patch('/admin/gifts/settings', $this->settingsPayload(['per_call_gifts' => 501]))->assertSessionHasErrors('per_call_gifts');
+        $this->patch('/admin/gifts/settings', $this->settingsPayload(['per_call_gifts' => 'many']))->assertSessionHasErrors('per_call_gifts');
+        $this->patch('/admin/gifts/settings', array_diff_key($this->settingsPayload(), ['per_call_gifts' => 1]))->assertSessionHasErrors('per_call_gifts');
+        $this->patch('/admin/gifts/settings', $this->settingsPayload(['per_call_gifts' => 500]))->assertSessionHasNoErrors();
+        $this->assertSame(500, app(GiftCallLimitService::class)->perCallLimit());
+    }
+
+    public function test_a_save_writes_one_revision_and_one_audit_row_and_the_next_send_uses_the_new_limit(): void
     {
         $boy = $this->boy(6000);
         $girl = $this->girl();
         $call = $this->answeredCall($boy, $girl);
         $admin = $this->loginAs('finance-manager');
-        $this->patch('/admin/gifts/settings', $this->settingsPayload(['per_sender_coins' => 1500, 'per_pair_coins' => 1200, 'reason' => 'First change']))->assertRedirect();
-        $this->patch('/admin/gifts/settings', $this->settingsPayload(['per_sender_coins' => 3000, 'per_pair_coins' => 1500, 'reason' => 'Second change to the caps']))->assertRedirect();
+        $this->patch('/admin/gifts/settings', $this->settingsPayload(['per_call_gifts' => 30, 'reason' => 'First change']))->assertRedirect();
+        $this->patch('/admin/gifts/settings', $this->settingsPayload(['per_call_gifts' => 1, 'reason' => 'Second change to the limit']))->assertRedirect();
 
         $revisions = CoinRevenueSettingRevision::query()->where('category', 'call_gifts')->orderBy('id')->get();
-        $this->assertCount(4, $revisions);
-        $latest = $revisions->slice(2)->values();
-        $this->assertSame(GiftDailyCapService::KEY_SENDER, $latest[0]->setting_key);
-        $this->assertSame(GiftDailyCapService::KEY_PAIR, $latest[1]->setting_key);
-        $this->assertSame(['3000', '1500'], [$latest[0]->setting_value, $latest[1]->setting_value]);
-        foreach ($latest as $revision) {
-            $this->assertSame('integer', $revision->data_type);
-            $this->assertTrue($revision->is_active);
-            $this->assertSame($admin->id, $revision->updated_by_admin_id);
-            $this->assertSame('Second change to the caps', $revision->change_reason);
-            $this->assertTrue($revision->effective_from->lessThanOrEqualTo(now()));
-        }
+        $this->assertCount(2, $revisions);
+        $latest = $revisions[1];
+        $this->assertSame(GiftCallLimitService::KEY_PER_CALL, $latest->setting_key);
+        $this->assertSame('1', $latest->setting_value);
+        $this->assertSame('integer', $latest->data_type);
+        $this->assertTrue($latest->is_active);
+        $this->assertSame($admin->id, $latest->updated_by_admin_id);
+        $this->assertSame('Second change to the limit', $latest->change_reason);
+        $this->assertTrue($latest->effective_from->lessThanOrEqualTo(now()));
 
         $audits = AdminAuditLog::query()->where('action', 'gifts.caps_updated')->orderBy('id')->get();
         $this->assertCount(2, $audits);
         $this->assertSame($admin->id, $audits[1]->admin_user_id);
         $this->assertSame('succeeded', $audits[1]->result);
-        $this->assertSame('Second change to the caps', $audits[1]->reason);
-        $this->assertEquals(['per_sender_coins' => 1500, 'per_pair_coins' => 1200], $audits[1]->before_values);
-        $this->assertSame(3000, $audits[1]->after_values['per_sender_coins']);
-        $this->assertSame(1500, $audits[1]->after_values['per_pair_coins']);
-        $this->assertEquals(['per_sender_coins' => 2000, 'per_pair_coins' => 1000], $audits[0]->before_values);
-        // The audit names the two revisions it created, so concurrent saves can be chained.
-        $this->assertSame($latest[0]->id, $audits[1]->after_values['sender_revision_id']);
-        $this->assertSame($latest[1]->id, $audits[1]->after_values['pair_revision_id']);
+        $this->assertSame('Second change to the limit', $audits[1]->reason);
+        $this->assertEquals(['per_call_gifts' => 30], $audits[1]->before_values);
+        $this->assertEquals(['per_call_gifts' => 50], $audits[0]->before_values);
+        $this->assertSame(1, $audits[1]->after_values['per_call_gifts']);
+        $this->assertSame($latest->id, $audits[1]->after_values['call_revision_id']);
 
-        // The raised pair cap is honoured by the very next send; the default would have refused 1500.
-        $this->api($boy)->postJson("/api/v1/calls/{$call->id}/gifts", ['gift_id' => $this->giftFor(1500)->id, 'idempotency_key' => 'gift-key-0000001'])->assertOk();
+        $this->api($boy)->postJson("/api/v1/calls/{$call->id}/gifts", ['gift_id' => $this->giftFor(150)->id, 'idempotency_key' => 'gift-key-0000001'])->assertOk();
         $this->api($boy)->postJson("/api/v1/calls/{$call->id}/gifts", ['gift_id' => $this->giftFor(50)->id, 'idempotency_key' => 'gift-key-0000002'])
-            ->assertStatus(422)->assertJsonPath('limit', 'pair_cap')->assertJsonPath('cap_coins', 1500);
-    }
-
-    public function test_a_lowered_cap_applies_to_the_next_send(): void
-    {
-        $boy = $this->boy(6000);
-        $girl = $this->girl();
-        $call = $this->answeredCall($boy, $girl);
-        $admin = $this->loginAs('finance-manager');
-        // Saved directly: the settings form now refuses a cap below the dearest active gift, but caps stored before that rule still bind the send.
-        $now = now();
-        app(CoinRevenueSettingsService::class)->record(GiftDailyCapService::KEY_SENDER, GiftDailyCapService::CATEGORY, 500, 'integer', $now, true, $admin->id, 'legacy');
-        app(CoinRevenueSettingsService::class)->record(GiftDailyCapService::KEY_PAIR, GiftDailyCapService::CATEGORY, 100, 'integer', $now, true, $admin->id, 'legacy');
-
-        $this->api($boy)->postJson("/api/v1/calls/{$call->id}/gifts", ['gift_id' => $this->giftFor(150)->id, 'idempotency_key' => 'gift-key-0000001'])
-            ->assertStatus(422)->assertJsonPath('limit', 'pair_cap')->assertJsonPath('max_sendable', 100);
-        $this->assertSame(0, CallGift::query()->count());
+            ->assertStatus(422)->assertJsonPath('code', 'gift_call_limit_reached');
     }
 
     public function test_old_manual_maximum_revisions_stay_as_history_but_are_not_shown_or_read(): void

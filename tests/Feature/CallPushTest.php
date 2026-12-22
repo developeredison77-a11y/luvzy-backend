@@ -14,6 +14,7 @@ use App\Services\Push\FcmAccessTokenProvider;
 use App\Services\Push\FcmClient;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Tests\Feature\Concerns\CallFixtures;
@@ -92,12 +93,13 @@ final class CallPushTest extends TestCase
         $this->assertCount(1, $messages);
         $message = $messages[0];
         $this->assertSame(self::FID, $message['fid']);
-        $this->assertSame(['type', 'call_id', 'call_type', 'caller_name', 'ring_seconds', 'decline_url'], array_keys($message['data']));
+        $this->assertSame(['type', 'call_id', 'call_type', 'caller_name', 'ring_seconds', 'ring_expires_at_ms', 'decline_url'], array_keys($message['data']));
         $this->assertSame('call.incoming', $message['data']['type']);
         $this->assertSame((string) $id, $message['data']['call_id']);
         $this->assertSame('audio', $message['data']['call_type']);
         $this->assertSame($this->boy->name, $message['data']['caller_name']);
         $this->assertSame('45', $message['data']['ring_seconds']);
+        $this->assertSame((string) CallSession::query()->findOrFail($id)->ring_expires_at->getTimestampMs(), $message['data']['ring_expires_at_ms']);
         $this->assertStringStartsWith('http://localhost/api/mobile/v1/push/calls/'.$id.'/decline/'.$this->girl->id.'?', $message['data']['decline_url']);
         foreach ($message['data'] as $value) {
             $this->assertIsString($value);
@@ -131,7 +133,7 @@ final class CallPushTest extends TestCase
             $messages = array_values(array_filter($this->sent(), fn (array $m): bool => $m['data']['call_id'] === (string) $id));
             $this->assertCount(2, $messages, $label);
             $this->assertSame(['type' => 'call.cancel', 'call_id' => (string) $id, 'status' => $status], $messages[1]['data'], $label);
-            $this->assertSame(['priority' => 'NORMAL', 'ttl' => '60s', 'collapse_key' => 'call-'.$id], $messages[1]['android'], $label);
+            $this->assertSame(['priority' => 'HIGH', 'ttl' => '60s', 'collapse_key' => 'call-'.$id], $messages[1]['android'], $label);
             if ($status === 'ongoing') {
                 $this->actingAs($this->girl)->postJson("/api/v1/calls/{$id}/end")->assertOk();
             }
@@ -198,6 +200,28 @@ final class CallPushTest extends TestCase
         $this->ring();
 
         $this->assertCount(1, PushDevice::query()->get());
+    }
+
+    public function test_an_unregistered_last_device_sets_the_girl_offline_while_the_ring_rule_is_on(): void
+    {
+        config(['agora.require_ring_device' => true]);
+        $this->responder = static fn () => Http::response(['error' => ['status' => 'NOT_FOUND', 'details' => [['errorCode' => 'UNREGISTERED']]]], 404);
+
+        $this->ring();
+
+        $this->assertCount(0, PushDevice::query()->get());
+        $this->assertSame('offline', $this->girl->fresh()->presence_status);
+        $this->assertSame('no_ring_device', DB::table('member_presence_changes')->where('user_id', $this->girl->id)->latest('id')->value('source'));
+    }
+
+    public function test_an_unregistered_device_leaves_her_online_while_the_ring_rule_is_off(): void
+    {
+        config(['agora.require_ring_device' => false]);
+        $this->responder = static fn () => Http::response(['error' => ['status' => 'NOT_FOUND', 'details' => [['errorCode' => 'UNREGISTERED']]]], 404);
+
+        $this->ring();
+
+        $this->assertSame('online', $this->girl->fresh()->presence_status);
     }
 
     public function test_an_incoming_push_is_skipped_once_the_call_is_no_longer_ringing_or_has_expired(): void

@@ -9,7 +9,7 @@ use App\Models\CallGiftRequest;
 use App\Models\CallSession;
 use App\Models\Gift;
 use App\Models\User;
-use App\Services\Calls\GiftDailyCapService;
+use App\Services\Calls\GiftCallLimitService;
 use App\Services\Wallet\RevenueShareCalculator;
 use Tests\Feature\Concerns\FinancialMySqlHarness;
 use Tests\Feature\Concerns\FinancialMySqlLedger;
@@ -215,16 +215,23 @@ final class FinancialMySqlGiftRaceTest extends TestCase
         $this->assertConserved($boy, 200);
     }
 
-    // ---- 4. daily pair cap ----------------------------------------------------------------------------------------------
+    // ---- 5. per-call gift count -------------------------------------------------------------------------------------------
 
-    public function test_two_gifts_over_the_pair_daily_cap_send_only_one(): void
+    public function test_two_gifts_racing_at_49_of_50_send_only_one(): void
     {
-        $caps = app(GiftDailyCapService::class)->caps();
-        $price = intdiv($caps['pair'], 2) + 1; // two of them exceed the per-pair cap, one does not
-        $this->assertLessThanOrEqual($caps['sender'], 2 * $price, 'The sender cap must not be what refuses the second gift.');
-        $opening = 40 + 2 * $price + 100 + 50; // generous, so the reserve is never the refusing check
+        $price = 10;
+        $opening = 40 + 2 * $price + 100 + 50;
         [$boy, $girl, $call] = $this->callOf($opening);
         $gift = $this->gift($price);
+        $max = app(GiftCallLimitService::class)->perCallLimit();
+        // Rows only (1 coin each, no ledger): the count is what the limit reads.
+        for ($i = 1; $i < $max; $i++) {
+            CallGift::query()->create([
+                'call_session_id' => $call->id, 'sender_user_id' => $boy->id, 'recipient_user_id' => $girl->id,
+                'coins' => 1, 'gift_name' => 'Seed', 'host_paise' => 0, 'idempotency_key' => sprintf('seed-race-%08d', $i),
+            ]);
+        }
+        CallSession::query()->whereKey($call->id)->update(['gift_count' => $max - 1]);
 
         $results = $this->race([
             ['gift-send', ['call_id' => $call->id, 'sender_id' => $boy->id, 'gift_id' => $gift->id, 'key' => $this->key()]],
@@ -233,15 +240,37 @@ final class FinancialMySqlGiftRaceTest extends TestCase
 
         [$sent, $refused] = $this->splitOutcomes($results);
         $this->assertMatchesRegularExpression('/\Aok:\d+\z/', $sent, json_encode($results));
-        $this->assertSame('call-exception:422:gift_daily_cap_reached:pair_cap', $refused, json_encode($results));
-        $this->assertSame(1, CallGift::query()->where('call_session_id', $call->id)->count());
+        $this->assertSame('call-exception:422:gift_call_limit_reached:call_cap', $refused, json_encode($results));
+        $this->assertSame($max, CallGift::query()->where('call_session_id', $call->id)->count());
         $this->assertSame(1, $this->ledgerCount($boy, ['reference_type' => 'call_gift']));
         $this->assertSame($price, $this->ledgerSum($boy, ['reference_type' => 'call_gift']));
         $this->assertSame($opening - 40 - $price, $this->balanceOf($boy));
-        $this->assertSame(1, $this->ledgerCount($girl, ['reference_type' => 'call_gift_earning', 'reference_id' => (string) $call->id], 'earnings'));
-        $this->assertSame($price, (int) $call->fresh()->gift_coins);
-        $this->assertLessThanOrEqual($caps['pair'], $price);
-        $this->assertConserved($boy, $opening);
+        $this->assertSame($max, (int) $call->fresh()->gift_count);
+    }
+
+    /** The per-call count lives on the locked call row (no locking count over call_gifts), so gifts on adjacent calls cannot deadlock. */
+    public function test_gifts_racing_on_two_different_calls_both_succeed_without_a_deadlock(): void
+    {
+        $price = 10;
+        $opening = 40 + $price + 100 + 50;
+        [$boyA, , $callA] = $this->callOf($opening);
+        [$boyB, , $callB] = $this->callOf($opening);
+        $gift = $this->gift($price);
+
+        $results = $this->race([
+            ['gift-send', ['call_id' => $callA->id, 'sender_id' => $boyA->id, 'gift_id' => $gift->id, 'key' => $this->key()]],
+            ['gift-send', ['call_id' => $callB->id, 'sender_id' => $boyB->id, 'gift_id' => $gift->id, 'key' => $this->key()]],
+        ]);
+
+        $this->assertCount(2, $results);
+        foreach ($results as $result) {
+            $this->assertMatchesRegularExpression('/\Aok:\d+\z/', $result, json_encode($results));
+        }
+        foreach ([$callA, $callB] as $call) {
+            $this->assertSame(1, CallGift::query()->where('call_session_id', $call->id)->count());
+            $this->assertSame(1, (int) $call->fresh()->gift_count);
+            $this->assertSame($price, (int) $call->fresh()->gift_coins);
+        }
     }
 
     // ---- helpers ------------------------------------------------------------------------------------------------------------

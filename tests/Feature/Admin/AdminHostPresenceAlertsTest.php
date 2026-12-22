@@ -178,7 +178,7 @@ final class AdminHostPresenceAlertsTest extends TestCase
     /** @param  array<string, mixed>  $attributes */
     private function host(string $presence, ?string $name = null, array $attributes = []): User
     {
-        $user = User::factory()->create(['name' => $name ?? fake()->name()]);
+        $user = User::factory()->acceptedHostTerms()->create(['name' => $name ?? fake()->name()]);
         $user->forceFill($attributes + ['presence_status' => $presence, 'status' => 'active', 'is_verified' => true])->save();
         $user->profile()->create(['account_type' => 'girl', 'date_of_birth' => now()->subYears(25)->toDateString(), 'city' => 'Kochi']);
 

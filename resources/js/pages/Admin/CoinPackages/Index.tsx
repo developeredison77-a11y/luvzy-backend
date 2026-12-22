@@ -17,7 +17,7 @@ const morePercent = (coinAmount: number, bonusCoins: number) => coinAmount > 0 ?
 const localDate = (value: string | null) => value ? new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(`${value.slice(0, 10)}T00:00:00Z`)) : 'No schedule';
 const toDateInput = (value: string | null) => value?.slice(0, 10) ?? '';
 
-const blank = { code: '', name: '', coin_amount: 100, bonus_coins: 0, price_minor: 2000, is_active: true, available_from: '', available_until: '', display_order: 0, promotional_label: '', is_first_purchase_only: false, image: null as File | null, remove_image: false, reason: '' };
+const blank = { code: '', name: '', coin_amount: 100, bonus_coins: 0, price_minor: 2000, is_active: true, available_from: '', available_until: '', display_order: 0, promotional_label: '', is_first_purchase_only: false, image: null as File | null, remove_image: false, confirm_negative_margin: false, reason: '' };
 const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
 const IMAGE_MAX_BYTES = 5 * 1024 * 1024;
 
@@ -107,7 +107,7 @@ export default function CoinPackages({ packages, filters, nextDisplayOrder, anal
     const openCreate = () => { setEditing(null); form.setData({ ...blank, display_order: nextDisplayOrder }); form.clearErrors(); setImageKey((key) => key + 1); setImageNote(''); dialog.current?.showModal(); };
     const openEdit = (item: Package) => {
         setEditing(item.id);
-        form.setData({ code: item.code, name: item.name, coin_amount: item.coinAmount, bonus_coins: item.bonusCoins, price_minor: item.priceMinor, is_active: item.isActive, available_from: toDateInput(item.availableFrom), available_until: toDateInput(item.availableUntil), display_order: item.displayOrder, promotional_label: item.promotionalLabel ?? '', is_first_purchase_only: item.isFirstPurchaseOnly, image: null, remove_image: false, reason: '' });
+        form.setData({ code: item.code, name: item.name, coin_amount: item.coinAmount, bonus_coins: item.bonusCoins, price_minor: item.priceMinor, is_active: item.isActive, available_from: toDateInput(item.availableFrom), available_until: toDateInput(item.availableUntil), display_order: item.displayOrder, promotional_label: item.promotionalLabel ?? '', is_first_purchase_only: item.isFirstPurchaseOnly, image: null, remove_image: false, confirm_negative_margin: false, reason: '' });
         form.clearErrors();
         setImageKey((key) => key + 1);
         setImageNote('');
@@ -154,6 +154,7 @@ export default function CoinPackages({ packages, filters, nextDisplayOrder, anal
                 <p className="mt-2 text-sm font-semibold text-slate-600">{price(form.data.price_minor, packageCurrency)}</p>
             </div>
         </div>
+        {form.errors.confirm_negative_margin && <label className="mt-4 flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900"><input type="checkbox" checked={form.data.confirm_negative_margin} onChange={(event) => form.setData('confirm_negative_margin', event.target.checked)} className="mt-0.5 size-4 accent-violet-600" /><span><b>Confirm negative margin.</b> {form.errors.confirm_negative_margin}</span></label>}
         <label className="mt-4 grid gap-1.5 text-xs font-semibold text-slate-600">Change reason <span className="font-normal text-rose-600">Required · up to 1000 characters</span><textarea maxLength={1000} rows={3} aria-invalid={Boolean(form.errors.reason)} value={form.data.reason} onChange={(event) => form.setData('reason', event.target.value)} className="resize-y rounded-lg border border-slate-200 px-3 py-2 text-sm font-normal" placeholder="Explain why this package is being created or changed." />{form.errors.reason && <small className="text-rose-700">{form.errors.reason}</small>}</label>
         <div className="admin-dialog__actions mt-5 border-t border-slate-100 pt-4"><button type="button" onClick={() => dialog.current?.close()} className="h-10 rounded-lg border border-slate-200 px-4 text-sm font-semibold text-slate-600">Cancel</button><button disabled={form.processing} className="h-10 rounded-lg bg-[#6c4dff] px-4 text-sm font-semibold text-white disabled:opacity-60">{form.processing ? 'Saving…' : 'Save package'}</button></div>
     </form>

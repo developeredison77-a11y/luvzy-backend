@@ -24,6 +24,7 @@ use App\Http\Controllers\Admin\NotificationTemplateController;
 use App\Http\Controllers\Admin\PaymentReviewController;
 use App\Http\Controllers\Admin\PaymentWebhookController;
 use App\Http\Controllers\Admin\ProfileImageReviewController;
+use App\Http\Controllers\Admin\ReferralController;
 use App\Http\Controllers\Admin\SpotlightController;
 use App\Http\Controllers\Admin\StoryController;
 use App\Http\Controllers\Admin\StoryReportController;
@@ -103,6 +104,12 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
             Route::post('/users/export', [UserController::class, 'export'])->middleware(['admin.permission:exports.create', 'admin.mfa.recent'])->name('users.export');
             Route::patch('/users/order', [UserController::class, 'reorder'])->middleware('admin.permission:users.update')->name('users.order');
             Route::get('/users/{user}', [UserController::class, 'show'])->whereNumber('user')->name('users.show');
+            Route::get('/users/{user}/listings/{list}', [UserController::class, 'listing'])
+                ->whereNumber('user')
+                ->whereIn('list', ['status-history', 'presence-history', 'plan-history', 'wallet', 'payments', 'withdrawals', 'calls', 'ratings', 'stories', 'reports', 'spotlight'])
+                // Own throttle counter (not the shared per-admin one); wallet/payment JSON is not kept in the browser cache.
+                ->middleware(['throttle:120,1,admin-user-listings', 'admin.no-store'])
+                ->name('users.listings');
             Route::get('/users/{user}/profile-image', [UserController::class, 'profileImage'])
                 ->whereNumber('user')
                 ->middleware('admin.permission:users.profile.view')
@@ -215,6 +222,19 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
             Route::get('/{purchase}', [CoinPurchaseController::class, 'show'])->whereNumber('purchase')->name('show');
             Route::post('/{purchase}/refunds', [CoinPurchaseController::class, 'refund'])->whereNumber('purchase')->middleware(['admin.permission:payments.refund', 'throttle:20,1', 'admin.mfa.recent'])->name('refund');
             Route::post('/{purchase}/reconcile', [CoinPurchaseController::class, 'reconcile'])->whereNumber('purchase')->middleware(['admin.permission:payments.reconcile', 'throttle:20,1', 'admin.mfa.recent'])->name('reconcile');
+        });
+        Route::middleware('admin.permission:referrals.view')->prefix('referrals')->name('referrals.')->group(function (): void {
+            Route::get('/', [ReferralController::class, 'index'])->name('index');
+            Route::get('/{referral}', [ReferralController::class, 'show'])->whereNumber('referral')->name('show');
+            Route::patch('/settings', [ReferralController::class, 'updateSettings'])->middleware(['admin.permission:referrals.settings.manage', 'throttle:10,1', 'admin.mfa.recent'])->name('settings');
+            Route::post('/{referral}/review', [ReferralController::class, 'review'])->whereNumber('referral')->middleware(['admin.permission:referrals.manage', 'throttle:30,1', 'admin.mfa.recent'])->name('review');
+            Route::post('/{referral}/notes', [ReferralController::class, 'note'])->whereNumber('referral')->middleware(['admin.permission:referrals.manage', 'throttle:30,1', 'admin.mfa.recent'])->name('notes');
+            Route::middleware(['admin.permission:referrals.manage', 'throttle:20,1', 'admin.mfa.recent'])->group(function (): void {
+                Route::post('/rewards/{reward}/approve', [ReferralController::class, 'approve'])->whereNumber('reward')->name('rewards.approve');
+                Route::post('/rewards/{reward}/void', [ReferralController::class, 'void'])->whereNumber('reward')->name('rewards.void');
+                Route::post('/rewards/{reward}/resolve-case', [ReferralController::class, 'resolveCase'])->whereNumber('reward')->name('rewards.resolve-case');
+                Route::post('/codes/{code}/active', [ReferralController::class, 'setCodeActive'])->whereNumber('code')->name('codes.active');
+            });
         });
         Route::middleware('admin.permission:calls.view')->prefix('calls')->name('calls.')->group(function (): void {
             Route::get('/', [CallSessionController::class, 'index'])->name('index');

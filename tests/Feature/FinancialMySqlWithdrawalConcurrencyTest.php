@@ -192,6 +192,59 @@ final class FinancialMySqlWithdrawalConcurrencyTest extends TestCase
         $this->assertSame(60000, $this->balance($walletId));
     }
 
+    // ---- T9b: host cancel vs admin decision / second cancel -------------------------------------------------------
+
+    public function test_cancel_and_reject_race_releases_once(): void
+    {
+        [$withdrawal, $walletId, $host] = $this->pendingWithdrawal();
+        $admin = $this->admin('finance-manager');
+
+        $results = $this->race([
+            ['withdraw-cancel', ['withdrawal_id' => $withdrawal->id, 'host_id' => $host->id]],
+            ['withdraw-review', ['withdrawal_id' => $withdrawal->id, 'admin_id' => $admin->id, 'to' => 'rejected', 'reason' => 'Not fine']],
+        ]);
+
+        $this->assertCount(1, array_keys($results, 'ok', true), 'Exactly one outcome wins: '.json_encode($results));
+        $this->assertContains($withdrawal->fresh()->status, ['cancelled', 'rejected']);
+        $this->assertSame(2, WithdrawalStatusHistory::query()->where('withdrawal_request_id', $withdrawal->id)->count());
+        $this->assertSame(1, $this->releaseCount($withdrawal));
+        $this->assertSame(60000, $this->balance($walletId));
+    }
+
+    public function test_cancel_and_approve_race_leaves_one_outcome(): void
+    {
+        [$withdrawal, $walletId, $host] = $this->pendingWithdrawal();
+        $admin = $this->admin('finance-manager');
+
+        $results = $this->race([
+            ['withdraw-cancel', ['withdrawal_id' => $withdrawal->id, 'host_id' => $host->id]],
+            ['withdraw-review', ['withdrawal_id' => $withdrawal->id, 'admin_id' => $admin->id, 'to' => 'approved', 'reason' => 'Looks fine']],
+        ]);
+
+        $this->assertCount(1, array_keys($results, 'ok', true), 'Exactly one outcome wins: '.json_encode($results));
+        $cancelled = $results[0] === 'ok';
+        $this->assertSame($cancelled ? 'cancelled' : 'approved', $withdrawal->fresh()->status);
+        $this->assertSame(2, WithdrawalStatusHistory::query()->where('withdrawal_request_id', $withdrawal->id)->count());
+        $this->assertSame($cancelled ? 1 : 0, $this->releaseCount($withdrawal));
+        $this->assertSame($cancelled ? 60000 : 10000, $this->balance($walletId));
+    }
+
+    public function test_two_concurrent_cancels_release_once(): void
+    {
+        [$withdrawal, $walletId, $host] = $this->pendingWithdrawal();
+
+        $results = $this->race([
+            ['withdraw-cancel', ['withdrawal_id' => $withdrawal->id, 'host_id' => $host->id]],
+            ['withdraw-cancel', ['withdrawal_id' => $withdrawal->id, 'host_id' => $host->id]],
+        ]);
+
+        $this->assertSame(['ok', 'ok'], $results);
+        $this->assertSame('cancelled', $withdrawal->fresh()->status);
+        $this->assertSame(2, WithdrawalStatusHistory::query()->where('withdrawal_request_id', $withdrawal->id)->count());
+        $this->assertSame(1, $this->releaseCount($withdrawal));
+        $this->assertSame(60000, $this->balance($walletId));
+    }
+
     // ---- T10: approval vs receivable recovery ---------------------------------------------------------------------
 
     /** The receivable is recovered by a concurrent earning while approval waits for the earnings wallet lock. */

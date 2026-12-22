@@ -11,7 +11,7 @@ use Illuminate\Foundation\Events\Dispatchable;
  * A member's manual presence (`users.presence_status`) actually changed. Dispatched once per change, after the
  * transaction commits, by the presence recorder. Server-side only (not broadcast).
  *
- * [source] says who changed it: the member herself, an admin, the missed-call guard, or the end of her last session.
+ * [source] says who changed it: the member herself, an admin, the missed-call guard, or the end of her last session, or the loss of her last phone that can ring.
  */
 final class MemberPresenceChanged implements ShouldDispatchAfterCommit
 {
@@ -24,6 +24,8 @@ final class MemberPresenceChanged implements ShouldDispatchAfterCommit
     public const SOURCE_MISSED_CALLS = 'missed_calls';
 
     public const SOURCE_SESSION_ENDED = 'session_ended';
+
+    public const SOURCE_NO_RING_DEVICE = 'no_ring_device';
 
     public function __construct(
         public readonly int $userId,

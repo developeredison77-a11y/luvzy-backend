@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
+use Tests\Support\PayoutAccountFixture;
 use Tests\TestCase;
 
 class AdminWithdrawalReviewTest extends TestCase
@@ -160,7 +161,8 @@ class AdminWithdrawalReviewTest extends TestCase
     {
         $id = DB::table('withdrawal_requests')->insertGetId([
             'request_reference' => (string) Str::uuid(),
-            'user_id' => User::factory()->create()->id,
+            'user_id' => $hostId = User::factory()->create()->id,
+            'payout_account_id' => PayoutAccountFixture::verifiedFor($hostId, '000000000051', 'DEMO0000051'),
             'amount_minor' => $amountMinor,
             'currency' => 'INR',
             'status' => 'pending',

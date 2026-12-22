@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Console\Commands;
 
 use App\Services\Admin\AdminMfaService;
+use App\Services\Auth\OtpChallengeService;
 use App\Services\Payments\RazorpayClient;
 use Illuminate\Console\Command;
 
@@ -34,6 +35,8 @@ final class CheckDeploymentSecurity extends Command
 
         $this->checkTrustedProxies($production);
         $this->checkAdminMfa($production);
+        $this->checkDemoOtp();
+        $this->checkPlayReviewerLogin($production);
 
         if (config('session.secure') !== true) {
             $this->report($production, 'SESSION_SECURE_COOKIE must be true in production');
@@ -43,6 +46,10 @@ final class CheckDeploymentSecurity extends Command
         }
         if (config('queue.default') === 'sync') {
             $this->report($production, 'QUEUE_CONNECTION must not be sync in production (payment and notification jobs would run inside the request)');
+        }
+
+        if (! (bool) config('referrals.signal_key_explicit', false)) {
+            $this->report($production, 'REFERRAL_SIGNAL_KEY must be set in production (risk-signal hashes would otherwise depend on APP_KEY)');
         }
 
         if ((bool) config('services.razorpay.enabled', false)) {
@@ -66,6 +73,56 @@ final class CheckDeploymentSecurity extends Command
         $this->components->error(count($this->problems).' deployment problem(s) found. Nothing was changed.');
 
         return self::FAILURE;
+    }
+
+    /** The fixed demo code 123456 is for local/testing only (the service already ignores it elsewhere, but the flag must not be left on). */
+    private function checkDemoOtp(): void
+    {
+        if ((bool) config('auth.demo_otp_enabled') && ! app()->environment(['local', 'testing'])) {
+            $this->problems[] = 'LUVZY_DEMO_OTP must be false outside local and testing';
+            $this->components->error('LUVZY_DEMO_OTP must be false outside local and testing');
+        }
+    }
+
+    /** The Google Play reviewer login is an authentication exception: flag it whenever on, and fail unsafe setups. Never prints values. */
+    private function checkPlayReviewerLogin(bool $production): void
+    {
+        $config = (array) config('auth.play_reviewer', []);
+        if (! (bool) ($config['enabled'] ?? false)) {
+            $this->line('Play reviewer login is disabled.');
+
+            return;
+        }
+
+        $this->components->warn('PLAY_REVIEWER_LOGIN_ENABLED is on: a Google Play reviewer account can sign in with a fixed code. Turn it off when the review is done.');
+
+        $unsafe = [];
+        $phones = array_filter(array_map('trim', explode(',', (string) ($config['phones'] ?? ''))), static fn (string $p): bool => $p !== '');
+        if ($phones === []) {
+            $unsafe[] = 'PLAY_REVIEWER_PHONES is empty';
+        }
+        $info = password_get_info((string) ($config['code_hash'] ?? ''));
+        if (($info['algo'] ?? null) === null) {
+            $unsafe[] = 'PLAY_REVIEWER_CODE_HASH is not a password hash (bcrypt/argon)';
+        }
+        $expiresAt = trim((string) ($config['expires_at'] ?? ''));
+        if ($expiresAt === '') {
+            $unsafe[] = 'PLAY_REVIEWER_LOGIN_EXPIRES_AT is missing';
+        } else {
+            $expiry = OtpChallengeService::parsePlayReviewerExpiry($expiresAt);
+            if ($expiry === null) {
+                $unsafe[] = 'PLAY_REVIEWER_LOGIN_EXPIRES_AT is not an absolute ISO-8601 date-time with an offset (for example 2027-01-15T18:00:00+05:30)';
+            } elseif ($expiry->isPast()) {
+                $this->components->warn('PLAY_REVIEWER_LOGIN_EXPIRES_AT is in the past: the reviewer login is inactive. Turn the flag off.');
+            } elseif ($expiry->greaterThan(now()->addDays(OtpChallengeService::PLAY_REVIEWER_MAX_DAYS))) {
+                $unsafe[] = 'PLAY_REVIEWER_LOGIN_EXPIRES_AT is more than '.OtpChallengeService::PLAY_REVIEWER_MAX_DAYS.' days ahead';
+            }
+        }
+
+        foreach ($unsafe as $message) {
+            $this->problems[] = $message;
+            $this->components->error($message);
+        }
     }
 
     /** MFA can only be switched off in local and testing; a deployment judged as production must not run that way. */

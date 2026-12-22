@@ -38,7 +38,7 @@ final class MemberRealtimeHintGapsTest extends TestCase
 
     private const ADMIN_PASSWORD = 'correct-horse-battery-staple';
 
-    private const HOST_TERMS_VERSION = '2026-11-24';
+    private const HOST_TERMS_VERSION = '2026-12-22';
 
     private const AUDIENCE_RESOURCES = ['home', 'presence', 'profiles', 'profile', 'explore', 'favorites', 'likes', 'chat', 'calls', 'stories', 'spotlight'];
 

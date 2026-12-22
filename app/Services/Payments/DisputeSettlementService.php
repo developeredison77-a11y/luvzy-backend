@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Payments;
 
 use App\Models\CoinPurchase;
+use App\Services\Referrals\ReferralHooks;
 use App\Services\Wallet\EarningsHoldService;
 use Illuminate\Support\Facades\Log;
 
@@ -71,6 +72,7 @@ final class DisputeSettlementService
                 'dispute_status' => $effective,
                 'disputed_at' => $locked->disputed_at ?? now(),
             ])->save();
+            app(ReferralHooks::class)->purchaseChanged($locked->user_id === null ? null : (int) $locked->user_id, (int) $locked->getKey(), 'dispute');
 
             // A dispute on a duplicate payment did not fund any coins.
             if ($locked->provider_payment_id === $paymentId && ($effective === 'lost' || in_array($effective, self::OPEN_STATUSES, true))) {

@@ -106,6 +106,7 @@ final class BroadcastMemberPageUpdates
             // Chat writes refresh only chat (chat notifications send their own event); a pack purchase also moves the buyer's coins and the host's earnings.
             str_starts_with($path, '/api/v1/chat/') && str_ends_with($path, '/extensions') => ['chat', 'wallet', 'earnings'],
             str_starts_with($path, '/api/v1/chat/') => ['chat'],
+            $path === '/api/v1/calls/history/clear' => ['calls'],
             str_starts_with($path, '/api/v1/calls/') => ['calls', 'wallet', 'earnings', 'home', 'notifications'],
             str_starts_with($path, '/api/v1/wallet/'), str_starts_with($path, '/api/v1/payments/') => ['wallet', 'home'],
             str_starts_with($path, '/api/v1/host/earnings/'), str_starts_with($path, '/api/v1/host/withdrawals'), str_starts_with($path, '/api/v1/host/payout-account') => ['earnings', 'wallet', 'home', 'notifications'],

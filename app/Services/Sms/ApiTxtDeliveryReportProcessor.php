@@ -17,7 +17,10 @@ final class ApiTxtDeliveryReportProcessor
 {
     private const DELIVERED = ['delivered', 'delivrd', 'success', 'successful'];
 
-    private const FAILED = ['failed', 'undelivered', 'undeliv', 'rejected', 'expired', 'blocked', 'dnd', 'error'];
+    private const FAILED = ['failed', 'undelivered', 'undeliv', 'rejected', 'rejectd', 'deleted', 'expired', 'blocked', 'dnd', 'error'];
+
+    /** Interim SMPP states: the message is still in flight, so the row stays pending until a final report arrives. */
+    private const INTERIM = ['accepted', 'acceptd', 'enroute', 'submitted', 'pending', 'buffered', 'queued'];
 
     /** The provider reports local time (India). */
     private const REPORT_TIMEZONE = 'Asia/Kolkata';
@@ -41,7 +44,7 @@ final class ApiTxtDeliveryReportProcessor
         return ['updated' => $updated, 'ignored' => $ignored];
     }
 
-    /** delivered | failed | unknown */
+    /** delivered | failed | pending (interim) | unknown */
     public function classify(string $raw): string
     {
         $raw = strtolower(trim($raw));
@@ -49,7 +52,11 @@ final class ApiTxtDeliveryReportProcessor
             return 'delivered';
         }
 
-        return in_array($raw, self::FAILED, true) ? 'failed' : 'unknown';
+        if (in_array($raw, self::FAILED, true)) {
+            return 'failed';
+        }
+
+        return in_array($raw, self::INTERIM, true) ? 'pending' : 'unknown';
     }
 
     /** @param  array<string, mixed>  $report */
@@ -68,6 +75,9 @@ final class ApiTxtDeliveryReportProcessor
             }
 
             $current = (string) $row->delivery_status;
+            if ($class === 'pending' && $current !== 'pending') {
+                return false; // An interim report never moves a row out of unknown, delivered or failed.
+            }
             $terminal = in_array($current, ['delivered', 'failed'], true);
             if ($terminal && $class === 'unknown') {
                 return false;

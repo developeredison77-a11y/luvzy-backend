@@ -120,6 +120,8 @@ class AppServiceProvider extends ServiceProvider
             return Limit::perMinute(10)->by('call:'.($call instanceof Model ? $call->getKey() : $call));
         });
 
+        // The incoming-call poll (every 3 s, plus hint polls) must never be starved by, nor starve, the shared 'api' budget.
+        RateLimiter::for('calls-incoming', static fn ($request) => Limit::perMinute(90)->by((string) ($request->user()?->getAuthIdentifier() ?? $request->ip())));
         RateLimiter::for('api', static fn ($request) => Limit::perMinute(120)->by((string) ($request->user()?->getAuthIdentifier() ?? $request->ip())));
         // Photo and story-media requests are image loads (one per card), so they get their own budget instead of using up 'api'.
         RateLimiter::for('member-media', static fn ($request) => Limit::perMinute(600)->by((string) ($request->user()?->getAuthIdentifier() ?? $request->ip())));

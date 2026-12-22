@@ -1,5 +1,5 @@
 {
-  "lastUpdated": "24 November 2026",
+  "lastUpdated": "22 December 2026",
   "hostTermsVersion": {
     "$config": "legal.host_terms.version"
   },
@@ -11,7 +11,7 @@
       "id": "agreement",
       "title": "Agreement and service operator",
       "paragraphs": [
-        "These Terms of Service (the “Terms”) govern access to and use of LUVZY, a dating and social-connection service offered through a website, mobile application and related features (the “Service”). By creating an account or using the Service, you agree to these Terms and any policies expressly incorporated by reference, including the Privacy Policy and Community Guidelines.",
+        "These Terms of Service (the “Terms”) govern access to and use of LUVZY, a social-connection service for conversation and companionship between adult members, offered through a website, mobile application and related features (the “Service”). By creating an account or using the Service, you agree to these Terms and any policies expressly incorporated by reference, including the Privacy Policy and Community Guidelines.",
         "LUVZY is operated by [INSERT VERIFIED LEGAL ENTITY / INDIVIDUAL OPERATOR], with its registered business address at [INSERT VERIFIED ADDRESS AND COUNTRY]. “LUVZY”, “we”, “us” and “our” refer to this operator. If you do not agree to the Terms, do not use the Service.",
         "Where applicable law grants you non-waivable consumer or privacy rights, these Terms do not limit those rights. The Service is intended for personal, lawful use rather than professional or commercial use unless we expressly authorize it."
       ]
@@ -22,14 +22,14 @@
       "paragraphs": [
         "You must be at least 18 years old and legally able to enter into this agreement. You may not use the Service if you are under 18, prohibited from using it under applicable law, or previously removed for a serious violation unless we expressly authorize re-entry.",
         "You must provide accurate age and registration details. We may request proportionate verification or suspend an account if we reasonably suspect the eligibility requirements have not been met.",
-        "Before publishing: Google Play has specific age-restriction requirements for dating and random-connection apps. A text-only age declaration does not replace appropriate age-gating and Play Console settings."
+        "At sign-up you must enter a date of birth. The Service accepts only dates that show you are at least 18 years old. Sign-in uses a one-time code sent by SMS to your registered phone number."
       ]
     },
     {
       "id": "account-security",
       "title": "Account creation and security",
       "paragraphs": [
-        "We may implement registration, device, phone, email, abuse-prevention or identity checks consistent with applicable law and our Privacy Policy. Verification signals are not a guarantee of another user's identity.",
+        "We may run registration, device, phone, abuse-prevention and fraud-prevention checks consistent with applicable law and our Privacy Policy. Verification signals are not a guarantee of another user's identity.",
         "Provide accurate account details and keep verification codes, passwords and device access secure. Do not sell, share, transfer or permit another person to use your account without authorization.",
         "You are responsible for activity through your account to the extent permitted by law, except where caused by our own actions or failures. Tell us promptly if you suspect unauthorized access."
       ]
@@ -38,8 +38,8 @@
       "id": "what-luvzy-provides",
       "title": "What LUVZY provides",
       "paragraphs": [
-        "LUVZY may offer profile browsing, interests or matching, stories, chat, random suggestions or introductions, live video conversations, notifications, and optional paid features. Availability depends on your account eligibility, location, device, platform version, feature configuration, and the conditions displayed in the Service.",
-        "Features and user eligibility rules that materially affect access or payments must be clearly described in the relevant screen before use. We do not promise that anyone will respond, form a relationship, agree to a call or meeting, or behave in a particular way.",
+        "LUVZY may offer profile browsing, interests, stories, chat, suggestions or introductions, live video conversations, notifications, and optional paid features. Availability depends on your account eligibility, location, device, platform version, feature configuration, and the conditions displayed in the Service.",
+        "Features and user eligibility rules that materially affect access or payments are described on the relevant screen before use. We do not promise that anyone will respond, form a relationship, agree to a call or meeting, or behave in a particular way.",
         "Some members take part as hosts. Hosts receive a share of the Coins that members spend on paid chats and calls with them, under the Host Terms & Conditions below. When you pay for a chat or call, you are paying for time and conversation with a member who may be compensated for it. A paid chat or call does not mean that a host has a romantic or personal interest in you, and it does not create or promise a relationship, a meeting or any particular response."
       ]
     },
@@ -47,7 +47,7 @@
       "id": "respect-consent",
       "title": "Respect, consent and safe behaviour",
       "paragraphs": [
-        "LUVZY is built for consensual interactions between adults. Treat other members with respect. A profile, like, interest, message or call request never constitutes consent to sexual contact, recording, payment or continued communication.",
+        "LUVZY is built for consensual interactions between adults. Treat other members with respect. A profile, interest, message or call request never constitutes consent to sexual contact, recording, payment or continued communication.",
         "You must not use LUVZY to harass, threaten, stalk, exploit, deceive or discriminate against anyone; promote violence or illegal activity; distribute intimate content without permission; or pressure another person for money, sexual activity or personal information.",
         "Do not use the Service to facilitate trafficking, coercion, scams, impersonation, or the sale of prohibited goods or services. Follow the Community Guidelines and all laws that apply to your use."
       ],
@@ -58,8 +58,7 @@
         "No impersonation, scams, payment demands, credential theft or deceptive requests for money.",
         "No doxxing, disclosure of someone else’s private information, or sharing a person’s photo or recording without appropriate rights and consent.",
         "No bots, scraping, spam or automated outreach."
-      ],
-      "note": "Before publishing: the Community Guidelines must define prohibited conduct, enforcement steps and actual reporting/blocking tools."
+      ]
     },
     {
       "id": "profiles-media",
@@ -83,17 +82,17 @@
       "title": "Video calls and introductions",
       "paragraphs": [
         "Video features require a compatible device, an internet connection and permissions such as camera and microphone access. Each participant may refuse or end a call at any time. Do not record, stream, capture or redistribute another member's call or images without all consents and permissions required by law.",
-        "Where a call consumes Coins, the price or charge rate, expected use, charging start/stop rules and low-balance behavior must be disclosed in the call interface before charges apply. A call may end automatically when the available balance is insufficient, as displayed in the product.",
-        "Call availability and audio/video quality depend on technical and network conditions. We do not guarantee uninterrupted communications. Actual platform recording practices, if any, must be described in the Privacy Policy and appropriate in-product notices."
+        "Calls with a host are paid in Coins per started minute. The host's rate is shown before a call starts. The first minute is charged when the call is answered and each further minute is charged as it starts. A prepaid minute that never started is refunded when the call ends. A call ends automatically when the available balance is insufficient, as displayed in the product.",
+        "Call availability and audio/video quality depend on technical and network conditions. We do not guarantee uninterrupted communications. LUVZY does not record calls. Live audio and video are carried by a third-party video service (Agora)."
       ]
     },
     {
       "id": "coins",
       "title": "Coins and digital purchases",
       "paragraphs": [
-        "LUVZY may sell virtual coins (“Coins”) for specified digital features. Before checkout, the Service must show the current price, currency, number of Coins, applicable taxes or fees, and any material usage conditions. Published terms apply to completed purchases; prospective changes do not rewrite them.",
+        "LUVZY sells virtual coins (“Coins”) for specified digital features. Before checkout, the Service shows the current price, currency, number of Coins, applicable taxes or fees, and any material usage conditions. Published terms apply to completed purchases; prospective changes do not rewrite them.",
         "Purchased Coins are a limited, personal, revocable licence to use supported LUVZY features. They are not legal tender, a bank deposit, an investment or a stored-value payment account. Unless applicable law requires otherwise, purchased Coins cannot be redeemed or withdrawn as cash, sold or transferred.",
-        "We may make corrections for errors, duplicate credits, chargebacks or proven fraudulent transactions, subject to applicable law and a fair support process. Do not promise that purchased Coins expire unless an expiry rule is established and shown before purchase."
+        "We may make corrections for errors, duplicate credits, chargebacks or proven fraudulent transactions, subject to applicable law and a fair support process. [OWNER INFORMATION REQUIRED: Coin expiry rule, if any]"
       ],
       "table": {
         "headers": [
@@ -115,7 +114,7 @@
           ],
           [
             "Refund requests",
-            "Handled under the published refund policy, the payment platform’s rules and mandatory consumer law."
+            "Coin purchases by members are final and non-refundable, except where required by applicable law or the rules of the payment network or app store. See Billing, refunds and chargebacks below."
           ]
         ]
       }
@@ -124,18 +123,30 @@
       "id": "earnings-withdrawals",
       "title": "Eligible earnings and withdrawal requests",
       "paragraphs": [
-        "Hosts can earn a share of the Coins that members spend on paid chats and calls with them. Eligibility, the earnings calculation, withdrawals, deductions, refunds and disputes are described in the Host Terms & Conditions below. No user is entitled to a payout solely because an amount appears on screen.",
-        "Purchased Coins and withdrawable earnings must be recorded and treated separately. Eligibility to receive earnings does not make purchased Coins redeemable. We may delay or restrict a payout affected by suspected fraud, chargebacks, safety violations or legal restrictions, with a process for review.",
-        "Any advertised earnings are not guaranteed. The final programme terms must comply with applicable law and payment-platform policies."
-      ],
-      "note": "Before publishing: confirm the live commission and coin-value settings, the minimum withdrawal amount, the payout schedule, any fees or tax deductions (for example TDS/GST) and the KYC requirements for payouts."
+        "Hosts earn a share of the Coins that members spend on paid chats and calls with them. Eligibility, the earnings calculation, withdrawals, deductions, holds, refunds and disputes are described in the Host Terms & Conditions below. No user is entitled to a payout solely because an amount appears on screen.",
+        "Purchased Coins and withdrawable earnings are recorded and treated separately. Eligibility to receive earnings does not make purchased Coins redeemable. We may hold or restrict a payout affected by suspected fraud, chargebacks, safety violations or legal restrictions, with a process for review.",
+        "Only eligible earnings can be withdrawn. Earnings that are held or under review, and amounts already reserved for another withdrawal request, are not withdrawable. The minimum withdrawal is the amount shown on your Earnings page (currently ₹500). You can request a withdrawal as soon as your eligible earnings reach the minimum. Each request is reviewed by our team, and approved amounts are paid by bank transfer to your verified bank account. Each request shows a suggested payout date (currently 7 days after the request). That date is an estimate for information only, not a guaranteed or mandatory deadline: a request may be processed before or after it.",
+        "Earnings are not guaranteed. The amount you earn depends on the Coins members spend with you and on the terms in the Host Terms & Conditions."
+      ]
+    },
+    {
+      "id": "referral-policy",
+      "title": "Referral Policy",
+      "paragraphs": [
+        "The referral programme is open to boy accounts only. Both the person who shares a referral code and the new member who uses it must be boy accounts. A new member can enter a referral code during sign-up. The code field is optional.",
+        "A referrer receives 500 bonus Coins once for each referred new member, after that member's eligible Coin purchases reach ₹500. Purchases that were refunded, lost in a dispute, or reserved are not counted. A referred member can only ever produce one reward.",
+        "Rewards are subject to limits, including a monthly cap of rewards for each referrer (currently 20 a month) and any lifetime cap we set. We may pause the programme. A reward can be held for review when a cap applies, when the programme is paused, when the referrer's account is no longer eligible, or when the referral shows a strong fraud signal. Held rewards are credited or closed after review.",
+        "Referral Coins are bonus Coins. They have no cash value, cannot be withdrawn or transferred, and are not earnings.",
+        "A reward can be voided or reversed for fraud, for a refund of the referred member's purchases, or for a lost payment dispute. A reversal is limited to the referrer's Coin balance and never makes it negative. Creating several accounts, referring yourself, or otherwise misusing a referral code is fraud and may lead to suspension.",
+        "LUVZY uses keyed hashes of device and network signals to detect referral fraud, as described in the Privacy Policy. Host earnings that trace back to a reversed referral reward may be held for review under the Host Terms & Conditions."
+      ]
     },
     {
       "id": "host-terms",
       "title": "Host Terms & Conditions",
       "paragraphs": [
         "This section applies in addition to the rest of these Terms if you take part in LUVZY as a host, meaning a member whose account can receive a share of the Coins other members spend on paid chats and calls with you (a “Host”). If this section conflicts with another part of these Terms, this section applies to your hosting.",
-        "Host Terms version 2026-11-24. Before your profile can be verified as a Host, you must accept this version in the Service. We record the version you accepted, the date and time, and the IP address and device or browser details used, as described in the Privacy Policy."
+        "Host Terms version 2026-12-22. Before your profile can be verified as a Host, you must accept this version in the Service. We record the version you accepted, the date and time, and the IP address and device or browser details used, as described in the Privacy Policy."
       ],
       "subsections": [
         {
@@ -158,8 +169,9 @@
           "id": "host-paid-services",
           "title": "3. Paid chats, calls and Coins",
           "paragraphs": [
-            "Members buy Coins and spend them on chats and calls with Hosts. Each Host has a plan that sets the prices members pay: a number of Coins for a pack of chat messages, and a number of Coins per minute for audio and video calls. You send messages to members free of charge. The first pack of messages in each new conversation is included at no charge to the member and earns no Host share.",
-            "Calls are prepaid by the member per started minute: the first minute is charged when the call is answered, and each further minute is charged as it starts. A call ends automatically when the member's Coins run out. You can change your plan in the Service, but not more often than the interval shown there (currently once every 7 days)."
+            "Members buy Coins and spend them on chats and calls with Hosts. Each Host has a plan that sets the prices members pay: a number of Coins for each pack of chat messages, and a number of Coins per minute for audio and video calls. You send messages to members free of charge. A chat pack has 20 messages. The member's first 19 messages in a pack are not charged. The pack price is debited when the 20th message of the pack is sent, and that message is not sent if the member does not have enough Coins for the pack.",
+            "Calls are prepaid by the member per started minute: the first minute is charged when the call is answered, and each further minute is charged as it starts. A call ends automatically when the member's Coins run out. You can change your plan in the Service, but not more often than the interval shown there (currently once every 7 days).",
+            "Some plans are available only after a Host has withdrawn a set lifetime total of earnings. At the date of this version, the Standard plan requires ₹20,000 and the Premium plan requires ₹50,000. If a Host no longer meets a plan's requirement, LUVZY moves the Host to a plan she is eligible for."
           ],
           "table": {
             "headers": [
@@ -200,9 +212,9 @@
           "paragraphs": [
             "Your earnings are the Host share (commission) of your plan applied to the rupee value of the Coins charged for your chats and calls. The rupee value of a Coin is set by LUVZY. At the date of this version, one Coin is valued at ₹0.20 and every plan pays a 30% Host share; LUVZY keeps the remaining 70%. Amounts are rounded to the nearest paisa. Example: a one-minute video call on the Friendly plan is 40 Coins × ₹0.20 = ₹8.00, of which your share is ₹2.40.",
             "The plan prices, the Coin value and the Host share may change. Changes apply only to charges made after they take effect, never to earnings already credited, and the current figures are shown in the Service.",
-            "Earnings are recorded in your earnings wallet, separately from purchased Coins, and cannot be spent as Coins. To request a withdrawal, your account must be verified, your balance must reach the minimum withdrawal amount shown on your Earnings page, you must add a bank account in your own name that our team has checked, and your earnings must not be on hold. Withdrawal requests are reviewed by our team, and approved amounts are paid by bank transfer to that account.",
-            "Withdrawals may be subject to taxes or statutory deductions (such as tax deducted at source) where the law requires them. LUVZY does not currently charge a fee for withdrawals. You are responsible for declaring your own income as the law requires.",
-            "If a member's purchase is refunded, reversed or charged back, or a transaction appears fraudulent, your withdrawals may be paused while we review it, and earnings credited because of an error, fraud or a breach of these Terms may be reversed. To dispute an earnings amount, a hold or a withdrawal decision, contact support with the details; we will review it and tell you the outcome."
+            "Earnings are recorded in your earnings wallet, separately from purchased Coins, and cannot be spent as Coins. To request a withdrawal, your account must be verified, your balance must reach the minimum withdrawal amount shown on your Earnings page, you must add a bank account and our team must verify it, and your earnings must not be paused for a review. Withdrawal requests are reviewed by our team, and approved amounts are paid by bank transfer to that account. While a request is pending you can cancel it, and the reserved amount returns to your balance. If a request is rejected or fails, our team may send you a message explaining why.",
+            "Withdrawals may be subject to taxes or statutory deductions (such as tax deducted at source) where the law requires them. LUVZY does not charge a fee for withdrawals. You are responsible for declaring your own income as the law requires.",
+            "If a member's payment is refunded, reversed or charged back, your withdrawals may be paused while we review the earnings that payment paid you. If a referral reward is reversed, only the earnings that can be traced to that reward are held, and your other earnings remain withdrawable. Held amounts are released after review. Before approving a withdrawal, our team can review where a Host's earnings came from. Earnings credited because of an error, fraud or a breach of these Terms may be reversed. To dispute an earnings amount, a hold or a withdrawal decision, contact support with the details; we will review it and tell you the outcome."
           ]
         },
         {
@@ -235,7 +247,7 @@
           "paragraphs": [
             "We handle your personal data as described in the Privacy Policy. For hosting, this includes your profile, chat and call activity (such as participants, times and duration), your earnings and withdrawal records, your payout bank details and your record of accepting these Host Terms. Your payout and bank details are not shown to members.",
             "You can block any member and report a member or a story using the in-app tools, including for harassment. Our team reviews reports and can restrict or remove accounts that harass Hosts. In an emergency, contact the police or emergency services first.",
-            "Messages are stored on our servers so that the Service can deliver them and so that reported conduct can be reviewed. The Service does not include a feature for recording calls, but the other person may be able to capture a call or messages by other means, so do not share anything you would not want kept. Do not share your address, financial details or identity documents with members."
+            "Messages are stored on our servers so that the Service can deliver them and so that reported conduct can be reviewed. The Service does not record calls, but the other person may be able to capture a call or messages by other means, so do not share anything you would not want kept. Do not share your address, financial details or identity documents with members."
           ]
         },
         {
@@ -252,34 +264,34 @@
           "paragraphs": [
             "If you break these Terms or the Community Guidelines, or create a risk to members, LUVZY or the law, we may remove content, limit features, remove verification, place earnings on hold, suspend your account or close it. The action will be proportionate to the seriousness of the breach and any previous breaches.",
             "Where it is safe and lawful, we will tell you the reason. To ask us to review a decision, contact support or the grievance contact listed in these Terms with the details.",
-            "You can stop hosting or delete your account at any time. Earnings that are eligible for withdrawal remain subject to these Terms, including any hold or review, and records that the law requires us to keep are retained as the Privacy Policy explains."
+            "You can stop hosting or close your account at any time, as described in Suspension, termination and account deletion below. Earnings that are eligible for withdrawal remain subject to these Terms, including any hold or review, and records that the law requires us to keep are retained as the Privacy Policy explains."
           ]
         },
         {
           "id": "host-updates",
           "title": "10. Changes to these Host Terms",
           "paragraphs": [
-            "When we change these Host Terms, we publish a new version with a new date. If a change materially affects your rights, your obligations or how your earnings are calculated, we will tell you in the Service, and you must accept the new version before you can continue hosting. Until you accept it, you can only accept the new version, view and withdraw earnings you have already earned, contact support, sign out or delete your account. If you do not accept, you may stop hosting. Withdraw any eligible earnings before you close your account, because closing it ends your access to the Service; for any balance left after closing, contact support.",
+            "When we change these Host Terms, we publish a new version with a new date. If a change materially affects your rights, your obligations or how your earnings are calculated, we will tell you in the Service, and you must accept the new version before you can continue hosting. Until you accept it, you can only accept the new version, view and withdraw earnings you have already earned, contact support, sign out or close your account. If you do not accept, you may stop hosting. Withdraw any eligible earnings before you close your account, because closing it ends your access to the Service; for any balance left after closing, contact support.",
             "Corrections and changes that do not affect your rights take effect when published, and the updated date is shown at the top of these Terms."
           ]
         }
-      ],
-      "note": "Legal review required before publication: Host status and tax treatment (independent participant, not an employee), TDS/GST deductions, payout KYC and age verification, the dispute and appeal route, the grievance officer details, and the live plan, Coin value and minimum withdrawal figures."
+      ]
     },
     {
       "id": "billing-refunds",
       "title": "Billing, refunds and chargebacks",
       "paragraphs": [
-        "Payments may be processed by an app store or another payment provider. Their checkout, billing, cancellation and refund terms may also apply. Review the price, renewal period and payment method shown before confirming a purchase.",
-        "For subscriptions purchased through a third party, manage renewal and cancellation through that provider where required. Except where law or the applicable provider requires otherwise, digital purchases are final once delivered. This does not limit mandatory consumer rights.",
-        "Contact [INSERT VERIFIED BILLING SUPPORT CONTACT] promptly about an unrecognized charge. We may suspend paid features or investigate a transaction where a payment is reversed, disputed or appears unauthorized, while following applicable law and provider rules."
+        "Payments are processed by a payment provider (currently Razorpay). Its checkout, billing and refund terms may also apply. Review the price, the Coins you receive and the payment method shown before confirming a purchase.",
+        "Coin purchases are non-refundable. Payments made by members to LUVZY, including Coin purchases, are final once the Coins are credited, and a member cannot request a refund of them, except where a refund is required by applicable law or by the rules of the payment network or app store. This does not limit mandatory consumer rights or a bank’s or card issuer’s dispute and chargeback process.",
+        "If a payment is refunded through the payment provider, or charged back or disputed with a bank, card issuer or payment provider, we investigate it. We reverse the Coins bought with that payment (including any Coins already spent), may hold or recover host earnings that trace to it as the Host Terms describe, and may restrict the account while the dispute is open or if the dispute is found to be without basis.",
+        "Contact us through Help & FAQ in the Service promptly about an unrecognized charge. We may suspend paid features or investigate a transaction where a payment is reversed, disputed or appears unauthorized, while following applicable law and provider rules."
       ]
     },
     {
       "id": "reports-blocking",
       "title": "Reports, blocking and moderation",
       "paragraphs": [
-        "You can use available in-product tools to block users and report content or conduct that may violate these Terms or create a safety concern. Include enough detail for us to understand the issue, but do not submit another person’s sensitive information unless it is needed for the report.",
+        "You can use the in-product tools to block users and to report profiles, messages, stories or conduct that may violate these Terms or create a safety concern. Include enough detail for us to understand the issue, but do not submit another person’s sensitive information unless it is needed for the report.",
         "We may review reports, preserve relevant information when legally permitted, remove content, restrict features, suspend accounts or take other proportionate action. We may consider context, severity, history, reliability and safety. We do not guarantee that every report will result in a particular outcome or response time.",
         "Where available and required by law, we will provide a way to appeal certain moderation decisions. Nothing in this section prevents you from contacting emergency services when someone faces immediate danger."
       ]
@@ -305,9 +317,9 @@
       "id": "suspension-deletion",
       "title": "Suspension, termination and account deletion",
       "paragraphs": [
-        "You may stop using LUVZY at any time and request account deletion through the available account controls or by contacting [INSERT VERIFIED PRIVACY CONTACT]. We may need to verify your request before acting.",
+        "You can close your account at any time. In the app, use Delete account in My profile. On the website, use the Delete account page at /delete-account. If you cannot sign in, the website page can confirm the request with a one-time code sent by SMS to your registered phone number. Closing your account suspends it and signs you out. You cannot close your account during a call or while a withdrawal is pending.",
         "We may restrict or end access if we reasonably believe you breached these Terms, created a safety or legal risk, or if we discontinue the Service. Where appropriate and legally permitted, we will explain the reason and available appeal route.",
-        "After deletion or termination, some information may remain in backups for a limited period or be retained where necessary for legal, safety, fraud-prevention or dispute purposes. Deletion does not automatically reverse completed purchases or remove content another user has already received."
+        "Closing an account does not automatically erase all records. Financial, payment, withdrawal and safety-report records, and call history, are kept for legal, tax, fraud-prevention and dispute purposes, as the Privacy Policy explains. An administrator can restore a closed account. Unspent Coins are not refunded. Deletion does not reverse completed purchases or remove content another user has already received."
       ]
     },
     {
@@ -322,8 +334,8 @@
       "id": "third-parties",
       "title": "Third-party services and app stores",
       "paragraphs": [
-        "The Service may link to or rely on third-party services, including app stores, payment providers and device platforms. Those services are governed by their own terms and privacy notices. LUVZY does not control third-party services and is not responsible for their availability or practices, subject to rights that cannot be excluded by law.",
-        "If you download LUVZY through an app store, the applicable store terms may give that store and its affiliates rights as third-party beneficiaries of the relevant app-store provisions. Any required store-specific terms must be added before publication."
+        "The Service relies on third-party services, including app stores, payment providers (Razorpay), video calling (Agora), push notifications (Firebase Cloud Messaging) and device platforms. Those services are governed by their own terms and privacy notices. LUVZY does not control third-party services and is not responsible for their availability or practices, subject to rights that cannot be excluded by law.",
+        "If you download LUVZY through an app store, the applicable store terms may give that store and its affiliates rights as third-party beneficiaries of the relevant app-store provisions. Where an app store requires specific terms, they apply in addition to these Terms."
       ]
     },
     {
@@ -339,25 +351,23 @@
       "title": "Disclaimers and limits of liability",
       "paragraphs": [
         "To the extent permitted by law, the Service is provided “as available” and without warranties that cannot be excluded. We do not warrant that user-provided information is accurate, that another user is who they claim to be, or that the Service will meet every expectation.",
-        "Nothing in these Terms excludes or limits liability, consumer protections, remedies or warranties that applicable law does not allow us to exclude or limit. Subject to that rule, the final terms for allocating liability, including any cap or excluded loss, must be reviewed for the operator’s jurisdiction before publication."
-      ],
-      "note": "Legal review required: insert jurisdiction-appropriate liability language. Do not treat this draft as legal advice or a final limitation of liability."
+        "Nothing in these Terms excludes or limits liability, consumer protections, remedies or warranties that applicable law does not allow us to exclude or limit. Subject to that rule, liability is limited to the extent permitted by applicable law. [OWNER INFORMATION REQUIRED: liability cap or excluded loss wording, if any, after legal review]"
+      ]
     },
     {
       "id": "governing-law",
       "title": "Governing law and disputes",
       "paragraphs": [
         "These Terms and disputes arising from the Service will be governed by [INSERT VERIFIED GOVERNING LAW AND JURISDICTION], subject to any mandatory consumer protections that apply where you live.",
-        "Before filing a formal claim, you may contact us at [INSERT VERIFIED DISPUTE CONTACT] so we can try to resolve the issue. Any required complaint, mediation, arbitration, court or consumer-redress process must be stated here after legal review. No term limits a right that cannot legally be waived."
-      ],
-      "note": "Replace every bracketed jurisdiction and dispute placeholder with approved legal details."
+        "Before filing a formal claim, you may contact us at [INSERT VERIFIED DISPUTE CONTACT] so we can try to resolve the issue. [INSERT VERIFIED COMPLAINT, MEDIATION, ARBITRATION OR COURT PROCESS]. No term limits a right that cannot legally be waived."
+      ]
     },
     {
       "id": "contact",
       "title": "Contact, notices and grievances",
       "paragraphs": [
         "For support, legal notices or questions about these Terms, contact [INSERT VERIFIED SUPPORT EMAIL AND POSTAL ADDRESS]. Notices are effective when received, unless applicable law provides otherwise.",
-        "For privacy requests, contact [INSERT VERIFIED PRIVACY CONTACT]. For complaints or grievances, contact [INSERT VERIFIED GRIEVANCE OFFICER, EMAIL, POSTAL ADDRESS AND RESPONSE TIMELINE]. The operator must confirm that these channels are monitored and legally appropriate before publication."
+        "For privacy requests, contact [INSERT VERIFIED PRIVACY CONTACT]. For complaints or grievances, contact [INSERT VERIFIED GRIEVANCE OFFICER, EMAIL, POSTAL ADDRESS AND RESPONSE TIMELINE]."
       ]
     }
   ]

@@ -165,6 +165,8 @@ return [
         'coins_used' => 'Coins used',
         'refund_adjustment' => 'Refund adjustment',
         'refund_adjustment_package' => 'Refund adjustment · :package',
+        'referral_reward' => 'Referral reward',
+        'referral_reward_reversed' => 'Referral reward reversed',
         'spotlight_booking' => 'Spotlight booking',
         'spotlight_refund' => 'Spotlight refund',
     ],

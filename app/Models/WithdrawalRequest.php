@@ -15,7 +15,7 @@ final class WithdrawalRequest extends Model
 
     protected function casts(): array
     {
-        return ['amount_minor' => 'integer', 'requested_at' => 'immutable_datetime', 'reviewed_at' => 'immutable_datetime', 'completed_at' => 'immutable_datetime'];
+        return ['amount_minor' => 'integer', 'requested_at' => 'immutable_datetime', 'suggested_payout_at' => 'immutable_datetime', 'reviewed_at' => 'immutable_datetime', 'completed_at' => 'immutable_datetime', 'cancelled_at' => 'immutable_datetime'];
     }
 
     public function user(): BelongsTo

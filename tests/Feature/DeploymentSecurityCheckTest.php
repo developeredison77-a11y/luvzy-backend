@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use Illuminate\Support\Facades\Hash;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 final class DeploymentSecurityCheckTest extends TestCase
@@ -17,7 +19,9 @@ final class DeploymentSecurityCheckTest extends TestCase
             'app.trusted_proxies_allow_all' => false,
             'session.secure' => true,
             'queue.default' => 'database',
+            'referrals.signal_key_explicit' => true,
             'admin.mfa.enforced' => true,
+            'auth.demo_otp_enabled' => false,
             'services.razorpay' => [
                 'enabled' => true, 'mode' => 'test', 'key_id' => 'rzp_test_publicid', 'key_secret' => 'deployment_secret_value_xyz',
                 'base_url' => 'https://api.razorpay.com/v1', 'allow_test_in_production' => true,
@@ -46,6 +50,7 @@ final class DeploymentSecurityCheckTest extends TestCase
             'SESSION_SECURE_COOKIE must be true' => ['session.secure' => false],
             'APP_URL must use https' => ['app.url' => 'http://www.luvzy.example'],
             'QUEUE_CONNECTION must not be sync' => ['queue.default' => 'sync'],
+            'REFERRAL_SIGNAL_KEY must be set' => ['referrals.signal_key_explicit' => false],
             'RAZORPAY_BASE_URL must use https' => ['services.razorpay.base_url' => 'http://api.razorpay.com/v1'],
             'RAZORPAY_KEY_ID does not match RAZORPAY_MODE' => ['services.razorpay.key_id' => 'rzp_live_publicid'],
         ];
@@ -105,5 +110,87 @@ final class DeploymentSecurityCheckTest extends TestCase
         config(['services.razorpay.enabled' => false, 'services.razorpay.key_id' => '']);
 
         $this->artisan('security:check-deployment', ['--assume-production' => true])->assertExitCode(0);
+    }
+
+    public function test_demo_otp_flag_fails_outside_local_and_testing(): void
+    {
+        $this->goodProduction();
+        config(['auth.demo_otp_enabled' => true]);
+        $this->app['env'] = 'production';
+
+        $this->artisan('security:check-deployment')
+            ->expectsOutputToContain('LUVZY_DEMO_OTP must be false outside local and testing')
+            ->assertExitCode(1);
+    }
+
+    public function test_play_reviewer_login_disabled_is_fine_and_enabled_is_a_warning(): void
+    {
+        $this->goodProduction();
+        config(['auth.play_reviewer.enabled' => false]);
+        $this->artisan('security:check-deployment', ['--assume-production' => true])
+            ->expectsOutputToContain('Play reviewer login is disabled.')->assertExitCode(0);
+
+        $this->reviewerConfig();
+        $this->artisan('security:check-deployment', ['--assume-production' => true])
+            ->expectsOutputToContain('PLAY_REVIEWER_LOGIN_ENABLED is on')
+            ->doesntExpectOutputToContain('+919876500001')
+            ->assertExitCode(0);
+    }
+
+    /** @return array<string, array{array<string, string>, string}> */
+    public static function unsafeReviewerConfigs(): array
+    {
+        return [
+            'no expiry' => [['expires_at' => ''], 'PLAY_REVIEWER_LOGIN_EXPIRES_AT is missing'],
+            'invalid expiry' => [['expires_at' => 'soon'], 'not an absolute ISO-8601'],
+            'relative expiry' => [['expires_at' => 'next week'], 'not an absolute ISO-8601'],
+            'relative word expiry' => [['expires_at' => 'tomorrow'], 'not an absolute ISO-8601'],
+            'date only expiry' => [['expires_at' => '2027-01-15'], 'not an absolute ISO-8601'],
+            'no offset expiry' => [['expires_at' => '2027-01-15T18:00:00'], 'not an absolute ISO-8601'],
+            'impossible date expiry' => [['expires_at' => '2027-02-30T18:00:00+05:30'], 'not an absolute ISO-8601'],
+            'too far ahead' => [['expires_at' => '+45 days'], 'more than 30 days ahead'],
+            'no phones' => [['phones' => ' , '], 'PLAY_REVIEWER_PHONES is empty'],
+            'plain code instead of hash' => [['code_hash' => '482913'], 'not a password hash'],
+        ];
+    }
+
+    /** @param array<string, string> $override */
+    #[DataProvider('unsafeReviewerConfigs')]
+    public function test_unsafe_play_reviewer_setup_fails_without_printing_values(array $override, string $expected): void
+    {
+        $this->goodProduction();
+        $this->reviewerConfig($override);
+
+        $this->artisan('security:check-deployment', ['--assume-production' => true])
+            ->expectsOutputToContain($expected)
+            ->doesntExpectOutputToContain('+919876500001')
+            ->doesntExpectOutputToContain('482913')
+            ->assertExitCode(1);
+    }
+
+    public function test_a_valid_absolute_expiry_with_an_offset_passes_and_the_past_only_warns(): void
+    {
+        $this->goodProduction();
+        $this->reviewerConfig(['expires_at' => now()->addDays(10)->setTimezone('Asia/Kolkata')->format('Y-m-d\\TH:i:sP')]);
+        $this->artisan('security:check-deployment', ['--assume-production' => true])->assertExitCode(0);
+
+        $this->reviewerConfig(['expires_at' => now()->subDay()->format('Y-m-d\\TH:i:sP')]);
+        $this->artisan('security:check-deployment', ['--assume-production' => true])
+            ->expectsOutputToContain('is in the past')->assertExitCode(0);
+    }
+
+    /** @param array<string, string> $override */
+    private function reviewerConfig(array $override = []): void
+    {
+        $merged = array_merge([
+            'enabled' => true,
+            'phones' => '+919876500001',
+            'code_hash' => Hash::make('482913'),
+            'expires_at' => now()->addDays(7)->toIso8601String(),
+        ], $override);
+        if (str_starts_with($merged['expires_at'], '+')) {
+            $merged['expires_at'] = now()->modify($merged['expires_at'])->toIso8601String();
+        }
+        config(['auth.play_reviewer' => $merged]);
     }
 }

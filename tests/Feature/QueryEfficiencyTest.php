@@ -6,6 +6,7 @@ namespace Tests\Feature;
 
 use App\Models\AdminUser;
 use App\Models\HostCallPlan;
+use App\Models\PushDevice;
 use App\Models\User;
 use App\Services\Admin\CoinRevenueSettingsService;
 use Database\Seeders\CoinRevenueSettingsSeeder;
@@ -123,6 +124,50 @@ final class QueryEfficiencyTest extends TestCase
         $this->assertNull($empty['minimum_coins_per_minute']);
         $this->assertNull($empty['minimum_coins_per_minute_video']);
         $this->assertNull($empty['minimum_coins_per_minute_audio']);
+    }
+
+    public function test_random_call_profiles_with_the_ring_device_rule_on_list_only_girls_with_a_phone_in_a_constant_query_count(): void
+    {
+        config(['agora.require_ring_device' => true, 'agora.ring_device_fresh_days' => 30]);
+        $viewer = $this->member('boy');
+        $this->seed(HostCallPlanSeeder::class);
+        $plan = HostCallPlan::query()->orderBy('id')->firstOrFail();
+        $make = function (bool $withDevice) use ($plan): User {
+            $girl = $this->member('girl');
+            $girl->forceFill([
+                'host_call_plan_id' => $plan->id, 'presence_status' => 'online', 'profile_image_path' => 'g.jpg',
+                'video_call_enabled' => true, 'audio_call_enabled' => true,
+            ])->save();
+            if ($withDevice) {
+                $token = $girl->createToken('app')->accessToken;
+                PushDevice::query()->create([
+                    'user_id' => $girl->id, 'personal_access_token_id' => $token->id, 'fid' => 'qe_'.str_pad((string) $girl->id, 22, 'A'),
+                    'platform' => 'android', 'last_seen_at' => now(),
+                ]);
+            }
+
+            return $girl;
+        };
+        $make(true);
+        $make(true);
+        $make(false);
+
+        $this->actingAs($viewer)->getJson("/api/v1/home/random-call-profiles?mode=audio")->assertOk(); // warm the viewer-side per-request queries
+        $first = [];
+        $few = $this->queriesOf(function () use (&$first): void {
+            $first = $this->getJson('/api/v1/home/random-call-profiles?mode=audio')->assertOk()->json();
+        });
+        $this->assertCount(2, $first['data'], 'the girl without a ring device must not be listed');
+
+        foreach (range(1, 4) as $unused) {
+            $make(true);
+        }
+        $second = [];
+        $many = $this->queriesOf(function () use (&$second): void {
+            $second = $this->getJson('/api/v1/home/random-call-profiles?mode=audio')->assertOk()->json();
+        });
+        $this->assertCount(6, $second['data']);
+        $this->assertSame(count($few), count($many), "query count must not grow with the number of ring-capable girls");
     }
 
     public function test_home_for_a_girl_viewer_reports_the_same_online_and_people_count(): void

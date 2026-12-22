@@ -8,6 +8,7 @@ use App\Models\CallSession;
 use App\Models\NotificationDelivery;
 use App\Models\PushDevice;
 use App\Services\Calls\CallPushMessages;
+use App\Services\Calls\RingDevicePresence;
 use App\Services\Push\FcmClient;
 use App\Services\Push\FcmResult;
 use Illuminate\Bus\Queueable;
@@ -105,15 +106,23 @@ final class SendCallPush implements ShouldQueue
 
         $failed = [];
         $accepted = 0;
+        $unregistered = false;
         foreach ($devices as $device) {
             $result = $fcm->send([self::targetField($device->fid) => $device->fid] + $payload);
             if ($result === FcmResult::Sent) {
                 $accepted++;
             } elseif ($result === FcmResult::Unregistered) {
                 PushDevice::query()->whereKey($device->getKey())->delete();
+                $unregistered = true;
             } elseif ($result === FcmResult::Retryable) {
                 $failed[] = (int) $device->getKey();
             }
+        }
+
+        // A dead registration may have been her last phone that can ring: she goes offline instead of staying listed.
+        // Guarded: it must never affect the ring loop or the retry below.
+        if ($unregistered) {
+            rescue(fn () => app(RingDevicePresence::class)->reconcile($callee), report: true);
         }
 
         // Only the devices that failed are tried again; devices already Sent are not rung twice.

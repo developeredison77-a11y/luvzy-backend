@@ -27,6 +27,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
 use PHPUnit\Framework\Attributes\DataProvider;
+use Tests\Support\PayoutAccountFixture;
 use Tests\TestCase;
 
 /** Trigger wiring: Withdrawal Update (WithdrawalReviewService) and Account Verification (admin verification toggle). */
@@ -213,7 +214,7 @@ final class AutomaticTriggerAccountTest extends TestCase
     private function withdrawal(User $host, int $amountMinor): WithdrawalRequest
     {
         $id = DB::table('withdrawal_requests')->insertGetId([
-            'request_reference' => (string) Str::uuid(), 'user_id' => $host->id, 'amount_minor' => $amountMinor, 'currency' => 'INR',
+            'request_reference' => (string) Str::uuid(), 'user_id' => $host->id, 'payout_account_id' => PayoutAccountFixture::verifiedFor($host->id), 'amount_minor' => $amountMinor, 'currency' => 'INR',
             'status' => 'pending', 'requested_at' => now(), 'created_at' => now(), 'updated_at' => now(),
         ]);
 

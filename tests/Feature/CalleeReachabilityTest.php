@@ -120,6 +120,19 @@ final class CalleeReachabilityTest extends TestCase
         $this->assertSame(2, $sessionQueries);
     }
 
+    public function test_is_present_is_the_presence_only_rule_even_with_the_ring_device_rule_on(): void
+    {
+        config(['agora.require_ring_device' => true]);
+        $girl = $this->girl(true);
+        $reachability = app(CalleeReachability::class);
+
+        $this->assertTrue($reachability->isPresent($girl));
+        $this->assertFalse($reachability->isReachable($girl));
+
+        $girl->forceFill(['presence_status' => 'offline'])->save();
+        $this->assertFalse($reachability->isPresent($girl));
+    }
+
     public function test_a_signed_in_online_and_active_girl_can_be_called(): void
     {
         $this->ring($this->boy(500), $this->signedInGirl())->assertCreated();

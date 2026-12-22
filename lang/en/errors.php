@@ -32,13 +32,10 @@ return [
         'connection_unavailable' => 'Calls are unavailable for this connection.',
         'ended' => 'This call has ended.',
         'expired' => 'This call has expired.',
-        'gift_daily_cap_reached' => 'You can send up to :remaining more coins in gifts today.',
-        'gift_daily_cap_reached_none' => "You've reached today's gift limit. It resets at midnight IST.",
+        'gift_call_limit_reached' => 'This call has reached its limit of :max gifts.',
         'gift_idempotency_key_reused' => 'This send was already used for a different gift.',
         'gift_not_enough_coins' => "You don't have enough coins for this gift. :reserve coins always stay in your balance.",
         'gift_only_caller' => 'Only the member who started the call can send a gift.',
-        'gift_pair_cap_reached' => 'You can send up to :remaining more coins to this person today.',
-        'gift_pair_cap_reached_none' => "You've reached today's gift limit for this person. It resets at midnight IST.",
         'gift_request_closed' => 'This gift request is no longer open.',
         'gift_request_cooldown' => 'Please wait a moment before asking for another gift.',
         'gift_request_only_host' => 'Only the host can ask for a gift.',
@@ -133,11 +130,24 @@ return [
         'signature_invalid' => 'The payment signature could not be verified.',
         'start_failed' => 'We could not start the payment right now. Please try again.',
     ],
+    'presence' => [
+        'ring_device_required' => [
+            'no_device' => 'Install the LUVZY app on your Android phone and sign in with this account to go online. Calls ring only on the phone.',
+            'notifications_denied' => 'Allow notifications for LUVZY on your phone to go online. Calls ring through notifications.',
+            'call_alerts_blocked' => 'Turn on the Incoming calls notification category for LUVZY on your phone to go online.',
+        ],
+    ],
     'profile' => [
         'image_pending_review' => 'A profile photo is already waiting for admin review.',
     ],
     'push' => [
         'token_required' => 'Sign in with the app to register this device for notifications.',
+    ],
+    'referrals' => [
+        'boys_only' => 'The referral programme is available to member accounts only.',
+        'code_unusable' => "This referral code can't be used. Check it or leave the field empty.",
+        'too_many_attempts' => 'Too many referral code attempts. Leave the field empty or try again later.',
+        'no_longer_qualifies' => 'This referral no longer qualifies for a reward.',
     ],
     'spotlight' => [
         'availability_changed' => 'Availability changed. Refresh the calendar and try again.',
@@ -205,6 +215,7 @@ return [
         'unavailable' => 'An active coin wallet is not available.',
     ],
     'withdrawals' => [
+        'cannot_cancel' => 'This withdrawal request can no longer be cancelled.',
         'amount_too_large' => 'The amount exceeds the supported limit.',
         'below_minimum' => 'The amount must meet the configured minimum withdrawal.',
         'exceeds_balance' => 'The requested amount exceeds the available withdrawal balance.',

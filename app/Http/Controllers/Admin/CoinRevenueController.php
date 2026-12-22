@@ -9,6 +9,7 @@ use App\Http\Requests\Admin\PreviewCoinRevenueRequest;
 use App\Http\Requests\Admin\StoreOperationalExpenseRequest;
 use App\Http\Requests\Admin\UpdateCoinRevenueSettingsRequest;
 use App\Http\Requests\Admin\UpdateOperationalExpenseStatusRequest;
+use App\Models\CoinPackage;
 use App\Models\CoinRevenueSettingRevision;
 use App\Models\HostCallPlan;
 use App\Models\OperationalExpense;
@@ -16,6 +17,7 @@ use App\Services\Admin\AdminAuditService;
 use App\Services\Admin\CoinRevenueSettingsService;
 use App\Services\Admin\FinanceUsageMetricsService;
 use App\Services\Admin\RevenueCalculationService;
+use App\Services\Fraud\CoinMarginGuard;
 use App\Services\Wallet\EarningsMaturationService;
 use App\Services\Wallet\RevenueShareCalculator;
 use Illuminate\Database\QueryException;
@@ -121,13 +123,23 @@ final class CoinRevenueController extends Controller
         ]);
     }
 
-    public function update(UpdateCoinRevenueSettingsRequest $request, CoinRevenueSettingsService $settings, AdminAuditService $audit): RedirectResponse
+    public function update(UpdateCoinRevenueSettingsRequest $request, CoinRevenueSettingsService $settings, AdminAuditService $audit, CoinMarginGuard $margins): RedirectResponse
     {
         $data = $request->validated();
         $admin = $request->user('admin');
         $effectiveFrom = Carbon::parse($data['effective_from']);
 
-        DB::transaction(function () use ($data, $settings, $audit, $request, $admin, $effectiveFrom): void {
+        DB::transaction(function () use ($data, $settings, $audit, $request, $admin, $effectiveFrom, $margins): void {
+            // Re-check the margin inside the transaction, with the plans and packs locked, so a concurrent plan or pack save cannot slip past the request check.
+            // Every plan row is locked (not only the active ones): a plan activated meanwhile cannot slip past the margin check either.
+            HostCallPlan::query()->lockForUpdate()->pluck('id');
+            CoinPackage::query()->lockForUpdate()->pluck('id');
+            $margin = $margins->assess(['inr_per_coin' => (string) $data['inr_per_coin']]);
+            $needsConfirmation = $margin['needs_confirmation'];
+            unset($margin['needs_confirmation']);
+            if ($needsConfirmation && ! $request->boolean('confirm_negative_margin')) {
+                throw ValidationException::withMessages(['confirm_negative_margin' => 'The coin economy margin changed while you were saving: this change now leaves no margin. Review it and tick "Confirm negative margin" to save it anyway.']);
+            }
             $before = $settings->financialSettings();
             $settings->record('coin.inr_per_coin', 'coin_economy', $data['inr_per_coin'], 'decimal', $effectiveFrom, (bool) $data['coin_active'], $admin->id, $data['reason']);
             $settings->record('finance.currency', 'coin_economy', $data['currency_code'], 'string', $effectiveFrom, true, $admin->id, $data['reason']);
@@ -161,6 +173,9 @@ final class CoinRevenueController extends Controller
                 'effective_from' => $effectiveFrom->toIso8601String(),
                 'scheduled_values' => array_diff_key($data, array_flip(['reason', 'effective_from'])),
             ]);
+            if ($needsConfirmation) {
+                $audit->record($request, 'coin_revenue.negative_margin_confirmed', 'succeeded', $admin, CoinRevenueSettingRevision::class, null, $data['reason'], null, ['confirm_negative_margin' => true, 'effective_from' => $effectiveFrom->toIso8601String(), 'inr_per_coin' => (string) $data['inr_per_coin'], 'default_host_commission_percent' => (string) $data['default_host_commission_percent']] + $margin);
+            }
         });
 
         return back()->with('success', 'Financial settings revision saved. Existing balances and historical transactions were not changed.');

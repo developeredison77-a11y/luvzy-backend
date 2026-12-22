@@ -110,6 +110,7 @@ final class WebsiteOtpAuthTest extends TestCase
             'name' => 'Default Member',
             'account_type' => 'girl',
             'adult_consent' => true,
+            'date_of_birth' => '1995-01-01',
         ])->assertCreated()->assertJsonPath('user.notifications_enabled', true);
     }
 
@@ -130,6 +131,7 @@ final class WebsiteOtpAuthTest extends TestCase
             'account_type' => 'boy',
             'notifications_enabled' => false,
             'adult_consent' => true,
+            'date_of_birth' => '1995-01-01',
         ])->assertCreated()
             ->assertJsonPath('user.name', 'New Website Member')
             ->assertJsonPath('user.profile_type', 'boy')
@@ -139,8 +141,8 @@ final class WebsiteOtpAuthTest extends TestCase
         $this->assertAuthenticatedAs($user, 'web');
         $this->assertSame('boy', $user->profile->account_type);
         $this->assertFalse($user->profile->notifications_enabled);
-        // No birth date is asked: 1 January of the year 18 years back is saved, so the member is 18+ everywhere.
-        $this->assertSame(now()->subYears(18)->year.'-01-01', $user->profile->date_of_birth->toDateString());
+        // The submitted birth date is stored as given.
+        $this->assertSame('1995-01-01', $user->profile->date_of_birth->toDateString());
         $this->assertGreaterThanOrEqual(18, $user->profile->date_of_birth->age);
         $this->assertNotNull(WebsiteLoginOtpChallenge::query()->findOrFail($challengeId)->consumed_at);
 
@@ -151,6 +153,7 @@ final class WebsiteOtpAuthTest extends TestCase
             'name' => 'Duplicate Member',
             'account_type' => 'boy',
             'adult_consent' => true,
+            'date_of_birth' => '1995-01-01',
         ])->assertUnprocessable()->assertJsonValidationErrors(['challenge_id']);
         $this->assertDatabaseCount('users', 1);
     }
@@ -174,6 +177,7 @@ final class WebsiteOtpAuthTest extends TestCase
                 'name' => 'City Member',
                 'account_type' => 'boy',
                 'adult_consent' => true,
+                'date_of_birth' => '1995-01-01',
                 ...$extra,
             ])->assertCreated()->assertJsonPath('user.city', $expected);
 
@@ -195,6 +199,7 @@ final class WebsiteOtpAuthTest extends TestCase
             'name' => 'City Member',
             'account_type' => 'boy',
             'adult_consent' => true,
+            'date_of_birth' => '1995-01-01',
         ];
 
         // Also invisible control/format characters: a right-to-left override, a zero-width space and a newline.
@@ -217,6 +222,7 @@ final class WebsiteOtpAuthTest extends TestCase
             'name' => 'No Location Member',
             'account_type' => 'girl',
             'adult_consent' => true,
+            'date_of_birth' => '1995-01-01',
             'latitude' => 9.9312,
             'longitude' => 76.2673,
             'location_accuracy_m' => 40,
@@ -247,6 +253,7 @@ final class WebsiteOtpAuthTest extends TestCase
             'name' => 'Duplicate Phone Member',
             'account_type' => 'boy',
             'adult_consent' => true,
+            'date_of_birth' => '1995-01-01',
         ])->assertUnprocessable()->assertJsonValidationErrors(['phone']);
 
         $this->assertDatabaseCount('users', 1);
@@ -294,6 +301,7 @@ final class WebsiteOtpAuthTest extends TestCase
             'name' => 'Unverified Member',
             'account_type' => 'girl',
             'adult_consent' => true,
+            'date_of_birth' => '1995-01-01',
         ];
         $this->postJson('/api/v1/website/auth/register', $payload)
             ->assertUnprocessable()->assertJsonValidationErrors(['registration_token']);

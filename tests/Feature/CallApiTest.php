@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Models\CallSession;
+use App\Models\PushDevice;
 use App\Models\User;
 use App\Models\UserNotification;
 use App\Models\WalletLedgerEntry;
@@ -1013,5 +1014,52 @@ final class CallApiTest extends TestCase
         $this->postJson('/api/v1/calls', ['type' => 'video', 'random' => true, 'profile_key' => $this->profileKey($this->girl()), 'idempotency_key' => 'call-key-000001'])
             ->assertUnprocessable()->assertJsonValidationErrors('idempotency_key');
         $this->assertSame('direct', $direct['call']['mode']);
+    }
+
+    /** A girl who owns a ring-capable Android phone (the ring-device rule is on in these cases). */
+    private function girlWithRingDevice(): User
+    {
+        config(['agora.require_ring_device' => true]);
+        $girl = $this->girl();
+        $token = $girl->createToken('app')->accessToken;
+        PushDevice::query()->create([
+            'user_id' => $girl->id, 'personal_access_token_id' => $token->id, 'fid' => 'fid_ring_'.$girl->id.'_AAAAAAAAAAAA',
+            'platform' => 'android', 'last_seen_at' => now(),
+        ]);
+
+        return $girl;
+    }
+
+    public function test_ring_device_rule_on_create_refuses_a_girl_with_no_phone_with_the_host_offline_message(): void
+    {
+        config(['agora.require_ring_device' => true]);
+        $girl = $this->girl();
+
+        $this->actingAs($this->boy(200))->postJson('/api/v1/calls', ['type' => 'video', 'callee_id' => $girl->id, 'idempotency_key' => 'ring-api-000001'])
+            ->assertStatus(409)->assertJsonPath('message', 'This host is offline right now.')->assertJsonMissingPath('code');
+        $this->assertSame(0, CallSession::query()->count());
+    }
+
+    public function test_ring_device_rule_on_accept_still_works_after_the_device_row_is_deleted_mid_ring(): void
+    {
+        $girl = $this->girlWithRingDevice();
+        $callId = $this->startVideoCall($this->boy(200), $girl, 'ring-api-000002')['call']['id'];
+
+        PushDevice::query()->where('user_id', $girl->id)->delete();
+
+        $this->actingAs($girl)->postJson("/api/v1/calls/{$callId}/accept")->assertOk();
+        $this->assertSame(CallSession::STATUS_ONGOING, CallSession::query()->findOrFail($callId)->status);
+    }
+
+    public function test_ring_device_rule_on_two_boys_calling_one_girl_make_one_call_and_host_busy(): void
+    {
+        $girl = $this->girlWithRingDevice();
+        $first = $this->boy(200);
+        $second = $this->boy(200);
+
+        $this->actingAs($first)->postJson('/api/v1/calls', ['type' => 'video', 'callee_id' => $girl->id, 'idempotency_key' => 'ring-api-000003'])->assertCreated();
+        $this->actingAs($second)->postJson('/api/v1/calls', ['type' => 'video', 'callee_id' => $girl->id, 'idempotency_key' => 'ring-api-000004'])
+            ->assertConflict()->assertJsonPath('message', __('errors.calls.host_busy'));
+        $this->assertSame(1, CallSession::query()->count());
     }
 }

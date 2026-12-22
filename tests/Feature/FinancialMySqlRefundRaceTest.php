@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Models\AdminUser;
 use App\Models\ChatConversation;
 use App\Models\CoinPackage;
 use App\Models\CoinPurchase;
@@ -194,7 +195,7 @@ final class FinancialMySqlRefundRaceTest extends TestCase
     }
 
     /** @return array<string, mixed> */
-    private function refundRequest(\App\Models\AdminUser $admin, CoinPurchase $purchase): array
+    private function refundRequest(AdminUser $admin, CoinPurchase $purchase): array
     {
         return ['admin_id' => $admin->id, 'purchase_id' => $purchase->id, 'amount_minor' => 2000, 'reason' => 'Race refund',
             'key' => 'refund-'.bin2hex(random_bytes(8)), 'provider_refund_id' => 'rfnd_'.bin2hex(random_bytes(6))];

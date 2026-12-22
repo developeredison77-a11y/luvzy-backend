@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace App\Http\Requests\Api\Website\Auth;
 
+use App\Http\Requests\Api\Concerns\ValidatesAdultBirthDate;
 use App\Http\Requests\Api\Concerns\ValidatesIndianPhoneNumber;
 use App\Models\UserProfile;
 use Illuminate\Foundation\Http\FormRequest;
 
 final class RegisterCustomerRequest extends FormRequest
 {
+    use ValidatesAdultBirthDate;
     use ValidatesIndianPhoneNumber {
         messages as phoneMessages;
     }
@@ -38,14 +40,17 @@ final class RegisterCustomerRequest extends FormRequest
             'name' => ['required', 'string', 'min:2', 'max:120', 'regex:/^\pL[\pL\pM .\'-]*$/u'],
             'account_type' => ['required', 'in:boy,girl'],
             'notifications_enabled' => ['sometimes', 'boolean'],
+            'date_of_birth' => $this->registrationBirthDateRules(),
             'adult_consent' => ['accepted'],
+            // Loose on purpose: a badly formed code gets the same generic error as an unknown one.
+            'referral_code' => ['sometimes', 'nullable', 'string', 'max:32'],
         ];
     }
 
     /** @return array<string, string> */
     public function messages(): array
     {
-        return $this->phoneMessages() + [
+        return $this->phoneMessages() + $this->adultBirthDateMessages() + [
             'name.required' => __('validation.name.required'),
             'name.min' => __('validation.name.min'),
             'name.regex' => __('validation.name.characters'),

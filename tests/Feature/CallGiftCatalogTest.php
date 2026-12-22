@@ -290,7 +290,7 @@ final class CallGiftCatalogTest extends TestCase
         $options = $this->show($boy, $call)['gift_options'];
         $this->assertFalse($options['can_send']);
         $this->assertSame(300, $options['max_sendable']);
-        $this->assertSame(['can_send', 'max_sendable', 'reserve_coins', 'limit', 'daily_remaining', 'pair_remaining', 'resets_at'], array_keys($options));
+        $this->assertSame(['can_send', 'max_sendable', 'reserve_coins', 'limit', 'call_gifts_remaining', 'call_gift_limit'], array_keys($options));
 
         Gift::query()->update(['is_active' => false]);
         $this->assertFalse($this->show($boy, $call)['gift_options']['can_send']);
@@ -318,9 +318,6 @@ final class CallGiftCatalogTest extends TestCase
         $this->ask($girl, $call, 999999)->assertStatus(422)->assertJsonPath('code', 'gift_unknown');
         $this->send($boy, $call, $rose->id, self::KEY, ['expected_coins' => 4])->assertStatus(409)->assertJsonPath('code', 'gift_price_changed');
         $this->send($boy, $call, $crown->id)->assertStatus(422)->assertJsonPath('code', 'gift_not_enough_coins')->assertJsonPath('max_sendable', 300);
-
-        config(['call_gifts.daily_cap_per_sender_coins' => 1, 'call_gifts.daily_cap_per_pair_coins' => 1]);
-        $this->send($boy, $call, $rose->id, self::KEY_2)->assertStatus(422)->assertJsonPath('code', 'gift_daily_cap_reached')->assertJsonPath('limit', 'daily_cap');
     }
 
     public function test_the_mobile_surface_serves_the_new_bodies(): void

@@ -170,6 +170,10 @@ Block checks also apply to the member lists and to new interactions (same block 
 - `GET /home` stories and the feed apply the same owner rule as `GET /stories/{id}`, including "a paid host needs a call
   plan".
 
+## Stories turned off
+
+When an admin turns stories off (`StorySetting.enabled = false`), `GET /home/stories` (after the usual access check) answers `404 {"message":"<errors.stories.unavailable>","code":"stories_disabled"}` on `/api/v1` and `/api/mobile/v1`; clients use the code to hide the strip and viewer. Status and message are unchanged, the `code` is additive. Saving story settings in admin broadcasts `member.page.updated` (`["stories","home"]`) to both member audiences immediately (not queued), after the save has committed.
+
 ## Generic 404 for the API
 
 For `api/*`, `ModelNotFoundException` (route-model binding, `findOrFail`) and 404s without a message (including unknown
