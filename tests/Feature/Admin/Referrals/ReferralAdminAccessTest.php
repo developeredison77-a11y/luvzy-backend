@@ -159,7 +159,8 @@ final class ReferralAdminAccessTest extends TestCase
 
         $this->assertSame(ReferralReward::CREDITED, $reward->fresh()->status);
         $this->assertSame(500, $this->coins($referral->referrer));
-        $this->assertSame($admin->id, AdminAuditLog::query()->where('action', 'referrals.reward.approved')->sole()->admin_user_id);
+        $this->assertSame($admin->id, AdminAuditLog::query()->where('action', 'referrals.reward.approved')->where('result', 'succeeded')->sole()->admin_user_id);
+        $this->assertSame('not_pending_review', AdminAuditLog::query()->where('action', 'referrals.reward.approved')->where('result', 'failed')->sole()->after_values['refused']);
     }
 
     public function test_the_audit_log_page_shows_referral_events_to_a_referral_viewer(): void

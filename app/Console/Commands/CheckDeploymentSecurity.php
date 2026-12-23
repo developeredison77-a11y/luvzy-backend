@@ -37,6 +37,8 @@ final class CheckDeploymentSecurity extends Command
         $this->checkAdminMfa($production);
         $this->checkDemoOtp();
         $this->checkPlayReviewerLogin($production);
+        $this->checkWebOrigins($production);
+        $this->checkRuntimeSettings($production);
 
         if (config('session.secure') !== true) {
             $this->report($production, 'SESSION_SECURE_COOKIE must be true in production');
@@ -123,6 +125,70 @@ final class CheckDeploymentSecurity extends Command
             $this->problems[] = $message;
             $this->components->error($message);
         }
+    }
+
+    /** Browser-facing allowlists: CORS origins must be https; stateful and websocket origins must be set to real hosts. Names only, no origin values. */
+    private function checkWebOrigins(bool $production): void
+    {
+        foreach ((array) config('cors.allowed_origins', []) as $origin) {
+            if (! str_starts_with(strtolower(trim((string) $origin)), 'https://')) {
+                $this->report($production, 'LUVZY_WEB_ORIGINS contains a non-https origin (CORS allows credentialed requests from it)');
+                break;
+            }
+        }
+
+        $appHost = (string) parse_url((string) config('app.url'), PHP_URL_HOST);
+        $stateful = array_filter(array_map(static fn ($d): string => strtolower(trim((string) $d)), (array) config('sanctum.stateful', [])), static fn (string $d): bool => $d !== '' && ! self::isLocalHost($d) && ($appHost === '' || preg_replace('/:\d+$/', '', $d) !== strtolower($appHost)));
+        if ($production && $stateful === []) {
+            $this->components->warn('SANCTUM_STATEFUL_DOMAINS has no website host (unset falls back to localhost defaults); set it to the real website hosts');
+        }
+
+        $reverb = array_map(static fn ($o): string => strtolower(trim((string) $o)), (array) config('reverb.apps.apps.0.allowed_origins', []));
+        $reverb = array_values(array_filter($reverb, static fn (string $o): bool => $o !== ''));
+        if ($production && ($reverb === [] || in_array('*', $reverb, true) || array_filter($reverb, static fn (string $o): bool => ! self::isLocalHost($o)) === [])) {
+            $this->components->warn('REVERB_ALLOWED_ORIGINS is unset, a wildcard, or localhost only; set it to the real website hosts');
+        }
+    }
+
+    private static function isLocalHost(string $host): bool
+    {
+        return (bool) preg_match('/^(localhost|127\.0\.0\.1|\[?::1\]?)(:\d+)?$/', $host);
+    }
+
+    /** Settings that quietly weaken a production box: legacy auth, unverified paid-call gate, debug logs, throwaway cache. */
+    private function checkRuntimeSettings(bool $production): void
+    {
+        if ((bool) config('auth.legacy_email_auth_enabled', false)) {
+            $this->report($production, 'LEGACY_EMAIL_AUTH_ENABLED must be false in production (legacy email/password endpoints are an extra sign-in path)');
+        }
+
+        if ($production && ! (bool) config('agora.paid_enforcement_verified', false)) {
+            $this->components->warn('AGORA_PAID_ENFORCEMENT_VERIFIED is false: paid calls stay disabled. Expected until provider-side cut-off is verified.');
+        }
+
+        if ($production && $this->debugLogging()) {
+            $this->components->warn('LOG_LEVEL resolves to debug: set LOG_LEVEL=warning or higher in production');
+        }
+
+        if (in_array((string) config('cache.default'), ['array', 'null'], true)) {
+            $this->report($production, 'CACHE_STORE must not be array or null in production (rate limits and locks would not persist)');
+        }
+    }
+
+    private function debugLogging(): bool
+    {
+        $channels = [(string) config('logging.default')];
+        $default = (array) config('logging.channels.'.$channels[0], []);
+        if (($default['driver'] ?? null) === 'stack') {
+            $channels = array_map('strval', (array) ($default['channels'] ?? []));
+        }
+        foreach ($channels as $name) {
+            if ((string) config('logging.channels.'.$name.'.level', 'debug') === 'debug') {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** MFA can only be switched off in local and testing; a deployment judged as production must not run that way. */

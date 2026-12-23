@@ -33,6 +33,9 @@ final class AutomaticNotificationDispatcher
         AutomaticNotificationKeys::ACCOUNT_VERIFICATION => 'account.verification',
         AutomaticNotificationKeys::HOST_OFFLINE_ALERT => 'host.offline_alert',
         AutomaticNotificationKeys::HOST_ONLINE_BROADCAST => 'host.online',
+        AutomaticNotificationKeys::REFERRAL_REWARD_PENDING => 'referral.reward_pending',
+        AutomaticNotificationKeys::REFERRAL_REWARD_APPROVED => 'referral.reward_approved',
+        AutomaticNotificationKeys::REFERRAL_REWARD_REJECTED => 'referral.reward_rejected',
     ];
 
     public function __construct(

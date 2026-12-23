@@ -1,5 +1,7 @@
 # Referral program: implementation review and Google Play policy implications
 
+> **Update 2026-12-23 (owner):** every referral reward is now reviewed and approved by an admin before the 500 coins are credited; the rows below that say a reward is credited when the threshold is reached, or held only for caps and risk, describe the earlier behaviour. The member is told by inbox and push when a reward is under review, added or not approved, and the Terms Referral Policy now says so. See `docs/ai/decisions.md` (2026-12-23).
+
 Prepared 2026-12-22. Docs only. No code was changed, no tests or builds were run, no secrets were read. Nothing here is submitted or approved. Payment and Play Billing: BLOCKED - OWNER RESERVED PAYMENT VERIFICATION (this review does not assess it; section 3 notes where the referral rules depend on it).
 
 Labels: FACT = read in code or on a fetched page. INTERPRETATION = my reading, not policy text. Policy pages were fetched through WebFetch, which condenses text, so quotes are as extracted.

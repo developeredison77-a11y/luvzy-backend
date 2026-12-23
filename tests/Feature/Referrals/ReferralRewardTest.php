@@ -43,12 +43,20 @@ final class ReferralRewardTest extends TestCase
         $this->assertSame(Referral::PENDING, $referral->fresh()->status);
     }
 
-    public function test_exactly_500_rupees_credits_exactly_500_coins_once(): void
+    public function test_exactly_500_rupees_creates_a_pending_reward_that_credits_exactly_500_coins_once_on_approval(): void
     {
         $referral = $this->referral();
         $this->paid($referral->referred, 50000);
 
-        $this->assertSame(ReferralRewardService::CREDITED, $this->evaluate($referral));
+        $this->assertSame(ReferralRewardService::HELD, $this->evaluate($referral));
+        $reward = $this->reward($referral);
+        $this->assertSame(ReferralReward::PENDING_REVIEW, $reward->status);
+        $this->assertSame([ReferralReward::HOLD_ADMIN_APPROVAL], $reward->hold_reasons);
+        $this->assertNull($reward->credited_at);
+        $this->assertSame(0, $this->coins($referral->referrer));
+        $this->assertSame(0, WalletLedgerEntry::query()->where('reference_type', 'referral_reward')->count());
+
+        $this->approveReward($referral);
         $reward = $this->reward($referral);
         $this->assertSame(ReferralReward::CREDITED, $reward->status);
         $this->assertSame(500, $reward->coins);
@@ -67,7 +75,7 @@ final class ReferralRewardTest extends TestCase
         $this->assertSame(Referral::QUALIFIED, $fresh->status);
         $this->assertNotNull($fresh->qualified_at);
         $this->assertSame(
-            [ReferralEvent::QUALIFIED, ReferralEvent::REWARD_CREDITED],
+            [ReferralEvent::QUALIFIED, ReferralEvent::REWARD_HELD, ReferralEvent::REWARD_APPROVED],
             ReferralEvent::query()->where('referral_id', $referral->id)->orderBy('id')->pluck('type')->all(),
         );
     }
@@ -77,7 +85,9 @@ final class ReferralRewardTest extends TestCase
         $referral = $this->referral();
         $this->paid($referral->referred, 50000);
 
-        $this->assertSame(ReferralRewardService::CREDITED, $this->evaluate($referral));
+        $this->assertSame(ReferralRewardService::HELD, $this->evaluate($referral));
+        $this->assertSame(ReferralRewardService::UNCHANGED, $this->evaluate($referral));
+        $this->approveReward($referral);
         $this->assertSame(ReferralRewardService::UNCHANGED, $this->evaluate($referral));
         $this->assertSame(ReferralRewardService::UNCHANGED, $this->evaluate($referral, 'sweep'));
 
@@ -93,9 +103,10 @@ final class ReferralRewardTest extends TestCase
         $this->assertSame(ReferralRewardService::PENDING, $this->evaluate($referral));
 
         $this->paid($referral->referred, 30000);
-        $this->assertSame(ReferralRewardService::CREDITED, $this->evaluate($referral));
+        $this->assertSame(ReferralRewardService::HELD, $this->evaluate($referral));
         $this->paid($referral->referred, 30000);
         $this->evaluate($referral);
+        $this->approveReward($referral);
 
         $this->assertSame(1, ReferralReward::query()->count());
         $this->assertSame(500, $this->coins($referral->referrer));
@@ -107,13 +118,18 @@ final class ReferralRewardTest extends TestCase
         $this->assertSame(ReferralRewardService::UNCHANGED, app(ReferralRewardService::class)->evaluate(999999, 'test'));
     }
 
-    public function test_the_referrer_is_told_to_refresh_referrals_and_wallet(): void
+    public function test_the_referrer_is_told_to_refresh_referrals_when_pending_and_wallet_too_when_approved(): void
     {
         $referral = $this->referral();
         $this->paid($referral->referred, 50000);
         Event::fake([MemberPageUpdated::class]);
 
         $this->evaluate($referral);
+
+        Event::assertDispatched(MemberPageUpdated::class, fn (MemberPageUpdated $e): bool => $e->userId === $referral->referrer_user_id && $e->resources === ['referrals']);
+        Event::assertNotDispatched(MemberPageUpdated::class, fn (MemberPageUpdated $e): bool => $e->resources === ['wallet', 'referrals']);
+
+        $this->approveReward($referral);
 
         Event::assertDispatched(MemberPageUpdated::class, fn (MemberPageUpdated $e): bool => $e->userId === $referral->referrer_user_id && $e->resources === ['wallet', 'referrals']);
         Event::assertNotDispatched(MemberPageUpdated::class, fn (MemberPageUpdated $e): bool => $e->userId === $referral->referred_user_id);
@@ -131,12 +147,18 @@ final class ReferralRewardTest extends TestCase
         $this->assertSame(0, $this->coins($referral->referrer));
     }
 
-    public function test_settling_the_purchase_rewards_the_referrer_through_the_hook(): void
+    public function test_settling_the_purchase_creates_a_pending_reward_through_the_hook_and_credits_the_friends_coins(): void
     {
         $referral = $this->referral();
         $order = $this->paid($referral->referred, 50000, ['status' => CoinPurchase::CREATED, 'provider_payment_id' => null, 'paid_at' => null]);
 
         app(CoinPurchaseService::class)->settle($order, 'pay_REF1');
+
+        $this->assertSame(0, $this->coins($referral->referrer));
+        $this->assertSame(1, ReferralReward::query()->where('status', ReferralReward::PENDING_REVIEW)->count());
+        $this->assertSame(CoinPurchase::PAID, $order->fresh()->status);
+
+        $this->approveReward($referral);
 
         $this->assertSame(500, $this->coins($referral->referrer));
         $this->assertSame(1, ReferralReward::query()->where('status', ReferralReward::CREDITED)->count());
@@ -151,6 +173,7 @@ final class ReferralRewardTest extends TestCase
         $service->settle($order, 'pay_REF2');
         $service->settle($order->fresh(), 'pay_REF2');
         $service->settle($order->fresh(), 'pay_REF2_DUPLICATE');
+        $this->approveReward($referral);
 
         $this->assertSame(1, ReferralReward::query()->count());
         $this->assertSame(1, WalletLedgerEntry::query()->where('reference_type', 'referral_reward')->count());
@@ -175,6 +198,7 @@ final class ReferralRewardTest extends TestCase
         ReferralSetting::current()->forceFill(['reward_coins' => 700])->save();
 
         $this->evaluate($referral);
+        $this->approveReward($referral);
 
         $this->assertSame(700, $this->reward($referral)->coins);
         $this->assertSame(700, $this->coins($referral->referrer));
@@ -210,13 +234,14 @@ final class ReferralRewardTest extends TestCase
         $this->assertSame(0, $this->coins($referral->referrer));
     }
 
-    public function test_a_failing_risk_assessment_never_blocks_the_credit(): void
+    public function test_a_failing_risk_assessment_never_blocks_the_reward_or_its_approval(): void
     {
         $referral = $this->referral();
         $this->paid($referral->referred, 50000);
         Schema::drop('user_risk_signals');
 
-        $this->assertSame(ReferralRewardService::CREDITED, $this->evaluate($referral));
+        $this->assertSame(ReferralRewardService::HELD, $this->evaluate($referral));
+        $this->approveReward($referral);
 
         $this->assertSame(500, $this->coins($referral->referrer));
         $this->assertSame(Referral::RISK_NONE, $referral->fresh()->risk_level);
@@ -236,14 +261,14 @@ final class ReferralRewardTest extends TestCase
         }
 
         $this->assertNull($this->reward($referral));
-        $this->assertSame(ReferralRewardService::CREDITED, $this->evaluate($referral));
+        $this->assertSame(ReferralRewardService::HELD, $this->evaluate($referral));
     }
 
     public function test_the_wallet_history_labels_the_reward_and_its_reversal(): void
     {
         $referral = $this->referral();
         $purchase = $this->paid($referral->referred, 50000);
-        $this->evaluate($referral);
+        $this->evaluateAndApprove($referral);
         $purchase->forceFill(['refunded_minor' => 50000, 'status' => CoinPurchase::REFUNDED])->save();
         $this->evaluate($referral);
 

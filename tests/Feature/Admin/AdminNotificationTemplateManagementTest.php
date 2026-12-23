@@ -330,7 +330,7 @@ final class AdminNotificationTemplateManagementTest extends TestCase
             ->component('Admin/Notifications/Templates/Index')
             ->where('templates.total', 35)
             ->where('templates.data', fn ($rows): bool => collect($rows)->every(fn ($row): bool => $row['kind'] === 'campaign'))
-            ->has('automaticTemplates', 8)
+            ->has('automaticTemplates', 11)
             ->where('automaticTemplates.0.key', 'new_message')
             ->where('campaignTemplates', fn ($rows): bool => collect($rows)->every(fn ($row): bool => $row['kind'] === 'campaign' && $row['enabled']))
             ->has('options.deepLinks')
@@ -347,7 +347,7 @@ final class AdminNotificationTemplateManagementTest extends TestCase
             }));
 
         $this->get('/admin/notification-templates?kind=automatic')->assertOk()->assertInertia(fn ($page) => $page
-            ->where('templates.total', 8)
+            ->where('templates.total', 11)
             ->where('templates.data', fn ($rows): bool => collect($rows)->every(fn ($row): bool => $row['kind'] === 'automatic' && $row['deletable'] === false)));
         $this->get('/admin/notification-templates?category=coins&purpose=promotional&enabled=1&per_page=100')->assertOk()->assertInertia(fn ($page) => $page
             ->where('templates.data', fn ($rows): bool => count($rows) > 0 && collect($rows)->every(fn ($row): bool => $row['category'] === 'coins' && $row['purpose'] === 'promotional')));

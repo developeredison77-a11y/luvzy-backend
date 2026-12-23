@@ -40,7 +40,7 @@ trait ReferralHoldFixtures
             $this->seedCoins($referral->referrer, $start);
         }
         $purchase = $this->paid($referral->referred, 50000);
-        $this->assertSame('credited', $this->evaluate($referral));
+        $this->evaluateAndApprove($referral);
 
         return [$referral, $purchase];
     }

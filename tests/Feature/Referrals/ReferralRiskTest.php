@@ -55,7 +55,7 @@ final class ReferralRiskTest extends TestCase
 
         $reward = $this->reward($referral);
         $this->assertSame(ReferralReward::PENDING_REVIEW, $reward->status);
-        $this->assertSame([ReferralReward::HOLD_STRONG_RISK], $reward->hold_reasons);
+        $this->assertSame([ReferralReward::HOLD_ADMIN_APPROVAL, ReferralReward::HOLD_STRONG_RISK], $reward->hold_reasons);
         $this->assertSame(0, $this->coins($referral->referrer));
         $fresh = $referral->fresh();
         $this->assertSame(Referral::RISK_STRONG, $fresh->risk_level);
@@ -94,14 +94,16 @@ final class ReferralRiskTest extends TestCase
         );
     }
 
-    public function test_a_shared_signup_network_is_only_a_weak_flag_and_the_reward_is_paid(): void
+    public function test_a_shared_signup_network_is_only_a_weak_flag_and_adds_no_hold_reason(): void
     {
         $referral = $this->referral();
         $this->signal($referral->referrer, UserRiskSignal::SIGNUP_IP, '203.0.113.10');
         $this->signal($referral->referred, UserRiskSignal::SIGNUP_IP, '203.0.113.99');
         $this->paid($referral->referred, 50000);
 
-        $this->assertSame(ReferralRewardService::CREDITED, $this->evaluate($referral));
+        $this->assertSame(ReferralRewardService::HELD, $this->evaluate($referral));
+        $this->assertSame([ReferralReward::HOLD_ADMIN_APPROVAL], $this->reward($referral)->hold_reasons);
+        $this->approveReward($referral);
 
         $fresh = $referral->fresh();
         $this->assertSame(Referral::RISK_WEAK, $fresh->risk_level);
@@ -148,7 +150,8 @@ final class ReferralRiskTest extends TestCase
         $this->signal($referral->referred, UserRiskSignal::DEVICE, 'fid-1');
         $this->paid($referral->referred, 50000);
 
-        $this->assertSame(ReferralRewardService::CREDITED, $this->evaluate($referral));
+        $this->assertSame(ReferralRewardService::HELD, $this->evaluate($referral));
+        $this->assertSame([ReferralReward::HOLD_ADMIN_APPROVAL], $this->reward($referral)->hold_reasons);
         $this->assertSame(Referral::RISK_STRONG, $referral->fresh()->risk_level);
     }
 
@@ -156,7 +159,7 @@ final class ReferralRiskTest extends TestCase
     {
         $referral = $this->referral();
         $this->paid($referral->referred, 50000);
-        $this->evaluate($referral);
+        $this->evaluateAndApprove($referral);
 
         $this->signal($referral->referrer, UserRiskSignal::PAY_VPA, 'x@upi');
         $this->signal($referral->referred, UserRiskSignal::PAY_VPA, 'x@upi');
@@ -291,6 +294,6 @@ final class ReferralRiskTest extends TestCase
         $this->assertSame(ReferralRewardService::HELD, $this->evaluate($referral));
 
         $this->assertSame([ReferralRiskAssessor::PAYER_CONTACT_IS_REFERRER_PHONE], $referral->fresh()->risk_flags);
-        $this->assertSame([ReferralReward::HOLD_STRONG_RISK], $this->reward($referral)->hold_reasons);
+        $this->assertSame([ReferralReward::HOLD_ADMIN_APPROVAL, ReferralReward::HOLD_STRONG_RISK], $this->reward($referral)->hold_reasons);
     }
 }

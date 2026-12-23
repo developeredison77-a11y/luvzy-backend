@@ -42,17 +42,17 @@ final class ReferralReconcileCommandTest extends TestCase
 
         $this->artisan('referrals:reconcile')->assertExitCode(0);
 
-        $this->assertSame(ReferralReward::CREDITED, $this->reward($paid)->status);
+        $this->assertSame(ReferralReward::PENDING_REVIEW, $this->reward($paid)->status);
         $this->assertNull($this->reward($quiet));
         $this->assertNull($quiet->fresh()->last_evaluated_at);
-        $this->assertSame(500, $this->coins($paid->referrer));
+        $this->assertSame(0, $this->coins($paid->referrer));
     }
 
     public function test_it_catches_up_credited_rewards_whose_payments_were_refunded(): void
     {
         $referral = $this->referral();
         $purchase = $this->paid($referral->referred, 50000);
-        $this->evaluate($referral);
+        $this->evaluateAndApprove($referral);
         $purchase->forceFill(['refunded_minor' => 50000, 'status' => 'refunded'])->save();
 
         $this->artisan('referrals:reconcile')->assertExitCode(0);
@@ -67,8 +67,10 @@ final class ReferralReconcileCommandTest extends TestCase
         $this->paid($referral->referred, 50000);
 
         $this->artisan('referrals:reconcile')->assertExitCode(0);
+        $this->approveReward($referral);
         $this->artisan('referrals:reconcile')->assertExitCode(0);
 
+        $this->assertSame(1, ReferralReward::query()->count());
         $this->assertSame(1, WalletLedgerEntry::query()->where('reference_type', 'referral_reward')->count());
     }
 
@@ -82,14 +84,14 @@ final class ReferralReconcileCommandTest extends TestCase
         $this->artisan('referrals:reconcile', ['--referral' => $b->id])->assertExitCode(0);
 
         $this->assertNull($this->reward($a));
-        $this->assertSame(ReferralReward::CREDITED, $this->reward($b)->status);
+        $this->assertSame(ReferralReward::PENDING_REVIEW, $this->reward($b)->status);
     }
 
     public function test_a_credited_reward_without_its_ledger_entry_fails_the_run(): void
     {
         $referral = $this->referral();
         $this->paid($referral->referred, 50000);
-        $this->evaluate($referral);
+        $this->evaluateAndApprove($referral);
         DB::table('wallet_ledger_entries')->where('reference_type', 'referral_reward')->delete();
 
         $this->artisan('referrals:reconcile')->assertExitCode(1);
@@ -99,7 +101,7 @@ final class ReferralReconcileCommandTest extends TestCase
     {
         $referral = $this->referral();
         $purchase = $this->paid($referral->referred, 50000);
-        $this->evaluate($referral);
+        $this->evaluateAndApprove($referral);
         $purchase->forceFill(['refunded_minor' => 50000, 'status' => 'refunded'])->save();
         $this->evaluate($referral);
         DB::table('wallet_ledger_entries')->where('reference_type', 'referral_reward_reversal')->delete();

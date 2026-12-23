@@ -309,7 +309,7 @@ final class FinancialMySqlReferralEarningHoldRaceTest extends TestCase
             $friend = $this->boy();
             $referral = $this->referralFor($referrer, $friend);
             $purchase = $this->settle($this->purchase($friend, 50000));
-            $this->assertSame(ReferralRewardService::CREDITED, $this->evaluateHere($referral));
+            $this->evaluateAndApproveHere($referral);
             $reward = ReferralReward::query()->where('referral_id', $referral->id)->sole();
             $wallets = app(MemberWalletService::class);
             $wallets->debit($wallets->coinWallet($referrer->id), 500, 'race-spot-'.bin2hex(random_bytes(6)), 'spotlight_booking', '1', 'Spotlight');
@@ -368,7 +368,7 @@ final class FinancialMySqlReferralEarningHoldRaceTest extends TestCase
         $friend = $this->boy();
         $referral = $this->referralFor($referrer, $friend);
         $purchase = $this->settle($this->purchase($friend, 50000));
-        $this->assertSame(ReferralRewardService::CREDITED, $this->evaluateHere($referral));
+        $this->evaluateAndApproveHere($referral);
         $reward = ReferralReward::query()->where('referral_id', $referral->id)->sole();
         $wallets = app(MemberWalletService::class);
         $wallets->debit($wallets->coinWallet($referrer->id), 500, 'race-spot-'.bin2hex(random_bytes(6)), 'spotlight_booking', '1', 'Spotlight');
@@ -566,7 +566,7 @@ final class FinancialMySqlReferralEarningHoldRaceTest extends TestCase
         $friend = $this->boy();
         $referral = $this->referralFor($referrer, $friend);
         $purchase = $this->settle($this->purchase($friend, 50000));
-        $this->assertSame(ReferralRewardService::CREDITED, $this->evaluateHere($referral));
+        $this->evaluateAndApproveHere($referral);
         $this->assertSame(800, $this->balanceOf($referrer));
         $wallets = app(MemberWalletService::class);
         $callId = random_int(10_000_000, 900_000_000);
@@ -600,6 +600,14 @@ final class FinancialMySqlReferralEarningHoldRaceTest extends TestCase
     private function evaluateHere(Referral $referral): string
     {
         return app(ReferralRewardService::class)->evaluate($referral->id, 'race');
+    }
+
+    /** Every reward is created pending: evaluate, then the admin approval credits it (the old automatic credit). */
+    private function evaluateAndApproveHere(Referral $referral): void
+    {
+        $this->assertSame(ReferralRewardService::HELD, $this->evaluateHere($referral));
+        $reward = ReferralReward::query()->where('referral_id', $referral->id)->sole();
+        app(ReferralRewardService::class)->approve($reward, $this->admin(), 'Race test approval.');
     }
 
     /** A paid, eligible host on a fresh plan. */

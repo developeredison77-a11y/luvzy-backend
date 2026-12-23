@@ -154,7 +154,7 @@ final class ReferralHooksTest extends TestCase
 
         $this->artisan('referrals:reconcile')->assertExitCode(0);
 
-        $this->assertSame(ReferralReward::CREDITED, $this->reward($referral)->status);
+        $this->assertSame(ReferralReward::PENDING_REVIEW, $this->reward($referral)->status);
     }
 
     public function test_the_job_is_unique_until_processing_and_evaluates(): void
@@ -170,7 +170,7 @@ final class ReferralHooksTest extends TestCase
         $referral = $this->referral();
         $this->paid($referral->referred, 50000);
         (new EvaluateReferral($referral->id, 'settled'))->handle(app(ReferralRewardService::class));
-        $this->assertSame(ReferralReward::CREDITED, $this->reward($referral)->status);
+        $this->assertSame(ReferralReward::PENDING_REVIEW, $this->reward($referral)->status);
     }
 
     public function test_the_job_releases_itself_when_the_payment_mode_is_not_known_yet(): void
@@ -194,6 +194,6 @@ final class ReferralHooksTest extends TestCase
         (new CollectPaymentRiskSignals($purchase->id))->handle(app(PaymentRiskSignalCollector::class));
 
         $this->assertSame(1, UserRiskSignal::query()->where('kind', 'pay_vpa')->count());
-        $this->assertSame(ReferralReward::CREDITED, $this->reward($referral)->status);
+        $this->assertSame(ReferralReward::PENDING_REVIEW, $this->reward($referral)->status);
     }
 }

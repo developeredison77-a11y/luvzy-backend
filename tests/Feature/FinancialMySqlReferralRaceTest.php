@@ -8,11 +8,14 @@ use App\Models\CoinPackage;
 use App\Models\CoinPurchase;
 use App\Models\Referral;
 use App\Models\ReferralCode;
+use App\Models\ReferralEvent;
 use App\Models\ReferralReward;
 use App\Models\ReferralSetting;
 use App\Models\User;
+use App\Models\UserNotification;
 use App\Models\WalletLedgerEntry;
 use App\Services\Payments\RazorpayWebhookProcessor;
+use App\Services\Referrals\ReferralActionRejected;
 use App\Services\Referrals\ReferralRewardService;
 use App\Services\Wallet\MemberWalletService;
 use Illuminate\Support\Facades\Http;
@@ -66,9 +69,12 @@ final class FinancialMySqlReferralRaceTest extends TestCase
             $this->assertSame(['ok:paid', 'ok:credited'], $results, 'round '.$round);
             $this->assertSame(CoinPurchase::PAID, $first->fresh()->status);
             $this->assertSame(CoinPurchase::PAID, $second->fresh()->status);
-            $this->assertSingleCredit($referral, $referrer, 55000);
-            // The sweep (or any later hook) must find nothing left to do and never add a second credit.
+            // The race creates exactly one reward and it waits for an admin: nothing reached the wallet.
+            $this->assertSinglePending($referral, $referrer, 55000);
+            // The sweep (or any later hook) must find nothing left to do.
             $this->assertSame(ReferralRewardService::UNCHANGED, app(ReferralRewardService::class)->evaluate($referral->id, 'sweep'));
+            $this->assertSinglePending($referral, $referrer, 55000);
+            $this->approveHere($referral);
             $this->assertSingleCredit($referral, $referrer, 55000);
         }
     }
@@ -87,6 +93,8 @@ final class FinancialMySqlReferralRaceTest extends TestCase
         ]);
 
         $this->assertSame(['ok:credited', 'ok:credited'], $results);
+        $this->assertSinglePending($referral, $referrer, 55000);
+        $this->approveHere($referral);
         $this->assertSingleCredit($referral, $referrer, 55000);
     }
 
@@ -104,13 +112,95 @@ final class FinancialMySqlReferralRaceTest extends TestCase
         ]);
 
         sort($results);
-        $this->assertSame(['ok:credited', 'ok:unchanged'], $results);
+        $this->assertSame(['ok:held', 'ok:unchanged'], $results);
+        $this->assertSinglePending($referral, $referrer, 50000);
+        $this->approveHere($referral);
         $this->assertSingleCredit($referral, $referrer, 50000);
+    }
+
+    // ---- (b2) admin approval races ------------------------------------------------------------------------------------------
+
+    public function test_two_admins_approving_one_reward_at_once_credit_it_once(): void
+    {
+        [$referrer, $friend, $referral] = $this->pair();
+        $this->settle($this->purchase($friend, 50000));
+        $this->assertSame(ReferralRewardService::HELD, app(ReferralRewardService::class)->evaluate($referral->id, 'seed'));
+        $reward = ReferralReward::query()->where('referral_id', $referral->id)->sole();
+        $admins = [$this->admin()->id, $this->admin()->id];
+
+        $results = $this->race([
+            ['referral-approve', ['reward_id' => $reward->id, 'admin_id' => $admins[0]]],
+            ['referral-approve', ['reward_id' => $reward->id, 'admin_id' => $admins[1]]],
+        ]);
+
+        sort($results);
+        $this->assertSame(['ok:credited', 'rejected:'.ReferralActionRejected::NOT_PENDING_REVIEW], $results);
+        $this->assertSingleCredit($referral, $referrer, 50000);
+        $this->assertSame(1, ReferralEvent::query()->where('referral_reward_id', $reward->id)->where('type', ReferralEvent::REWARD_APPROVED)->count());
+        $this->assertSame(1, UserNotification::query()->where('user_id', $referrer->id)->where('dedupe_key', 'referral-reward:'.$reward->id.':approved')->count());
+    }
+
+    public function test_an_approval_racing_a_rejection_ends_in_exactly_one_final_state(): void
+    {
+        foreach (range(1, 3) as $round) {
+            [$referrer, $friend, $referral] = $this->pair();
+            $this->settle($this->purchase($friend, 50000));
+            $this->assertSame(ReferralRewardService::HELD, app(ReferralRewardService::class)->evaluate($referral->id, 'seed'));
+            $reward = ReferralReward::query()->where('referral_id', $referral->id)->sole();
+
+            $results = $this->race([
+                ['referral-approve', ['reward_id' => $reward->id, 'admin_id' => $this->admin()->id]],
+                ['referral-void', ['reward_id' => $reward->id, 'admin_id' => $this->admin()->id]],
+            ]);
+
+            $reward->refresh();
+            $this->assertCount(1, array_filter($results, static fn (string $r): bool => str_starts_with($r, 'ok:')), 'round '.$round);
+            $this->assertCount(1, array_filter($results, static fn (string $r): bool => $r === 'rejected:'.ReferralActionRejected::NOT_PENDING_REVIEW), 'round '.$round);
+            if ($reward->status === ReferralReward::CREDITED) {
+                $this->assertSame(['ok:credited', 'rejected:not_pending_review'], $results);
+                $this->assertSingleCredit($referral, $referrer, 50000);
+            } else {
+                $this->assertSame(ReferralReward::VOIDED, $reward->status);
+                $this->assertSame(0, WalletLedgerEntry::query()->where('idempotency_key', 'referral-reward:'.$reward->id)->count());
+                $this->assertSame(0, $this->balanceOf($referrer));
+            }
+            $this->assertConserved($referrer, 0);
+        }
+    }
+
+    public function test_an_approval_racing_a_refund_and_an_evaluation_never_leaves_an_unbacked_credit(): void
+    {
+        foreach (range(1, 3) as $round) {
+            [$referrer, $friend, $referral] = $this->pair();
+            $purchase = $this->settle($this->purchase($friend, 50000));
+            $this->assertSame(ReferralRewardService::HELD, app(ReferralRewardService::class)->evaluate($referral->id, 'seed'));
+            $reward = ReferralReward::query()->where('referral_id', $referral->id)->sole();
+
+            $results = $this->race([
+                ['referral-approve', ['reward_id' => $reward->id, 'admin_id' => $this->admin()->id]],
+                ['rzp-webhook', $this->gateway($purchase, (string) $purchase->provider_payment_id) + ['event_id' => $this->eventId(), 'sync_queue' => true, 'body' => $this->refundBody($purchase)]],
+                ['referral-evaluate', ['referral_id' => $referral->id]],
+            ]);
+
+            $this->assertContains($results[0], ['ok:credited', 'rejected:'.ReferralActionRejected::NO_LONGER_QUALIFIES], 'round '.$round);
+            // Whatever the order, the end state is consistent after one more evaluation: a refunded friend never keeps the coins.
+            app(ReferralRewardService::class)->evaluate($referral->id, 'sweep');
+            $reward->refresh();
+            if ($results[0] === 'ok:credited') {
+                $this->assertSame(ReferralReward::REVERSED, $reward->status, 'round '.$round);
+                $this->assertSame(0, $this->balanceOf($referrer));
+            } else {
+                $this->assertSame(ReferralReward::PENDING_REVIEW, $reward->status, 'round '.$round);
+                $this->assertSame(0, WalletLedgerEntry::query()->where('idempotency_key', 'referral-reward:'.$reward->id)->count());
+                $this->assertSame(0, $this->balanceOf($referrer));
+            }
+            $this->assertConserved($referrer, 0);
+        }
     }
 
     // ---- (c) two friends of one referrer racing the monthly cap -------------------------------------------------------------
 
-    public function test_two_friends_qualifying_together_at_cap_minus_one_credit_exactly_the_cap(): void
+    public function test_two_friends_qualifying_together_at_cap_minus_one_both_wait_for_approval_and_credit_nothing(): void
     {
         $setting = ReferralSetting::current();
         $original = $setting->monthly_cap;
@@ -121,7 +211,8 @@ final class FinancialMySqlReferralRaceTest extends TestCase
             // One reward already counts in this month: cap - 1.
             $prior = $this->referralFor($referrer, $code);
             $this->settle($this->purchase(User::query()->findOrFail($prior->referred_user_id), 50000));
-            $this->assertSame(ReferralRewardService::CREDITED, app(ReferralRewardService::class)->evaluate($prior->id, 'seed'));
+            $this->assertSame(ReferralRewardService::HELD, app(ReferralRewardService::class)->evaluate($prior->id, 'seed'));
+            $this->approveHere($prior);
             $this->assertSame(500, $this->balanceOf($referrer));
 
             $one = $this->referralFor($referrer, $code);
@@ -134,21 +225,28 @@ final class FinancialMySqlReferralRaceTest extends TestCase
                 ['referral-evaluate', ['referral_id' => $two->id]],
             ]);
 
-            sort($results);
-            $this->assertSame(['ok:credited', 'ok:held'], $results);
+            $this->assertSame(['ok:held', 'ok:held'], $results);
             $rewards = ReferralReward::query()->whereIn('referral_id', [$one->id, $two->id])->get();
             $this->assertCount(2, $rewards);
-            $statuses = $rewards->pluck('status')->all();
-            sort($statuses);
-            $this->assertSame([ReferralReward::CREDITED, ReferralReward::PENDING_REVIEW], $statuses);
-            $held = $rewards->firstWhere('status', ReferralReward::PENDING_REVIEW);
-            $this->assertContains(ReferralReward::HOLD_MONTHLY_CAP, $held->hold_reasons);
+            // Both wait for an admin. The cap counts credited rewards only, so with cap - 1 credited neither pending reward
+            // carries the cap reason; the admin sees the live cap usage when approving (caps warn, they never block).
+            $this->assertSame([ReferralReward::PENDING_REVIEW, ReferralReward::PENDING_REVIEW], $rewards->pluck('status')->all());
+            foreach ($rewards as $reward) {
+                $this->assertSame(ReferralReward::HOLD_ADMIN_APPROVAL, $reward->hold_reasons[0]);
+            }
+            $capped = $rewards->filter(fn (ReferralReward $reward): bool => in_array(ReferralReward::HOLD_MONTHLY_CAP, $reward->hold_reasons, true));
+            $this->assertCount(0, $capped, 'Credits are counted, not pending rewards: with 1 credited and cap 2 neither pending reward is over the cap yet.');
             $keys = $rewards->map(fn (ReferralReward $reward): string => 'referral-reward:'.$reward->id)->all();
-            $this->assertSame(1, WalletLedgerEntry::query()->whereIn('idempotency_key', $keys)->count(), 'Only one of the two rewards reached the wallet.');
-            $this->assertSame(0, WalletLedgerEntry::query()->where('idempotency_key', 'referral-reward:'.$held->id)->count());
-            $this->assertSame(1000, $this->balanceOf($referrer), 'Prior 500 + exactly one new 500: the cap of 2.');
-            $this->assertSame(2, $this->ledgerCount($referrer, ['reference_type' => 'referral_reward']));
+            $this->assertSame(0, WalletLedgerEntry::query()->whereIn('idempotency_key', $keys)->count(), 'Nothing reached the wallet before approval.');
+            $this->assertSame(500, $this->balanceOf($referrer), 'Only the prior approved reward is credited.');
+            $this->assertSame(1, $this->ledgerCount($referrer, ['reference_type' => 'referral_reward']));
             $this->assertConserved($referrer, 0);
+
+            // Approving the first reaches the cap, so the second one is over it for the admin, who may still approve it.
+            $this->approveHere($one);
+            $this->assertSame(2, app(ReferralRewardService::class)->capUsage($referrer->id)['month']);
+            $this->approveHere($two);
+            $this->assertSame(1500, $this->balanceOf($referrer));
         } finally {
             ReferralSetting::current()->forceFill(['monthly_cap' => $original])->save();
         }
@@ -276,10 +374,32 @@ final class FinancialMySqlReferralRaceTest extends TestCase
     private function creditedAndRewarded(User $friend, Referral $referral, User $referrer): CoinPurchase
     {
         $purchase = $this->settle($this->purchase($friend, 50000));
-        $this->assertSame(ReferralRewardService::CREDITED, app(ReferralRewardService::class)->evaluate($referral->id, 'seed'));
+        $this->assertSame(ReferralRewardService::HELD, app(ReferralRewardService::class)->evaluate($referral->id, 'seed'));
+        $this->approveHere($referral);
         $this->assertSame(500, $this->balanceOf($referrer));
 
         return $purchase;
+    }
+
+    /** The admin approval that credits a pending reward (the only credit path), run in this process. */
+    private function approveHere(Referral $referral): void
+    {
+        $reward = ReferralReward::query()->where('referral_id', $referral->id)->sole();
+        app(ReferralRewardService::class)->approve($reward, $this->admin(), 'Race test approval.');
+    }
+
+    /** Exactly one reward, waiting for an admin: no credit posted and no coin moved. */
+    private function assertSinglePending(Referral $referral, User $referrer, int $qualifyingMinor): void
+    {
+        $reward = ReferralReward::query()->where('referral_id', $referral->id)->sole();
+        $this->assertSame(ReferralReward::PENDING_REVIEW, $reward->status);
+        $this->assertSame(ReferralReward::HOLD_ADMIN_APPROVAL, $reward->hold_reasons[0]);
+        $this->assertSame(0, WalletLedgerEntry::query()->where('idempotency_key', 'referral-reward:'.$reward->id)->count());
+        $this->assertSame(0, $this->ledgerCount($referrer, ['reference_type' => 'referral_reward']));
+        $this->assertSame(0, $this->balanceOf($referrer));
+        $this->assertSame($qualifyingMinor, (int) $referral->fresh()->qualifying_minor);
+        $this->assertSame(Referral::QUALIFIED, $referral->fresh()->status);
+        $this->assertConserved($referrer, 0);
     }
 
     private function assertSingleCredit(Referral $referral, User $referrer, int $qualifyingMinor): void

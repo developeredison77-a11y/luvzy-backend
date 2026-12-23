@@ -54,7 +54,7 @@ final class ReferralEvaluationTransactionLevelTest extends TestCase
         $this->assertSame([], $during, 'evaluate() ran inside the caller transaction');
         $this->assertNotEmpty($this->levels, 'evaluation never ran');
         $this->assertSame($base, $this->levels[0], 'evaluate() started inside a transaction opened by the caller');
-        $this->assertSame(ReferralReward::CREDITED, $this->reward($referral)->status);
+        $this->assertSame(ReferralReward::PENDING_REVIEW, $this->reward($referral)->status);
     }
 
     public function test_sync_queue_evaluation_after_a_refund_hook_runs_outside_a_nested_caller_transaction(): void

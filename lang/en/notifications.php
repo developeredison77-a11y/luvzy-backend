@@ -101,6 +101,18 @@ return [
         'message' => 'Welcome to LUVZY! Your profile was verified by our team. You can now explore, chat and take calls.',
         'title' => 'Your profile is verified',
     ],
+    'referral_reward_approved' => [
+        'message' => ':coins bonus coins for inviting :friend were added to your wallet.',
+        'title' => 'Referral reward added',
+    ],
+    'referral_reward_pending' => [
+        'message' => ':friend reached the goal. Your :coins bonus coins are under review.',
+        'title' => 'Referral reward under review',
+    ],
+    'referral_reward_rejected' => [
+        'message' => 'Your referral reward for :friend was not approved. Contact support if you have questions.',
+        'title' => 'Referral reward not approved',
+    ],
     'screen' => [
         'eyebrow' => 'IN THE LOOP',
         'mark_all_read' => 'Mark all read',

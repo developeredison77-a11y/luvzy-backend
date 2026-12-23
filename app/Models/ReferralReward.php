@@ -17,6 +17,9 @@ final class ReferralReward extends Model
 
     public const REVERSED = 'reversed';
 
+    /** Every reward waits for an admin: always the first reason of a new reward. */
+    public const HOLD_ADMIN_APPROVAL = 'admin_approval_required';
+
     public const HOLD_PROGRAM_PAUSED = 'program_paused';
 
     public const HOLD_MONTHLY_CAP = 'monthly_cap';

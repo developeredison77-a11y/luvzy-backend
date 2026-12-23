@@ -1,5 +1,5 @@
 {
-  "lastUpdated": "22 December 2026",
+  "lastUpdated": "23 December 2026",
   "hostTermsVersion": {
     "$config": "legal.host_terms.version"
   },
@@ -135,7 +135,7 @@
       "paragraphs": [
         "The referral programme is open to boy accounts only. Both the person who shares a referral code and the new member who uses it must be boy accounts. A new member can enter a referral code during sign-up. The code field is optional.",
         "A referrer receives 500 bonus Coins once for each referred new member, after that member's eligible Coin purchases reach ₹500. Purchases that were refunded, lost in a dispute, or reserved are not counted. A referred member can only ever produce one reward.",
-        "Rewards are subject to limits, including a monthly cap of rewards for each referrer (currently 20 a month) and any lifetime cap we set. We may pause the programme. A reward can be held for review when a cap applies, when the programme is paused, when the referrer's account is no longer eligible, or when the referral shows a strong fraud signal. Held rewards are credited or closed after review.",
+        "Rewards are subject to limits, including a monthly cap of rewards for each referrer (currently 20 a month) and any lifetime cap we set. We may pause the programme. Every referral reward is reviewed by our team before the Coins are credited, and may be rejected if it does not meet these rules. In that review we may take into account a cap, a paused programme, whether the referrer's account is still eligible, and any strong fraud signal.",
         "Referral Coins are bonus Coins. They have no cash value, cannot be withdrawn or transferred, and are not earnings.",
         "A reward can be voided or reversed for fraud, for a refund of the referred member's purchases, or for a lost payment dispute. A reversal is limited to the referrer's Coin balance and never makes it negative. Creating several accounts, referring yourself, or otherwise misusing a referral code is fraud and may lead to suspension.",
         "LUVZY uses keyed hashes of device and network signals to detect referral fraud, as described in the Privacy Policy. Host earnings that trace back to a reversed referral reward may be held for review under the Host Terms & Conditions."

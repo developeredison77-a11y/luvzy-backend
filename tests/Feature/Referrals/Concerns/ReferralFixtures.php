@@ -95,6 +95,23 @@ trait ReferralFixtures
         return app(ReferralRewardService::class)->evaluate($referral->id, $trigger);
     }
 
+    /** Every reward is created pending_review; this is the admin approval that credits it (once). */
+    protected function approveReward(Referral $referral, string $note = 'Approved after review.'): ReferralReward
+    {
+        $reward = $this->reward($referral);
+        $this->assertNotNull($reward, 'A reward must exist before it can be approved.');
+
+        return app(ReferralRewardService::class)->approve($reward, $this->admin(), $note);
+    }
+
+    /** Evaluate a referral that reached the threshold (new rewards are held), then approve the reward: the old "credited" outcome. */
+    protected function evaluateAndApprove(Referral $referral, string $trigger = 'test'): ReferralReward
+    {
+        $this->assertSame(ReferralRewardService::HELD, $this->evaluate($referral, $trigger));
+
+        return $this->approveReward($referral);
+    }
+
     protected function reward(Referral $referral): ?ReferralReward
     {
         return ReferralReward::query()->where('referral_id', $referral->id)->first();

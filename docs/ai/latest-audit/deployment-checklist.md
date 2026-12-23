@@ -144,6 +144,7 @@ Payment gateway and payout provider integration are out of scope for this audit.
 - [ ] Run the admin asset build with npm or pnpm.
 - [ ] Run `php artisan config:cache`, `php artisan route:cache`, `php artisan view:cache` and `php artisan event:cache`.
 - [ ] Run `php artisan migrate --force`.
+- [ ] Run `php artisan db:seed --class=NotificationTemplateSeeder --force` once after this release: it adds the three referral reward notification templates (additive, keeps admin edits). Existing `pending_review` referral rewards are not notified.
 - [ ] Before a release test run, forward-migrate the synthetic `luvzy_financial_test_<12hex>` database too; a stale schema silently stops the MySQL race suite (ENV-01, 2026-12-18).
 - [ ] Run `php artisan queue:restart`.
 - [ ] Restart Reverb.

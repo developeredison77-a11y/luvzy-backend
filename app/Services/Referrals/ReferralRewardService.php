@@ -22,14 +22,17 @@ use RuntimeException;
 use Throwable;
 
 /**
- * The referral reward engine. One reward per referred member, ever (unique referral_id), credited the moment his
- * eligible payments reach the threshold, held for review when a cap or a strong fraud signal says so, and reversed
- * (up to the referrer's balance, never negative) when the payments are later refunded or lost in a dispute.
+ * The referral reward engine. One reward per referred member, ever (unique referral_id), created pending_review the moment
+ * his eligible payments reach the threshold (owner rule: every reward needs admin approval before any coin is credited),
+ * and reversed (up to the referrer's balance, never negative) when an approved reward's payments are later refunded or lost
+ * in a dispute. Caps and fraud signals only add reasons the admin sees.
  *
  * Lock order, everywhere: (1) the referrer's referral_codes row, (2) the referrals row, (3) the reward row, (4) the
  * referrer's coin wallet. Totals are read only after the locks, and the ids that choose the code row are read BEFORE the
  * transaction starts, so the REPEATABLE READ snapshot is taken after the locks and never shows stale payments.
  * Purchases, host earnings, withdrawals and existing ledger rows are never modified.
+ *
+ * Only an admin approval credits a reward, once.
  */
 final class ReferralRewardService
 {
@@ -197,7 +200,8 @@ final class ReferralRewardService
     /** @param array{level: string, flags: list<string>} $assessment */
     private function createReward(Referral $referral, QualificationResult $result, ReferralSetting $settings, array $assessment): string
     {
-        $holds = $this->holdReasons($referral, $settings, $assessment);
+        // Owner rule: every reward waits for an admin. The approval reason always comes first; flagged rewards add their reasons.
+        $holds = [ReferralReward::HOLD_ADMIN_APPROVAL, ...$this->holdReasons($referral, $settings, $assessment)];
 
         $reward = (new ReferralReward)->forceFill([
             'referral_id' => $referral->getKey(),
@@ -205,26 +209,56 @@ final class ReferralRewardService
             'coins' => (int) $settings->reward_coins,
             'threshold_minor' => (int) $settings->threshold_minor,
             'qualifying_minor' => $result->qualifyingMinor,
-            'status' => $holds === [] ? ReferralReward::CREDITED : ReferralReward::PENDING_REVIEW,
-            'hold_reasons' => $holds === [] ? null : $holds,
+            'status' => ReferralReward::PENDING_REVIEW,
+            'hold_reasons' => $holds,
         ]);
         $reward->save();
 
         $referral->forceFill(['status' => Referral::QUALIFIED, 'qualified_at' => now()])->save();
         $this->event($referral, ReferralEvent::QUALIFIED, $reward, ['qualifying_minor' => $result->qualifyingMinor]);
+        $this->event($referral, ReferralEvent::REWARD_HELD, $reward, ['reasons' => $holds]);
+        $this->broadcast((int) $referral->referrer_user_id, ['referrals']);
+        $this->notifyAfterCommit((int) $reward->getKey(), 'pending');
 
-        if ($holds !== []) {
-            $this->event($referral, ReferralEvent::REWARD_HELD, $reward, ['reasons' => $holds]);
-            $this->broadcast((int) $referral->referrer_user_id, ['referrals']);
+        return self::HELD;
+    }
 
-            return self::HELD;
-        }
+    /**
+     * Cap usage of one referrer: rewards already credited (or credited and later reversed) this month (Asia/Kolkata) and in
+     * total. Same counting the cap holds use. Callers that decide on it must hold the referrer's code-row lock.
+     *
+     * @return array{month: int, lifetime: int}
+     */
+    public function capUsage(int $referrerId): array
+    {
+        $counted = fn () => ReferralReward::query()
+            ->where('referrer_user_id', $referrerId)
+            ->whereIn('status', [ReferralReward::CREDITED, ReferralReward::REVERSED])
+            ->whereNotNull('credited_at');
+        $monthStart = now(self::MONTH_TIMEZONE)->startOfMonth();
+        $inMonth = $counted()
+            ->where('credited_at', '>=', $monthStart->copy()->setTimezone(config('app.timezone')))
+            ->where('credited_at', '<', $monthStart->copy()->addMonth()->setTimezone(config('app.timezone')))
+            ->count();
 
-        $this->postCredit($reward);
-        $this->event($referral, ReferralEvent::REWARD_CREDITED, $reward, ['coins' => $reward->coins]);
-        $this->broadcast((int) $referral->referrer_user_id, ['wallet', 'referrals']);
+        return ['month' => $inMonth, 'lifetime' => $counted()->count()];
+    }
 
-        return self::CREDITED;
+    /** Push and inbox for the referrer, only after the surrounding transaction commits (a rollback drops it). */
+    private function notifyAfterCommit(int $rewardId, string $state): void
+    {
+        DB::afterCommit(static function () use ($rewardId, $state): void {
+            try {
+                $notifier = app(ReferralRewardNotifier::class);
+                match ($state) {
+                    'pending' => $notifier->pending($rewardId),
+                    'approved' => $notifier->approved($rewardId),
+                    default => $notifier->rejected($rewardId),
+                };
+            } catch (Throwable $exception) {
+                report($exception);
+            }
+        });
     }
 
     /**
@@ -251,19 +285,11 @@ final class ReferralRewardService
             $holds[] = ReferralReward::HOLD_ACCOUNT_TYPE_CHANGED;
         }
 
-        $counted = fn () => ReferralReward::query()
-            ->where('referrer_user_id', $referral->referrer_user_id)
-            ->whereIn('status', [ReferralReward::CREDITED, ReferralReward::REVERSED])
-            ->whereNotNull('credited_at');
-        $monthStart = now(self::MONTH_TIMEZONE)->startOfMonth();
-        $inMonth = $counted()
-            ->where('credited_at', '>=', $monthStart->copy()->setTimezone(config('app.timezone')))
-            ->where('credited_at', '<', $monthStart->copy()->addMonth()->setTimezone(config('app.timezone')))
-            ->count();
-        if ($inMonth >= (int) $settings->monthly_cap) {
+        $usage = $this->capUsage((int) $referral->referrer_user_id);
+        if ($usage['month'] >= (int) $settings->monthly_cap) {
             $holds[] = ReferralReward::HOLD_MONTHLY_CAP;
         }
-        if ($settings->lifetime_cap !== null && $counted()->count() >= (int) $settings->lifetime_cap) {
+        if ($settings->lifetime_cap !== null && $usage['lifetime'] >= (int) $settings->lifetime_cap) {
             $holds[] = ReferralReward::HOLD_LIFETIME_CAP;
         }
         if ($settings->hold_on_strong_risk && $assessment['level'] === Referral::RISK_STRONG) {
@@ -278,7 +304,7 @@ final class ReferralRewardService
         return mb_strtolower(trim((string) $user->profile?->account_type)) === 'boy';
     }
 
-    /** (4) The only place a reward credit is posted: same key for evaluation and admin approval, so it exists once. */
+    /** (4) The only place a reward credit is posted (admin approval); the fixed ledger key makes it exist once. */
     private function postCredit(ReferralReward $reward, ?AdminUser $approver = null): void
     {
         $wallet = $this->wallets->coinWallet((int) $reward->referrer_user_id, lock: true);
@@ -387,8 +413,9 @@ final class ReferralRewardService
     }
 
     /**
-     * Credit a held reward. Same locks, same ledger key as an automatic credit; ignores caps and risk holds but still
-     * needs the friend's payments to count for the threshold right now.
+     * Credit a reward waiting for review: the only place a referral reward is credited, once (ledger key referral-reward:{id}).
+     * Caps and risk flags are advisory for the admin and never block it, but the friend's payments must still count for the
+     * threshold right now.
      *
      * @throws ReferralActionRejected
      */
@@ -429,12 +456,13 @@ final class ReferralRewardService
             $this->postCredit($locked, $admin);
             $this->event($referral, ReferralEvent::REWARD_APPROVED, $locked, ['coins' => $locked->coins], $admin, $note);
             $this->broadcast((int) $locked->referrer_user_id, ['wallet', 'referrals']);
+            $this->notifyAfterCommit((int) $locked->getKey(), 'approved');
 
             return $locked;
         }, 3);
     }
 
-    /** A held reward that will never be paid. Final. @throws ReferralActionRejected */
+    /** Reject a reward waiting for review: it will never be paid and no money moves. Final. (Stored as `voided`.) @throws ReferralActionRejected */
     public function void(ReferralReward $reward, AdminUser $admin, string $reason): ReferralReward
     {
         $codeId = $this->codeIdOf($reward);
@@ -451,6 +479,7 @@ final class ReferralRewardService
             ])->save();
             $this->event($referral, ReferralEvent::REWARD_VOIDED, $locked, null, $admin, $reason);
             $this->broadcast((int) $locked->referrer_user_id, ['referrals']);
+            $this->notifyAfterCommit((int) $locked->getKey(), 'rejected');
 
             return $locked;
         }, 3);

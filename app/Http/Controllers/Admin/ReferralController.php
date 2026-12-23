@@ -31,13 +31,13 @@ final class ReferralController extends Controller
 {
     private const REJECTIONS = [
         ReferralActionRejected::NOT_PENDING_REVIEW => 'This reward is no longer waiting for review. Reload the page to see its current state.',
-        ReferralActionRejected::NO_LONGER_QUALIFIES => 'The friend no longer has enough counted payments to reach the threshold (a refund, dispute or pending refund changed the total), so the reward cannot be approved. Void it instead if it should not be paid.',
+        ReferralActionRejected::NO_LONGER_QUALIFIES => 'The friend no longer has enough counted payments to reach the threshold (a refund, dispute or pending refund changed the total), so the reward cannot be approved. Reject it instead if it should not be paid.',
         ReferralActionRejected::NO_OPEN_CASE => 'This reward has no open case.',
         ReferralActionRejected::EVALUATION_DEFERRED => 'The payment mode could not be determined right now, so the payments cannot be checked. Try again once Razorpay is configured.',
         ReferralActionRejected::WALLET_INACTIVE => "The referrer's coin wallet is inactive, so coins cannot be credited.",
         ReferralActionRejected::RELEASE_NEEDS_PAYOUT_APPROVER => 'Resolving this case releases held host earnings, so it needs the withdrawal approval permission. Ask an administrator who can approve withdrawals to resolve it.',
         ReferralActionRejected::RESOLVE_OPEN_DISPUTE_NEEDS_PAYOUT_APPROVER => "This case's payment dispute is still open; resolving it needs a payout approver (withdrawals.approve).",
-        ReferralActionRejected::REFERRER_NOT_ELIGIBLE => 'The referrer is not an active boy account, or the friend is not a boy account, so the reward cannot be approved. Void it instead if it should not be paid.',
+        ReferralActionRejected::REFERRER_NOT_ELIGIBLE => 'The referrer is not an active boy account, or the friend is not a boy account, so the reward cannot be approved. Reject it instead if it should not be paid.',
     ];
 
     public function index(AdminReferralIndexRequest $request, ReferralAdminPresenter $presenter): Response
@@ -87,20 +87,49 @@ final class ReferralController extends Controller
 
     public function approve(AdminReferralActionRequest $request, ReferralReward $reward, ReferralRewardService $rewards, AdminAuditService $audit): RedirectResponse
     {
-        $before = ['status' => $reward->status, 'coins' => $reward->coins];
-        $updated = $this->run(fn () => $rewards->approve($reward, $request->user('admin'), (string) $request->note()));
-        $audit->record($request, 'referrals.reward.approved', 'succeeded', $request->user('admin'), ReferralReward::class, $reward->id, $request->note(), $before, ['status' => $updated->status, 'coins' => $updated->coins]);
+        $before = $this->rewardSnapshot($reward);
+        $updated = $this->run(
+            fn () => $rewards->approve($reward, $request->user('admin'), (string) $request->note()),
+            fn (string $code) => $audit->record($request, 'referrals.reward.approved', 'failed', $request->user('admin'), ReferralReward::class, $reward->id, $request->note(), $before, ['refused' => $code]),
+        );
+        $audit->record($request, 'referrals.reward.approved', 'succeeded', $request->user('admin'), ReferralReward::class, $reward->id, $request->note(), $before, $this->rewardSnapshot($updated) + [
+            'credit_ledger_entry_id' => $updated->credit_ledger_entry_id,
+            'credited_at' => $updated->credited_at?->toIso8601String(),
+        ]);
 
         return back()->with('success', 'Reward approved and credited to the referrer.');
     }
 
+    /** Reject = the stored `void` action: no money moves and the reward is final. */
     public function void(AdminReferralActionRequest $request, ReferralReward $reward, ReferralRewardService $rewards, AdminAuditService $audit): RedirectResponse
     {
-        $before = ['status' => $reward->status, 'coins' => $reward->coins];
-        $updated = $this->run(fn () => $rewards->void($reward, $request->user('admin'), (string) $request->note()));
-        $audit->record($request, 'referrals.reward.voided', 'succeeded', $request->user('admin'), ReferralReward::class, $reward->id, $request->note(), $before, ['status' => $updated->status, 'coins' => $updated->coins]);
+        $before = $this->rewardSnapshot($reward);
+        $updated = $this->run(
+            fn () => $rewards->void($reward, $request->user('admin'), (string) $request->note()),
+            fn (string $code) => $audit->record($request, 'referrals.reward.voided', 'failed', $request->user('admin'), ReferralReward::class, $reward->id, $request->note(), $before, ['refused' => $code]),
+        );
+        $audit->record($request, 'referrals.reward.voided', 'succeeded', $request->user('admin'), ReferralReward::class, $reward->id, $request->note(), $before, $this->rewardSnapshot($updated) + [
+            'voided_at' => $updated->voided_at?->toIso8601String(),
+        ]);
 
-        return back()->with('success', 'Reward voided. It will not be paid.');
+        return back()->with('success', 'Reward rejected. It will not be paid and no coins were credited.');
+    }
+
+    /**
+     * What the audit log keeps about a reward decision: ids, state, the reasons it was waiting and the counted amount.
+     *
+     * @return array<string, mixed>
+     */
+    private function rewardSnapshot(ReferralReward $reward): array
+    {
+        return [
+            'status' => $reward->status,
+            'coins' => $reward->coins,
+            'referral_id' => $reward->referral_id,
+            'referrer_user_id' => $reward->referrer_user_id,
+            'hold_reasons' => array_values($reward->hold_reasons ?? []),
+            'qualifying_minor' => (int) $reward->qualifying_minor,
+        ];
     }
 
     public function resolveCase(AdminReferralActionRequest $request, ReferralReward $reward, ReferralRewardService $rewards, AdminAuditService $audit): RedirectResponse
@@ -142,11 +171,16 @@ final class ReferralController extends Controller
     }
 
     /** Runs a service action and turns a refused one into a 422 validation error with a clear message. */
-    private function run(Closure $action): mixed
+    private function run(Closure $action, ?Closure $onRejected = null): mixed
     {
         try {
             return $action();
         } catch (ReferralActionRejected $rejected) {
+            if ($onRejected !== null) {
+                // After the service transaction rolled back: a refused attempt leaves an audit row, never a state change.
+                $onRejected($rejected->reason);
+            }
+
             throw ValidationException::withMessages(['referral' => self::REJECTIONS[$rejected->reason] ?? 'This action is not allowed in the current state.']);
         }
     }

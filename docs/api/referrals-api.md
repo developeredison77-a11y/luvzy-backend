@@ -37,7 +37,7 @@ The member's code is created on the first call and never changes.
 - `referrals[].name`: first name plus the initial of the last name. Phone numbers and full surnames are never returned.
 - `referrals[].spent_minor`: amount counted so far, capped at `threshold_minor`; `progress_percent` is 0-100.
 - `referrals[].status`: `in_progress`, `reward_earned`, `under_review`, `not_eligible`, `reversed`.
-- `rewards`: the latest 50, newest first. `status`: `credited`, `pending_review`, `voided`, `reversed`. `at` is the credit time (creation time while under review).
+- `rewards`: the latest 50, newest first. `status`: `credited`, `pending_review`, `voided`, `reversed`. `at` is the credit time, else the rejection time (`voided`), else the creation time (under review). Every reward starts as `pending_review` and is credited only when an admin approves it; `voided` means "not approved" (shown to the member as "Not approved", the admin's reason is never exposed).
 
 Errors: `401` unauthenticated; `403` `{message}` (`errors.referrals.boys_only`) for non-boy accounts; `422` invalid `page`; `429` rate limited.
 

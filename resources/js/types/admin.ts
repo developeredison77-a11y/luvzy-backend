@@ -98,6 +98,8 @@ export type ReferralRewardDetail = {
     caseResolvedBy: string | null;
     canApprove: boolean;
     canVoid: boolean;
+    noLongerQualifies: boolean;
+    capUsage: { month: number; monthlyCap: number; lifetime: number; lifetimeCap: number | null; approvalReachesCap: boolean; approvalExceedsCap: boolean };
     canResolveCase: boolean;
 };
 

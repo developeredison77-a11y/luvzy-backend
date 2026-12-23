@@ -10,6 +10,7 @@ export const riskFlagLabels: Record<string, string> = {
 };
 
 export const holdReasonLabels: Record<string, string> = {
+    admin_approval_required: 'Every referral reward needs admin approval before coins are credited',
     program_paused: 'Rewards were switched off',
     monthly_cap: 'Monthly reward cap reached',
     lifetime_cap: 'Lifetime reward cap reached',
@@ -20,8 +21,8 @@ export const holdReasonLabels: Record<string, string> = {
 
 export const rewardStatusLabels: Record<string, string> = {
     credited: 'Credited',
-    pending_review: 'Pending review',
-    voided: 'Voided',
+    pending_review: 'Pending approval',
+    voided: 'Rejected',
     reversed: 'Reversed',
 };
 
@@ -36,9 +37,9 @@ export const eventLabels: Record<string, string> = {
     evaluated: 'Payments checked',
     qualified: 'Reached the threshold',
     reward_credited: 'Reward credited',
-    reward_held: 'Reward held for review',
+    reward_held: 'Reward waiting for approval',
     reward_approved: 'Reward approved',
-    reward_voided: 'Reward voided',
+    reward_voided: 'Reward rejected',
     reward_reversed: 'Reward reversed',
     case_opened: 'Case opened',
     case_resolved: 'Case resolved',

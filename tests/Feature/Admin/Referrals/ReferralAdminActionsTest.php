@@ -52,7 +52,7 @@ final class ReferralAdminActionsTest extends TestCase
     {
         $referral = $this->referral();
         $purchase = $this->paid($referral->referred, 50000);
-        $this->assertSame(ReferralRewardService::CREDITED, $this->evaluate($referral));
+        $this->evaluateAndApprove($referral);
         $purchase->forceFill(['refunded_minor' => 100, 'status' => CoinPurchase::PARTIALLY_REFUNDED])->save();
         $this->assertSame(ReferralRewardService::REVERSED, $this->evaluate($referral));
 
@@ -155,7 +155,9 @@ final class ReferralAdminActionsTest extends TestCase
             ->where('referral.riskFlags', ['shared_device', 'shared_upi'])
             ->where('referral.thresholdMinor', 50000)
             ->where('cumulative.qualifyingMinor', 50000)->where('cumulative.deferred', false)
-            ->where('reward.status', 'pending_review')->where('reward.holdReasons', ['monthly_cap'])
+            ->where('reward.status', 'pending_review')->where('reward.holdReasons', ['admin_approval_required', 'monthly_cap'])
+            ->where('reward.noLongerQualifies', false)
+            ->where('reward.capUsage', ['month' => 0, 'monthlyCap' => 0, 'lifetime' => 0, 'lifetimeCap' => null, 'approvalReachesCap' => true, 'approvalExceedsCap' => true])
             ->where('reward.canApprove', true)->where('reward.canVoid', true)->where('reward.canResolveCase', false)
             ->where('code.isActive', true)
             ->where('can.manage', true)
@@ -205,15 +207,27 @@ final class ReferralAdminActionsTest extends TestCase
         $this->assertSame(self::NOTE, $event->note);
         $audit = AdminAuditLog::query()->where('action', 'referrals.reward.approved')->sole();
         $this->assertSame($admin->id, $audit->admin_user_id);
+        $this->assertSame('succeeded', $audit->result);
         $this->assertSame((string) $reward->id, $audit->subject_id);
         $this->assertSame(self::NOTE, $audit->reason);
         $this->assertSame('pending_review', $audit->before_values['status']);
         $this->assertSame('credited', $audit->after_values['status']);
+        $this->assertSame($referral->id, $audit->before_values['referral_id']);
+        $this->assertSame($referral->referrer_user_id, $audit->before_values['referrer_user_id']);
+        $this->assertSame(['admin_approval_required', 'monthly_cap'], $audit->before_values['hold_reasons']);
+        $this->assertSame(50000, $audit->before_values['qualifying_minor']);
+        $this->assertSame(500, $audit->after_values['coins']);
+        $this->assertSame($reward->credit_ledger_entry_id, $audit->after_values['credit_ledger_entry_id']);
+        $this->assertNotNull($audit->after_values['credited_at']);
 
         $this->postJson('/admin/referrals/rewards/'.$reward->id.'/approve', ['note' => self::NOTE])
             ->assertStatus(422)->assertJsonValidationErrors('referral');
         $this->assertSame(500, $this->coins($referral->referrer));
-        $this->assertSame(1, AdminAuditLog::query()->where('action', 'referrals.reward.approved')->count());
+        $this->assertSame(1, AdminAuditLog::query()->where('action', 'referrals.reward.approved')->where('result', 'succeeded')->count());
+        $refused = AdminAuditLog::query()->where('action', 'referrals.reward.approved')->where('result', 'failed')->sole();
+        $this->assertSame(['refused' => 'not_pending_review'], $refused->after_values);
+        $this->assertSame($admin->id, $refused->admin_user_id);
+        $this->assertSame(self::NOTE, $refused->reason);
     }
 
     public function test_approve_is_refused_with_a_clear_message_when_the_friend_no_longer_qualifies(): void
@@ -227,7 +241,8 @@ final class ReferralAdminActionsTest extends TestCase
         $this->assertStringContainsString('no longer has enough counted payments', $response->json('errors.referral.0'));
         $this->assertSame(ReferralReward::PENDING_REVIEW, $reward->fresh()->status);
         $this->assertSame(0, $this->coins($referral->referrer));
-        $this->assertSame(0, AdminAuditLog::query()->where('action', 'referrals.reward.approved')->count());
+        $this->assertSame(0, AdminAuditLog::query()->where('action', 'referrals.reward.approved')->where('result', 'succeeded')->count());
+        $this->assertSame(['refused' => 'no_longer_qualifies'], AdminAuditLog::query()->where('action', 'referrals.reward.approved')->where('result', 'failed')->sole()->after_values);
     }
 
     public function test_approve_void_and_resolve_need_a_note_of_at_least_three_characters(): void
@@ -256,8 +271,12 @@ final class ReferralAdminActionsTest extends TestCase
         $audit = AdminAuditLog::query()->where('action', 'referrals.reward.voided')->sole();
         $this->assertSame(self::NOTE, $audit->reason);
         $this->assertSame('voided', $audit->after_values['status']);
+        $this->assertSame('pending_review', $audit->before_values['status']);
+        $this->assertSame($referral->id, $audit->before_values['referral_id']);
+        $this->assertNotNull($audit->after_values['voided_at']);
 
         $this->postJson('/admin/referrals/rewards/'.$reward->id.'/void', ['note' => self::NOTE])->assertStatus(422);
+        $this->assertSame(['refused' => 'not_pending_review'], AdminAuditLog::query()->where('action', 'referrals.reward.voided')->where('result', 'failed')->sole()->after_values);
         $this->postJson('/admin/referrals/rewards/'.$reward->id.'/approve', ['note' => self::NOTE])->assertStatus(422);
         $this->assertSame(0, $this->coins($referral->referrer));
         $this->assertSame(ReferralRewardService::UNCHANGED, $this->evaluate($referral));

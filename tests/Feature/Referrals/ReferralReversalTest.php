@@ -32,12 +32,12 @@ final class ReferralReversalTest extends TestCase
         $this->setUpReferrals();
     }
 
-    /** @return array{0: Referral, 1: CoinPurchase} a credited reward for a friend who paid exactly Rs 500 in one purchase */
+    /** @return array{0: Referral, 1: CoinPurchase} an admin-approved (credited) reward for a friend who paid exactly Rs 500 in one purchase */
     private function rewarded(): array
     {
         $referral = $this->referral();
         $purchase = $this->paid($referral->referred, 50000);
-        $this->assertSame(ReferralRewardService::CREDITED, $this->evaluate($referral));
+        $this->evaluateAndApprove($referral);
 
         return [$referral, $purchase];
     }
@@ -274,7 +274,7 @@ final class ReferralReversalTest extends TestCase
         $referral = $this->referral();
         $a = $this->paid($referral->referred, 30000);
         $b = $this->paid($referral->referred, 30000);
-        $this->evaluate($referral);
+        $this->evaluateAndApprove($referral);
         $this->refund($a, 1000);
         $b->forceFill(['dispute_status' => 'lost'])->save();
 
@@ -345,7 +345,7 @@ final class ReferralReversalTest extends TestCase
         $this->paid($referral->referrer, 2000);
         $purchase = $this->paid($referral->referred, 50000, ['provider_payment_id' => 'pay_AUDIT1']);
 
-        $this->evaluate($referral);
+        $this->evaluateAndApprove($referral);
         $this->assertSame(100 + 500, $this->coins($referral->referrer));
         $this->artisan('payments:audit-consistency')->assertExitCode(0);
 

@@ -22,6 +22,15 @@ final class DeploymentSecurityCheckTest extends TestCase
             'referrals.signal_key_explicit' => true,
             'admin.mfa.enforced' => true,
             'auth.demo_otp_enabled' => false,
+            'auth.legacy_email_auth_enabled' => false,
+            'agora.paid_enforcement_verified' => true,
+            'cors.allowed_origins' => ['https://www.luvzy.example'],
+            'sanctum.stateful' => ['www.luvzy.example', 'api.luvzy.example'],
+            'reverb.apps.apps.0.allowed_origins' => ['www.luvzy.example'],
+            'logging.default' => 'stack',
+            'logging.channels.stack.channels' => ['single'],
+            'logging.channels.single.level' => 'warning',
+            'cache.default' => 'file',
             'services.razorpay' => [
                 'enabled' => true, 'mode' => 'test', 'key_id' => 'rzp_test_publicid', 'key_secret' => 'deployment_secret_value_xyz',
                 'base_url' => 'https://api.razorpay.com/v1', 'allow_test_in_production' => true,
@@ -51,6 +60,9 @@ final class DeploymentSecurityCheckTest extends TestCase
             'APP_URL must use https' => ['app.url' => 'http://www.luvzy.example'],
             'QUEUE_CONNECTION must not be sync' => ['queue.default' => 'sync'],
             'REFERRAL_SIGNAL_KEY must be set' => ['referrals.signal_key_explicit' => false],
+            'LEGACY_EMAIL_AUTH_ENABLED must be false' => ['auth.legacy_email_auth_enabled' => true],
+            'LUVZY_WEB_ORIGINS contains a non-https origin' => ['cors.allowed_origins' => ['https://www.luvzy.example', 'http://app.luvzy.example']],
+            'CACHE_STORE must not be array or null' => ['cache.default' => 'array'],
             'RAZORPAY_BASE_URL must use https' => ['services.razorpay.base_url' => 'http://api.razorpay.com/v1'],
             'RAZORPAY_KEY_ID does not match RAZORPAY_MODE' => ['services.razorpay.key_id' => 'rzp_live_publicid'],
         ];
@@ -102,6 +114,49 @@ final class DeploymentSecurityCheckTest extends TestCase
         $this->artisan('security:check-deployment', ['--assume-production' => true])
             ->expectsOutputToContain('TRUSTED_PROXIES_ALLOW_ALL is on')
             ->assertExitCode(0);
+    }
+
+    public function test_soft_production_settings_only_warn(): void
+    {
+        $cases = [
+            'AGORA_PAID_ENFORCEMENT_VERIFIED is false' => ['agora.paid_enforcement_verified' => false],
+            'SANCTUM_STATEFUL_DOMAINS has no website host' => ['sanctum.stateful' => ['localhost', 'localhost:5173', 'www.luvzy.example']],
+            'REVERB_ALLOWED_ORIGINS is unset' => ['reverb.apps.apps.0.allowed_origins' => []],
+            'REVERB_ALLOWED_ORIGINS is unset, a wildcard' => ['reverb.apps.apps.0.allowed_origins' => ['*']],
+            'LOG_LEVEL resolves to debug' => ['logging.channels.single.level' => 'debug'],
+        ];
+
+        foreach ($cases as $expected => $override) {
+            $this->goodProduction();
+            config($override);
+
+            $this->artisan('security:check-deployment', ['--assume-production' => true])
+                ->expectsOutputToContain($expected)
+                ->assertExitCode(0);
+        }
+    }
+
+    public function test_file_cache_and_empty_web_origins_pass_in_production(): void
+    {
+        $this->goodProduction();
+        config(['cache.default' => 'file', 'cors.allowed_origins' => []]);
+
+        $this->artisan('security:check-deployment', ['--assume-production' => true])
+            ->expectsOutputToContain('No deployment problems found.')
+            ->assertExitCode(0);
+    }
+
+    public function test_new_production_checks_are_informational_outside_production(): void
+    {
+        $this->goodProduction();
+        config([
+            'auth.legacy_email_auth_enabled' => true,
+            'cors.allowed_origins' => ['http://localhost:5173'],
+            'cache.default' => 'array',
+            'logging.channels.single.level' => 'debug',
+        ]);
+
+        $this->artisan('security:check-deployment')->assertExitCode(0);
     }
 
     public function test_disabled_razorpay_is_not_checked(): void

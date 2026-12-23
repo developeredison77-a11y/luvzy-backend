@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Notifications;
 
 /**
- * The 42 default notification templates: 8 automatic (fired by real events or by an admin button) and 34 campaign
+ * The 45 default notification templates: 11 automatic (fired by real events or by an admin button) and 34 campaign
  * (admin-controlled). Seeded once by NotificationTemplateSeeder; the admin may edit them afterwards.
  *
  * Decisions (2026-12-12): "Call Request" (#13) is the automatic `incoming_call`; the New Message text is fully generic.
@@ -61,6 +61,9 @@ final class NotificationTemplateCatalog
         ['terms_update', 'system', 'campaign', 'transactional', 'Terms and Privacy update', 'Our Terms and Privacy Policy were updated.', [], '/settings', 40],
         ['host_offline_alert', 'host', 'automatic', 'transactional', 'You are offline', 'You are offline, so you will not receive calls. Open LUVZY and go online to get calls.', [], '/home', 41],
         ['host_online_broadcast', 'calling', 'automatic', 'promotional', '{name} is online', '{name} is online now. Tap to say hello.', ['name'], '/home', 42],
+        ['referral_reward_pending', 'coins', 'automatic', 'transactional', 'Referral reward under review', '{friend} reached the goal. Your {coins} bonus coins are under review.', ['friend', 'coins'], '/referrals', 43],
+        ['referral_reward_approved', 'coins', 'automatic', 'transactional', 'Referral reward added', '{coins} bonus coins for inviting {friend} were added to your wallet.', ['coins', 'friend'], '/referrals', 44],
+        ['referral_reward_rejected', 'coins', 'automatic', 'transactional', 'Referral reward not approved', 'Your referral reward for {friend} was not approved. Contact support if you have questions.', ['friend'], '/referrals', 45],
     ];
 
     /**

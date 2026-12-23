@@ -23,7 +23,7 @@ final class NotificationTemplateService
     public const CAMPAIGN_PLACEHOLDERS = ['name'];
 
     /** Screens a deep link may open (the dynamic `/chats/{id}` and `/profile/{id}` need an id and are set per campaign). */
-    public const DEEP_LINKS = ['/home', '/calls', '/wallet', '/earnings', '/notifications', '/settings', '/host-plans', '/spotlight', '/chats'];
+    public const DEEP_LINKS = ['/home', '/calls', '/wallet', '/earnings', '/notifications', '/settings', '/host-plans', '/spotlight', '/referrals', '/chats'];
 
     public const IMAGE_MAX_KB = 1024;
 

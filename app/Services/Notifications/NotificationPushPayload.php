@@ -19,7 +19,7 @@ use Illuminate\Support\Str;
 final class NotificationPushPayload
 {
     /** Deep links the app may open; anything else is dropped. Keep in sync with the app's allowlist. */
-    public const LINK_PATTERN = '#^/(home|calls|wallet|earnings|notifications|settings|host-plans|spotlight|chats(/\d+)?|profile/\d+)$#D';
+    public const LINK_PATTERN = '#^/(home|calls|wallet|earnings|notifications|settings|host-plans|spotlight|referrals|chats(/\d+)?|profile/\d+)$#D';
 
     public const KIND = 'notif';
 
@@ -56,6 +56,9 @@ final class NotificationPushPayload
         AutomaticNotificationKeys::ACCOUNT_VERIFICATION => ['Verification update', 'Your verification status has changed', self::CHANNEL_ACCOUNT],
         AutomaticNotificationKeys::HOST_OFFLINE_ALERT => ['You are offline', 'You are offline and will not receive calls', self::CHANNEL_ACCOUNT],
         AutomaticNotificationKeys::HOST_ONLINE_BROADCAST => ['A host is online', 'Someone is online now. Tap to say hello', self::CHANNEL_HOSTS_ONLINE],
+        AutomaticNotificationKeys::REFERRAL_REWARD_PENDING => ['Referral reward update', 'Your referral reward is being reviewed', self::CHANNEL_ACCOUNT],
+        AutomaticNotificationKeys::REFERRAL_REWARD_APPROVED => ['Referral reward added', 'Your referral bonus coins were added', self::CHANNEL_ACCOUNT],
+        AutomaticNotificationKeys::REFERRAL_REWARD_REJECTED => ['Referral reward update', 'There is an update on your referral reward', self::CHANNEL_ACCOUNT],
     ];
 
     /**

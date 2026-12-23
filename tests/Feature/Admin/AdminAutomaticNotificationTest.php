@@ -51,11 +51,11 @@ final class AdminAutomaticNotificationTest extends TestCase
             ->where('master.enabled', true)
             ->where('master.status', 'on')
             ->where('audiences', ['boys' => true, 'girls' => true])
-            ->where('summary.total', 8)
-            ->where('summary.enabled', 7)
+            ->where('summary.total', 11)
+            ->where('summary.enabled', 10)
             ->where('summary.disabled', 1)
             ->where('summary.last7Days.recipients', 2)
-            ->has('types', 8)
+            ->has('types', 11)
             ->where('types.0.key', 'new_message')
             ->where('types.0.effective', true)
             ->where('types.1.key', 'incoming_call')
@@ -123,7 +123,7 @@ final class AdminAutomaticNotificationTest extends TestCase
             ->where('types.2.enabled', true)
             ->where('types.2.effective', true)
             ->where('types.2.girlsEnabled', true)
-            ->where('summary.enabled', 8));
+            ->where('summary.enabled', 11));
 
         $this->patch('/admin/notifications/automatic/types/missed_call', ['enabled' => false, 'reason' => self::REASON])->assertRedirect()->assertSessionHasNoErrors();
 
@@ -268,11 +268,11 @@ final class AdminAutomaticNotificationTest extends TestCase
             ->assertJsonPath('data.id', $girl->id)
             ->assertJsonPath('data.profileType', 'girl')
             ->assertJsonPath('data.notificationsEnabled', false)
-            ->assertJsonCount(8, 'data.types')
+            ->assertJsonCount(11, 'data.types')
             ->assertJsonPath('data.types.0.key', 'new_message')
             ->assertJsonPath('data.types.0.allowed', false)
             ->assertJsonPath('data.types.0.reason', 'user_opted_out');
-        $this->get('/admin/notifications/automatic?user='.$girl->id)->assertInertia(fn ($page) => $page->where('selectedUser.id', $girl->id)->has('selectedUser.types', 8));
+        $this->get('/admin/notifications/automatic?user='.$girl->id)->assertInertia(fn ($page) => $page->where('selectedUser.id', $girl->id)->has('selectedUser.types', 11));
         $this->getJson('/admin/notifications/automatic/users/999999')->assertNotFound();
     }
 

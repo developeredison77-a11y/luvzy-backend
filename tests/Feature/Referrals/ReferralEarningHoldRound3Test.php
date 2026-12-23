@@ -168,8 +168,8 @@ final class ReferralEarningHoldRound3Test extends TestCase
         $two = $this->referral($referrer, $friendTwo);
         $purchaseOne = $this->paid($friendOne, 50000);
         $purchaseTwo = $this->paid($friendTwo, 50000);
-        $this->assertSame('credited', $this->evaluate($one));
-        $this->assertSame('credited', $this->evaluate($two));
+        $this->evaluateAndApprove($one);
+        $this->evaluateAndApprove($two);
         $host = $this->girl();
         $this->gift($referrer, $host, 1, 1, 1000); // earning 30000 paise, all of the referrer's coins
 

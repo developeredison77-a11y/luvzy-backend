@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Notifications;
 
-/** The eight notification types that real backend events may fire. Every other template is campaign-only. */
+/** The eleven notification types that real backend events may fire. Every other template is campaign-only. */
 final class AutomaticNotificationKeys
 {
     public const NEW_MESSAGE = 'new_message';
@@ -25,6 +25,15 @@ final class AutomaticNotificationKeys
     /** To the boys: a named host is online (admin button). */
     public const HOST_ONLINE_BROADCAST = 'host_online_broadcast';
 
+    /** To the referrer: a friend reached the goal and the reward waits for admin approval. */
+    public const REFERRAL_REWARD_PENDING = 'referral_reward_pending';
+
+    /** To the referrer: an admin approved the reward and the coins were credited. */
+    public const REFERRAL_REWARD_APPROVED = 'referral_reward_approved';
+
+    /** To the referrer: an admin did not approve the reward. */
+    public const REFERRAL_REWARD_REJECTED = 'referral_reward_rejected';
+
     /** @return list<string> */
     public static function all(): array
     {
@@ -37,6 +46,9 @@ final class AutomaticNotificationKeys
             self::ACCOUNT_VERIFICATION,
             self::HOST_OFFLINE_ALERT,
             self::HOST_ONLINE_BROADCAST,
+            self::REFERRAL_REWARD_PENDING,
+            self::REFERRAL_REWARD_APPROVED,
+            self::REFERRAL_REWARD_REJECTED,
         ];
     }
 

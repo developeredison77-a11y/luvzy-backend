@@ -375,6 +375,27 @@ try {
                 echo 'rejected:'.$rejected->reason;
             }
             break;
+        case 'referral-approve':
+        case 'referral-void':
+            // Admin approval (the only credit) or rejection of a pending referral reward, the same service calls the controller makes.
+            // Approval re-reads the friend's payments, which needs the payment mode configured like the evaluation worker.
+            $rzpConfigure();
+            Http::fake(['api.razorpay.com/*' => Http::response(['status' => 'captured'])]);
+            $reward = ReferralReward::query()->findOrFail((int) $payload['reward_id']);
+            $admin = AdminUser::query()->findOrFail((int) $payload['admin_id']);
+            $attempt();
+            try {
+                if ($operation === 'referral-approve') {
+                    app(ReferralRewardService::class)->approve($reward, $admin, (string) ($payload['note'] ?? 'Race approve'));
+                    echo 'ok:credited';
+                } else {
+                    app(ReferralRewardService::class)->void($reward, $admin, (string) ($payload['note'] ?? 'Race reject'));
+                    echo 'ok:voided';
+                }
+            } catch (ReferralActionRejected $rejected) {
+                echo 'rejected:'.$rejected->reason;
+            }
+            break;
         case 'rzp-refund-request':
             // The admin refund request (coin hold) through the real service; the gateway answers from Http::fake.
             $rzpConfigure();

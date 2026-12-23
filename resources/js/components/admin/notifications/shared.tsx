@@ -26,12 +26,12 @@ export type TemplateOptions = {
 
 /** Same screens the server allows (NotificationDeepLink). Used where a page does not receive the template options. */
 export const FALLBACK_TEMPLATE_OPTIONS: Pick<TemplateOptions, 'deepLinks' | 'image'> = {
-    deepLinks: ['/home', '/calls', '/wallet', '/earnings', '/notifications', '/settings', '/host-plans', '/spotlight', '/chats'],
+    deepLinks: ['/home', '/calls', '/wallet', '/earnings', '/notifications', '/settings', '/host-plans', '/spotlight', '/referrals', '/chats'],
     image: { maxKb: 1024, maxPixels: 2048, types: ['jpg', 'png', 'webp'] },
 };
 
 /** Matches NotificationPushPayload::LINK_PATTERN, so an invalid custom link is caught before the request. */
-export const DEEP_LINK_PATTERN = /^\/(home|calls|wallet|earnings|notifications|settings|host-plans|spotlight|chats(\/\d+)?|profile\/\d+)$/;
+export const DEEP_LINK_PATTERN = /^\/(home|calls|wallet|earnings|notifications|settings|host-plans|spotlight|referrals|chats(\/\d+)?|profile\/\d+)$/;
 
 export const STAT_LABELS: [keyof Stats, string, string][] = [
     ['stored', 'Stored in app', 'Saved in the member\'s notification centre.'],

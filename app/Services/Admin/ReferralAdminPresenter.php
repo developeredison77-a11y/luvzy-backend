@@ -17,6 +17,7 @@ use App\Services\Payments\DisputeSettlementService;
 use App\Services\Payments\RazorpayClient;
 use App\Services\Referrals\ReferralEvaluationDeferred;
 use App\Services\Referrals\ReferralQualification;
+use App\Services\Referrals\ReferralRewardService;
 use Illuminate\Support\Collection;
 
 /**
@@ -34,6 +35,7 @@ final class ReferralAdminPresenter
         private readonly ReferralQualification $qualification,
         private readonly RazorpayClient $razorpay,
         private readonly ReferralHoldPresenter $holds,
+        private readonly ReferralRewardService $rewards,
     ) {}
 
     /** @return array<string, int> */
@@ -132,7 +134,7 @@ final class ReferralAdminPresenter
             'friend' => $this->member($referral->referred, (int) $referral->referred_user_id),
             'purchases' => $purchases,
             'cumulative' => $cumulative,
-            'reward' => $reward === null ? null : $this->reward($reward),
+            'reward' => $reward === null ? null : $this->reward($reward, $cumulative['qualifyingMinor'], $settings),
             'ledger' => $reward === null ? [] : $this->ledger($reward),
             'affectedEarnings' => $reward === null ? null : $this->affectedEarnings($reward, $admin),
             'events' => $this->events($referral),
@@ -156,9 +158,15 @@ final class ReferralAdminPresenter
     }
 
     /** @return array<string, mixed> */
-    private function reward(ReferralReward $reward): array
+    private function reward(ReferralReward $reward, ?int $liveQualifyingMinor, ReferralSetting $settings): array
     {
         $reward->loadMissing(['approvedByAdmin:id,name', 'voidedByAdmin:id,name', 'caseResolvedByAdmin:id,name']);
+        $pending = $reward->status === ReferralReward::PENDING_REVIEW;
+        $usage = $this->rewards->capUsage((int) $reward->referrer_user_id);
+        $monthlyCap = (int) $settings->monthly_cap;
+        $lifetimeCap = $settings->lifetime_cap === null ? null : (int) $settings->lifetime_cap;
+        $afterMonth = $usage['month'] + 1;
+        $afterLifetime = $usage['lifetime'] + 1;
 
         return [
             'id' => $reward->id,
@@ -179,8 +187,19 @@ final class ReferralAdminPresenter
             'caseReason' => $reward->case_reason,
             'caseResolvedAt' => $reward->case_resolved_at?->toIso8601String(),
             'caseResolvedBy' => $reward->caseResolvedByAdmin?->name,
-            'canApprove' => $reward->status === ReferralReward::PENDING_REVIEW,
-            'canVoid' => $reward->status === ReferralReward::PENDING_REVIEW,
+            'canApprove' => $pending,
+            'canVoid' => $pending,
+            // Live friend total below the threshold: approving would be refused, so the page says reject instead.
+            'noLongerQualifies' => $pending && $liveQualifyingMinor !== null && $liveQualifyingMinor < (int) $reward->threshold_minor,
+            // Caps are advisory at approval: the admin is warned, never blocked.
+            'capUsage' => [
+                'month' => $usage['month'],
+                'monthlyCap' => $monthlyCap,
+                'lifetime' => $usage['lifetime'],
+                'lifetimeCap' => $lifetimeCap,
+                'approvalReachesCap' => $pending && ($afterMonth >= $monthlyCap || ($lifetimeCap !== null && $afterLifetime >= $lifetimeCap)),
+                'approvalExceedsCap' => $pending && ($afterMonth > $monthlyCap || ($lifetimeCap !== null && $afterLifetime > $lifetimeCap)),
+            ],
             'canResolveCase' => $reward->case_status === ReferralReward::CASE_OPEN,
         ];
     }

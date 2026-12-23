@@ -74,10 +74,10 @@ final class ReferralSummaryPresenter
             'rewards' => $rewards->map(fn (ReferralReward $reward): array => [
                 'id' => $reward->id,
                 'referral_id' => $reward->referral_id,
-                'name' => $this->displayName($reward->referral?->referred?->name),
+                'name' => self::displayName($reward->referral?->referred?->name),
                 'coins' => (int) $reward->coins,
                 'status' => $reward->status,
-                'at' => ($reward->credited_at ?? $reward->created_at)?->toJSON(),
+                'at' => ($reward->credited_at ?? $reward->voided_at ?? $reward->created_at)?->toJSON(),
             ])->values()->all(),
         ];
     }
@@ -88,7 +88,7 @@ final class ReferralSummaryPresenter
 
         return [
             'id' => $referral->id,
-            'name' => $this->displayName($referral->referred?->name),
+            'name' => self::displayName($referral->referred?->name),
             'joined_at' => $referral->created_at?->toJSON(),
             'spent_minor' => $spent,
             'progress_percent' => $threshold > 0 ? (int) min(100, intdiv($spent * 100, $threshold)) : 0,
@@ -108,7 +108,7 @@ final class ReferralSummaryPresenter
     }
 
     /** First name plus the initial of the last name: "Arjun Kumar" becomes "Arjun K.". */
-    private function displayName(?string $name): string
+    public static function displayName(?string $name): string
     {
         $parts = preg_split('/\s+/u', trim((string) $name), -1, PREG_SPLIT_NO_EMPTY) ?: [];
         if ($parts === []) {
