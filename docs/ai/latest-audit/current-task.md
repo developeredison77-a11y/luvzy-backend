@@ -1,5 +1,13 @@
 # Current task — LUVZY production audit continuation
 
+## 2026-12-23 Final security audit, staging verification and launch preparation
+
+- Scope: security audit, Google Play rejection simulation, branch strategy, staging deploy to `staging.luvzy.in` (`/var/www/luvzy/staging/`), production preparation. Production changes need a formal deployment report and explicit owner approval.
+- Payment verification: **BLOCKED — OWNER RESERVED PAYMENT VERIFICATION**. Razorpay Test Mode only; no payment code, products, migrations or rules change.
+- Owner decisions: dedicated VPS `deploy` user with a new SSH key; Google Play Billing parked on local `feature/play-billing`; `develop` created as staging branch and pushed after review; staging at `staging.luvzy.in` with noindex and basic auth.
+- Done: baseline (`baseline.md`), branch strategy (`branch-strategy.md`), code security audit (PASS, low findings only; two fixed on `develop`: deployment check gaps and `league/commonmark` advisory), Google Play rejection simulation (`google-play-rejection-simulation.md`, overall FAIL pending owner decisions), `develop` release candidate split from the Play work.
+- Blocked on owner: VPS IP and SSH port with the `deploy` user set up; DNS A record for `staging.luvzy.in`. Infrastructure audit, staging deployment, backups, restore test and the production report follow once access exists.
+
 ## 2026-12-02 scoped Razorpay financial final judge — PASS
 
 - Fresh independent judge rechecked GitHub Actions run 46713432085 against the remote workflow metadata and log: `workflow_dispatch` on backend `8b01efa`, MySQL 8.0.33, migrations through `2026_12_04_000001`, and 60 FinancialMySql tests/1,336 assertions with zero failures, errors or skips. It inspected the separate-process concurrency harness and confirmed that only audit documents changed after the CI-tested commit. No files or databases were changed by the review.
