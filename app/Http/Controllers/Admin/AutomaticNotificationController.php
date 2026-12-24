@@ -33,7 +33,7 @@ use Inertia\Response;
 final class AutomaticNotificationController extends Controller
 {
     /** Types only a girl can receive: calls go from a boy to a girl. */
-    private const GIRLS_ONLY = [AutomaticNotificationKeys::INCOMING_CALL, AutomaticNotificationKeys::MISSED_CALL, AutomaticNotificationKeys::HOST_OFFLINE_ALERT];
+    private const GIRLS_ONLY = [AutomaticNotificationKeys::INCOMING_CALL, AutomaticNotificationKeys::MISSED_CALL, AutomaticNotificationKeys::HOST_OFFLINE_ALERT, AutomaticNotificationKeys::HOST_AUTO_OFFLINE];
 
     /** Types only a boy can receive. */
     private const BOYS_ONLY = [AutomaticNotificationKeys::HOST_ONLINE_BROADCAST];

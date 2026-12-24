@@ -10,7 +10,7 @@ Nothing in this file has been changed in code. Each item needs an explicit owner
 | A2 | **Approved**: reword the store listing and in-app copy to conversation and companionship (no "date", "girlfriend" or earning promises) and tighten photo and solicitation moderation. Drafts go to the owner for review before any change ships. No business model change. |
 | A3 | **Phone OTP web form**: signed-out users request deletion on the website by verifying an SMS OTP; the request goes to the existing deletion service. |
 | FIN-01 | **Keep as today**: chat pack messages 1..N-1 stay free with no balance check. Abuse risk accepted by the owner. |
-| SEC-M-01 | **Count fairly**: each caller counts at most once per missed-call streak, and only ring-outs count (declines do not). No per-pair cooldown. |
+| SEC-M-01 | **Count fairly**: each caller counts at most once per missed-call streak, and only ring-outs count (declines do not). No per-pair cooldown. **Superseded 2026-12-24**: every ring-out counts, the same caller included (see `docs/ai/decisions.md`, "Auto-offline after any 3 missed calls"). |
 | SEC-M-06 | **Add 50 gifts per call** on top of the daily caps (2000 per sender, 1000 per pair) and the 100-coin reserve. The daily caps were removed later the same day (see GIFT-CAPS). |
 | GIFT-CAPS | **Daily gift coin caps removed** by the owner (per boy 2000, per pair 1000). Only the 50 gifts per call limit remains, plus the 100-coin reserve. |
 | MOB-07 | **Date of birth at sign-up** with a server-side 18+ check. |

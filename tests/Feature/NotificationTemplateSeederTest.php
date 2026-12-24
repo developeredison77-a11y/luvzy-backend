@@ -17,18 +17,18 @@ final class NotificationTemplateSeederTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_seeder_creates_forty_five_templates_eleven_automatic_and_thirty_four_campaign(): void
+    public function test_seeder_creates_forty_six_templates_twelve_automatic_and_thirty_four_campaign(): void
     {
         $this->seed(NotificationTemplateSeeder::class);
 
-        $this->assertSame(45, NotificationTemplate::query()->count());
-        $this->assertSame(11, NotificationTemplate::query()->automatic()->count());
+        $this->assertSame(46, NotificationTemplate::query()->count());
+        $this->assertSame(12, NotificationTemplate::query()->automatic()->count());
         $this->assertSame(34, NotificationTemplate::query()->campaign()->count());
         $this->assertEqualsCanonicalizing(
             AutomaticNotificationKeys::all(),
             NotificationTemplate::query()->automatic()->pluck('key')->all(),
         );
-        $this->assertSame(45, NotificationTemplate::query()->distinct()->count('key'));
+        $this->assertSame(46, NotificationTemplate::query()->distinct()->count('key'));
     }
 
     public function test_every_seeded_template_is_enabled_valid_and_the_automatic_ones_are_transactional(): void
@@ -47,7 +47,7 @@ final class NotificationTemplateSeederTest extends TestCase
             $this->assertSame($template->key === 'host_online_broadcast' ? 'promotional' : 'transactional', $template->purpose, $template->key);
         }
         $this->assertSame('You have a new message.', NotificationTemplate::query()->where('key', 'new_message')->value('message'));
-        $this->assertCount(45, NotificationTemplateCatalog::all());
+        $this->assertCount(46, NotificationTemplateCatalog::all());
         foreach (['referral_reward_pending', 'referral_reward_approved', 'referral_reward_rejected'] as $key) {
             $this->assertSame('/referrals', NotificationTemplate::query()->where('key', $key)->value('deep_link'), $key);
             $this->assertSame('coins', NotificationTemplate::query()->where('key', $key)->value('category'), $key);
@@ -62,7 +62,7 @@ final class NotificationTemplateSeederTest extends TestCase
 
         $this->seed(NotificationTemplateSeeder::class);
 
-        $this->assertSame(45, NotificationTemplate::query()->count());
+        $this->assertSame(46, NotificationTemplate::query()->count());
         $welcome = NotificationTemplate::query()->where('key', 'welcome')->firstOrFail();
         $this->assertSame('Edited by admin', $welcome->title);
         $this->assertFalse($welcome->enabled);
@@ -76,8 +76,8 @@ final class NotificationTemplateSeederTest extends TestCase
 
         $this->seed(NotificationTemplateSeeder::class);
 
-        $this->assertSame(44, NotificationTemplate::query()->count());
-        $this->assertSame(45, NotificationTemplate::withTrashed()->count());
+        $this->assertSame(45, NotificationTemplate::query()->count());
+        $this->assertSame(46, NotificationTemplate::withTrashed()->count());
     }
 
     public function test_admin_created_templates_without_a_key_are_untouched(): void
@@ -89,7 +89,7 @@ final class NotificationTemplateSeederTest extends TestCase
         $draft = NotificationTemplate::query()->where('title', 'Draft')->firstOrFail();
         $this->assertNull($draft->key);
         $this->assertSame('campaign', $draft->kind);
-        $this->assertSame(46, NotificationTemplate::query()->count());
+        $this->assertSame(47, NotificationTemplate::query()->count());
     }
 
     public function test_notification_migrations_are_reversible_and_remove_only_what_they_added(): void

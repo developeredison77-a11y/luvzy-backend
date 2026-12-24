@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Notifications;
 
 /**
- * The 45 default notification templates: 11 automatic (fired by real events or by an admin button) and 34 campaign
+ * The 46 default notification templates: 12 automatic (fired by real events or by an admin button) and 34 campaign
  * (admin-controlled). Seeded once by NotificationTemplateSeeder; the admin may edit them afterwards.
  *
  * Decisions (2026-12-12): "Call Request" (#13) is the automatic `incoming_call`; the New Message text is fully generic.
@@ -64,6 +64,7 @@ final class NotificationTemplateCatalog
         ['referral_reward_pending', 'coins', 'automatic', 'transactional', 'Referral reward under review', '{friend} reached the goal. Your {coins} bonus coins are under review.', ['friend', 'coins'], '/referrals', 43],
         ['referral_reward_approved', 'coins', 'automatic', 'transactional', 'Referral reward added', '{coins} bonus coins for inviting {friend} were added to your wallet.', ['coins', 'friend'], '/referrals', 44],
         ['referral_reward_rejected', 'coins', 'automatic', 'transactional', 'Referral reward not approved', 'Your referral reward for {friend} was not approved. Contact support if you have questions.', ['friend'], '/referrals', 45],
+        ['host_auto_offline', 'host', 'automatic', 'transactional', "You're offline", "You missed {calls} in a row, so we set you offline. Go online when you're ready to take calls.", ['calls'], '/home', 46],
     ];
 
     /**

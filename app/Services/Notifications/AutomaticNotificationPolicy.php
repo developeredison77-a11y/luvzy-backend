@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /**
- * One policy for the eleven automatic notification types. Essential types (AutomaticNotificationKeys::ESSENTIAL, the incoming-call alert)
+ * One policy for the twelve automatic notification types. Essential types (AutomaticNotificationKeys::ESSENTIAL, the incoming-call alert)
  * are always allowed and skip every step below. Evaluation order for the rest:
  *  1. master switch off: deny (absolute);
  *  2. template soft-deleted or disabled: deny (absolute); a template that was never seeded counts as enabled for everyone;

@@ -6,21 +6,26 @@ namespace Tests\Feature;
 
 use App\Events\MemberPageUpdated;
 use App\Jobs\BroadcastMemberPresence;
+use App\Jobs\SendNotificationPush;
 use App\Models\CallSession;
 use App\Models\NotificationAutomaticSetting;
 use App\Models\NotificationDelivery;
+use App\Models\PushDevice;
 use App\Models\User;
 use App\Models\UserNotification;
 use App\Services\Calls\CallService;
 use App\Services\Calls\MissedCallPresenceGuard;
+use App\Services\Notifications\NotificationPushPayload;
+use Database\Seeders\NotificationTemplateSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Routing\Middleware\ThrottleRequests;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Queue;
 use Tests\Feature\Concerns\CallFixtures;
 use Tests\TestCase;
 
-/** A girl who leaves three calls in a row unanswered is switched offline. */
+/** A girl whose last three incoming calls all ring out unanswered (any callers, the same one included) is switched offline. */
 final class MissedCallPresenceGuardTest extends TestCase
 {
     use CallFixtures;
@@ -33,11 +38,12 @@ final class MissedCallPresenceGuardTest extends TestCase
         parent::setUp();
         $this->withoutMiddleware(ThrottleRequests::class);
         $this->bootCallFixtures();
-        // These tests cover the guard's own call.auto_offline notice. That notice steps aside for the "you are offline" alert, so the automatic notifications master switch is off here.
-        NotificationAutomaticSetting::current()->forceFill(['master_enabled' => false])->save();
+        $this->seed(NotificationTemplateSeeder::class);
+        config(['services.fcm.enabled' => true]);
+        Cache::flush();
     }
 
-    public function test_three_different_boys_ringing_out_switch_her_offline_and_tell_her(): void
+    public function test_three_ring_outs_switch_her_offline_and_tell_her(): void
     {
         [$a, $b, $c] = $this->boys(3);
         $girl = $this->girl();
@@ -61,7 +67,7 @@ final class MissedCallPresenceGuardTest extends TestCase
         $this->assertDatabaseCount('member_presence_changes', 1);
         $notice = UserNotification::query()->where('user_id', $girl->id)->where('type', MissedCallPresenceGuard::NOTIFICATION_TYPE)->sole();
         $this->assertSame("You're offline", $notice->title);
-        $this->assertSame("You didn't answer calls from 3 members in a row, so we set you offline. Go online again when you're ready to take calls.", $notice->message);
+        $this->assertSame("You missed 3 calls in a row, so we set you offline. Go online when you're ready to take calls.", $notice->message);
         Event::assertDispatched(MemberPageUpdated::class, fn (MemberPageUpdated $event): bool => $event->userId === $girl->id && in_array('presence', $event->resources, true));
         Event::assertDispatched(MemberPageUpdated::class, fn (MemberPageUpdated $event): bool => $event->userId === $girl->id && in_array('host_auto_offline', $event->resources, true));
         Event::assertDispatched(MemberPageUpdated::class, fn (MemberPageUpdated $event): bool => $event->userId === 0 && $event->audienceRole === 'boy');
@@ -76,22 +82,26 @@ final class MissedCallPresenceGuardTest extends TestCase
             ->assertStatus(409)->assertJsonPath('message', 'This host is offline right now.');
     }
 
-    public function test_one_boy_ringing_out_three_times_counts_once(): void
+    public function test_one_boy_ringing_out_three_times_switches_her_offline(): void
     {
         $boy = $this->boy(1000);
         $girl = $this->girl();
 
-        foreach (range(1, 3) as $ignored) {
-            $this->missed($boy, $girl);
-        }
-
+        $this->missed($boy, $girl);
+        $this->missed($boy, $girl);
         $girl = $girl->fresh();
         $this->assertSame('online', $girl->presence_status);
-        $this->assertSame(1, $girl->missed_call_streak);
-        $this->assertSame([$boy->id], $girl->missed_call_streak_callers);
+        $this->assertSame(2, $girl->missed_call_streak);
+        $this->assertSame([$boy->id, $boy->id], $girl->missed_call_streak_callers);
+
+        $this->missed($boy, $girl);
+        $girl = $girl->fresh();
+        $this->assertSame('offline', $girl->presence_status);
+        $this->assertSame(0, $girl->missed_call_streak);
+        $this->assertNull($girl->missed_call_streak_callers);
     }
 
-    public function test_the_same_boy_twice_and_another_boy_make_a_streak_of_two(): void
+    public function test_the_same_boy_twice_and_another_boy_make_a_streak_of_three(): void
     {
         [$a, $b] = $this->boys(2);
         $girl = $this->girl();
@@ -100,30 +110,82 @@ final class MissedCallPresenceGuardTest extends TestCase
         $this->missed($a, $girl);
         $this->missed($b, $girl);
 
-        $girl = $girl->fresh();
-        $this->assertSame('online', $girl->presence_status);
-        $this->assertSame(2, $girl->missed_call_streak);
-        $this->assertSame([$a->id, $b->id], $girl->missed_call_streak_callers);
+        $this->assertSame('offline', $girl->fresh()->presence_status);
     }
 
-    public function test_the_auto_offline_creates_exactly_one_inbox_entry_the_offline_alert_when_her_switch_is_on(): void
+    public function test_two_ring_outs_then_an_answer_reset_the_run(): void
     {
-        NotificationAutomaticSetting::current()->forceFill(['master_enabled' => true])->save();
+        $boy = $this->boy(1000);
         $girl = $this->girl();
+        $this->missed($boy, $girl);
+        $this->missed($boy, $girl);
+        $call = $this->answeredCall($boy, $girl, 'video', $this->key());
+        $this->actingAs($boy)->postJson("/api/v1/calls/{$call->id}/end", ['reason' => 'hangup'])->assertOk();
+
+        $this->missed($boy, $girl);
+        $this->missed($boy, $girl);
+        $this->assertSame('online', $girl->fresh()->presence_status, 'The answer started a new run: two more are not enough.');
+        $this->missed($boy, $girl);
+        $this->assertSame('offline', $girl->fresh()->presence_status);
+    }
+
+    public function test_a_boy_cannot_call_her_after_the_auto_offline_and_her_other_ringing_call_ends(): void
+    {
+        $boy = $this->boy(1000);
+        $other = $this->boy(1000);
+        $girl = $this->girl();
+        $this->missed($boy, $girl);
+        $this->missed($boy, $girl);
+        $id = $this->startVideoCall($boy, $girl, $this->key())['call']['id'];
+        $ringing = CallSession::query()->forceCreate([
+            'caller_id' => $other->id, 'callee_id' => $girl->id, 'type' => 'audio', 'mode' => 'direct',
+            'status' => CallSession::STATUS_RINGING, 'ring_expires_at' => now()->addSeconds(100),
+            'idempotency_key' => $this->key(), 'channel_name' => 'ch-other-'.$this->keys,
+        ])->id;
+        $this->travel(46)->seconds();
+        $this->actingAs($boy)->getJson("/api/v1/calls/{$id}")->assertOk()->assertJsonPath('data.call.status', 'missed');
+
+        $this->assertSame('offline', $girl->fresh()->presence_status);
+        $this->assertSame(CallSession::STATUS_FAILED, CallSession::query()->findOrFail($ringing)->status);
+        foreach ([$boy, $other] as $caller) {
+            $this->actingAs($caller)->postJson('/api/v1/calls', ['type' => 'audio', 'callee_id' => $girl->id, 'idempotency_key' => $this->key()])
+                ->assertStatus(409)->assertJsonPath('message', 'This host is offline right now.');
+        }
+    }
+
+    public function test_with_offline_alerts_on_she_gets_one_in_app_notice_and_one_push_with_the_reason_and_no_generic_alert(): void
+    {
+        Queue::fake([SendNotificationPush::class, BroadcastMemberPresence::class]);
+        $girl = $this->girl();
+        $this->device($girl);
 
         foreach ($this->boys(3) as $boy) {
             $this->missed($boy, $girl);
         }
 
         $this->assertSame('offline', $girl->fresh()->presence_status);
-        $this->assertSame(1, UserNotification::query()->where('user_id', $girl->id)->where('type', 'host.offline_alert')->count());
-        $this->assertSame(0, UserNotification::query()->where('user_id', $girl->id)->where('type', MissedCallPresenceGuard::NOTIFICATION_TYPE)->count());
-        $this->assertSame(1, NotificationDelivery::query()->where('user_id', $girl->id)->where('template_key', 'host_offline_alert')->count());
+        $notice = UserNotification::query()->where('user_id', $girl->id)->where('type', MissedCallPresenceGuard::NOTIFICATION_TYPE)->sole();
+        $this->assertSame(MissedCallPresenceGuard::NOTIFICATION_TYPE, $notice->type);
+        $this->assertSame("You're offline", $notice->title);
+        $this->assertSame("You missed 3 calls in a row, so we set you offline. Go online when you're ready to take calls.", $notice->message);
+        $this->assertSame('/home', $notice->data['link']);
+        $this->assertSame(0, NotificationDelivery::query()->where('user_id', $girl->id)->where('template_key', 'host_offline_alert')->count());
+        $delivery = NotificationDelivery::query()->where('user_id', $girl->id)->where('template_key', 'host_auto_offline')->sole();
+        $this->assertSame('queued', $delivery->push_status);
+        Queue::assertPushed(SendNotificationPush::class, fn ($job): bool => $job->deliveryIds === [$delivery->id]);
+
+        $push = app(NotificationPushPayload::class)->forDelivery($delivery->load('notification'), $delivery->notification, true);
+        $this->assertSame("You're offline", $push['data']['t']);
+        $this->assertSame($notice->message, $push['data']['b']);
+        $this->assertSame('/home', $push['data']['link']);
+        $this->assertSame('system', $push['data']['display']);
     }
 
-    public function test_the_old_auto_offline_notice_stays_when_the_offline_alert_will_not_be_sent(): void
+    public function test_with_offline_alerts_off_she_gets_the_same_in_app_notice_and_no_push(): void
     {
+        Queue::fake([SendNotificationPush::class, BroadcastMemberPresence::class]);
         $girl = $this->girl();
+        $this->device($girl);
         $girl->profile->forceFill(['offline_alerts_enabled' => false])->save();
 
         foreach ($this->boys(3) as $boy) {
@@ -131,7 +193,42 @@ final class MissedCallPresenceGuardTest extends TestCase
         }
 
         $this->assertSame('offline', $girl->fresh()->presence_status);
-        $this->assertSame(0, UserNotification::query()->where('user_id', $girl->id)->where('type', 'host.offline_alert')->count());
+        $notice = UserNotification::query()->where('user_id', $girl->id)->where('type', MissedCallPresenceGuard::NOTIFICATION_TYPE)->sole();
+        $this->assertSame(MissedCallPresenceGuard::NOTIFICATION_TYPE, $notice->type);
+        $this->assertSame("You missed 3 calls in a row, so we set you offline. Go online when you're ready to take calls.", $notice->message);
+        $delivery = NotificationDelivery::query()->where('user_id', $girl->id)->where('template_key', 'host_auto_offline')->sole();
+        $this->assertSame('skipped', $delivery->push_status);
+        $this->assertSame('offline_alerts_off', $delivery->skip_reason);
+        Queue::assertNotPushed(SendNotificationPush::class, fn ($job): bool => in_array($delivery->id, $job->deliveryIds, true));
+    }
+
+    public function test_when_the_admin_policy_refuses_the_automatic_type_the_in_app_notice_still_arrives(): void
+    {
+        Queue::fake([SendNotificationPush::class, BroadcastMemberPresence::class]);
+        NotificationAutomaticSetting::current()->forceFill(['master_enabled' => false])->save();
+        $girl = $this->girl();
+        $this->device($girl);
+
+        foreach ($this->boys(3) as $boy) {
+            $this->missed($boy, $girl);
+        }
+
+        $notice = UserNotification::query()->where('user_id', $girl->id)->where('type', MissedCallPresenceGuard::NOTIFICATION_TYPE)->sole();
+        $this->assertSame(MissedCallPresenceGuard::NOTIFICATION_TYPE, $notice->type);
+        $this->assertSame("You missed 3 calls in a row, so we set you offline. Go online when you're ready to take calls.", $notice->message);
+        $this->assertSame(0, NotificationDelivery::query()->where('template_key', 'host_auto_offline')->where('push_status', 'queued')->count());
+    }
+
+    public function test_a_recent_admin_offline_alert_does_not_swallow_the_auto_offline_notice(): void
+    {
+        Queue::fake([SendNotificationPush::class, BroadcastMemberPresence::class]);
+        $girl = $this->girl();
+        Cache::put('host-presence-alert:offline:'.$girl->id, now()->timestamp, 600);
+
+        foreach ($this->boys(3) as $boy) {
+            $this->missed($boy, $girl);
+        }
+
         $this->assertSame(1, UserNotification::query()->where('user_id', $girl->id)->where('type', MissedCallPresenceGuard::NOTIFICATION_TYPE)->count());
     }
 
@@ -203,10 +300,10 @@ final class MissedCallPresenceGuardTest extends TestCase
 
         $this->assertSame('offline', $girl->fresh()->presence_status);
         $notice = UserNotification::query()->where('user_id', $girl->id)->where('type', MissedCallPresenceGuard::NOTIFICATION_TYPE)->sole();
-        $this->assertStringContainsString("You didn't answer calls from 1 members in a row", (string) $notice->message);
+        $this->assertStringContainsString('You missed 1 call in a row', (string) $notice->message);
     }
 
-    public function test_answering_a_call_resets_the_run_and_the_caller_counts_again(): void
+    public function test_answering_a_call_resets_the_run(): void
     {
         [$a, $b] = $this->boys(2);
         $girl = $this->girl();
@@ -220,7 +317,7 @@ final class MissedCallPresenceGuardTest extends TestCase
         $this->assertNull($girl->missed_call_streak_callers);
         $this->actingAs($a)->postJson("/api/v1/calls/{$call->id}/end", ['reason' => 'hangup'])->assertOk();
 
-        // A rang out again: counts as a fresh first entry, not as a repeat.
+        // A ring-out after the answer is a fresh first entry of the new run.
         $this->missed($a, $girl);
         $this->assertSame(1, $girl->fresh()->missed_call_streak);
         $this->assertSame([$a->id], $girl->fresh()->missed_call_streak_callers);
@@ -247,7 +344,7 @@ final class MissedCallPresenceGuardTest extends TestCase
 
         $this->assertSame('offline', $girl->fresh()->presence_status);
         $notice = UserNotification::query()->where('user_id', $girl->id)->where('type', MissedCallPresenceGuard::NOTIFICATION_TYPE)->sole();
-        $this->assertStringContainsString("You didn't answer calls from 2 members in a row", (string) $notice->message);
+        $this->assertStringContainsString('You missed 2 calls in a row', (string) $notice->message);
     }
 
     public function test_other_ringing_calls_end_and_the_presence_broadcast_is_queued_on_auto_offline(): void
@@ -286,6 +383,7 @@ final class MissedCallPresenceGuardTest extends TestCase
         app(CallService::class)->sweep();
 
         $this->assertSame(1, $girl->fresh()->missed_call_streak);
+        $this->assertSame([$boy->id], $girl->fresh()->missed_call_streak_callers);
     }
 
     public function test_calls_the_caller_cancelled_neither_count_nor_break_the_run(): void
@@ -298,6 +396,7 @@ final class MissedCallPresenceGuardTest extends TestCase
         $this->actingAs($b)->postJson("/api/v1/calls/{$id}/cancel")->assertOk();
         $this->assertSame(1, $girl->fresh()->missed_call_streak);
         $this->missed($b, $girl);
+        $this->assertSame(2, $girl->fresh()->missed_call_streak);
         $this->assertSame('online', $girl->fresh()->presence_status);
 
         $this->missed($c, $girl);
@@ -323,7 +422,7 @@ final class MissedCallPresenceGuardTest extends TestCase
         $this->assertSame('offline', $girl->fresh()->presence_status);
     }
 
-    public function test_after_an_auto_offline_and_going_online_again_it_takes_three_new_callers(): void
+    public function test_after_an_auto_offline_and_going_online_again_it_takes_three_new_ring_outs(): void
     {
         [$a, $b, $c] = $this->boys(3);
         $girl = $this->girl();
@@ -362,6 +461,15 @@ final class MissedCallPresenceGuardTest extends TestCase
     private function boys(int $count): array
     {
         return array_map(fn (): User => $this->boy(1000), range(1, $count));
+    }
+
+    private function device(User $user): PushDevice
+    {
+        $token = $user->createToken('app')->accessToken;
+
+        return PushDevice::query()->create([
+            'user_id' => $user->id, 'personal_access_token_id' => $token->id, 'fid' => 'fid_'.str_repeat('A', 22).$user->id, 'platform' => 'android', 'last_seen_at' => now(),
+        ]);
     }
 
     private function declined(User $boy, User $girl): void

@@ -11,28 +11,29 @@ use App\Models\CallSession;
 use App\Models\NotificationDelivery;
 use App\Models\User;
 use App\Services\Admin\AdminMemberPageUpdates;
+use App\Services\Notifications\AutomaticNotificationDispatcher;
 use App\Services\Notifications\AutomaticNotificationKeys;
 use App\Services\Notifications\GirlOnlineAlerts;
-use App\Services\Notifications\HostPresenceAlerts;
 use App\Services\Notifications\MemberNotificationService;
 use App\Services\Notifications\PolicyDecision;
 use App\Services\Presence\PresenceRecorder;
 use App\Services\Realtime\PresencePayload;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
 
 /**
- * Sets a girl offline when incoming calls ring out unanswered from several different members in a row (config
+ * Sets a girl offline when this many incoming calls in a row ring out unanswered (config
  * `agora.host_auto_offline_after_missed`, default 3, 0 = off), so boys stop calling someone who is not there.
  *
- * Only ring-outs count, and each caller counts at most once per streak: `users.missed_call_streak_callers` holds the caller
- * ids of the run and `users.missed_call_streak` is their count. A decline or a caller's cancel is neutral (neither counts
+ * Only ring-outs count, and every one counts, the same caller included (owner decision 2026-12-24, which replaced the
+ * "each caller counts once per streak" rule): `users.missed_call_streak` is the length of the run and
+ * `users.missed_call_streak_callers` is an audit list of the callers of that run (duplicates allowed). A decline or a caller's cancel is neutral (neither counts
  * nor resets). The run is bumped by {@see self::recordRingOut()} inside the very transaction that moves the call to missed
  * (participants and call already locked, and a call leaves "ringing" only once, so a double expiry cannot double-count).
  * It is reset when she answers a call and when she goes online (herself or by an admin). A technical failure never reaches
  * this class. Reaching the threshold flips her presence to offline in that same transaction and clears the run; the side
- * effects (end other rings, inbox notice, realtime) follow after commit in {@see self::afterAutoOffline()}.
+ * effects (end other rings, the one notification that states the reason, realtime) follow after commit in
+ * {@see self::afterAutoOffline()}. The generic "you are offline" alert is not sent for this change.
  * Presence stays a manual setting: she switches back online herself.
  */
 final class MissedCallPresenceGuard
@@ -48,7 +49,7 @@ final class MissedCallPresenceGuard
     }
 
     /**
-     * Count one rung-out call for its callee, once per caller per streak. Call inside the transaction of the call's terminal
+     * Count one rung-out call for its callee. Call inside the transaction of the call's terminal
      * transition. Returns true when she was just set offline (run on after commit).
      */
     public function recordRingOut(CallSession $call): bool
@@ -82,11 +83,8 @@ final class MissedCallPresenceGuard
             return false;
         }
 
-        $callers = array_values(array_unique(array_map('intval', (array) ($girl->missed_call_streak_callers ?? []))));
-        if (in_array($callerId, $callers, true)) {
-            return false; // This caller already counted in her current streak.
-        }
-        $callers[] = $callerId;
+        $callers = array_map('intval', (array) ($girl->missed_call_streak_callers ?? []));
+        $callers[] = $callerId; // Every ring-out counts, the same caller again included.
         if (count($callers) < $threshold) {
             $girl->forceFill(['missed_call_streak' => count($callers), 'missed_call_streak_callers' => $callers])->save();
 
@@ -99,7 +97,7 @@ final class MissedCallPresenceGuard
         return true;
     }
 
-    /** Start her run over (she answered or went online). Clears the count and the caller list together. */
+    /** Start her run over (she answered or went online). Clears the count and the audit list of callers together. */
     public static function resetStreak(int $userId): void
     {
         User::query()->whereKey($userId)
@@ -138,7 +136,7 @@ final class MissedCallPresenceGuard
         } catch (Throwable $exception) {
             report($exception);
         }
-        $this->tell($girlId, (int) $call->getKey(), $call->created_at ?? now()->subMinutes(5));
+        $this->tell($girlId, (int) $call->getKey());
     }
 
     /**
@@ -162,33 +160,9 @@ final class MissedCallPresenceGuard
     }
 
     /** Her own open apps refresh the switch and inbox; boys' lists drop her. Failures never undo the change. */
-    private function tell(int $girlId, int $callId, \DateTimeInterface $since): void
+    private function tell(int $girlId, int $callId): void
     {
-        // One inbox entry: when the "you are offline" alert goes out (her switch on, policy allows, not throttled) it is that
-        // entry and carries the phone push; otherwise the call.auto_offline notice below stays as the record.
-        $alerted = false;
-        try {
-            $result = app(HostPresenceAlerts::class)->sendOfflineAlert($girlId);
-            // Throttled can mean the listener (it runs first on a sync queue) just sent it for this very miss.
-            $alerted = $result === HostPresenceAlerts::SENT
-                || ($result === HostPresenceAlerts::THROTTLED && DB::table('user_notifications')->where('user_id', $girlId)->where('type', 'host.offline_alert')->where('created_at', '>=', $since)->exists());
-        } catch (Throwable $exception) {
-            report($exception);
-        }
-
-        try {
-            $alerted || app(MemberNotificationService::class)->notifyKey(
-                $girlId,
-                'notifications.calls.auto_offline_title',
-                'notifications.calls.auto_offline_message',
-                ['count' => self::threshold(), 'calls' => self::threshold().(self::threshold() === 1 ? ' call' : ' calls')],
-                self::NOTIFICATION_TYPE,
-                ['call_id' => $callId, 'reason' => self::REASON],
-                'call:'.$callId.':auto-offline',
-            );
-        } catch (Throwable $exception) {
-            report($exception);
-        }
+        $this->notifyHost($girlId, $callId);
 
         try {
             event(new MemberPageUpdated($girlId, ['presence', 'account', 'home', 'notifications', 'host_auto_offline']));
@@ -197,6 +171,46 @@ final class MissedCallPresenceGuard
             if ($girl !== null) {
                 PresencePayload::broadcast($girl);
             }
+        } catch (Throwable $exception) {
+            report($exception);
+        }
+    }
+
+    /**
+     * Exactly one notification to her, and its text says why. It always lands in her inbox. The phone push goes with it only
+     * when her "offline alerts" switch is on (then the admin policy and FCM settings decide, as for every automatic type);
+     * with the switch off the same row is stored with the push recorded as skipped. When the policy refuses the automatic
+     * path, the same text is written straight to the inbox. Never throttled: each auto-offline is a new fact for her.
+     */
+    private function notifyHost(int $girlId, int $callId): void
+    {
+        $count = self::threshold();
+        $vars = ['count' => $count, 'calls' => $count.($count === 1 ? ' call' : ' calls')];
+        $dedupeKey = 'call:'.$callId.':auto-offline';
+        $fallback = ['title' => 'notifications.calls.auto_offline_title', 'message' => 'notifications.calls.auto_offline_message'];
+        $data = ['call_id' => $callId, 'reason' => self::REASON];
+
+        try {
+            $girl = User::query()->with('profile')->find($girlId);
+            $alertsOn = (bool) ($girl?->profile?->offline_alerts_enabled ?? true);
+            $delivery = $girl === null ? null : app(AutomaticNotificationDispatcher::class)->send(
+                AutomaticNotificationKeys::HOST_AUTO_OFFLINE, $girl, $vars, $data + ['link' => '/home'], $dedupeKey,
+                fallback: $fallback, pushSkipReason: $alertsOn ? null : 'offline_alerts_off',
+            );
+            if ($delivery !== null && $delivery->in_app_status === NotificationDelivery::IN_APP_STORED) {
+                return;
+            }
+            if ($delivery !== null && $delivery->skip_reason === 'duplicate') {
+                return; // The same miss was already announced.
+            }
+        } catch (Throwable $exception) {
+            report($exception);
+        }
+
+        try {
+            app(MemberNotificationService::class)->notifyKey(
+                $girlId, $fallback['title'], $fallback['message'], $vars, self::NOTIFICATION_TYPE, $data, $dedupeKey,
+            );
         } catch (Throwable $exception) {
             report($exception);
         }

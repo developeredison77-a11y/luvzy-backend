@@ -134,7 +134,7 @@ final class AutomaticTriggerCallsTest extends TestCase
         NotificationAutomaticSetting::current()->forceFill(['master_enabled' => false])->save();
 
         foreach (['call-key-000111', 'call-key-000112', 'call-key-000113'] as $key) {
-            $caller = $this->boy(500); // each caller counts once per streak
+            $caller = $this->boy(500); // any caller counts, the same one included
             $this->girl->forceFill(['last_seen_at' => now()])->save();
             $id = (int) $this->startVideoCall($caller, $this->girl, $key)['call']['id'];
             $this->travel(46)->seconds();

@@ -32,6 +32,7 @@ final class AutomaticNotificationDispatcher
         AutomaticNotificationKeys::WITHDRAWAL_UPDATE => 'withdrawal.update',
         AutomaticNotificationKeys::ACCOUNT_VERIFICATION => 'account.verification',
         AutomaticNotificationKeys::HOST_OFFLINE_ALERT => 'host.offline_alert',
+        AutomaticNotificationKeys::HOST_AUTO_OFFLINE => 'call.auto_offline',
         AutomaticNotificationKeys::HOST_ONLINE_BROADCAST => 'host.online',
         AutomaticNotificationKeys::REFERRAL_REWARD_PENDING => 'referral.reward_pending',
         AutomaticNotificationKeys::REFERRAL_REWARD_APPROVED => 'referral.reward_approved',
@@ -51,6 +52,7 @@ final class AutomaticNotificationDispatcher
      * @param  User|int|null  $actor  member who caused the event: never notified about their own action; a block between the two stops it
      * @param  string|null  $type  inbox type; defaults to the standard one of the key
      * @param  array{title?: string, message?: string}  $fallback  lang keys used when the template text is blank
+     * @param  string|null  $pushSkipReason  when set, the inbox row is written but no push is sent (the reason is recorded on the delivery row)
      * @return NotificationDelivery|null the delivery row (stored or skipped), or null when nothing could be recorded
      */
     public function send(
@@ -63,9 +65,10 @@ final class AutomaticNotificationDispatcher
         bool $coalesceWhileUnread = false,
         ?string $type = null,
         array $fallback = [],
+        ?string $pushSkipReason = null,
     ): ?NotificationDelivery {
         try {
-            return $this->dispatch($key, $recipient, $vars, $data, $dedupeKey, $actor, $coalesceWhileUnread, $type, $fallback);
+            return $this->dispatch($key, $recipient, $vars, $data, $dedupeKey, $actor, $coalesceWhileUnread, $type, $fallback, $pushSkipReason);
         } catch (Throwable $exception) {
             report($exception);
 
@@ -88,6 +91,7 @@ final class AutomaticNotificationDispatcher
         bool $coalesceWhileUnread,
         ?string $type,
         array $fallback,
+        ?string $pushSkipReason = null,
     ): ?NotificationDelivery {
         if (! isset(self::TYPES[$key])) {
             return null; // Only the automatic inbox-and-push types; campaigns and calls have their own paths.
@@ -118,7 +122,7 @@ final class AutomaticNotificationDispatcher
         UserNotification::query()->whereKey($notification->getKey())->update(['template_key' => $key]);
 
         $delivery = $this->recorder->stored(
-            $userId, NotificationDelivery::SOURCE_AUTOMATIC, $key, (int) $notification->getKey(), $this->pushSkipReason($userId),
+            $userId, NotificationDelivery::SOURCE_AUTOMATIC, $key, (int) $notification->getKey(), $pushSkipReason ?? $this->pushSkipReason($userId),
         );
         if ($delivery->push_status === NotificationDelivery::PUSH_QUEUED) {
             $deliveryId = (int) $delivery->getKey();

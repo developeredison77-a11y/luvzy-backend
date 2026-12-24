@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Notifications;
 
-/** The eleven notification types that real backend events may fire. Every other template is campaign-only. */
+/** The twelve notification types that real backend events may fire. Every other template is campaign-only. */
 final class AutomaticNotificationKeys
 {
     public const NEW_MESSAGE = 'new_message';
@@ -21,6 +21,9 @@ final class AutomaticNotificationKeys
 
     /** To the host herself: she is offline (admin button, or the system turned her offline). */
     public const HOST_OFFLINE_ALERT = 'host_offline_alert';
+
+    /** To the host herself: the system set her offline after consecutive unanswered calls (carries the reason). */
+    public const HOST_AUTO_OFFLINE = 'host_auto_offline';
 
     /** To the boys: a named host is online (admin button). */
     public const HOST_ONLINE_BROADCAST = 'host_online_broadcast';
@@ -45,6 +48,7 @@ final class AutomaticNotificationKeys
             self::WITHDRAWAL_UPDATE,
             self::ACCOUNT_VERIFICATION,
             self::HOST_OFFLINE_ALERT,
+            self::HOST_AUTO_OFFLINE,
             self::HOST_ONLINE_BROADCAST,
             self::REFERRAL_REWARD_PENDING,
             self::REFERRAL_REWARD_APPROVED,

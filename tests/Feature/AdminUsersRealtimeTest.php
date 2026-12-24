@@ -436,7 +436,7 @@ final class AdminUsersRealtimeTest extends TestCase
     {
         $boy = $this->boy(1000);
         $girl = $this->girl();
-        // Each caller counts once per streak, so the three ring-outs come from three different members.
+        // Three ring-outs in a row set her offline (any callers; here three different members).
         $this->missed($boy, $girl);
         $this->missed($this->boy(1000), $girl);
         Event::fake([AdminUsersUpdated::class]);

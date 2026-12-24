@@ -7,7 +7,7 @@ use App\Services\Notifications\NotificationTemplateCatalog;
 use Illuminate\Database\Seeder;
 
 /**
- * Creates the 42 default notification templates by key. A template that already exists (including a soft-deleted
+ * Creates the 46 default notification templates by key. A template that already exists (including a soft-deleted
  * one) is never touched, so admin edits and deletions survive every re-run.
  */
 class NotificationTemplateSeeder extends Seeder

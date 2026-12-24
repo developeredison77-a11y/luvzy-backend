@@ -4,7 +4,7 @@ The website keeps REST as its initial data source. Authenticated mutations enque
 
 ## Presence patch (`members`)
 
-When a member's online state changes, listings on other members' screens can be updated without refetching. Three paths trigger it: a girl's `PATCH /home/presence`, an admin presence change (`UserPresenceService`), and the automatic offline after missed calls (`MissedCallPresenceGuard`: three declined or unanswered calls in a row, `agora.host_auto_offline_after_missed`, `users.missed_call_streak`). That last one also sends the girl's own channel the resource `host_auto_offline`, so her app can tell her why she went offline.
+When a member's online state changes, listings on other members' screens can be updated without refetching. Three paths trigger it: a girl's `PATCH /home/presence`, an admin presence change (`UserPresenceService`), and the automatic offline after missed calls (`MissedCallPresenceGuard`: three unanswered calls in a row, any callers, declines are neutral, `agora.host_auto_offline_after_missed`, `users.missed_call_streak`; the host gets one `call.auto_offline` notification that states the reason). That last one also sends the girl's own channel the resource `host_auto_offline`, so her app can tell her why she went offline.
 
 Wire shape, `event: member.page.updated`, channel `private-App.Models.User.{recipientId}`:
 

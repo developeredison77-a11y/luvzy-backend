@@ -70,19 +70,16 @@ final class HostPresenceAlertsTest extends TestCase
         $this->assertTrue((bool) DB::table('user_profiles')->where('user_id', $girl->id)->value('offline_alerts_enabled'));
     }
 
-    public function test_admin_and_missed_call_changes_queue_one_offline_alert_with_the_system_display_payload(): void
+    public function test_an_admin_change_queues_one_offline_alert_with_the_system_display_payload(): void
     {
         Queue::fake([SendNotificationPush::class]);
         $byAdmin = $this->host('offline');
-        $byGuard = $this->host('offline');
         $this->device($byAdmin);
-        $this->device($byGuard);
 
         event(new MemberPresenceChanged($byAdmin->id, 'online', 'offline', MemberPresenceChanged::SOURCE_ADMIN));
-        event(new MemberPresenceChanged($byGuard->id, 'online', 'offline', MemberPresenceChanged::SOURCE_MISSED_CALLS));
 
-        $this->assertSame(2, NotificationDelivery::query()->where('template_key', 'host_offline_alert')->count());
-        Queue::assertPushed(SendNotificationPush::class, 2);
+        $this->assertSame(1, NotificationDelivery::query()->where('template_key', 'host_offline_alert')->count());
+        Queue::assertPushed(SendNotificationPush::class, 1);
         $delivery = NotificationDelivery::query()->where('user_id', $byAdmin->id)->firstOrFail();
         $this->assertSame('queued', $delivery->push_status);
         $this->assertSame('host.offline_alert', UserNotification::query()->where('user_id', $byAdmin->id)->value('type'));
@@ -107,6 +104,8 @@ final class HostPresenceAlertsTest extends TestCase
 
         event(new MemberPresenceChanged($girl->id, 'online', 'offline', MemberPresenceChanged::SOURCE_MEMBER));
         event(new MemberPresenceChanged($girl->id, 'online', 'offline', MemberPresenceChanged::SOURCE_SESSION_ENDED));
+        // A missed-calls change has its own notification (host_auto_offline, sent by MissedCallPresenceGuard): never this alert.
+        event(new MemberPresenceChanged($girl->id, 'online', 'offline', MemberPresenceChanged::SOURCE_MISSED_CALLS));
         // Going online is never an offline alert, whatever the source.
         event(new MemberPresenceChanged($girl->id, 'offline', 'online', MemberPresenceChanged::SOURCE_ADMIN));
 
@@ -157,7 +156,7 @@ final class HostPresenceAlertsTest extends TestCase
         $this->device($girl);
 
         event(new MemberPresenceChanged($girl->id, 'online', 'offline', MemberPresenceChanged::SOURCE_ADMIN));
-        event(new MemberPresenceChanged($girl->id, 'online', 'offline', MemberPresenceChanged::SOURCE_MISSED_CALLS));
+        event(new MemberPresenceChanged($girl->id, 'online', 'offline', MemberPresenceChanged::SOURCE_ADMIN));
         $this->assertSame(HostPresenceAlerts::THROTTLED, app(HostPresenceAlerts::class)->sendOfflineAlert($girl->id), 'The admin button shares the window.');
         $this->assertSame(1, NotificationDelivery::query()->count());
 

@@ -42,7 +42,7 @@ final class NotificationPushPayload
      *
      * @var list<string>
      */
-    private const PRESENCE_TYPES = [AutomaticNotificationKeys::HOST_OFFLINE_ALERT, AutomaticNotificationKeys::HOST_ONLINE_BROADCAST];
+    private const PRESENCE_TYPES = [AutomaticNotificationKeys::HOST_OFFLINE_ALERT, AutomaticNotificationKeys::HOST_AUTO_OFFLINE, AutomaticNotificationKeys::HOST_ONLINE_BROADCAST];
 
     /** Default life of an automatic push. */
     public const AUTOMATIC_TTL_SECONDS = 86400;
@@ -55,6 +55,7 @@ final class NotificationPushPayload
         AutomaticNotificationKeys::WITHDRAWAL_UPDATE => ['Withdrawal update', 'Your withdrawal status has changed', self::CHANNEL_ACCOUNT],
         AutomaticNotificationKeys::ACCOUNT_VERIFICATION => ['Verification update', 'Your verification status has changed', self::CHANNEL_ACCOUNT],
         AutomaticNotificationKeys::HOST_OFFLINE_ALERT => ['You are offline', 'You are offline and will not receive calls', self::CHANNEL_ACCOUNT],
+        AutomaticNotificationKeys::HOST_AUTO_OFFLINE => ["You're offline", 'We set you offline after missed calls', self::CHANNEL_ACCOUNT],
         AutomaticNotificationKeys::HOST_ONLINE_BROADCAST => ['A host is online', 'Someone is online now. Tap to say hello', self::CHANNEL_HOSTS_ONLINE],
         AutomaticNotificationKeys::REFERRAL_REWARD_PENDING => ['Referral reward update', 'Your referral reward is being reviewed', self::CHANNEL_ACCOUNT],
         AutomaticNotificationKeys::REFERRAL_REWARD_APPROVED => ['Referral reward added', 'Your referral bonus coins were added', self::CHANNEL_ACCOUNT],
@@ -85,7 +86,7 @@ final class NotificationPushPayload
             $extra = [];
             if (in_array($key, self::PRESENCE_TYPES, true)) {
                 $extra = ['type' => $key, 'display' => self::DISPLAY_SYSTEM];
-                if ($key === AutomaticNotificationKeys::HOST_ONLINE_BROADCAST && $notification !== null && trim((string) $notification->title) !== '') {
+                if (in_array($key, [AutomaticNotificationKeys::HOST_ONLINE_BROADCAST, AutomaticNotificationKeys::HOST_AUTO_OFFLINE], true) && $notification !== null && trim((string) $notification->title) !== '') {
                     $title = (string) $notification->title;
                     $body = (string) $notification->message;
                 }

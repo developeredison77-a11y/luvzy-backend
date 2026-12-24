@@ -13,8 +13,9 @@ use Throwable;
 /**
  * Two phone pushes about a host's presence, both through the automatic notification pipeline (inbox row, policy,
  * delivery row, SendNotificationPush):
- *  - `host_offline_alert` to the host herself: "you are offline". Sent by the admin button and automatically when the
- *    system or an admin turned her offline. Her own switch (`offline_alerts_enabled`) gates both. At most one per host
+ *  - `host_offline_alert` to the host herself: "you are offline". Sent by the admin button and automatically when an
+ *    admin turned her offline (the system's missed-calls switch-off sends `host_auto_offline` instead, see MissedCallPresenceGuard).
+ *    Her own switch (`offline_alerts_enabled`) gates both. At most one per host
  *    per 10 minutes, shared by every path (atomic Cache::add).
  *  - `host_online_broadcast` to the boys: "<host> is online". Admin button only; at most one per host per 30 minutes.
  *    The fan-out runs in chunked queued jobs on the `push-bulk` queue, so no request ever calls FCM or loops over boys.

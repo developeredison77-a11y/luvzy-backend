@@ -30,7 +30,7 @@ return [
     // Seconds an unanswered ringing call stays answerable before it becomes "missed".
     'ring_timeout' => (int) env('CALL_RING_TIMEOUT_SECONDS', 45),
 
-    // A host is set offline after her calls rang out unanswered from this many different members in a row (each caller counts once per streak; declines and cancels are neutral). 0 turns it off.
+    // A host is set offline after this many of her calls in a row rang out unanswered, from any callers, the same caller included (declines and cancels are neutral). 0 turns it off.
     'host_auto_offline_after_missed' => (int) env('CALL_HOST_AUTO_OFFLINE_AFTER_MISSED', 3),
 
     // Cadence clients should use for POST /api/v1/calls/{call}/heartbeat.
