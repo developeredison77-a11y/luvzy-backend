@@ -6,6 +6,7 @@ namespace Tests\Feature;
 
 use App\Models\AdminRole;
 use App\Models\AdminUser;
+use App\Models\CallRating;
 use App\Models\CallSession;
 use App\Models\User;
 use App\Services\Admin\CallSessionReportService;
@@ -100,12 +101,12 @@ final class CallShortCallRefundConsumersTest extends TestCase
         );
     }
 
-    public function test_the_caller_can_still_rate_a_refunded_short_call(): void
+    public function test_the_caller_cannot_rate_a_refunded_short_call(): void
     {
         [$boy, , $call] = $this->shortCall();
 
-        $this->actingAs($boy)->getJson("/api/v1/calls/{$call->id}")->assertOk()->assertJsonPath('data.call.rating', ['can_rate' => true]);
-        $this->actingAs($boy)->postJson("/api/v1/calls/{$call->id}/rating", ['stars' => 4])->assertCreated()
-            ->assertJsonPath('data.rating', ['can_rate' => false, 'stars' => 4, 'skipped' => false]);
+        $this->actingAs($boy)->getJson("/api/v1/calls/{$call->id}")->assertOk()->assertJsonPath('data.call.rating', ['can_rate' => false]);
+        $this->actingAs($boy)->postJson("/api/v1/calls/{$call->id}/rating", ['stars' => 4])->assertStatus(409);
+        $this->assertSame(0, CallRating::query()->count());
     }
 }

@@ -173,12 +173,78 @@ final class CallRatingTest extends TestCase
         $boy = $this->boy(1000);
         $girl = $this->girl();
         $call = $this->answeredCall($boy, $girl, 'video', $this->key());
-        // Both go silent: the sweeper ends it as connection_lost.
+        // Both talk past the short call grace, then go silent: the sweeper ends it as connection_lost.
+        $this->travel(30)->seconds();
+        $this->actingAs($boy)->postJson("/api/v1/calls/{$call->id}/heartbeat")->assertOk();
+        $this->actingAs($girl)->postJson("/api/v1/calls/{$call->id}/heartbeat")->assertOk();
         $this->travel(600)->seconds();
         $this->artisan('calls:sweep')->assertSuccessful();
         $this->assertSame('connection_lost', $call->fresh()->end_reason);
+        $this->assertSame(1, $call->fresh()->billed_minutes);
 
         $this->actingAs($boy)->postJson("/api/v1/calls/{$call->id}/rating", ['stars' => 2])->assertCreated();
+    }
+
+    public function test_a_refunded_short_call_cannot_be_rated_or_skipped_and_nobody_is_notified(): void
+    {
+        $boy = $this->boy(1000);
+        $girl = $this->girl();
+        $call = $this->answeredCall($boy, $girl, 'video', $this->key());
+        $this->travel(5)->seconds();
+        $this->actingAs($boy)->postJson("/api/v1/calls/{$call->id}/end")->assertOk();
+        $this->assertSame(0, $call->fresh()->billed_minutes);
+
+        $this->actingAs($boy)->getJson("/api/v1/calls/{$call->id}")->assertOk()
+            ->assertJsonPath('data.call.rating', ['can_rate' => false]);
+        $this->actingAs($boy)->postJson("/api/v1/calls/{$call->id}/rating", ['stars' => 1, 'comment' => 'bad'])->assertStatus(409);
+        $this->actingAs($boy)->postJson("/api/v1/calls/{$call->id}/rating/skip")->assertStatus(409);
+        $this->assertSame(0, CallRating::query()->count());
+        $this->assertSame(0, $this->notices($girl));
+    }
+
+    public function test_a_call_refunded_after_both_sides_went_silent_cannot_be_rated(): void
+    {
+        $boy = $this->boy(1000);
+        $girl = $this->girl();
+        $call = $this->answeredCall($boy, $girl, 'video', $this->key());
+        // No heartbeat after answer: billing stops at the answer, so the short call refund returns minute 1.
+        $this->travel(600)->seconds();
+        $this->artisan('calls:sweep')->assertSuccessful();
+        $this->assertSame('connection_lost', $call->fresh()->end_reason);
+        $this->assertSame(0, $call->fresh()->billed_minutes);
+
+        $this->actingAs($boy)->getJson("/api/v1/calls/{$call->id}")->assertJsonPath('data.call.rating', ['can_rate' => false]);
+        $this->actingAs($boy)->postJson("/api/v1/calls/{$call->id}/rating", ['stars' => 2])->assertStatus(409);
+        $this->assertSame(0, CallRating::query()->count());
+    }
+
+    public function test_a_short_call_that_was_not_refunded_can_still_be_rated(): void
+    {
+        // The daily refund limit is used up (0 here), so the short call keeps minute 1 billed.
+        config(['agora.call_grace_daily_limit' => 0]);
+        $boy = $this->boy(1000);
+        $girl = $this->girl();
+        $call = $this->answeredCall($boy, $girl, 'video', $this->key());
+        $this->travel(5)->seconds();
+        $this->actingAs($boy)->postJson("/api/v1/calls/{$call->id}/end")->assertOk();
+        $this->assertSame(1, $call->fresh()->billed_minutes);
+
+        $this->actingAs($boy)->getJson("/api/v1/calls/{$call->id}")->assertJsonPath('data.call.rating', ['can_rate' => true]);
+        $this->actingAs($boy)->postJson("/api/v1/calls/{$call->id}/rating", ['stars' => 4])->assertCreated();
+    }
+
+    public function test_the_call_history_list_shows_can_rate_false_for_a_refunded_call_and_true_for_a_long_one(): void
+    {
+        $boy = $this->boy(1000);
+        $longCall = $this->endedCall($boy, $this->girl());
+        $refundedCall = $this->answeredCall($boy, $this->girl(), 'video', $this->key());
+        $this->travel(5)->seconds();
+        $this->actingAs($boy)->postJson("/api/v1/calls/{$refundedCall->id}/end")->assertOk();
+        $this->assertSame(0, $refundedCall->fresh()->billed_minutes);
+
+        $rows = collect($this->actingAs($boy)->getJson('/api/v1/calls')->assertOk()->json('data'))->keyBy('id');
+        $this->assertSame(['can_rate' => false], $rows[$refundedCall->id]['rating']);
+        $this->assertSame(['can_rate' => true], $rows[$longCall->id]['rating']);
     }
 
     public function test_validation_and_the_comment_guard(): void

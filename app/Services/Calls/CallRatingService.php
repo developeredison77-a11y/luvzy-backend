@@ -123,12 +123,16 @@ final class CallRatingService
 
     /**
      * Answered, ended and the host still exists. Never-answered calls (missed, rejected...) are not rated, and neither is a
-     * call an administrator cut: the caller is not asked to rate a host for a call the host did not end.
+     * call an administrator cut: the caller is not asked to rate a host for a call the host did not end. A refunded paid
+     * call is not rated either, so a call whose charge was refunded cannot carry a rating (free calls stay rateable):
+     * accepting a paid call charges minute 1, so an answered paid call with no billed minute is one whose charge the short
+     * call refund returned. A late leave never refunds a call the caller already rated (CallBillingService).
      */
     private function isRateable(CallSession $call): bool
     {
         return $call->status === CallSession::STATUS_ENDED && $call->answered_at !== null && $call->callee_id !== null && $call->caller_id !== null
-            && $call->end_reason !== CallService::END_REASON_ADMIN_ENDED;
+            && $call->end_reason !== CallService::END_REASON_ADMIN_ENDED
+            && ! ($call->is_billable && (int) $call->billed_minutes < 1);
     }
 
     private function withinWindow(CallSession $call): bool

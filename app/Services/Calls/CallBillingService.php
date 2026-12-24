@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Calls;
 
 use App\Jobs\SettleCallAtFundedHorizon;
+use App\Models\CallRating;
 use App\Models\CallSession;
 use App\Models\User;
 use App\Models\WalletAccount;
@@ -197,7 +198,8 @@ final class CallBillingService
     }
 
     /** Reverse prepaid minutes that had not begun when a trusted provider leave occurred.
-     * $endedAt (late leave on an ended call) is the call's original end; minute 1 is refunded only if it was within grace + slack of the answer.
+     * $endedAt (late leave on an ended call) is the call's original end; minute 1 is refunded only if it was within grace + slack of the answer
+     * and the caller has not rated the call.
      * Caller holds the participants and call row locks. Ledger entries are append-only; each reversed minute is unique.
      */
     public function reconcileProviderLeave(CallSession $call, CarbonInterface $leftAt, ?CarbonInterface $endedAt = null): void
@@ -214,6 +216,11 @@ final class CallBillingService
             $graceSeconds = max(0, (int) config('agora.call_grace_seconds', 10));
             $limitMicro = ($graceSeconds + self::GRACE_LATE_LEAVE_SLACK_SECONDS) * 1_000_000;
             if ($graceSeconds > 0 && $this->microseconds($endedAt) - $this->microseconds($call->answered_at) > $limitMicro) {
+                return;
+            }
+            // A refunded call never carries a rating (owner decision). The caller already rated this ended call, so it keeps
+            // minute 1. Rating takes the same call row lock, and a locking read sees the latest committed rating.
+            if (CallRating::query()->where('call_session_id', $call->getKey())->where('skipped', false)->lockForUpdate()->value('id') !== null) {
                 return;
             }
         }

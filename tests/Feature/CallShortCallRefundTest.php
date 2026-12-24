@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature;
 
+use App\Models\CallRating;
 use App\Models\CallSession;
 use App\Models\User;
 use App\Models\WalletAccount;
@@ -274,6 +275,44 @@ final class CallShortCallRefundTest extends TestCase
         $row = $call->fresh();
         $this->assertTrue($row->ended_at->equalTo($answered->copy()->addSeconds(6)));
         $this->assertSame('hangup', $row->end_reason);
+    }
+
+    public function test_a_late_leave_never_refunds_a_call_the_caller_already_rated(): void
+    {
+        [$boy, $girl, $call, $answered] = $this->ongoing();
+        $this->at($answered, 18);
+        $this->hangUp($boy, $call);
+        $this->actingAs($boy)->postJson("/api/v1/calls/{$call->id}/rating", ['stars' => 1])->assertCreated();
+
+        app(CallService::class)->handleProviderLeave($call->channel_name, $boy->id, CallService::LEAVE_NORMAL, $answered->copy()->addSeconds(6));
+
+        // A refunded call never carries a rating: this one keeps minute 1, while ended_at is still pulled back.
+        $this->assertNotRefunded($call, $boy, $girl);
+        $this->assertTrue($call->fresh()->ended_at->equalTo($answered->copy()->addSeconds(6)));
+        $this->assertSame(1, (int) CallRating::query()->where('call_session_id', $call->id)->value('stars'));
+    }
+
+    public function test_a_late_leave_still_refunds_a_call_the_caller_only_skipped_rating(): void
+    {
+        [$boy, $girl, $call, $answered] = $this->ongoing();
+        $this->at($answered, 18);
+        $this->hangUp($boy, $call);
+        $this->actingAs($boy)->postJson("/api/v1/calls/{$call->id}/rating/skip")->assertCreated();
+
+        app(CallService::class)->handleProviderLeave($call->channel_name, $boy->id, CallService::LEAVE_NORMAL, $answered->copy()->addSeconds(6));
+
+        $this->assertRefunded($call, $boy, $girl);
+    }
+
+    public function test_a_short_free_call_is_never_refunded_and_stays_rateable(): void
+    {
+        [$boy, $girl, $call, $answered] = $this->ongoing(0, 'video', false);
+        $this->at($answered, 5);
+        $this->hangUp($boy, $call);
+
+        $this->assertSame(0, $this->entries($call, CallBillingService::GRACE_REFUND));
+        $this->actingAs($boy)->getJson("/api/v1/calls/{$call->id}")->assertOk()->assertJsonPath('data.call.rating', ['can_rate' => true]);
+        $this->actingAs($boy)->postJson("/api/v1/calls/{$call->id}/rating", ['stars' => 5])->assertCreated();
     }
 
     public function test_a_late_leave_after_an_admin_end_keeps_admin_ended_and_still_refunds(): void
