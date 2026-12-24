@@ -62,6 +62,8 @@ class AdminAccessSeeder extends Seeder
             'referrals.view' => ['View referrals and referral rewards', 'referrals'],
             'referrals.manage' => ['Review, approve and void referral rewards and manage referral codes', 'referrals'],
             'referrals.settings.manage' => ['Manage referral programme settings', 'referrals'],
+            'app_settings.view' => ['View app version, migration, maintenance and website banner settings', 'app_settings'],
+            'app_settings.manage' => ['Manage app version, migration, maintenance and website banner settings', 'app_settings'],
             'exports.create' => ['Export authorized data', 'exports'],
         ];
 

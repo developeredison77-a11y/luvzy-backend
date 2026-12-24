@@ -67,6 +67,9 @@ foreach ($routes as $r) {
         if ($rel === 'wallet/packages') {
             $op['description'] .= ' Each package has `image_url`: an absolute, public (no auth), versioned URL of the optional pack image, or null.';
         }
+        if ($rel === 'app-status') {
+            $op['description'] .= ' No auth. Returns `{data: {android: {maintenance, migration, update}, website: {maintenance, play_banner}, updated_at}}` with `Cache-Control: public, max-age=15`; re-read it on `member.page.updated` with resource `app_status`. While app maintenance is on every other mobile route (except logout, broadcasting auth and calls already in progress) answers 503 `{message, code: app_maintenance, maintenance}`; below the minimum version (header `X-App-Version: x.y.z`, missing header passes) it answers 426 `{message, code: app_update_required, update}`.';
+        }
         if ($rel === 'home/stories/{story}/viewers') {
             $op['description'] .= ' Owner only (404 for others). Lists viewers newest first, 20 per page; the author, blocked members and members whose account is not active or who are under 18 are excluded.';
         }

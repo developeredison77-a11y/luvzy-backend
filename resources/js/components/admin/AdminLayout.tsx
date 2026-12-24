@@ -1,5 +1,5 @@
 import { Link, router, usePage } from '@inertiajs/react';
-import { BanknoteArrowDown, Bell, BellRing, Camera, ChevronDown, ClipboardList, Coins, FileWarning, LayoutDashboard, LayoutGrid, KeyRound, LogOut, Menu, Moon, Search, Settings, Shield, ShieldAlert, UserRound, Users, WalletCards, type LucideIcon, X, BadgeDollarSign, ChartLine, Sparkles, PhoneCall, ReceiptText, Mail, Webhook, Gift, Zap, MessagesSquare, MessageCircle, UserPlus } from 'lucide-react';
+import { BanknoteArrowDown, Bell, BellRing, Camera, ChevronDown, ClipboardList, Coins, FileWarning, LayoutDashboard, LayoutGrid, KeyRound, LogOut, Menu, Moon, Search, Settings, Shield, ShieldAlert, UserRound, Users, WalletCards, type LucideIcon, X, BadgeDollarSign, ChartLine, Sparkles, PhoneCall, ReceiptText, Mail, Webhook, Gift, Zap, MessagesSquare, MessageCircle, UserPlus, Smartphone } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import FlashToast from '@/components/admin/FlashToast';
 import type { SharedPageProps } from '@/types/admin';
@@ -46,6 +46,7 @@ const navigationGroups: NavigationGroup[] = [
         { label: 'Campaigns & Templates', href: '/admin/notification-templates', Icon: BellRing, permission: 'notifications.templates.manage' },
         { label: 'Administrators', href: '/admin/administrators', Icon: Shield, permission: 'admins.manage' },
         { label: 'Audit Logs', href: '/admin/audit-logs', Icon: ClipboardList, permission: 'audit_logs.view' },
+        { label: 'App Settings', href: '/admin/app-settings', Icon: Smartphone, permission: 'app_settings.view' },
     ] },
 ];
 

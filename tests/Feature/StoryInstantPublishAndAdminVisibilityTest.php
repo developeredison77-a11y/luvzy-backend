@@ -19,6 +19,7 @@ use App\Models\StorySetting;
 use App\Models\StoryStatusHistory;
 use App\Models\User;
 use App\Models\UserInteraction;
+use App\Services\AppSettings\AppSettingsService;
 use App\Services\Stories\PhpUploadLimits;
 use Database\Seeders\AdminAccessSeeder;
 use Database\Seeders\HostCallPlanSeeder;
@@ -666,6 +667,8 @@ final class StoryInstantPublishAndAdminVisibilityTest extends TestCase
         };
 
         $this->assertNotNull($planId);
+        // The access middleware reads the cached app settings once per cold cache; warm it so only per-host queries are compared.
+        app(AppSettingsService::class)->payload();
         $this->assertSame($countQueries(2), $countQueries(7));
     }
 

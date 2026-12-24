@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Api\App\Auth\AppAuthController;
+use App\Http\Controllers\Api\AppStatusController;
 use App\Http\Controllers\Api\CustomerAuthController;
 use App\Http\Controllers\Api\DocumentController;
 use App\Http\Controllers\Api\Website\Account\WebsiteAccountDeletionController;
@@ -48,6 +49,7 @@ require __DIR__.'/api_calls.php';
 require __DIR__.'/api_sms.php';
 
 Route::get('/v1/documents/{document}', DocumentController::class)->middleware('throttle:60,1')->name('documents.show');
+Route::get('/v1/app-status', AppStatusController::class)->middleware('throttle:120,1,app-status')->name('app-status.show');
 
 // Mobile app API: `/api/mobile/v1/...`, the same member routes plus mobile sign-in.
 require __DIR__.'/api/mobile.php';

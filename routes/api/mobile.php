@@ -14,6 +14,7 @@
 use App\Http\Controllers\Api\App\Auth\AppAuthController;
 use App\Http\Controllers\Api\App\CallPushDeclineController;
 use App\Http\Controllers\Api\App\PushDeviceController;
+use App\Http\Controllers\Api\AppStatusController;
 use App\Http\Controllers\Api\CustomerAuthController;
 use App\Http\Controllers\Api\DocumentController;
 use Illuminate\Support\Facades\Route;
@@ -41,6 +42,7 @@ Route::prefix('mobile/v1')->name('mobile.')->group(function (): void {
         ->whereNumber(['call', 'user'])->middleware(['signed:relative', 'throttle:push-decline'])->name('api.app.calls.push-decline');
 
     Route::get('/documents/{document}', DocumentController::class)->middleware('throttle:60,1')->name('documents.show');
+    Route::get('/app-status', AppStatusController::class)->middleware('throttle:120,1,app-status')->name('app-status.show');
 
     require __DIR__.'/member.php';
 });

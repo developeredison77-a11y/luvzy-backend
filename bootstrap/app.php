@@ -4,6 +4,7 @@ use App\Console\Commands\ReportLegacyHostPricing;
 use App\Http\Middleware\AdminNoStore;
 use App\Http\Middleware\AttachApiActionToast;
 use App\Http\Middleware\BroadcastMemberPageUpdates;
+use App\Http\Middleware\EnforceClientAccess;
 use App\Http\Middleware\EnsureActiveMember;
 use App\Http\Middleware\EnsureAdminMfa;
 use App\Http\Middleware\EnsureAdminSessionIsCurrent;
@@ -62,7 +63,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // Global so auth short-circuits (401, login redirects, 403) and 404s also carry the headers.
         $middleware->append(SecurityHeaders::class);
         $middleware->web(append: [HandleInertiaRequests::class]);
-        $middleware->api(append: [EnsurePrivateHostFinancialResponses::class, AttachApiActionToast::class]);
+        $middleware->api(append: [EnsurePrivateHostFinancialResponses::class, AttachApiActionToast::class, EnforceClientAccess::class]);
         $middleware->statefulApi();
         // The Razorpay webhook must reach its controller untouched: both middleware decode the JSON body, and the controller
         // refuses oversized bodies (413) and verifies the signature over the raw bytes before anything is decoded. Only this path.

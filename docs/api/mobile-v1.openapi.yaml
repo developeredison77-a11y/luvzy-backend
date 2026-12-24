@@ -66,6 +66,24 @@ paths:
       externalDocs:
         description: 'Payload details'
         url: ../member-safety-account-api.md
+  /app-status:
+    get:
+      tags:
+        - 'App status'
+      operationId: app_status_show
+      summary: 'App status show'
+      description: 'Handled by `AppStatusController@__invoke`. Website twin: `/api/v1/app-status`. No auth. Returns `{data: {android: {maintenance, migration, update}, website: {maintenance, play_banner}, updated_at}}` with `Cache-Control: public, max-age=15`; re-read it on `member.page.updated` with resource `app_status`. While app maintenance is on every other mobile route (except logout, broadcasting auth and calls already in progress) answers 503 `{message, code: app_maintenance, maintenance}`; below the minimum version (header `X-App-Version: x.y.z`, missing header passes) it answers 426 `{message, code: app_update_required, update}`.'
+      x-route-name: mobile.app-status.show
+      x-rate-limit:
+        - '120,1,app-status'
+      security: []
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
   /auth/logout:
     post:
       tags:
@@ -503,17 +521,24 @@ paths:
       externalDocs:
         description: 'Payload details'
         url: ../payments-and-calls-api.md
-  /calls/incoming:
-    get:
+  /calls/history/clear:
+    post:
       tags:
         - Calls
-      operationId: api_calls_incoming
-      summary: 'Calls incoming'
-      description: 'Handled by `CallController@incoming`. Website twin: `/api/v1/calls/incoming`.'
-      x-route-name: mobile.api.calls.incoming
+      operationId: api_calls_history_clear
+      summary: 'Calls history clear'
+      description: 'Handled by `CallController@clearHistory`. Website twin: `/api/v1/calls/history/clear`.'
+      x-route-name: mobile.api.calls.history.clear
       x-rate-limit:
         - api
-        - '60,1,calls-incoming'
+        - '5,1,calls-history-clear'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
       responses:
         '200':
           $ref: '#/components/responses/Json'
@@ -530,29 +555,16 @@ paths:
       externalDocs:
         description: 'Payload details'
         url: ../payments-and-calls-api.md
-  /calls/history/clear:
-    post:
+  /calls/incoming:
+    get:
       tags:
         - Calls
-      operationId: api_calls_history_clear
-      summary: 'Calls history clear'
-      description: 'Handled by `CallController@clearHistory`. Website twin: `/api/v1/calls/history/clear`.'
-      x-route-name: mobile.api.calls.history.clear
+      operationId: api_calls_incoming
+      summary: 'Calls incoming'
+      description: 'Handled by `CallController@incoming`. Website twin: `/api/v1/calls/incoming`.'
+      x-route-name: mobile.api.calls.incoming
       x-rate-limit:
-        - api
-        - '5,1,calls-history-clear'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required:
-                - up_to_id
-              properties:
-                up_to_id:
-                  type: integer
-                  minimum: 1
+        - calls-incoming
       responses:
         '200':
           $ref: '#/components/responses/Json'
@@ -560,6 +572,8 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '422':
           $ref: '#/components/responses/ValidationError'
         '429':
@@ -3370,8 +3384,14 @@ paths:
           in: path
           required: true
           schema:
-            type: integer
-            minimum: 1
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
       responses:
         '200':
           $ref: '#/components/responses/Json'

@@ -7,6 +7,7 @@ use App\Http\Controllers\Admin\AdminAuthController;
 use App\Http\Controllers\Admin\AdminManagementController;
 use App\Http\Controllers\Admin\AdminMfaController;
 use App\Http\Controllers\Admin\AdminPasswordResetController;
+use App\Http\Controllers\Admin\AppSettingsController;
 use App\Http\Controllers\Admin\AutomaticNotificationController;
 use App\Http\Controllers\Admin\CallSessionController;
 use App\Http\Controllers\Admin\ChatMonitoringController;
@@ -222,6 +223,13 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
             Route::get('/{purchase}', [CoinPurchaseController::class, 'show'])->whereNumber('purchase')->name('show');
             Route::post('/{purchase}/refunds', [CoinPurchaseController::class, 'refund'])->whereNumber('purchase')->middleware(['admin.permission:payments.refund', 'throttle:20,1', 'admin.mfa.recent'])->name('refund');
             Route::post('/{purchase}/reconcile', [CoinPurchaseController::class, 'reconcile'])->whereNumber('purchase')->middleware(['admin.permission:payments.reconcile', 'throttle:20,1', 'admin.mfa.recent'])->name('reconcile');
+        });
+        Route::get('/app-settings', [AppSettingsController::class, 'show'])->middleware('admin.permission:app_settings.view')->name('app-settings');
+        Route::middleware(['admin.permission:app_settings.manage', 'throttle:10,1', 'admin.mfa.recent'])->prefix('app-settings')->name('app-settings.')->group(function (): void {
+            Route::put('/version', [AppSettingsController::class, 'updateVersion'])->name('version');
+            Route::put('/migration', [AppSettingsController::class, 'updateMigration'])->name('migration');
+            Route::put('/maintenance', [AppSettingsController::class, 'updateMaintenance'])->name('maintenance');
+            Route::put('/banner', [AppSettingsController::class, 'updateBanner'])->name('banner');
         });
         Route::middleware('admin.permission:referrals.view')->prefix('referrals')->name('referrals.')->group(function (): void {
             Route::get('/', [ReferralController::class, 'index'])->name('index');

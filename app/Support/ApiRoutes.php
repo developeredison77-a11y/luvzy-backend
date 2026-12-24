@@ -29,8 +29,12 @@ final class ApiRoutes
     /** The request path without slashes at either end, with a mobile path mapped to its `api/v1` twin. */
     public static function canonicalPath(Request $request): string
     {
-        $path = trim($request->path(), '/');
+        return self::canonicalize(trim($request->path(), '/'));
+    }
 
+    /** Maps an already trimmed path (raw or decoded) to its canonical `api/v1` form. */
+    public static function canonicalize(string $path): string
+    {
         if (str_starts_with($path, self::MOBILE_AUTH_PREFIX)) {
             return 'api/v1/app/auth/'.substr($path, strlen(self::MOBILE_AUTH_PREFIX));
         }

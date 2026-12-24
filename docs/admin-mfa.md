@@ -48,7 +48,8 @@ Routes with step-up: payment refund, reconcile, export, webhook replay and all p
 restrictions, discrepancies and repair); withdrawal status change and the bank details lookup; wallet adjustments; member coin
 spending, earnings hold, host plan and member export; coin packages (create, reorder, update); coin economy settings and
 expenses; host plans (create, settings, update, delete); spotlight settings and booking cancellation; administrator role
-assignment, role permissions and MFA reset; recovery code regeneration. A test (`AdminMfaTest`) fails when a new `admin.*`
+assignment, role permissions and MFA reset; recovery code regeneration; App Settings (version, migration, maintenance and
+website banner saves). A test (`AdminMfaTest`) fails when a new `admin.*`
 route is added without the MFA check, and when one of these loses its step-up.
 
 ## Brute-force protection

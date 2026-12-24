@@ -220,6 +220,10 @@ final class AdminMfaTest extends TestCase
             ['PATCH', '/admin/administrators/roles/999/permissions'],
             ['POST', '/admin/administrators/999/mfa-reset'],
             ['PATCH', '/admin/spotlight/bookings/999/cancel'],
+            ['PUT', '/admin/app-settings/version'],
+            ['PUT', '/admin/app-settings/migration'],
+            ['PUT', '/admin/app-settings/maintenance'],
+            ['PUT', '/admin/app-settings/banner'],
             ['POST', '/admin/security/recovery-codes'],
         ];
 
@@ -872,6 +876,7 @@ final class AdminMfaTest extends TestCase
             'coin-economy.settings', 'coin-economy.expenses.store', 'coin-economy.expenses.status',
             'host-plans.store', 'host-plans.settings', 'host-plans.update', 'host-plans.destroy',
             'spotlight.settings', 'spotlight.bookings.cancel',
+            'app-settings.version', 'app-settings.migration', 'app-settings.maintenance', 'app-settings.banner',
             'administrators.role', 'administrators.roles.permissions', 'administrators.mfa-reset', 'security.recovery-codes',
         ];
         foreach ($stepUp as $name) {
