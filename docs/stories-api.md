@@ -93,6 +93,31 @@ leaves that original untouched. Safe to repeat; files that are already clean are
 
 `201` response: `{"data":{...story payload, "status":"approved"},"moderation_status":"approved","video_duration_seconds":null}`.
 
+## Comment and reply authors
+
+Every comment and reply payload (`GET /stories/{story}/comments`, `GET .../comments/{comment}/replies`, and the `201`
+and duplicate responses of the two POST routes) has `author: {id, name, photo}`. `photo` is the usual versioned
+`MemberPhoto::url` (null without an approved photo); the photo route keeps its own access rules.
+
+## Story viewers (owner only)
+
+`GET /stories/{story}/viewers` (`/api/v1/home/...` and `/api/mobile/v1/home/...`, name `stories.viewers.index`, `throttle:api`)
+lists who viewed the member's **own** story, newest view first (`viewed_at` desc, then row id desc), 20 per page, same
+paginator wrapper as the comments list (`?page=N`):
+```json
+{"data":{"current_page":1,"per_page":20,"total":56,"last_page":3,"next_page_url":"...?page=2","prev_page_url":null,
+ "from":1,"to":20,"first_page_url":"...","last_page_url":"...","path":"...","links":[...],
+ "data":[{"id":311,"viewer":{"id":42,"name":"Aman","photo":"https://.../profiles/42/photo?v=ab12cd34ef56"},
+          "viewed_at":"2026-12-24T09:30:00.000000Z","reaction":"❤️"}]}}
+```
+`reaction` is the emoji the viewer reacted with on this story, or `null`. `photo` is the usual `MemberPhoto::url`
+(null without an approved photo; the photo route keeps its own access rules). Another member's story, an unknown id, a
+soft-deleted story and a `removed` story answer **404** (same as `DELETE /stories/{id}`); guests get 401. The author's
+own view, members blocked either way with the author, members whose account is not `active` (suspended, deactivated,
+deleted) and members whose saved birth date is under 18 (a blank birth date stays) are left out of `data` and of `total`,
+so `total` can be lower than the `view_count` in the story payload (which counts every view). An author whose own saved
+birth date is under 18 gets 404, as on the comment routes. Pending and rejected stories answer 200 with an empty list.
+
 ## Upload limits
 
 `GET /stories/settings` now also returns the limits a client can really upload within (the configured limit capped by

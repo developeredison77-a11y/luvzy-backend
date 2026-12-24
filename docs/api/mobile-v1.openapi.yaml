@@ -2927,6 +2927,40 @@ paths:
       externalDocs:
         description: 'Payload details'
         url: ../stories-api.md
+  '/home/stories/{story}/viewers':
+    get:
+      tags:
+        - Home
+      operationId: api_website_home_stories_viewers_index
+      summary: 'Home stories viewers index'
+      description: 'Handled by `StoryController@viewers`. Website twin: `/api/v1/home/stories/{story}/viewers`. Owner only (404 for others). Lists viewers newest first, 20 per page; the author, blocked members and members whose account is not active or who are under 18 are excluded.'
+      x-route-name: mobile.api.website.home.stories.viewers.index
+      x-rate-limit:
+        - api
+      parameters:
+        -
+          name: story
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../stories-api.md
   /host-terms/acceptance:
     post:
       tags:

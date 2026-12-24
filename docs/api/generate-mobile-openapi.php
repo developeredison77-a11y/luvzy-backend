@@ -67,6 +67,9 @@ foreach ($routes as $r) {
         if ($rel === 'wallet/packages') {
             $op['description'] .= ' Each package has `image_url`: an absolute, public (no auth), versioned URL of the optional pack image, or null.';
         }
+        if ($rel === 'home/stories/{story}/viewers') {
+            $op['description'] .= ' Owner only (404 for others). Lists viewers newest first, 20 per page; the author, blocked members and members whose account is not active or who are under 18 are excluded.';
+        }
         if ($throttles) {
             $op['x-rate-limit'] = $throttles;
         }

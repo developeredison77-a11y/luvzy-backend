@@ -111,6 +111,7 @@ Route::middleware(['auth:sanctum', 'member.active', 'member.last-seen', 'member.
         Route::get('/stories/{story}', [StoryController::class, 'show'])->whereNumber('story')->name('stories.show');
         Route::delete('/stories/{story}', [StoryController::class, 'destroy'])->whereNumber('story')->name('stories.destroy');
         Route::get('/stories/{story}/media', [StoryController::class, 'media'])->whereNumber('story')->withoutMiddleware('throttle:api')->middleware('throttle:member-media')->name('story-media');
+        Route::get('/stories/{story}/viewers', [StoryController::class, 'viewers'])->whereNumber('story')->name('stories.viewers.index');
         Route::post('/stories/{story}/view', [StoryController::class, 'viewed'])->whereNumber('story')->middleware('throttle:story-view')->name('stories.view');
         Route::put('/stories/{story}/reaction', [StoryController::class, 'reaction'])->whereNumber('story')->middleware('throttle:story-reaction')->name('stories.reaction');
         Route::get('/stories/{story}/comments', [StoryController::class, 'comments'])->whereNumber('story')->name('stories.comments.index');

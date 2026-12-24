@@ -22,12 +22,14 @@ use App\Models\StorySetting;
 use App\Models\StoryStatusHistory;
 use App\Models\StoryView;
 use App\Models\User;
+use App\Models\UserProfile;
 use App\Services\Media\MediaMetadataStripper;
 use App\Services\Stories\StoryAccessService;
 use App\Services\Stories\StoryFeedService;
 use App\Services\Stories\StoryMediaInspector;
 use App\Services\Stories\StoryPurger;
 use App\Services\Stories\StoryUploadLimits;
+use App\Support\MemberPhoto;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -219,6 +221,42 @@ final class StoryController extends Controller
         return response()->json(['viewed' => true]);
     }
 
+    /**
+     * Owner-only list of who viewed the story, newest first. Other members (and a removed story) get the same 404 as
+     * destroy(), so the route does not reveal that a story exists. Members blocked either way with the owner vanish, as
+     * in the comment thread; the owner's own view is not listed.
+     */
+    public function viewers(Request $request, Story $story, StoryAccessService $access): JsonResponse
+    {
+        abort_unless($story->user_id === $request->user()->id, 404);
+        abort_if($story->status === 'removed', 404);
+        // Same age rule as the comment endpoints (StoryAccessService::mayView): an author whose saved birth date is under 18 gets the same 404.
+        $request->user()->loadMissing('profile');
+        abort_unless($access->isAdultOrBirthDateBlank($request->user()), 404);
+
+        $views = StoryView::query()
+            ->where('story_views.story_id', $story->id)
+            ->where('story_views.user_id', '!=', $story->user_id)
+            // Inner join + status check: a suspended, deactivated or deleted account (or a missing user row) is not listed.
+            ->join('users', 'users.id', '=', 'story_views.user_id')->where('users.status', 'active')
+            // Under-18 viewers are left out (blank birth date or no profile row stays), by the site's shared age rule.
+            ->leftJoin('user_profiles', 'user_profiles.user_id', '=', 'story_views.user_id')
+            ->tap(fn ($query) => UserProfile::whereAgeAllowed($query->getQuery(), 'user_profiles.date_of_birth'))
+            ->tap(fn ($query) => $access->excludeBlocked($query, $request->user(), 'story_views.user_id'))
+            ->leftJoin('story_reactions', fn ($join) => $join->on('story_reactions.story_id', '=', 'story_views.story_id')->on('story_reactions.user_id', '=', 'story_views.user_id'))
+            ->select('story_views.*', 'story_reactions.reaction as reaction')
+            ->with('user:id,name,profile_image_path')
+            ->orderByDesc('story_views.viewed_at')->orderByDesc('story_views.id')
+            ->paginate(20);
+
+        return response()->json(['data' => $views->through(fn (StoryView $view): array => [
+            'id' => $view->id,
+            'viewer' => ['id' => $view->user->id, 'name' => $view->user->name, 'photo' => MemberPhoto::url($view->user)],
+            'viewed_at' => $view->viewed_at?->toISOString(),
+            'reaction' => $view->reaction,
+        ])]);
+    }
+
     public function reaction(UpdateStoryReactionRequest $request, Story $story, StoryAccessService $access): JsonResponse
     {
         $viewer = $request->user();
@@ -250,7 +288,7 @@ final class StoryController extends Controller
         // Members blocked either way with the viewer vanish from the thread, and reply counts exclude their replies.
         $comments = $story->comments()->whereNull('parent_id')
             ->tap(fn ($query) => $access->excludeBlocked($query, $request->user(), 'story_comments.user_id'))
-            ->with('user:id,name')
+            ->with('user:id,name,profile_image_path')
             ->addSelect(['replies_count' => $this->visibleRepliesCount($access, $request->user())])
             ->latest()->latest('id')->paginate(20);
 
@@ -270,7 +308,7 @@ final class StoryController extends Controller
         if ($prior) {
             abort_unless($prior->parent_id === null && $prior->body === $body, 409, __('errors.stories.comment_key_reused'));
 
-            return response()->json(['data' => $this->commentPayload($prior->load('user:id,name'), $request->user()), 'duplicate' => true]);
+            return response()->json(['data' => $this->commentPayload($prior->load('user:id,name,profile_image_path'), $request->user()), 'duplicate' => true]);
         }
         $created = $key === null || DB::table('story_comments')->insertOrIgnore([
             'story_id' => $story->id,
@@ -284,7 +322,7 @@ final class StoryController extends Controller
         $comment = $key === null
             ? StoryComment::query()->create(['story_id' => $story->id, 'user_id' => $request->user()->id, 'body' => $body])
             : StoryComment::query()->where('story_id', $story->id)->where('user_id', $request->user()->id)->where('idempotency_key', $key)->firstOrFail();
-        $comment->load('user:id,name');
+        $comment->load('user:id,name,profile_image_path');
         if (! $created) {
             abort_unless($comment->parent_id === null && $comment->body === $body, 409, __('errors.stories.comment_key_reused'));
 
@@ -300,7 +338,7 @@ final class StoryController extends Controller
         abort_unless($access->mayView($request->user(), $story, false), 404);
         abort_unless($comment->story_id === $story->id && $comment->parent_id === null, 404);
         abort_if($this->isBlockedAuthor($access, $request->user(), $comment), 404);
-        $replies = $comment->replies()->tap(fn ($query) => $access->excludeBlocked($query, $request->user(), 'story_comments.user_id'))->with('user:id,name')->paginate(20);
+        $replies = $comment->replies()->tap(fn ($query) => $access->excludeBlocked($query, $request->user(), 'story_comments.user_id'))->with('user:id,name,profile_image_path')->paginate(20);
 
         return response()->json(['data' => $replies->through(fn (StoryComment $reply): array => $this->commentPayload($reply, $request->user()))]);
     }
@@ -320,7 +358,7 @@ final class StoryController extends Controller
         if ($prior) {
             abort_unless($prior->parent_id === $comment->id && $prior->body === $body, 409, __('errors.stories.reply_key_reused'));
 
-            return response()->json(['data' => $this->commentPayload($prior->load('user:id,name'), $request->user()), 'duplicate' => true]);
+            return response()->json(['data' => $this->commentPayload($prior->load('user:id,name,profile_image_path'), $request->user()), 'duplicate' => true]);
         }
         $created = $key === null || DB::table('story_comments')->insertOrIgnore([
             'story_id' => $story->id,
@@ -334,7 +372,7 @@ final class StoryController extends Controller
         $reply = $key === null
             ? StoryComment::query()->create(['story_id' => $story->id, 'user_id' => $request->user()->id, 'parent_id' => $comment->id, 'body' => $body])
             : StoryComment::query()->where('story_id', $story->id)->where('user_id', $request->user()->id)->where('idempotency_key', $key)->firstOrFail();
-        $reply->load('user:id,name');
+        $reply->load('user:id,name,profile_image_path');
         if (! $created) {
             abort_unless($reply->parent_id === $comment->id && $reply->body === $body, 409, __('errors.stories.reply_key_reused'));
 
@@ -416,7 +454,7 @@ final class StoryController extends Controller
             'created_at' => $comment->created_at?->toISOString(),
             'can_delete' => $comment->user_id === $viewer->id,
             'reply_count' => (int) ($comment->replies_count ?? $comment->replies()->count()),
-            'author' => ['id' => $comment->user->id, 'name' => $comment->user->name],
+            'author' => ['id' => $comment->user->id, 'name' => $comment->user->name, 'photo' => MemberPhoto::url($comment->user)],
         ];
     }
 }
