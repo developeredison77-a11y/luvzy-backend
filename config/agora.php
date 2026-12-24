@@ -41,6 +41,14 @@ return [
     // non-numeric means 40. Minutes that never started are refunded when the call ends.
     'billing_lookahead' => is_numeric($lookahead = env('CALL_BILLING_LOOKAHEAD_SECONDS')) ? (int) $lookahead : 40,
 
+    // Short paid call refund: a billable call that ends within this many seconds of being answered (inclusive) gets its
+    // first minute refunded to the caller and the host's earning for it reversed. Clamped to 0..30; 0 disables; empty or
+    // non-numeric means 10. Gifts are never refunded.
+    'call_grace_seconds' => max(0, min(30, is_numeric($grace = env('CALL_GRACE_SECONDS')) ? (int) $grace : 10)),
+
+    // At most this many short call refunds per caller per Asia/Kolkata day (counted by posting time); 0 disables.
+    'call_grace_daily_limit' => max(0, is_numeric($graceLimit = env('CALL_GRACE_DAILY_LIMIT')) ? (int) $graceLimit : 3),
+
     // A participant silent for this many seconds ends an ongoing call with "connection_lost".
     'heartbeat_stale' => (int) env('CALL_HEARTBEAT_STALE_SECONDS', 60),
 

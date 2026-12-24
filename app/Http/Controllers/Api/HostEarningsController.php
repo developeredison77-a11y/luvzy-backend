@@ -132,11 +132,11 @@ final class HostEarningsController extends Controller
         $filters = $request->validated();
         $type = $filters['type'] ?? 'all';
         $referenceTypes = match ($type) {
-            'call', 'audio', 'video' => [HostEarningsService::CALL_EARNING, 'call_earning_recovery', 'call_earning_receivable_recovery'],
+            'call', 'audio', 'video' => [HostEarningsService::CALL_EARNING, 'call_earning_recovery', 'call_grace_earning_recovery', 'call_earning_receivable_recovery'],
             'chat' => [HostEarningsService::CHAT_EARNING],
             'gift' => [HostEarningsService::GIFT_EARNING],
             'adjustment' => [HostEarningsService::ADJUSTMENT],
-            default => [HostEarningsService::CALL_EARNING, 'call_earning_recovery', 'call_earning_receivable_recovery', HostEarningsService::CHAT_EARNING, HostEarningsService::GIFT_EARNING, HostEarningsService::ADJUSTMENT],
+            default => [HostEarningsService::CALL_EARNING, 'call_earning_recovery', 'call_grace_earning_recovery', 'call_earning_receivable_recovery', HostEarningsService::CHAT_EARNING, HostEarningsService::GIFT_EARNING, HostEarningsService::ADJUSTMENT],
         };
 
         $query = WalletLedgerEntry::query()->whereRaw('1 = 0');
@@ -161,7 +161,7 @@ final class HostEarningsController extends Controller
 
         $entries = $rows->getCollection();
         $calls = CallSession::query()->where('callee_id', $host->getKey())
-            ->whereIn('id', $entries->whereIn('reference_type', [HostEarningsService::CALL_EARNING, HostEarningsService::GIFT_EARNING, 'call_earning_recovery', 'call_earning_receivable_recovery'])->pluck('reference_id')->filter(static fn ($id): bool => ctype_digit((string) $id))->map(static fn ($id): int => (int) $id)->all())
+            ->whereIn('id', $entries->whereIn('reference_type', [HostEarningsService::CALL_EARNING, HostEarningsService::GIFT_EARNING, 'call_earning_recovery', 'call_grace_earning_recovery', 'call_earning_receivable_recovery'])->pluck('reference_id')->filter(static fn ($id): bool => ctype_digit((string) $id))->map(static fn ($id): int => (int) $id)->all())
             ->get()->keyBy('id');
         $grants = DB::table('chat_message_allowance_grants')->where('host_user_id', $host->getKey())
             ->whereIn('id', $entries->where('reference_type', HostEarningsService::CHAT_EARNING)->pluck('reference_id')->filter(static fn ($id): bool => ctype_digit((string) $id))->map(static fn ($id): int => (int) $id)->all())
@@ -326,7 +326,7 @@ final class HostEarningsController extends Controller
             ] + $resource;
         }
 
-        if (in_array($entry->reference_type, ['call_earning_recovery', 'call_earning_receivable_recovery'], true)) {
+        if (in_array($entry->reference_type, ['call_earning_recovery', 'call_grace_earning_recovery', 'call_earning_receivable_recovery'], true)) {
             $call = $calls->get((int) $entry->reference_id);
             $minute = preg_match('/:minute:(\d+):earning:reversal\z/', (string) $entry->idempotency_key, $matches) === 1 ? (int) $matches[1] : null;
 

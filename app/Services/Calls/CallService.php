@@ -479,7 +479,7 @@ final class CallService
             if ($leftAt->lt($locked->answered_at)) {
                 $leftAt = CarbonImmutable::instance($locked->answered_at);
             }
-            $this->billing->reconcileProviderLeave($locked, $leftAt);
+            $this->billing->reconcileProviderLeave($locked, $leftAt, $locked->ended_at);
             $locked->forceFill($adminEnded ? ['ended_at' => $leftAt] : [
                 'ended_at' => $leftAt,
                 'end_reason' => $reason === self::LEAVE_NORMAL ? 'hangup' : 'connection_lost',

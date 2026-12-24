@@ -33,6 +33,7 @@ final class WalletController extends Controller
         'spotlight_refund' => 'refund',
         'call_minute' => 'call',
         'call_minute_reversal' => 'refund',
+        'call_grace_refund' => 'refund',
         'call_gift' => 'gift',
         'chat_message_allowance' => 'chat',
         'spotlight_booking' => 'spotlight',
@@ -45,6 +46,7 @@ final class WalletController extends Controller
     private const DESCRIPTION_KEYS = [
         'call_minute' => 'wallet.transactions.call_minute',
         'call_minute_reversal' => 'wallet.transactions.call_refund',
+        'call_grace_refund' => 'wallet.transactions.call_grace_refund',
         'call_gift' => 'wallet.transactions.call_gift',
         'chat_message_allowance' => 'wallet.transactions.chat_messages',
         'spotlight_booking' => 'wallet.transactions.spotlight_booking',

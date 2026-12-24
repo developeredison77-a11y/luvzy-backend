@@ -436,8 +436,10 @@ final class CallBillingTest extends TestCase
         $this->assertSame(460, $this->coinBalance($boy));
 
         // A chargeback pauses his spending mid-call: minute 2 is not charged and the call ends.
+        $this->travel(11)->seconds(); // Past the 10 s short-call grace, so minute 1 stays charged.
+        $this->beat($boy, $girl, $call); // Fresh heartbeats: the call must end through the pause, not as stale.
         $boy->forceFill(['coin_spending_paused_at' => now(), 'coin_spending_pause_reason' => 'Chargeback'])->save();
-        $this->travel(61)->seconds();
+        $this->travel(50)->seconds();
         $this->beat($boy, $girl, $call);
         $this->assertSame(460, $this->coinBalance($boy));
         $this->assertSame(1, $call->fresh()->billed_minutes);

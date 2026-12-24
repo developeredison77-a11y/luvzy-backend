@@ -463,14 +463,15 @@ final class QaAdversarialCallsTest extends TestCase
         $this->assertSame(0, WalletLedgerEntry::query()->where('reference_type', 'call_minute_reversal')->count());
     }
 
-    public function test_ending_early_never_refunds_the_started_minute_and_ends_never_bill_beyond_it(): void
+    public function test_ending_after_the_grace_never_refunds_the_started_minute_and_ends_never_bill_beyond_it(): void
     {
         config(['agora.heartbeat_stale' => 100000]);
         $boy = $this->boy(1000);
         $girl = $this->girl();
         $call = $this->answeredCall($boy, $girl, 'audio');
 
-        $this->travelTo($this->t0->copy()->addSeconds(3));
+        // 15 s: past the 10 s short-call grace, before any prepay of minute 2.
+        $this->travelTo($this->t0->copy()->addSeconds(15));
         $this->actingAs($girl)->postJson("/api/v1/calls/{$call->id}/end", ['reason' => 'hangup'])->assertOk();
 
         $row = $call->fresh();
@@ -639,7 +640,7 @@ final class QaAdversarialCallsTest extends TestCase
         $girl = $this->girl();
         $call = $this->answeredCall($boy, $girl);
 
-        $this->travelTo($this->t0->copy()->addSeconds(10));
+        $this->travelTo($this->t0->copy()->addSeconds(11)); // Past the 10 s short-call grace, so minute 1 stays charged.
         $boy->forceFill(['status' => 'suspended'])->save();
 
         // The suspended member is locked out of every call endpoint.
@@ -668,6 +669,7 @@ final class QaAdversarialCallsTest extends TestCase
         $girl = $this->girl();
         $call = $this->answeredCall($boy, $girl);
 
+        $this->travelTo($this->t0->copy()->addSeconds(11)); // Past the 10 s short-call grace, so minute 1 stays charged.
         $girl->forceFill(['status' => 'suspended'])->save();
         $this->actingAs($girl->fresh())->postJson("/api/v1/calls/{$call->id}/end")->assertUnauthorized();
         $this->actingAs($girl->fresh())->postJson("/api/v1/calls/{$call->id}/heartbeat")->assertUnauthorized();

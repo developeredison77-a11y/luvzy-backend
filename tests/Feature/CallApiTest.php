@@ -570,11 +570,11 @@ final class CallApiTest extends TestCase
         $this->actingAs($girl)->postJson("/api/v1/calls/{$ringing2}/end")->assertOk()->assertJsonPath('data.call.status', 'rejected');
 
         $byCallee = $this->answeredCall($boy, $girl, 'video', 'call-key-000003');
-        $this->travel(10)->seconds();
+        $this->travel(11)->seconds(); // Past the 10 s short-call grace, so minute 1 stays charged.
         $this->actingAs($girl)->postJson("/api/v1/calls/{$byCallee->id}/end", ['reason' => 'hangup'])->assertOk()
             ->assertJsonPath('data.call.status', 'ended')->assertJsonPath('data.call.end_reason', 'hangup')
-            ->assertJsonPath('data.call.duration_seconds', 10);
-        $this->actingAs($boy)->postJson("/api/v1/calls/{$byCallee->id}/end")->assertOk()->assertJsonPath('data.call.duration_seconds', 10);
+            ->assertJsonPath('data.call.duration_seconds', 11);
+        $this->actingAs($boy)->postJson("/api/v1/calls/{$byCallee->id}/end")->assertOk()->assertJsonPath('data.call.duration_seconds', 11);
         $this->assertSame($girl->id, $byCallee->fresh()->ended_by_user_id);
 
         $byCaller = $this->answeredCall($boy, $girl, 'video', 'call-key-000004');
@@ -631,6 +631,7 @@ final class CallApiTest extends TestCase
         $girl = $this->girl();
         foreach (range(1, 3) as $index) {
             $call = $this->answeredCall($boy, $girl, 'video', 'call-key-00000'.$index);
+            $this->travel(11)->seconds(); // Past the 10 s short-call grace, so each call keeps its minute.
             $this->actingAs($boy)->postJson("/api/v1/calls/{$call->id}/end")->assertOk();
         }
         $stranger = $this->boy(1000);

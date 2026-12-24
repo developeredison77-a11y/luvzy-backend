@@ -7,6 +7,7 @@ namespace App\Services\Calls;
 use App\Jobs\SettleCallAtFundedHorizon;
 use App\Models\CallSession;
 use App\Models\User;
+use App\Models\WalletAccount;
 use App\Models\WalletLedgerEntry;
 use App\Services\Wallet\CallEarningsReceivableService;
 use App\Services\Wallet\HostEarningsCreditService;
@@ -24,11 +25,23 @@ use Throwable;
  *
  * Minute 1 is charged on accept. Minute n+1 starts once elapsed time since answer exceeds n x 60s, and is funded up to
  * `agora.billing_lookahead` seconds (default 40, always 35..55) before that, so the RTC token horizon extends before Agora's renewal.
- * A prepaid minute that never started is refunded when the call ends. Every charge debits the caller's coin wallet and credits the host's earnings wallet with ledger keys derived
+ * A prepaid minute that never started is refunded when the call ends. A paid call that ends within `agora.call_grace_seconds`
+ * of being answered gets minute 1 refunded too (at most `agora.call_grace_daily_limit` per caller per Asia/Kolkata day). Every charge debits the caller's coin wallet and credits the host's earnings wallet with ledger keys derived
  * from the call id and minute number, so replays, retries and concurrent sweeps can never double charge.
  */
 final class CallBillingService
 {
+    /** Ledger type of the caller's refund for a short call's minute 1 (keeps the call prefix: the wallet refresh skips call postings). */
+    public const GRACE_REFUND = 'call_grace_refund';
+
+    /** Ledger type of the host's earning reversal for a short call's minute 1. */
+    public const GRACE_EARNING_RECOVERY = 'call_grace_earning_recovery';
+
+    private const GRACE_DAY_TIMEZONE = 'Asia/Kolkata';
+
+    /** A late Agora leave only refunds minute 1 when the call first ended within grace + this slack, so a long call cannot be refunded by a forged early leave. */
+    private const GRACE_LATE_LEAVE_SLACK_SECONDS = 10;
+
     public function __construct(
         private readonly MemberWalletService $wallets,
         private readonly HostEarningsCreditService $earnings,
@@ -184,16 +197,27 @@ final class CallBillingService
     }
 
     /** Reverse prepaid minutes that had not begun when a trusted provider leave occurred.
+     * $endedAt (late leave on an ended call) is the call's original end; minute 1 is refunded only if it was within grace + slack of the answer.
      * Caller holds the participants and call row locks. Ledger entries are append-only; each reversed minute is unique.
      */
-    public function reconcileProviderLeave(CallSession $call, CarbonInterface $leftAt): void
+    public function reconcileProviderLeave(CallSession $call, CarbonInterface $leftAt, ?CarbonInterface $endedAt = null): void
     {
         if (! $call->is_billable || $call->answered_at === null || $call->caller_id === null) {
             return;
         }
         // Agora reports whole seconds. Use the end of that second to avoid refunding a minute
         // which may already have started inside the same reported second.
-        $this->reverseUnstartedMinutes($call, CarbonImmutable::instance($leftAt)->endOfSecond());
+        $through = CarbonImmutable::instance($leftAt)->endOfSecond();
+        $this->reverseUnstartedMinutes($call, $through);
+        // $endedAt is the original end of an already ended call: a long call is not a short call, however early the leave was.
+        if ($endedAt !== null) {
+            $graceSeconds = max(0, (int) config('agora.call_grace_seconds', 10));
+            $limitMicro = ($graceSeconds + self::GRACE_LATE_LEAVE_SLACK_SECONDS) * 1_000_000;
+            if ($graceSeconds > 0 && $this->microseconds($endedAt) - $this->microseconds($call->answered_at) > $limitMicro) {
+                return;
+            }
+        }
+        $this->refundShortCall($call, $through);
     }
 
     /**
@@ -214,34 +238,142 @@ final class CallBillingService
         $callerWallet = $this->wallets->coinWallet((int) $call->caller_id, true);
         $hostWallet = $call->callee_id !== null ? $this->wallets->earningsWallet((int) $call->callee_id, true) : null;
         for ($minute = (int) $call->billed_minutes; $minute > $due; $minute--) {
-            $key = "call:{$call->getKey()}:minute:{$minute}";
-            $charge = WalletLedgerEntry::query()->where('idempotency_key', $key)->first();
-            if ($charge === null) {
+            $reversed = $this->reverseMinute(
+                $call,
+                $minute,
+                $callerWallet,
+                $hostWallet,
+                'call_minute_reversal',
+                'call_earning_recovery',
+                "Refund for unstarted call minute {$minute}.",
+                "Recovery of unearned call minute {$minute}.",
+            );
+            if (! $reversed) {
                 // Never block the terminal transition: keep this minute (and the earlier ones) as billed.
-                Log::warning('Call minute charge row is missing; the minute is not reversed.', ['call_id' => $call->getKey(), 'minute' => $minute]);
                 $due = $minute;
                 break;
             }
-            $earning = WalletLedgerEntry::query()->where('idempotency_key', $key.':earning')->first();
-            $coins = (int) $charge->units;
-            $paise = (int) ($earning?->units ?? 0);
-            $recoverNow = $hostWallet === null ? 0 : min($paise, app(CallEarningsReceivableService::class)->recoverable($hostWallet));
-            $receivable = $hostWallet === null ? 0 : $paise - $recoverNow;
-            $this->wallets->credit($callerWallet, $coins, $key.':reversal', 'call_minute_reversal', (string) $call->getKey(), "Refund for unstarted call minute {$minute}.");
-            if ($hostWallet !== null && $recoverNow > 0) {
-                $this->wallets->debit($hostWallet, $recoverNow, $key.':earning:reversal', 'call_earning_recovery', (string) $call->getKey(), "Recovery of unearned call minute {$minute}.");
-            }
-            DB::table('call_minute_reversals')->insert([
-                'call_session_id' => $call->getKey(), 'host_user_id' => $call->callee_id,
-                'minute' => $minute, 'coins' => $coins, 'host_paise' => $paise,
-                'receivable_paise' => $receivable, 'recovered_paise' => 0, 'created_at' => now(),
-            ]);
-            $call->coins_charged -= $coins;
-            $call->host_earnings_paise -= $paise;
         }
         $call->billed_minutes = $due;
         $call->funded_until = $call->answered_at->addSeconds($due * 60);
         $call->save();
+    }
+
+    /**
+     * Refund a short paid call: when a billable call ends within `agora.call_grace_seconds` of being answered (inclusive,
+     * microsecond precision) and only minute 1 is still billed, minute 1 is refunded to the caller and the host's earning
+     * for it is reversed. At most `agora.call_grace_daily_limit` such refunds per caller per Asia/Kolkata day; gifts are
+     * never refunded. Idempotent: it reuses the minute 1 reversal keys and zeroes billed_minutes, so a replay is a no-op.
+     * Caller holds the participants and call row locks and has already reversed unstarted minutes.
+     */
+    private function refundShortCall(CallSession $call, CarbonInterface $through): void
+    {
+        $graceMicro = max(0, (int) config('agora.call_grace_seconds', 10)) * 1_000_000;
+        $limit = max(0, (int) config('agora.call_grace_daily_limit', 3));
+        if ($graceMicro === 0 || $limit === 0
+            || ! $call->is_billable || $call->answered_at === null || $call->caller_id === null
+            || (int) $call->billed_minutes !== 1
+            || $this->microseconds($through) - $this->microseconds($call->answered_at) > $graceMicro) {
+            return;
+        }
+
+        $callerWallet = $this->wallets->coinWallet((int) $call->caller_id, true);
+        if (! $callerWallet->is_active) {
+            Log::warning('Short call refund skipped because the caller coin wallet is inactive.', ['call_id' => $call->getKey()]);
+
+            return;
+        }
+        // Counted only after the caller wallet row lock, so concurrent ends for the same caller are serialized.
+        if ($this->graceRefundsToday($callerWallet) >= $limit) {
+            return;
+        }
+        $hostWallet = null;
+        if ($call->callee_id !== null) {
+            $hostWallet = $this->wallets->earningsWallet((int) $call->callee_id, true);
+            if (! $hostWallet->is_active) {
+                Log::warning('Short call refund skipped because the host earnings wallet is inactive.', ['call_id' => $call->getKey()]);
+
+                return;
+            }
+        }
+
+        $seconds = (int) config('agora.call_grace_seconds', 10);
+        $reversed = $this->reverseMinute(
+            $call,
+            1,
+            $callerWallet,
+            $hostWallet,
+            self::GRACE_REFUND,
+            self::GRACE_EARNING_RECOVERY,
+            "Refund of call minute 1: call ended within {$seconds} seconds.",
+            "Recovery of call minute 1: call ended within {$seconds} seconds.",
+        );
+        if (! $reversed) {
+            return;
+        }
+
+        $call->billed_minutes = 0;
+        $call->save();
+    }
+
+    /**
+     * Grace refunds already posted to this caller coin wallet during the current Asia/Kolkata day (by posting time).
+     * A locking read: the caller wallet row lock is held, and a plain read could use an older REPEATABLE READ snapshot
+     * and miss a refund a concurrent transaction just committed.
+     */
+    private function graceRefundsToday(WalletAccount $callerWallet): int
+    {
+        $start = CarbonImmutable::now(self::GRACE_DAY_TIMEZONE)->startOfDay();
+
+        return WalletLedgerEntry::query()
+            ->where('wallet_account_id', $callerWallet->getKey())
+            ->where('reference_type', self::GRACE_REFUND)
+            ->where('created_at', '>=', $start->utc())
+            ->where('created_at', '<', $start->addDay()->utc())
+            ->lockForUpdate()
+            ->count();
+    }
+
+    /**
+     * Reverse one billed minute: credit the caller, recover what the host can still give back (the rest becomes a
+     * receivable) and record the reversal. Returns false, changing nothing, when the minute's charge row is missing.
+     * Caller holds the locks and wallet rows. Entries are append-only and keyed by call and minute.
+     */
+    private function reverseMinute(
+        CallSession $call,
+        int $minute,
+        WalletAccount $callerWallet,
+        ?WalletAccount $hostWallet,
+        string $callerType,
+        string $hostType,
+        string $callerReason,
+        string $hostReason,
+    ): bool {
+        $key = "call:{$call->getKey()}:minute:{$minute}";
+        $charge = WalletLedgerEntry::query()->where('idempotency_key', $key)->first();
+        if ($charge === null) {
+            Log::warning('Call minute charge row is missing; the minute is not reversed.', ['call_id' => $call->getKey(), 'minute' => $minute]);
+
+            return false;
+        }
+        $earning = WalletLedgerEntry::query()->where('idempotency_key', $key.':earning')->first();
+        $coins = (int) $charge->units;
+        $paise = (int) ($earning?->units ?? 0);
+        $recoverNow = $hostWallet === null ? 0 : min($paise, app(CallEarningsReceivableService::class)->recoverable($hostWallet));
+        $receivable = $hostWallet === null ? 0 : $paise - $recoverNow;
+        $this->wallets->credit($callerWallet, $coins, $key.':reversal', $callerType, (string) $call->getKey(), $callerReason);
+        if ($hostWallet !== null && $recoverNow > 0) {
+            $this->wallets->debit($hostWallet, $recoverNow, $key.':earning:reversal', $hostType, (string) $call->getKey(), $hostReason);
+        }
+        DB::table('call_minute_reversals')->insert([
+            'call_session_id' => $call->getKey(), 'host_user_id' => $call->callee_id,
+            'minute' => $minute, 'coins' => $coins, 'host_paise' => $paise,
+            'receivable_paise' => $receivable, 'recovered_paise' => 0, 'created_at' => now(),
+        ]);
+        $call->coins_charged -= $coins;
+        $call->host_earnings_paise -= $paise;
+
+        return true;
     }
 
     /** Move a call to a terminal state. A billable call never ends beyond its funded horizon. */
@@ -257,7 +389,9 @@ final class CallBillingService
 
         // Prepaid minutes that never started are refunded; the caller pays only for started minutes.
         if ($call->is_billable && $call->answered_at !== null && $call->caller_id !== null && (int) $call->billed_minutes > 0) {
-            $this->reverseUnstartedMinutes($call, $billedThrough ?? $endedAt);
+            $through = $billedThrough ?? $endedAt;
+            $this->reverseUnstartedMinutes($call, $through);
+            $this->refundShortCall($call, $through);
         }
 
         $call->forceFill([

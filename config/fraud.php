@@ -20,6 +20,8 @@ return [
     |                              least `threshold` coins in 24 hours (alert count = coins).
     |  host_earnings_spike         the host's earnings (gifts, calls, chat packs) in the last 24 hours are at least `min_paise` AND at least
     |                              `multiplier` times her daily average of the 7 days before (alert count = rupees).
+    |  host_short_paid_calls_24h   a host answered at least `threshold` billable calls of at most `max_seconds` in 24 hours (alert
+    |                              count = calls). Such calls are refunded to the caller; many of them are a review signal.
     */
     'host_gift_alerts' => [
         'pair_coins_24h' => [
@@ -47,6 +49,12 @@ return [
             'enabled' => (bool) env('FRAUD_EARNINGS_SPIKE_ENABLED', true),
             'min_paise' => (int) env('FRAUD_EARNINGS_SPIKE_MIN_PAISE', 500000),
             'multiplier' => (int) env('FRAUD_EARNINGS_SPIKE_MULTIPLIER', 5),
+            'window_minutes' => 1440,
+        ],
+        'host_short_paid_calls_24h' => [
+            'enabled' => (bool) env('FRAUD_SHORT_PAID_CALLS_ENABLED', true),
+            'threshold' => (int) env('FRAUD_SHORT_PAID_CALLS_THRESHOLD', 10),
+            'max_seconds' => (int) env('FRAUD_SHORT_PAID_CALLS_MAX_SECONDS', 10),
             'window_minutes' => 1440,
         ],
     ],

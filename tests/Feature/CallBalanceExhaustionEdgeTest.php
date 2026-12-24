@@ -130,6 +130,7 @@ final class CallBalanceExhaustionEdgeTest extends TestCase
     public function test_repeated_job_runs_are_idempotent(): void
     {
         Queue::fake();
+        config(['agora.heartbeat_stale' => 100000]); // no heartbeats are simulated: the call must end at the funded horizon, not as stale within the grace
         $boy = $this->boy(50);
         $girl = $this->girl();
         $call = $this->answeredCall($boy, $girl);

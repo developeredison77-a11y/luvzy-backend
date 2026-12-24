@@ -15,6 +15,8 @@ use Illuminate\Support\Facades\DB;
  * Gifts come from `call_gifts`; call-minute and chat-pack earnings come from the host's earnings ledger credits paired with
  * the paying member (call: the caller; chat pack: the conversation's member), the coins being what the member was charged
  * (the call's per-minute rate, the grant's coins_charged). Refunded call minutes are not netted out: these are review signals.
+ * The short paid calls rule counts a host's answered billable calls of at most `max_seconds` in 24 hours (including the ones the
+ * short call refund returned to the caller): an alert signal only, it never blocks a host or a call.
  * Thresholds: `config/fraud.php` > host_gift_alerts.
  */
 final class HostGiftAnomalyDetector
@@ -27,13 +29,15 @@ final class HostGiftAnomalyDetector
 
     public const RULE_EARNINGS_SPIKE = 'host_earnings_spike';
 
-    public const RULES = [self::RULE_PAIR_COINS, self::RULE_SINGLE_PAYER_SHARE, self::RULE_NEW_PAYER, self::RULE_EARNINGS_SPIKE];
+    public const RULE_SHORT_PAID_CALLS = 'host_short_paid_calls_24h';
+
+    public const RULES = [self::RULE_PAIR_COINS, self::RULE_SINGLE_PAYER_SHARE, self::RULE_NEW_PAYER, self::RULE_EARNINGS_SPIKE, self::RULE_SHORT_PAID_CALLS];
 
     /** @return list<array{user_id: int, rule: string, count: int, window: int}> user_id is the host */
     public function findings(): array
     {
         $found = [];
-        foreach ([self::RULE_PAIR_COINS => 'pairCoins', self::RULE_SINGLE_PAYER_SHARE => 'singlePayerShare', self::RULE_NEW_PAYER => 'newPayer', self::RULE_EARNINGS_SPIKE => 'earningsSpike'] as $rule => $method) {
+        foreach ([self::RULE_PAIR_COINS => 'pairCoins', self::RULE_SINGLE_PAYER_SHARE => 'singlePayerShare', self::RULE_NEW_PAYER => 'newPayer', self::RULE_EARNINGS_SPIKE => 'earningsSpike', self::RULE_SHORT_PAID_CALLS => 'shortPaidCalls'] as $rule => $method) {
             if (! (bool) $this->setting($rule, 'enabled')) {
                 continue;
             }
@@ -160,6 +164,24 @@ final class HostGiftAnomalyDetector
         }
 
         return $hosts;
+    }
+
+    /** @return array<int, int> host id => her answered billable calls of at most `max_seconds` that started in the last 24 hours */
+    private function shortPaidCalls(): array
+    {
+        $threshold = max(1, (int) $this->setting(self::RULE_SHORT_PAID_CALLS, 'threshold'));
+        $maxSeconds = max(0, (int) $this->setting(self::RULE_SHORT_PAID_CALLS, 'max_seconds'));
+        // SQLite julianday() is a float: round to milliseconds so a call of exactly max_seconds is not lost to drift.
+        $seconds = DB::connection()->getDriverName() === 'sqlite'
+            ? 'ROUND((julianday(ended_at) - julianday(answered_at)) * 86400.0, 3)'
+            : '(TIMESTAMPDIFF(MICROSECOND, answered_at, ended_at) / 1000000)';
+
+        return DB::table('call_sessions')
+            ->where('is_billable', true)->whereNotNull('callee_id')->whereNotNull('answered_at')->whereNotNull('ended_at')
+            ->where('created_at', '>=', now()->subDay())
+            ->whereRaw($seconds.' <= ?', [$maxSeconds])
+            ->selectRaw('callee_id as host, COUNT(*) as total')->groupBy('callee_id')->havingRaw('COUNT(*) >= ?', [$threshold])
+            ->get()->mapWithKeys(static fn (object $row): array => [(int) $row->host => (int) $row->total])->all();
     }
 
     /**

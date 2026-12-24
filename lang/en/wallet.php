@@ -158,6 +158,7 @@ return [
         'call_gift' => 'Call gift',
         'call_minute' => 'Call minute',
         'call_refund' => 'Call minute refund',
+        'call_grace_refund' => 'Refund: short call',
         'chat_messages' => 'Chat messages',
         'coin_purchase' => 'Coin purchase',
         'coin_purchase_package' => 'Coin purchase · :package',

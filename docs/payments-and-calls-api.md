@@ -373,9 +373,16 @@ CallPayload additions (all `null` unless stated; viewer-specific):
 - Unstarted-minute refunds: every end of a billable call (hang-up, provider leave, `connection_lost`, ineligible)
   refunds each prepaid minute that had not started: the caller's coins, the host's earnings (or a receivable when the
   host already withdrew them) and a `call_minute_reversals` row, exactly once per minute. `/end` and provider leaves
-  never prepay first. A started minute is never refunded. A stale end (`connection_lost`) refunds only minutes that had
+  never prepay first. A started minute is refunded only by the short call rule below. A stale end (`connection_lost`) refunds only minutes that had
   not started when staleness was detected, so silencing heartbeats cannot reclaim minutes whose media was delivered;
   `ended_at` still shows the last sign of life.
+- Short call refund: a paid call that ends within `CALL_GRACE_SECONDS` (default 10, inclusive, microsecond precision)
+  of being answered gets minute 1 refunded, on any end path, when minute 1 is the only billed minute. The caller's coins
+  are credited back and the host's minute-1 earning is reversed (or becomes a receivable if already withdrawn). The
+  caller gets at most `CALL_GRACE_DAILY_LIMIT` (default 3) such refunds per Asia/Kolkata day, counted by posting time.
+  Gifts are not refunded. Setting either variable to `0` disables the rule. The caller's wallet shows the refund as
+  transaction type `refund` with the description "Refund: short call" (ledger type `call_grace_refund`). The host's
+  reversal uses ledger type `call_grace_earning_recovery`. No migration is needed.
 - Accepted risk: after a hang-up refund a modified client could keep media until its already-issued token expires
   (about 40-60 s at most). The Agora channel ban issued when the call ends stops it.
 - Host earnings use the coin value snapshotted when the call was created; a call without a snapshot credits the host 0

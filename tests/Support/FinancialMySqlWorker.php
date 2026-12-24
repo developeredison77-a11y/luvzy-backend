@@ -326,6 +326,29 @@ try {
             $attempt();
             echo 'ok:'.app(PaymentRepairService::class)->repairPurchase($purchase);
             break;
+        case 'call-admin-end':
+        case 'call-end':
+            // Paid calling must be "ready" for the end paths to run: same synthetic readiness values as the gift operations.
+            config([
+                'agora.app_id' => '970CA35de60c44645bbae8a215061b33', 'agora.app_certificate' => '5CFd2fd1755d40ecb72977518be15d3b',
+                'agora.paid_enforcement_verified' => true, 'agora.rest.customer_id' => 'fixture-customer',
+                'agora.rest.customer_secret' => 'fixture-secret', 'agora.rest.base_url' => 'http://127.0.0.1:9', 'agora.ncs_secret' => 'fixture-ncs',
+            ]);
+            $call = CallSession::query()->findOrFail((int) $payload['call_id']);
+            $attempt();
+            if ($operation === 'call-end') {
+                $actor = User::query()->findOrFail((int) $payload['user_id']);
+                app(CallService::class)->end($actor, $call);
+                echo 'ok';
+                break;
+            }
+            try {
+                app(CallService::class)->endByAdmin($call);
+                echo 'ok';
+            } catch (ValidationException) {
+                echo 'ok:already-ended';
+            }
+            break;
         case 'gift-send':
         case 'gift-accept':
         case 'gift-cancel':

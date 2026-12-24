@@ -212,7 +212,7 @@ final class CallBillingLookaheadTest extends TestCase
     {
         [$boy, $girl, $call, $answered] = $this->ongoing();
 
-        $this->at($answered, 10);
+        $this->at($answered, 15); // Past the 10 s grace, before the prepay of minute 2 (20 s).
         $this->actingAs($boy)->postJson("/api/v1/calls/{$call->id}/end")->assertOk();
 
         $this->assertSame(1, $call->fresh()->billed_minutes);

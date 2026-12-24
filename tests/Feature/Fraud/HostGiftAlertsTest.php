@@ -30,7 +30,17 @@ final class HostGiftAlertsTest extends TestCase
             'host_single_payer_share_7d' => ['enabled' => true, 'min_total_coins' => 1000, 'share_percent' => 80, 'window_minutes' => 10080],
             'new_payer_to_host' => ['enabled' => true, 'threshold' => 500, 'account_age_days' => 7, 'window_minutes' => 1440],
             'host_earnings_spike' => ['enabled' => true, 'min_paise' => 10000, 'multiplier' => 5, 'window_minutes' => 1440],
+            'host_short_paid_calls_24h' => ['enabled' => true, 'threshold' => 3, 'max_seconds' => 10, 'window_minutes' => 1440],
         ]]);
+    }
+
+    /** An answered, billable call that lasted $seconds. */
+    private function shortCall(User $caller, User $host, int $seconds, bool $billable = true, ?Carbon $at = null): void
+    {
+        $at ??= now()->subHour();
+        $this->callSession($caller, $host, [
+            'created_at' => $at, 'is_billable' => $billable, 'answered_at' => $at->copy()->addSeconds(2), 'ended_at' => $at->copy()->addSeconds(2 + $seconds),
+        ]);
     }
 
     private function gift(User $sender, User $host, int $coins, int $paise = 0, ?Carbon $at = null): void
@@ -213,6 +223,59 @@ final class HostGiftAlertsTest extends TestCase
         }
     }
 
+    public function test_short_paid_calls_fire_once_for_a_host_at_the_threshold_and_not_below_it(): void
+    {
+        [$boy, $host] = $this->pair();
+        $this->shortCall($boy, $host, 10);
+        $this->shortCall($boy, $host, 4);
+        $this->detect();
+        $this->assertSame(0, $this->alerts('host_short_paid_calls_24h', $host));
+
+        $this->shortCall($boy, $host, 1);
+        $this->detect();
+        $this->detect();
+
+        $this->assertSame(1, $this->alerts('host_short_paid_calls_24h', $host));
+        $alert = PaymentAlert::query()->where('rule', 'host_short_paid_calls_24h')->where('user_id', $host->id)->sole();
+        $this->assertSame(3, $alert->count);
+        $this->assertSame(1440, $alert->window_minutes);
+    }
+
+    public function test_short_paid_calls_ignore_long_unanswered_unbillable_and_old_calls(): void
+    {
+        [$boy, $host] = $this->pair();
+        $this->shortCall($boy, $host, 3);
+        $this->shortCall($boy, $host, 3);
+        $this->shortCall($boy, $host, 11); // longer than 10 s
+        $this->shortCall($boy, $host, 3, false); // free call
+        $this->shortCall($boy, $host, 3, true, now()->subDays(2)); // outside 24 hours
+        $this->callSession($boy, $host, ['answered_at' => null, 'ended_at' => null, 'status' => 'missed']); // never answered
+        $this->detect();
+        $this->assertSame(0, $this->alerts('host_short_paid_calls_24h', $host));
+
+        $this->shortCall($boy, $host, 3);
+        $this->detect();
+        $this->assertSame(1, $this->alerts('host_short_paid_calls_24h', $host));
+    }
+
+    public function test_short_paid_calls_are_counted_per_host_and_can_be_disabled(): void
+    {
+        [$boy, $host] = $this->pair();
+        $other = $this->girl('Other host');
+        foreach (range(1, 3) as $ignored) {
+            $this->shortCall($boy, $host, 2);
+        }
+        $this->shortCall($boy, $other, 2);
+        config(['fraud.host_gift_alerts.host_short_paid_calls_24h.enabled' => false]);
+        $this->detect();
+        $this->assertSame(0, $this->alerts('host_short_paid_calls_24h', $host));
+
+        config(['fraud.host_gift_alerts.host_short_paid_calls_24h.enabled' => true]);
+        $this->detect();
+        $this->assertSame(1, $this->alerts('host_short_paid_calls_24h', $host));
+        $this->assertSame(0, $this->alerts('host_short_paid_calls_24h', $other));
+    }
+
     public function test_shipped_defaults_are_monitoring_thresholds_above_ordinary_heavy_use(): void
     {
         $defaults = require base_path('config/fraud.php');
@@ -225,5 +288,9 @@ final class HostGiftAlertsTest extends TestCase
         $this->assertSame(1500, $rules['new_payer_to_host']['threshold']);
         $this->assertSame(500000, $rules['host_earnings_spike']['min_paise']);
         $this->assertSame(5, $rules['host_earnings_spike']['multiplier']);
+        $this->assertTrue($rules['host_short_paid_calls_24h']['enabled']);
+        $this->assertSame(10, $rules['host_short_paid_calls_24h']['threshold']);
+        $this->assertSame(10, $rules['host_short_paid_calls_24h']['max_seconds']);
+        $this->assertSame(1440, $rules['host_short_paid_calls_24h']['window_minutes']);
     }
 }

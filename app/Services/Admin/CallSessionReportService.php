@@ -163,7 +163,7 @@ final class CallSessionReportService
             ],
             'timeline' => $this->timeline($call),
             'ledger' => $canViewLedger
-                ? WalletLedgerEntry::query()->whereIn('reference_type', ['call_minute', 'call_gift', 'call_gift_earning', 'call_minute_earning', 'call_minute_reversal', 'call_earning_recovery', 'call_earning_receivable_recovery'])
+                ? WalletLedgerEntry::query()->whereIn('reference_type', ['call_minute', 'call_gift', 'call_gift_earning', 'call_minute_earning', 'call_minute_reversal', 'call_grace_refund', 'call_earning_recovery', 'call_grace_earning_recovery', 'call_earning_receivable_recovery'])
                     ->where('reference_id', (string) $call->getKey())->orderBy('id')->get()
                     ->map(static fn (WalletLedgerEntry $entry): array => [
                         'id' => $entry->id,

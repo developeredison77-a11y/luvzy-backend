@@ -47,6 +47,7 @@ host credit per started minute  = split(rate, call.commission_percentage, call.c
 
 - Code: `CallBillingService::chargeMinute()` (lines 112-148) and `CallBillingService::creditHost()` (lines 276-302).
 - The split is computed per minute. Each minute is rounded to the paisa on its own.
+- **Exception (2026-12-24, short paid call refund):** minute 1 of a paid call that ends within 10 s of answer is reversed in full. The caller gets the coins back, and the host's minute-1 earning is reversed. The reversal uses the paise stored on the minute-1 earning row, not a new split. See `docs/ai/decisions.md`, 2026-12-24.
 
 ## 2. Configured values
 
@@ -102,7 +103,8 @@ Tested numeric anchors:
 - Minute 1 is charged when the call is accepted (`CallService::accept`, line 207).
 - The next minute is prepaid about 40 s before it starts (`agora.billing_lookahead`, 35-55 s).
 - On end, prepaid minutes that never started are refunded to the caller, and the host earning for them is recovered (`CallBillingService::reverseUnstartedMinutes`, lines 203-245). The caller pays only for started minutes.
-- There is no grace period and no free minute.
+- Short paid call refund (2026-12-24): a paid call that ends within `agora.call_grace_seconds` (10 s, inclusive) of answer is refunded for minute 1. At most `agora.call_grace_daily_limit` (3) such refunds per caller per Asia/Kolkata day. Gifts are not refunded. Set either value to 0 to disable.
+- Otherwise there is no free minute.
 - Unanswered, rejected, cancelled and missed calls are not billed.
 - If minute 1 cannot be paid, the call fails as `insufficient_balance` and nothing is charged.
 
@@ -112,7 +114,7 @@ Tested numeric anchors:
 |---|---|---|---|
 | 1 | Audio and video rates | Set by the host's plan (`host_call_plans.audio_coins_per_minute` and `video_coins_per_minute`). Copied to `call_sessions.rate_coins_per_minute` when the call is created (`CallService.php:968`). | VERIFIED IN SOURCE, TESTED (`CallBillingTest::test_audio_calls_use_the_audio_rate`) |
 | 2 | Caller coins per minute | Seeded: audio 20/30/40 and video 40/60/80 coins per minute (Friendly, Standard, Premium). Production values UNKNOWN. | VERIFIED IN SOURCE, TESTED |
-| 3 | Rounding and billing | Prepaid per started minute, ceiling at microsecond precision, minimum 1 minute. Unstarted prepaid minutes are refunded at end. If balance runs out the call ends at `funded_until`. A stale heartbeat ends billing at the last sign of life. | VERIFIED IN SOURCE, TESTED (`CallBillingTest`, `CallBillingLookaheadTest`) |
+| 3 | Rounding and billing | Prepaid per started minute, ceiling at microsecond precision, minimum 1 minute. Unstarted prepaid minutes are refunded at end. A paid call that ends within 10 s of answer also refunds minute 1 (at most 3 per caller per Asia/Kolkata day; 2026-12-24). If balance runs out the call ends at `funded_until`. A stale heartbeat ends billing at the last sign of life. | VERIFIED IN SOURCE, TESTED (`CallBillingTest`, `CallBillingLookaheadTest`) |
 | 4 | Host earning per call | Per minute: `split(rate, share, coin value).hostPaise`. Earnings are stored in **paise (INR)**, not coins. Examples in section 3. | VERIFIED IN SOURCE, TESTED |
 | 5 | Share % | **Configurable per plan** (`commission_percentage`, decimal 5,2, 0-100 %). Seeded **30 %** on all plans. Not 60 %. | VERIFIED IN SOURCE, TESTED. Production: UNKNOWN |
 | 6 | Gross or net basis | **Gross**: coins spent × coin value × share. | VERIFIED IN SOURCE, TESTED |
@@ -155,6 +157,9 @@ Statuses used: `pending`, `approved`, `rejected`, `completed`, `failed`. `under_
 - Calls: `call_sessions` (snapshots `rate_coins_per_minute`, `commission_percentage`, `coin_value_micro_inr`, `host_earnings_paise`, `billed_minutes`, `funded_until`), `call_minute_reversals`, `call_gifts`.
 - Chat: `chat_message_allowance_grants` (`plan_snapshot`).
 - Ledger: `wallet_accounts` (`asset_type` coins or earnings), `wallet_ledger_entries`.
+  - Unstarted-minute refunds use keys `call:{id}:minute:{n}:reversal` and `call:{id}:minute:{n}:earning:reversal` (types `call_minute_reversal`, `call_earning_recovery`).
+  - Short call refunds reuse those key shapes for minute 1 with new types: `call_grace_refund` (caller, shown as "Refund: short call") and `call_grace_earning_recovery` (host, negative).
+  - `call_minute_reversals` with `minute = 1` only comes from the short call refund. Unstarted-minute refunds never reverse minute 1.
 - Withdrawals: `withdrawal_requests`, `withdrawal_status_histories`, `withdrawal_payout_details`.
 - Bank accounts: `host_payout_accounts`, `host_payout_account_audits`.
 - Settings: `coin_revenue_setting_revisions` (settings are revisioned with `effective_from`).
@@ -282,6 +287,10 @@ The hold period (7 days) is not documented in any user-facing or operator doc th
   - No runtime cross-client comparison of the same host's figures.
   - No device or live Agora paid-call run in this session.
   - `CallLateLeaveReconciliationTest` and the website and app earnings test suites were not run in this session (the backend set above and the MySQL race suite were).
+- **R11. Short call refund: receivable and preview abuse (2026-12-24, VERIFIED IN SOURCE).**
+  - If the host already withdrew minute 1's earning, the amount becomes a receivable, recovered from later earnings. Same as unstarted-minute refunds.
+  - A caller can make short paid calls to see a host for free. This is bounded to 3 per caller per day. Each one costs the host minute-1 earning.
+  - Monitor: alert rule `host_short_paid_calls_24h` (10 calls of 10 s or less in 24 h) flags hosts with many such calls.
 
 ## 10. Owner questions
 
