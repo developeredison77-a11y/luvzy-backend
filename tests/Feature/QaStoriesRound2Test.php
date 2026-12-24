@@ -23,6 +23,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Testing\TestResponse;
+use Laravel\Sanctum\Sanctum;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
@@ -487,7 +488,7 @@ final class QaStoriesRound2Test extends TestCase
     {
         config(['agora.app_id' => '970CA35de60c44645bbae8a215061b33', 'agora.app_certificate' => '5CFd2fd1755d40ecb72977518be15d3b']);
         $boy = $this->member('boy');
-        $this->actingAs($boy);
+        Sanctum::actingAs($boy, ['*']); // calls are app-only: a session would get calls_app_only first
 
         $this->postJson('/api/v1/calls', ['type' => 'video', 'callee_id' => 9_999_999, 'idempotency_key' => 'r2-probe-000001'])
             ->assertNotFound()->assertJsonPath('message', 'This member is not available for calls.');

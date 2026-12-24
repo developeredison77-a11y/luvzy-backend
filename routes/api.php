@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\Website\Account\WebsiteAccountDeletionController;
 use App\Http\Controllers\Api\Website\Auth\WebsiteOtpAuthController;
 use App\Http\Middleware\EnsureLegacyEmailAuthEnabled;
 use Illuminate\Support\Facades\Route;
+use Laravel\Sanctum\Http\Middleware\EnsureFrontendRequestsAreStateful;
 
 Route::prefix('v1')->group(function (): void {
     Route::prefix('website/auth')->name('api.website.auth.')->group(function (): void {
@@ -49,7 +50,7 @@ require __DIR__.'/api_calls.php';
 require __DIR__.'/api_sms.php';
 
 Route::get('/v1/documents/{document}', DocumentController::class)->middleware('throttle:60,1')->name('documents.show');
-Route::get('/v1/app-status', AppStatusController::class)->middleware('throttle:120,1,app-status')->name('app-status.show');
+Route::get('/v1/app-status', AppStatusController::class)->middleware('throttle:600,1,app-status')->withoutMiddleware(EnsureFrontendRequestsAreStateful::class)->name('app-status.show');
 
 // Mobile app API: `/api/mobile/v1/...`, the same member routes plus mobile sign-in.
 require __DIR__.'/api/mobile.php';

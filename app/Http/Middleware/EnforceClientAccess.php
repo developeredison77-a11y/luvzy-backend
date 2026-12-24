@@ -10,13 +10,18 @@ use App\Support\ApiRoutes;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
+use Laravel\Sanctum\PersonalAccessToken;
 use Symfony\Component\HttpFoundation\Response;
+use Throwable;
 
 /**
  * Admin-controlled maintenance and minimum-version gates for the member API (the `api` group).
  *
- * - The app surface is `/api/mobile/v1/*`; the website surface is `/api/v1/*`. Anything else (webhooks outside those
+ * - The app surface is `/api/mobile/v1/*`. `/api/v1/*` is the website surface, except that a request carrying a Sanctum personal
+ *   access token (the app's bearer token; the backend hands the app `/api/v1/home/...` media URLs) counts as the app. Cookie
+ *   sessions and guests are the website. No client header decides this. Anything else (webhooks outside those
  *   prefixes, `/api/broadcasting/auth`) is never gated. Webhooks under `/api/v1` and the signed push decline are listed below.
+ * - Exempt paths are decided before the settings are read, and a failure reading them fails open (reported, no gate).
  * - Precedence: maintenance (503) before version (426). Version gates the app surface only; a missing or unparsable
  *   `X-App-Version` passes (old installs).
  * - The surface and every exemption are decided on the percent-decoded path, exactly as the router matches it, so an encoded
@@ -52,6 +57,9 @@ final class EnforceClientAccess
         'api.calls.end', 'api.calls.reject', 'api.calls.cancel', 'api.calls.show', 'api.calls.heartbeat', 'api.calls.incoming',
     ];
 
+    /** Payment confirmation: a member who paid just before a gate must not see an error (coins also arrive by webhook). Signed in only. */
+    private const SIGNED_IN_ROUTES = ['api.wallet.orders.verify'];
+
     /** Needed by the call screens while a call rings or runs; allowed only for a member with an active call. */
     private const IN_CALL_ROUTES = [
         'api.calls.config', 'api.calls.gift-catalog', 'api.calls.token',
@@ -63,45 +71,75 @@ final class EnforceClientAccess
     public function handle(Request $request, Closure $next): Response
     {
         $path = trim(rawurldecode($request->path()), '/');
-        $isApp = str_starts_with($path, self::APP_PREFIX);
-        $isWebsite = ! $isApp && str_starts_with($path, self::WEBSITE_PREFIX);
-        if (! $isApp && ! $isWebsite) {
+        $isMobilePath = str_starts_with($path, self::APP_PREFIX);
+        if (! $isMobilePath && ! str_starts_with($path, self::WEBSITE_PREFIX)) {
             return $next($request);
         }
-        if ($isApp && str_starts_with($path, self::APP_PREFIX.'push/')) {
-            return $next($request);
-        }
-
-        $payload = $this->settings->payload();
-        $surface = $isApp ? $payload['android'] : $payload['website'];
-        $maintenance = $surface['maintenance'];
-        $maintenanceOn = (bool) $maintenance['enabled'];
-        $outdated = $isApp && ! $maintenanceOn && $this->belowMinimum($request, $payload['android']['update']);
-        if (! $maintenanceOn && ! $outdated) {
+        if ($isMobilePath && str_starts_with($path, self::APP_PREFIX.'push/')) {
             return $next($request);
         }
 
+        // Decided on the path alone, before any settings are read: a settings failure must never block these.
         $canonical = ApiRoutes::canonicalize($path);
-        if (in_array($canonical, self::EXEMPT_PATHS, true)
-            || Str::is(self::WEBHOOK_PATTERNS, $canonical)
-            || ($isWebsite && Str::is(self::WEBSITE_EXEMPT_PATTERNS, $canonical))) {
+        if (in_array($canonical, self::EXEMPT_PATHS, true) || Str::is(self::WEBHOOK_PATTERNS, $canonical)) {
             return $next($request);
         }
 
-        if ($this->callRouteAllowed($request)) {
+        // Fail open on the settings read only: if the settings (cache or table) cannot be read, no gate applies, so members and
+        // callers are never locked out by it. Everything after the read runs normally.
+        try {
+            $payload = $this->settings->payload();
+        } catch (Throwable $e) {
+            report($e);
+
             return $next($request);
         }
 
-        if ($maintenanceOn) {
-            return $this->maintenanceResponse($maintenance, $isApp);
-        }
-
-        return $this->updateResponse($payload['android']['update']);
+        return $this->refusal($request, $payload, $canonical, $isMobilePath) ?? $next($request);
     }
 
-    private function belowMinimum(Request $request, array $update): bool
+    /** The 503/426 response when the request is gated, null when it may proceed. */
+    private function refusal(Request $request, array $payload, string $canonical, bool $isMobilePath): ?Response
     {
-        $minimum = AppSettingsService::effectiveMinimum($update);
+        $minimum = AppSettingsService::effectiveMinimum($payload['android']['update']);
+        $androidMaintenance = (bool) $payload['android']['maintenance']['enabled'];
+        $websiteMaintenance = (bool) $payload['website']['maintenance']['enabled'];
+        if (! $androidMaintenance && ! $websiteMaintenance && $minimum === null) {
+            return null;
+        }
+
+        $isApp = $isMobilePath || $this->isAppToken($request);
+        $maintenance = $payload[$isApp ? 'android' : 'website']['maintenance'];
+        $maintenanceOn = (bool) $maintenance['enabled'];
+        $outdated = $isApp && ! $maintenanceOn && $this->belowMinimum($request, $minimum);
+        if (! $maintenanceOn && ! $outdated) {
+            return null;
+        }
+
+        if (! $isApp && Str::is(self::WEBSITE_EXEMPT_PATTERNS, $canonical)) {
+            return null;
+        }
+
+        if ($this->routeAllowed($request)) {
+            return null;
+        }
+
+        return $maintenanceOn ? $this->maintenanceResponse($maintenance, $isApp) : $this->updateResponse($payload['android']['update']);
+    }
+
+    /**
+     * On the shared `/api/v1` paths the surface follows the credential, never a client header: a Sanctum personal access token
+     * (bearer, issued to the app) is the app; a browser session cookie or no credential is the website.
+     */
+    private function isAppToken(Request $request): bool
+    {
+        $user = $request->user('sanctum');
+
+        return $user !== null && method_exists($user, 'currentAccessToken') && $user->currentAccessToken() instanceof PersonalAccessToken;
+    }
+
+    private function belowMinimum(Request $request, ?string $minimum): bool
+    {
         if ($minimum === null) {
             return false;
         }
@@ -113,12 +151,12 @@ final class EnforceClientAccess
         return version_compare($match[1], $minimum, '<');
     }
 
-    private function callRouteAllowed(Request $request): bool
+    private function routeAllowed(Request $request): bool
     {
         if (ApiRoutes::routeIs($request, ...self::NEW_CALL_ROUTES)) {
             return false;
         }
-        if (ApiRoutes::routeIs($request, ...self::SIGNED_IN_CALL_ROUTES)) {
+        if (ApiRoutes::routeIs($request, ...self::SIGNED_IN_CALL_ROUTES, ...self::SIGNED_IN_ROUTES)) {
             return $request->user('sanctum') !== null;
         }
 

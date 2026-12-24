@@ -22,6 +22,7 @@ final class PushDeviceApiTest extends TestCase
     {
         parent::setUp();
         $this->bootCallFixtures();
+        $this->actAsAppClient = false; // this file exercises website sessions
     }
 
     private function bearer(User $user): array

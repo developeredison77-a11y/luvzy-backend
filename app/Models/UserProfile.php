@@ -51,7 +51,11 @@ final class UserProfile extends Model
      */
     public static function whereAgeAllowed(QueryBuilder $query, string $column = 'date_of_birth'): QueryBuilder
     {
-        return $query->where(fn ($age) => $age->whereNull($column)->orWhereDate($column, '<=', now()->subYears(18)->toDateString()));
+        // The cutoff is today in India time, the same date sign-up validation uses (ValidatesAdultBirthDate), not the UTC date:
+        // a member who signs up between 00:00 and 05:30 IST with the earliest allowed birth date must not be hidden until 05:30.
+        $cutoff = now('Asia/Kolkata')->startOfDay()->subYearsNoOverflow(18)->toDateString();
+
+        return $query->where(fn ($age) => $age->whereNull($column)->orWhereDate($column, '<=', $cutoff));
     }
 
     public function user(): BelongsTo

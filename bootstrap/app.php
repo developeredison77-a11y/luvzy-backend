@@ -12,6 +12,7 @@ use App\Http\Middleware\EnsurePrivateHostFinancialResponses;
 use App\Http\Middleware\EnsureVerifiedMember;
 use App\Http\Middleware\HandleInertiaRequests;
 use App\Http\Middleware\RequireAdminPermission;
+use App\Http\Middleware\RequireAppClientForCalls;
 use App\Http\Middleware\RequireRecentAdminMfa;
 use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\TouchMemberLastSeen;
@@ -89,6 +90,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'member.verified' => EnsureVerifiedMember::class,
             'member.page-updates' => BroadcastMemberPageUpdates::class,
             'member.last-seen' => TouchMemberLastSeen::class,
+            'calls.app-only' => RequireAppClientForCalls::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

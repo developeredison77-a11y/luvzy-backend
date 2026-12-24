@@ -7,6 +7,7 @@ namespace Tests\Feature\AppSettings;
 use App\Models\AppSetting;
 use App\Services\AppSettings\AppSettingsService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 final class AppStatusApiTest extends TestCase
@@ -67,9 +68,24 @@ final class AppStatusApiTest extends TestCase
         self::assertStringNotContainsString('updated_by', (string) json_encode($data));
     }
 
-    public function test_the_endpoint_is_rate_limited_to_one_hundred_twenty_a_minute(): void
+    public function test_the_public_cached_response_is_stateless_even_from_a_stateful_frontend_origin(): void
     {
-        for ($i = 0; $i < 120; $i++) {
+        config(['session.driver' => 'database']);
+        $this->app['session']->forgetDrivers();
+        $before = DB::table('sessions')->count();
+
+        foreach (['/api/v1/app-status', '/api/mobile/v1/app-status'] as $path) {
+            $response = $this->withHeaders(['Origin' => 'http://localhost:3000', 'Referer' => 'http://localhost:3000/'])->getJson($path)->assertOk();
+            self::assertSame([], $response->headers->getCookies(), $path);
+            self::assertFalse($response->headers->has('Set-Cookie'), $path);
+        }
+
+        self::assertSame($before, DB::table('sessions')->count());
+    }
+
+    public function test_the_endpoint_is_rate_limited_to_six_hundred_a_minute(): void
+    {
+        for ($i = 0; $i < 600; $i++) {
             $this->getJson('/api/v1/app-status')->assertOk();
         }
 

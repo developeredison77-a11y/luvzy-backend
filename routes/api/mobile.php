@@ -18,8 +18,10 @@ use App\Http\Controllers\Api\AppStatusController;
 use App\Http\Controllers\Api\CustomerAuthController;
 use App\Http\Controllers\Api\DocumentController;
 use Illuminate\Support\Facades\Route;
+use Laravel\Sanctum\Http\Middleware\EnsureFrontendRequestsAreStateful;
 
-Route::prefix('mobile/v1')->name('mobile.')->group(function (): void {
+// Bearer tokens only: the app never uses a browser session, so a website session cookie is not accepted on the mobile API.
+Route::prefix('mobile/v1')->name('mobile.')->withoutMiddleware([EnsureFrontendRequestsAreStateful::class])->group(function (): void {
     Route::prefix('auth')->name('api.app.auth.')->group(function (): void {
         Route::post('/register', [AppAuthController::class, 'register'])->middleware('throttle:customer-register')->name('register');
         Route::post('/otp/request', [AppAuthController::class, 'requestOtp'])->middleware('throttle:customer-otp-request')->name('otp.request');
@@ -42,7 +44,7 @@ Route::prefix('mobile/v1')->name('mobile.')->group(function (): void {
         ->whereNumber(['call', 'user'])->middleware(['signed:relative', 'throttle:push-decline'])->name('api.app.calls.push-decline');
 
     Route::get('/documents/{document}', DocumentController::class)->middleware('throttle:60,1')->name('documents.show');
-    Route::get('/app-status', AppStatusController::class)->middleware('throttle:120,1,app-status')->name('app-status.show');
+    Route::get('/app-status', AppStatusController::class)->middleware('throttle:600,1,app-status')->withoutMiddleware(EnsureFrontendRequestsAreStateful::class)->name('app-status.show');
 
     require __DIR__.'/member.php';
 });

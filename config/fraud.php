@@ -54,7 +54,8 @@ return [
         'host_short_paid_calls_24h' => [
             'enabled' => (bool) env('FRAUD_SHORT_PAID_CALLS_ENABLED', true),
             'threshold' => (int) env('FRAUD_SHORT_PAID_CALLS_THRESHOLD', 10),
-            'max_seconds' => (int) env('FRAUD_SHORT_PAID_CALLS_MAX_SECONDS', 10),
+            // Defaults to the call grace window (CALL_GRACE_SECONDS, see config/agora.php): a paid call that short is refunded to the caller.
+            'max_seconds' => (int) env('FRAUD_SHORT_PAID_CALLS_MAX_SECONDS', is_numeric($grace = env('CALL_GRACE_SECONDS')) ? max(0, min(30, (int) $grace)) : 10),
             'window_minutes' => 1440,
         ],
     ],

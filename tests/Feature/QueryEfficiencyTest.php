@@ -152,7 +152,7 @@ final class QueryEfficiencyTest extends TestCase
         $make(true);
         $make(false);
 
-        $this->actingAs($viewer)->getJson("/api/v1/home/random-call-profiles?mode=audio")->assertOk(); // warm the viewer-side per-request queries
+        $this->actingAs($viewer)->getJson('/api/v1/home/random-call-profiles?mode=audio')->assertOk(); // warm the viewer-side per-request queries
         $first = [];
         $few = $this->queriesOf(function () use (&$first): void {
             $first = $this->getJson('/api/v1/home/random-call-profiles?mode=audio')->assertOk()->json();
@@ -167,7 +167,7 @@ final class QueryEfficiencyTest extends TestCase
             $second = $this->getJson('/api/v1/home/random-call-profiles?mode=audio')->assertOk()->json();
         });
         $this->assertCount(6, $second['data']);
-        $this->assertSame(count($few), count($many), "query count must not grow with the number of ring-capable girls");
+        $this->assertSame(count($few), count($many), 'query count must not grow with the number of ring-capable girls');
     }
 
     public function test_home_for_a_girl_viewer_reports_the_same_online_and_people_count(): void

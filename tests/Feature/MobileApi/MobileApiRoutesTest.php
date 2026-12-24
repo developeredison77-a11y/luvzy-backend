@@ -15,6 +15,7 @@ use Illuminate\Routing\Route as LaravelRoute;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Route;
+use Laravel\Sanctum\Sanctum;
 use Symfony\Component\Yaml\Yaml;
 use Tests\TestCase;
 
@@ -281,7 +282,7 @@ final class MobileApiRoutesTest extends TestCase
         $this->actingAs($caller)->getJson('/api/mobile/v1/calls/'.$call->id)->assertOk();
 
         $this->app['auth']->forgetGuards();
-        $this->actingAs($intruder);
+        Sanctum::actingAs($intruder, ['*']);
         $this->getJson('/api/mobile/v1/calls/'.$call->id)->assertNotFound();
         $this->postJson('/api/mobile/v1/calls/'.$call->id.'/end')->assertNotFound();
         $this->postJson('/api/mobile/v1/calls/'.$call->id.'/token')->assertNotFound();

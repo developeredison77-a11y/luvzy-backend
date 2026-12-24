@@ -47,6 +47,7 @@ final class HostTermsAcceptanceTest extends TestCase
 
     public function test_a_pending_girl_accepts_and_the_evidence_is_recorded(): void
     {
+        $this->actAsAppClient = false; // the evidence records the website channel
         $girl = $this->member('girl', false);
         Event::fake([MemberPageUpdated::class]);
 

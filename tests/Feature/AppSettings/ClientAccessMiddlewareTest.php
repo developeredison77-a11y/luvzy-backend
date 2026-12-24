@@ -11,6 +11,7 @@ use App\Services\AppSettings\AppSettingsService;
 use App\Services\Wallet\MemberWalletService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Testing\TestResponse;
 use Tests\TestCase;
 
@@ -371,5 +372,102 @@ final class ClientAccessMiddlewareTest extends TestCase
         $this->settings(['website_maintenance_enabled' => true]);
 
         $this->get('/admin/login')->assertOk();
+    }
+
+    // ---------------------------------------------------------------- surface follows the credential on /api/v1
+
+    private function appToken(User $member): string
+    {
+        return $member->createToken('app')->plainTextToken;
+    }
+
+    public function test_website_maintenance_does_not_gate_an_app_token_on_shared_home_urls(): void
+    {
+        $this->websiteMaintenance();
+        $member = $this->member();
+        // The app loads feed data and images (profile photos, story media) from `/api/v1/home/...` with its bearer token.
+        $url = self::WEBSITE.'/home/stories';
+
+        // A browser session and a guest are the website.
+        $this->actingAs($member)->getJson($url)->assertStatus(503)->assertJsonPath('code', 'website_maintenance');
+        $this->app['auth']->forgetGuards();
+        $this->flushHeaders();
+        $this->withToken($this->appToken($member))->getJson($url)->assertSuccessful();
+    }
+
+    public function test_android_maintenance_and_version_gate_apply_to_an_app_token_on_the_shared_paths(): void
+    {
+        $member = $this->member();
+        $token = $this->appToken($member);
+
+        $this->appMaintenance();
+        $this->withToken($token)->getJson(self::WEBSITE.'/wallet')->assertStatus(503)->assertJsonPath('code', 'app_maintenance');
+        // A website session is the website: Android maintenance does not touch it.
+        $this->flushHeaders();
+        $this->actingAs($member)->getJson(self::WEBSITE.'/wallet')->assertOk();
+
+        $this->settings(['android_maintenance_enabled' => false]);
+        $this->versionGate('mandatory');
+        $this->app['auth']->forgetGuards();
+        $this->withToken($token)->withHeader('X-App-Version', '1.0.0')->getJson(self::WEBSITE.'/wallet')->assertStatus(426)->assertJsonPath('code', 'app_update_required');
+        $this->app['auth']->forgetGuards();
+        $this->withToken($token)->withHeader('X-App-Version', '2.0.0')->getJson(self::WEBSITE.'/wallet')->assertOk();
+        $this->flushHeaders();
+        $this->actingAs($member)->withHeader('X-App-Version', '1.0.0')->getJson(self::WEBSITE.'/wallet')->assertOk();
+    }
+
+    public function test_a_client_header_cannot_move_a_guest_to_the_app_surface(): void
+    {
+        $this->versionGate('mandatory');
+        $this->appMaintenance();
+
+        // No credential on a shared path: website surface, which has no gate here.
+        $this->withHeader('X-App-Version', '1.0.0')->getJson(self::WEBSITE.'/documents/terms')->assertStatus(404);
+    }
+
+    // ---------------------------------------------------------------- payment confirmation
+
+    public function test_the_payment_confirmation_route_stays_open_for_a_signed_in_member_under_every_gate(): void
+    {
+        $member = $this->member();
+        $token = $this->appToken($member);
+        $gates = [
+            'app maintenance' => fn () => $this->appMaintenance(),
+            'website maintenance' => fn () => $this->websiteMaintenance(),
+            'version gate' => fn () => $this->versionGate('mandatory'),
+        ];
+
+        foreach ($gates as $name => $turnOn) {
+            $this->settings(['android_maintenance_enabled' => false, 'website_maintenance_enabled' => false, 'android_latest_version' => null, 'android_min_version' => null, 'android_update_mode' => 'optional']);
+            $turnOn();
+            $this->app['auth']->forgetGuards();
+
+            // Reaches the controller (validation: 422), never 503/426.
+            $this->withToken($token)->withHeader('X-App-Version', '1.0.0')->postJson(self::MOBILE.'/wallet/orders/999999/verify', [])->assertStatus(422);
+            $this->app['auth']->forgetGuards();
+            $this->withToken($token)->withHeader('X-App-Version', '1.0.0')->postJson(self::WEBSITE.'/wallet/orders/999999/verify', [])->assertStatus(422);
+            $this->app['auth']->forgetGuards();
+            $this->flushHeaders();
+            $session = $this->actingAs($member)->postJson(self::WEBSITE.'/wallet/orders/999999/verify', []);
+            self::assertNotContains($session->getStatusCode(), [426, 503], $name);
+        }
+
+        // Creating an order stays gated for a signed-in member.
+        $this->settings(['android_maintenance_enabled' => true]);
+        $this->withToken($token)->postJson(self::MOBILE.'/wallet/orders', [])->assertStatus(503);
+    }
+
+    // ---------------------------------------------------------------- fail open
+
+    public function test_a_settings_failure_never_blocks_members_or_webhooks(): void
+    {
+        $member = $this->member();
+        $token = $this->appToken($member);
+        Schema::drop('app_settings');
+        app(AppSettingsService::class)->forget();
+
+        $this->withToken($token)->getJson(self::MOBILE.'/wallet')->assertOk();
+        $this->postJson(self::WEBSITE.'/payments/razorpay/webhook', [])->assertStatus(400);
+        $this->getJson(self::WEBSITE.'/documents/terms')->assertStatus(404);
     }
 }

@@ -5,14 +5,19 @@ namespace Tests;
 use App\Models\AdminUser;
 use App\Models\Story;
 use App\Models\StorySetting;
+use Illuminate\Contracts\Auth\Authenticatable as UserContract;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
+use Laravel\Sanctum\Sanctum;
 
 abstract class TestCase extends BaseTestCase
 {
+    /** Call tests act as the app (a Sanctum personal access token): starting, accepting and renewing calls refuse website sessions. */
+    protected bool $actAsAppClient = false;
+
     protected function tearDown(): void
     {
         // Symfony keeps trusted hosts in a static. A test that runs requests as production (TrustHosts then sets it) must not
@@ -27,6 +32,17 @@ abstract class TestCase extends BaseTestCase
         $this->withoutVite();
         // No test writes into the real storage folder (registration copies a default profile photo, uploads store files).
         Storage::fake('local');
+    }
+
+    public function actingAs(UserContract $user, $guard = null)
+    {
+        if ($this->actAsAppClient && $guard === null) {
+            Sanctum::actingAs($user, ['*']);
+
+            return $this;
+        }
+
+        return parent::actingAs($user, $guard);
     }
 
     /** Acts as an admin with the password fingerprint a real login stores in the session. */

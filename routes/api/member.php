@@ -154,16 +154,16 @@ Route::prefix('calls')->name('api.calls.')->middleware(['auth:sanctum', 'member.
     Route::get('/gift-catalog', [CallGiftController::class, 'catalog'])->name('gift-catalog');
     Route::get('/incoming', [CallController::class, 'incoming'])->withoutMiddleware('throttle:api')->middleware('throttle:calls-incoming')->name('incoming');
     Route::get('/', [CallController::class, 'index'])->name('index');
-    Route::post('/', [CallController::class, 'store'])->middleware('throttle:10,1,calls-create')->name('store');
+    Route::post('/', [CallController::class, 'store'])->middleware(['calls.app-only', 'throttle:10,1,calls-create'])->name('store');
     Route::post('/history/clear', [CallController::class, 'clearHistory'])->middleware('throttle:5,1,calls-history-clear')->name('history.clear');
     Route::get('/{call}', [CallController::class, 'show'])->whereNumber('call')->name('show');
     Route::delete('/{call}', [CallController::class, 'hide'])->whereNumber('call')->middleware('throttle:20,1,calls-hide')->name('hide');
-    Route::post('/{call}/accept', [CallController::class, 'accept'])->whereNumber('call')->middleware('throttle:20,1,calls-action')->name('accept');
+    Route::post('/{call}/accept', [CallController::class, 'accept'])->whereNumber('call')->middleware(['calls.app-only', 'throttle:20,1,calls-action'])->name('accept');
     Route::post('/{call}/reject', [CallController::class, 'reject'])->whereNumber('call')->middleware('throttle:20,1,calls-action')->name('reject');
     Route::post('/{call}/cancel', [CallController::class, 'cancel'])->whereNumber('call')->middleware('throttle:20,1,calls-action')->name('cancel');
     Route::post('/{call}/heartbeat', [CallController::class, 'heartbeat'])->whereNumber('call')->middleware('throttle:30,1,calls-heartbeat')->name('heartbeat');
     Route::post('/{call}/end', [CallController::class, 'end'])->whereNumber('call')->middleware('throttle:20,1,calls-action')->name('end');
-    Route::post('/{call}/token', [CallController::class, 'token'])->whereNumber('call')->middleware('throttle:20,1,calls-action')->name('token');
+    Route::post('/{call}/token', [CallController::class, 'token'])->whereNumber('call')->middleware(['calls.app-only', 'throttle:20,1,calls-action'])->name('token');
     // The caller rates the host once per completed call (or skips). Only for the caller, once, 409 on a repeat.
     Route::post('/{call}/rating', [CallRatingController::class, 'store'])->whereNumber('call')->middleware('throttle:20,1,calls-rating')->name('rating.store');
     Route::post('/{call}/rating/skip', [CallRatingController::class, 'skip'])->whereNumber('call')->middleware('throttle:20,1,calls-rating')->name('rating.skip');

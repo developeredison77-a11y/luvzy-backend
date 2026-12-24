@@ -7,6 +7,7 @@ namespace Tests\Feature\Concerns;
 use App\Models\User;
 use App\Models\WalletAccount;
 use App\Models\WalletLedgerEntry;
+use Illuminate\Database\Eloquent\Builder;
 
 /**
  * Wallet and ledger assertions for the MySQL race tests. The synthetic boy() wallet is created with an opening balance
@@ -25,7 +26,7 @@ trait FinancialMySqlLedger
     }
 
     /** Ledger rows of the user's wallet matching the filters (reference_type, direction, reference_id, idempotency_key). */
-    protected function ledger(User $user, string $asset = 'coins', array $where = []): \Illuminate\Database\Eloquent\Builder
+    protected function ledger(User $user, string $asset = 'coins', array $where = []): Builder
     {
         return WalletLedgerEntry::query()->where('wallet_account_id', $this->walletId($user, $asset))->where($where);
     }

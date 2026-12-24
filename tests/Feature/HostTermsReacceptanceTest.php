@@ -355,6 +355,7 @@ final class HostTermsReacceptanceTest extends TestCase
 
     public function test_a_locked_host_can_load_other_members_avatars_but_a_waiting_member_still_cannot(): void
     {
+        $this->actAsAppClient = false; // avatars are loaded by a website session
         $this->withoutMiddleware(ThrottleRequests::class);
         Storage::fake('local');
         Storage::disk('local')->put('profiles/boy.jpg', 'jpeg-bytes');

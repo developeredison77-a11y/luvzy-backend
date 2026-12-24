@@ -29,6 +29,7 @@ trait CallFixtures
 
     protected function bootCallFixtures(bool $agora = true): void
     {
+        $this->actAsAppClient = true;
         // Noon in India (Asia/Kolkata) so earnings reports never straddle a local midnight while a test advances time.
         $this->travelTo(Carbon::parse('2026-11-19 06:30:00', 'UTC'));
         $this->seed([HostCallPlanSeeder::class, CoinRevenueSettingsSeeder::class, GiftCatalogSeeder::class]);

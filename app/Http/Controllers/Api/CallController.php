@@ -16,6 +16,7 @@ use App\Services\Calls\CallService;
 use App\Services\Wallet\MemberWalletService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Laravel\Sanctum\PersonalAccessToken;
 use Throwable;
 
 final class CallController extends Controller
@@ -26,9 +27,15 @@ final class CallController extends Controller
         private readonly MemberWalletService $wallets,
     ) {}
 
-    public function config(): JsonResponse
+    public function config(Request $request): JsonResponse
     {
-        return $this->json(['data' => $this->calls->config()]);
+        $config = $this->calls->config();
+        // Calling is app-only: a website session is told calling is off and gets no Agora app id (start, accept and token also refuse it).
+        if (! $request->user()?->currentAccessToken() instanceof PersonalAccessToken) {
+            $config = [...$config, 'enabled' => false, 'app_id' => null];
+        }
+
+        return $this->json(['data' => $config]);
     }
 
     public function index(CallHistoryRequest $request): JsonResponse
