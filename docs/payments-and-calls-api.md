@@ -188,11 +188,13 @@ the host's messages to a boy are always free and unlimited. A package is `chat_m
 {"id":5,"type":"video","mode":"direct","status":"ringing","direction":"outgoing",
  "peer":{"id":9,"name":"Ananya","age":24,"photo":"https://.../profiles/9/photo","role":"girl"},
  "rate_coins_per_minute":40,"is_billable":true,"billed_minutes":0,"coins_charged":0,
- "created_at":"...","ring_expires_at":"...","answered_at":null,"ended_at":null,
+ "created_at":"...","ring_expires_at":"...","answered_at":null,"answered_at_ms":null,"server_time_ms":1760000000000,"ended_at":null,
  "duration_seconds":0,"end_reason":null,
  "billing":{"balance":560,"funded_until":null,"seconds_remaining":null,"disconnect_at":null,"talk_seconds_remaining":null,"low_balance":false},
  "earnings":null}
 ```
+- `answered_at_ms`: answer time as epoch milliseconds (server clock, millisecond precision), `null` until answered.
+- `server_time_ms`: server clock in epoch milliseconds when the payload was built; clients use it with `answered_at_ms` to show the same call timer on both phones.
 - `status`: `ringing|ongoing|ended|rejected|missed|cancelled|failed`.
 - `peer.call_options` (`{"audio":bool,"video":bool}` or `null`) appears only on `GET /calls` and `GET /api/mobile/v1/calls` history rows (other payloads omit the key). It is an object only when the viewer is a boy and the peer is a girl, else `null`. Each type is true when her per-type switch is on, her account is eligible and not blocked in either direction, a paid host has an active plan, and she has accepted the current Host Terms. Presence and busy state are ignored on purpose (the app shows a call-again button even when she is offline; the real start still checks them). One block query and one terms query cover a whole page.
 - `end_reason`: `hangup|insufficient_balance|connection_lost|timeout|rejected|cancelled|blocked|ineligible|null`

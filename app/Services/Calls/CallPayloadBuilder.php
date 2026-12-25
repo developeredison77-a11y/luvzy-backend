@@ -61,6 +61,8 @@ final class CallPayloadBuilder
             'created_at' => $call->created_at?->toIso8601String(),
             'ring_expires_at' => $call->ring_expires_at?->toIso8601String(),
             'answered_at' => $call->answered_at?->toIso8601String(),
+            'answered_at_ms' => $call->answered_at?->getTimestampMs(),
+            'server_time_ms' => $now->getTimestampMs(),
             'ended_at' => $call->ended_at?->toIso8601String(),
             'duration_seconds' => $this->durationSeconds($call, $now),
             'end_reason' => $call->end_reason,

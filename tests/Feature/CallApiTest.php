@@ -12,6 +12,7 @@ use App\Models\WalletLedgerEntry;
 use App\Support\Agora\AccessToken2;
 use App\Support\Agora\ServiceRtc;
 use App\Support\MemberPhoto;
+use Carbon\Carbon;
 use Database\Seeders\NotificationTemplateSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -607,6 +608,25 @@ final class CallApiTest extends TestCase
         $this->travel(5)->seconds();
         $this->actingAs($girl)->postJson("/api/v1/calls/{$call->id}/heartbeat")->assertOk();
         $this->assertSame(now()->timestamp, $call->fresh()->callee_last_seen_at->timestamp);
+    }
+
+    public function test_call_payload_carries_millisecond_answer_and_server_clock(): void
+    {
+        $boy = $this->boy(500);
+        $girl = $this->girl();
+        $ringing = $this->startVideoCall($boy, $girl)['call'];
+        $this->assertNull($ringing['answered_at_ms']);
+        $this->assertIsInt($ringing['server_time_ms']);
+        $this->actingAs($boy)->postJson("/api/v1/calls/{$ringing['id']}/end")->assertOk();
+
+        $call = $this->answeredCall($boy, $girl, 'video', 'call-key-000009');
+        $answeredMs = $call->answered_at->getTimestamp() * 1000 + 250;
+        $call->forceFill(['answered_at' => Carbon::createFromTimestampMs($answeredMs)])->save();
+        $this->travel(3)->seconds();
+
+        $payload = $this->actingAs($girl)->postJson("/api/v1/calls/{$call->id}/heartbeat")->assertOk()->json('data.call');
+        $this->assertSame($answeredMs, $payload['answered_at_ms']);
+        $this->assertSame(now()->getTimestampMs(), $payload['server_time_ms']);
     }
 
     public function test_heartbeats_every_fifteen_seconds_from_both_participants_are_never_throttled(): void
