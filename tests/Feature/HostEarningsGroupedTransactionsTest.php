@@ -9,6 +9,7 @@ use App\Models\User;
 use App\Models\WalletAccount;
 use App\Models\WalletLedgerEntry;
 use App\Services\Calls\CallGiftService;
+use App\Services\Calls\CallPayloadBuilder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 use Tests\Feature\Concerns\CallFixtures;
@@ -240,5 +241,25 @@ final class HostEarningsGroupedTransactionsTest extends TestCase
     {
         $girl = $this->girl();
         $this->actingAs($girl)->getJson('/api/v1/host/earnings/transactions?group=bogus')->assertStatus(422);
+    }
+
+    public function test_the_duration_matches_the_call_history_rule_for_fractional_seconds(): void
+    {
+        $boy = $this->boy(1000);
+        $girl = $this->girl();
+        $call = $this->answeredCall($boy, $girl);
+        $this->travel(5)->seconds();
+        $this->actingAs($boy)->postJson("/api/v1/calls/{$call->id}/end")->assertOk();
+        // Answered late in a second, ended early in a later one: whole-second timestamps give 9, the exact gap 8.2.
+        $answered = $call->fresh()->answered_at;
+        $call->forceFill([
+            'answered_at' => $answered->setTime((int) $answered->format('H'), (int) $answered->format('i'), (int) $answered->format('s'), 900000),
+            'ended_at' => $answered->addSeconds(9)->setTime((int) $answered->addSeconds(9)->format('H'), (int) $answered->addSeconds(9)->format('i'), (int) $answered->addSeconds(9)->format('s'), 100000),
+            'funded_until' => $answered->addSeconds(60),
+        ])->save();
+
+        $row = $this->rows($girl)['data'][0];
+        $this->assertSame(app(CallPayloadBuilder::class)->durationSeconds($call->fresh(), now()), $row['duration_seconds']);
+        $this->assertSame(9, $row['duration_seconds']);
     }
 }

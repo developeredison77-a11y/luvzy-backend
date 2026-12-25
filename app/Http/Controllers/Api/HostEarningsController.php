@@ -13,6 +13,7 @@ use App\Models\HostPayoutAccount;
 use App\Models\User;
 use App\Models\WalletLedgerEntry;
 use App\Models\WithdrawalRequest;
+use App\Services\Calls\CallPayloadBuilder;
 use App\Services\Fraud\PayoutAccountFingerprintService;
 use App\Services\HostEarningsService;
 use App\Services\HostWithdrawalService;
@@ -336,7 +337,8 @@ final class HostEarningsController extends Controller
         $reduced = (int) $row->reduced_paise;
         $net = $earned - $reduced;
         $ref = 'call:'.$row->call_ref;
-        $duration = $call?->answered_at && $call->ended_at ? max(0, (int) $call->answered_at->diffInSeconds($call->ended_at, true)) : null;
+        // Same rule as the call history (whole seconds, capped at the funded time), so both screens agree.
+        $duration = $call?->answered_at && $call->ended_at ? app(CallPayloadBuilder::class)->durationSeconds($call, Carbon::now()) : null;
 
         return [
             'transaction_id' => $ref,
