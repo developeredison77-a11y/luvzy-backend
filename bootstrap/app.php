@@ -17,6 +17,7 @@ use App\Http\Middleware\RequireRecentAdminMfa;
 use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\TouchMemberLastSeen;
 use App\Http\Middleware\TrustConfiguredProxies;
+use App\Services\Calls\CallException;
 use App\Support\ApiRoutes;
 use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -30,6 +31,7 @@ use Illuminate\Http\Request;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Routing\Middleware\ValidateSignature;
+use Illuminate\Support\Facades\Log;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
@@ -94,6 +96,14 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        // Client-facing 4xx call refusals are expected, so log them as info instead of error-level noise.
+        $exceptions->report(function (CallException $e) {
+            if ($e->status < 500) {
+                Log::info('Call request refused.', ['status' => $e->status, 'message' => $e->getMessage()]);
+
+                return false;
+            }
+        });
         // A request body above PHP's post_max_size is rejected before routing; answer API clients with JSON
         // instead of the default HTML error page so the app can show a readable message.
         $exceptions->render(function (PostTooLargeException $exception, Request $request): ?JsonResponse {

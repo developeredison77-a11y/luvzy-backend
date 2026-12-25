@@ -68,6 +68,59 @@ final class ChatReceiptsTest extends TestCase
         $this->assertNotNull($row->delivered_at);
     }
 
+    public function test_reading_a_conversation_marks_its_inbox_notification_read_and_the_next_message_notifies_again(): void
+    {
+        [$girl, $boy, $conversation] = $this->pair();
+        $dedupeKey = 'chat:'.$conversation;
+
+        Sanctum::actingAs($boy);
+        $firstId = (int) $this->postJson("/api/v1/chat/conversations/{$conversation}/messages", ['body' => 'Hi Meera', 'idempotency_key' => 'receipt-notify-0001'])->assertCreated()->json('data.id');
+        $notification = DB::table('user_notifications')->where('user_id', $girl->id)->where('dedupe_key', $dedupeKey)->sole();
+        $this->assertNull($notification->read_at);
+
+        Sanctum::actingAs($girl);
+        $this->patchJson("/api/v1/chat/conversations/{$conversation}/read", ['through_id' => $firstId])->assertOk()->assertJsonPath('read_count', 1);
+        $this->assertNotNull(DB::table('user_notifications')->where('id', $notification->id)->value('read_at'));
+
+        Sanctum::actingAs($boy);
+        $this->postJson("/api/v1/chat/conversations/{$conversation}/messages", ['body' => 'Still there?', 'idempotency_key' => 'receipt-notify-0002'])->assertCreated();
+        $rows = DB::table('user_notifications')->where('user_id', $girl->id)->where('dedupe_key', $dedupeKey)->orderBy('id')->get();
+        $this->assertCount(2, $rows);
+        $this->assertNotNull($rows[0]->read_at);
+        $this->assertNull($rows[1]->read_at);
+    }
+
+    public function test_marking_read_only_through_an_earlier_message_keeps_the_inbox_notification_unread(): void
+    {
+        [$girl, $boy, $conversation] = $this->pair();
+
+        Sanctum::actingAs($boy);
+        $firstId = (int) $this->postJson("/api/v1/chat/conversations/{$conversation}/messages", ['body' => 'First', 'idempotency_key' => 'receipt-notify-0003'])->assertCreated()->json('data.id');
+        $this->postJson("/api/v1/chat/conversations/{$conversation}/messages", ['body' => 'Second', 'idempotency_key' => 'receipt-notify-0004'])->assertCreated();
+
+        Sanctum::actingAs($girl);
+        $this->patchJson("/api/v1/chat/conversations/{$conversation}/read", ['through_id' => $firstId])->assertOk()->assertJsonPath('read_count', 1);
+        $notification = DB::table('user_notifications')->where('user_id', $girl->id)->where('dedupe_key', 'chat:'.$conversation)->sole();
+        $this->assertNull($notification->read_at);
+    }
+
+    public function test_clearing_the_chat_inbox_notification_refreshes_the_reader_pages_and_a_repeat_read_does_not(): void
+    {
+        [$girl, $boy, $conversation] = $this->pair();
+
+        Sanctum::actingAs($boy);
+        $messageId = (int) $this->postJson("/api/v1/chat/conversations/{$conversation}/messages", ['body' => 'Hi Meera', 'idempotency_key' => 'receipt-notify-0005'])->assertCreated()->json('data.id');
+
+        Event::fake([MemberPageUpdated::class]);
+        Sanctum::actingAs($girl);
+        $this->patchJson("/api/v1/chat/conversations/{$conversation}/read", ['through_id' => $messageId])->assertOk()->assertJsonPath('read_count', 1);
+        Event::assertDispatched(MemberPageUpdated::class, fn (MemberPageUpdated $event): bool => $event->userId === $girl->id && in_array('notifications', $event->resources, true));
+
+        // Repeating the read clears nothing, so it must not refresh the notification pages again.
+        $this->patchJson("/api/v1/chat/conversations/{$conversation}/read", ['through_id' => $messageId])->assertOk()->assertJsonPath('read_count', 0);
+        $this->assertCount(1, Event::dispatched(MemberPageUpdated::class, fn (MemberPageUpdated $event): bool => $event->userId === $girl->id && in_array('notifications', $event->resources, true)));
+    }
+
     public function test_the_sender_fetching_their_own_chat_does_not_mark_their_message_delivered(): void
     {
         [$girl, , $conversation] = $this->pair();

@@ -49,7 +49,7 @@ final class CallBillingTest extends TestCase
             ->assertJsonPath('data.call.billing.seconds_remaining', 60)
             ->assertJsonPath('data.call.earnings', null);
         $this->actingAs($girl)->postJson("/api/v1/calls/{$call->id}/heartbeat")->assertOk()
-            ->assertJsonPath('data.call.earnings.paise', 480)->assertJsonPath('data.call.earnings.amount', '4.80');
+            ->assertJsonPath('data.call.earnings.paise', 240)->assertJsonPath('data.call.earnings.amount', '2.40'); // at exactly +60 s only minute 1 has started; minute 2 is prepaid
 
         $this->assertSame(120, $this->coinBalance($boy));
         $this->assertSame(480, $this->earningsBalance($girl));

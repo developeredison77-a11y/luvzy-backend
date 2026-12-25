@@ -325,7 +325,7 @@ final class QaAdversarialCallsTest extends TestCase
         }
 
         // The host sees the same earnings; the caller never sees them.
-        $this->actingAs($girl)->postJson("/api/v1/calls/{$call->id}/heartbeat")->assertOk()->assertJsonPath('data.call.earnings.paise', 720);
+        $this->actingAs($girl)->postJson("/api/v1/calls/{$call->id}/heartbeat")->assertOk()->assertJsonPath('data.call.earnings.paise', 480); // minute 3 is prepaid but starts at +120 s, so the host sees 2 started minutes
         $this->actingAs($boy)->postJson("/api/v1/calls/{$call->id}/heartbeat")->assertOk()->assertJsonPath('data.call.earnings', null);
     }
 

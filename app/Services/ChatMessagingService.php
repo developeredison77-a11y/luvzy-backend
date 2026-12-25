@@ -11,6 +11,7 @@ use App\Models\ChatMessageAllowanceGrant;
 use App\Models\HostCallPlan;
 use App\Models\HostCallPlanSetting;
 use App\Models\User;
+use App\Models\UserNotification;
 use App\Models\UserProfile;
 use App\Models\WalletAccount;
 use App\Models\WalletLedgerEntry;
@@ -432,7 +433,33 @@ final class ChatMessagingService
         $now = now();
         (clone $query)->whereNull('delivered_at')->update(['delivered_at' => $now]);
 
-        return $query->update(['read_at' => $now]);
+        $count = $query->update(['read_at' => $now]);
+
+        // The conversation is fully caught up, so its unread inbox notification is read too and the next burst notifies again.
+        // Lock the conversation row first, as send() does, so a new message cannot slip between the check and the update.
+        $cleared = DB::transaction(function () use ($conversation, $viewer, $now): int {
+            $lockedConversation = ChatConversation::query()->lockForUpdate()->findOrFail($conversation->getKey());
+            if ($lockedConversation->messages()->where('recipient_id', $viewer->id)->whereNull('read_at')->doesntExist()) {
+                return UserNotification::query()
+                    ->where('user_id', $viewer->id)
+                    ->where('dedupe_key', 'chat:'.$conversation->id)
+                    ->whereNull('read_at')
+                    ->update(['read_at' => $now]);
+            }
+
+            return 0;
+        }, 3);
+
+        if ($cleared > 0) {
+            try {
+                event(new MemberPageUpdated((int) $viewer->id, ['notifications', 'home']));
+            } catch (Throwable $exception) {
+                // Read marking is saved; a realtime problem must not fail the request.
+                report($exception);
+            }
+        }
+
+        return $count;
     }
 
     /**

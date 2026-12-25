@@ -11,8 +11,10 @@ use App\Models\Gift;
 use App\Models\User;
 use App\Services\Legal\HostTermsService;
 use App\Services\Wallet\MemberWalletService;
+use App\Services\Wallet\RevenueShareCalculator;
 use App\Support\MemberPhoto;
 use Carbon\CarbonInterface;
+use InvalidArgumentException;
 
 /** Builds the viewer-specific CallPayload: billing only for the paying caller, earnings only for the host. */
 final class CallPayloadBuilder
@@ -22,6 +24,7 @@ final class CallPayloadBuilder
         private readonly GiftCallLimitService $giftCaps,
         private readonly CallRatingService $ratings,
         private readonly GiftCatalogPresenter $presenter,
+        private readonly RevenueShareCalculator $revenue,
     ) {}
 
     /**
@@ -62,7 +65,7 @@ final class CallPayloadBuilder
             'duration_seconds' => $this->durationSeconds($call, $now),
             'end_reason' => $call->end_reason,
             'billing' => $isCaller && $call->is_billable ? $this->billing($call, $callerBalance, $now) : null,
-            'earnings' => ! $isCaller && $call->is_billable ? $this->earnings($call) : null,
+            'earnings' => ! $isCaller && $call->is_billable ? $this->earnings($call, $now) : null,
             'gifts' => $call->is_billable ? $this->gifts($call, $isCaller, $giftsOpen) : null,
             'gift_options' => $giftsOpen ? $this->giftOptions($call, $viewer, $isCaller, $latestRequest, $callerBalance, $now) : null,
             'gift_request' => $giftsOpen ? $this->giftRequest($latestRequest, $viewer, $now) : null,
@@ -92,9 +95,18 @@ final class CallPayloadBuilder
     }
 
     /** @return array{paise:int,amount:string,gift_paise:int,total_paise:int,total_amount:string} */
-    private function earnings(CallSession $call): array
+    private function earnings(CallSession $call, CarbonInterface $now): array
     {
         $minutes = (int) $call->host_earnings_paise;
+        if ($call->status === CallSession::STATUS_ONGOING && $call->answered_at !== null) {
+            // Billing prepays the next minute up to 40 s early: show only minutes that have actually started.
+            $elapsedMicro = max(0, $this->microseconds($now) - $this->microseconds($call->answered_at));
+            $startedMinutes = max(1, intdiv($elapsedMicro + 59_999_999, 60_000_000));
+            $perMinute = $this->perMinuteHostPaise($call);
+            if ($perMinute !== null) {
+                $minutes = min($minutes, $perMinute * min($startedMinutes, max(0, (int) $call->billed_minutes)));
+            }
+        }
         $gifts = (int) $call->gift_host_earnings_paise;
 
         return [
@@ -104,6 +116,25 @@ final class CallPayloadBuilder
             'total_paise' => $minutes + $gifts,
             'total_amount' => $this->money($minutes + $gifts),
         ];
+    }
+
+    /** Same snapshot-based split as CallBillingService::creditHost; null when it cannot be computed. */
+    private function perMinuteHostPaise(CallSession $call): ?int
+    {
+        if ($call->commission_percentage === null || $call->callee_id === null || $call->coin_value_micro_inr === null) {
+            return null;
+        }
+
+        try {
+            return $this->revenue->split((int) $call->rate_coins_per_minute, (string) $call->commission_percentage, (int) $call->coin_value_micro_inr)->hostPaise;
+        } catch (InvalidArgumentException) {
+            return null;
+        }
+    }
+
+    private function microseconds(CarbonInterface $moment): int
+    {
+        return $moment->getTimestamp() * 1_000_000 + (int) $moment->micro;
     }
 
     private function money(int $paise): string
