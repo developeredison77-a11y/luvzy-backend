@@ -22,6 +22,7 @@ final class HostEarningsQueryRequest extends FormRequest
             'status' => ['sometimes', 'in:finalized,pending,under_review,approved,processing,completed,rejected,cancelled,failed'],
             'date_from' => ['sometimes', 'date_format:Y-m-d'],
             'date_to' => ['sometimes', 'date_format:Y-m-d'],
+            'group' => ['sometimes', 'nullable', 'in:call'],
             'page' => ['sometimes', 'integer', 'min:1'],
             'per_page' => ['sometimes', 'integer', 'min:1', 'max:100'],
         ];

@@ -11,7 +11,7 @@ All host financial responses, including authentication, validation, and throttli
 | GET | `/api/v1/host/earnings/overview` | Own earnings-wallet balance, withdrawal minimum/status, and availability flags |
 | GET | `/api/v1/host/earnings/statistics` | Finalized interaction-earnings period contract |
 | GET | `/api/v1/host/earnings/chart?period=7d\|30d\|month` | Local calendar date points, including dates with no values |
-| GET | `/api/v1/host/earnings/transactions?type=all\|chat\|audio\|video\|adjustment` | Paginated, owner-scoped finalized adjustment history; interaction records unavailable |
+| GET | `/api/v1/host/earnings/transactions?type=all\|chat\|audio\|video\|adjustment&group=call` | Paginated, owner-scoped finalized adjustment history; interaction records unavailable. With `group=call` each call is one row (`transaction_id` `call:{id}`, `minutes`, `earned_paise`, `reduced_paise` (reversed and recovered minutes), `duration_seconds`, `last_activity_at`; `host_earnings`/`finalized_amount` = net), ordered by the call's first entry; gift, chat and adjustment entries stay single rows. Without `group` the response is unchanged. |
 | GET | `/api/v1/host/withdrawals/eligibility` | Server-side eligibility checks |
 | POST | `/api/v1/host/withdrawals` | Idempotently reserve INR-paise wallet balance and submit for existing admin review |
 | GET | `/api/v1/host/withdrawals?status=&date_from=&date_to=&page=&per_page=` | Paginated own withdrawal history |

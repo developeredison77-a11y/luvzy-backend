@@ -157,6 +157,13 @@ final class HostEarningsController extends Controller
             }
         }
 
+        if (($filters['group'] ?? null) === 'call') {
+            $history = $this->groupedCallTransactions($query, $host, (int) ($filters['per_page'] ?? 20));
+            $history['outstanding_receivable_paise'] = $receivables->outstanding((int) $host->getKey());
+
+            return $this->privateJson($history);
+        }
+
         $rows = $query->latest('created_at')->latest('id')->paginate((int) ($filters['per_page'] ?? 20))->withQueryString();
 
         $entries = $rows->getCollection();
@@ -269,6 +276,89 @@ final class HostEarningsController extends Controller
         });
 
         return $this->privateJson(['payout_account' => $this->payoutResource($account)], 201);
+    }
+
+    /**
+     * One row per call (minute earnings plus short-call reductions folded in); every other ledger entry stays its own row.
+     * The already filtered entry query is grouped in SQL with portable CASE expressions, so paging counts grouped rows.
+     *
+     * @param  Builder<WalletLedgerEntry>  $query
+     * @return array<string, mixed>
+     */
+    private function groupedCallTransactions(Builder $query, User $host, int $perPage): array
+    {
+        $earning = HostEarningsService::CALL_EARNING;
+        $recoveries = ['call_earning_recovery', 'call_grace_earning_recovery', 'call_earning_receivable_recovery'];
+        $family = "'".implode("','", [$earning, ...$recoveries])."'";
+        $recoveryList = "'".implode("','", $recoveries)."'";
+
+        $grouped = $query->toBase()->selectRaw(
+            "CASE WHEN reference_type IN ({$family}) THEN 0 ELSE id END AS row_id, "
+            ."CASE WHEN reference_type IN ({$family}) THEN reference_id ELSE NULL END AS call_ref, "
+            .'MIN(created_at) AS first_at, MAX(created_at) AS last_at, MIN(id) AS min_id, '
+            ."SUM(CASE WHEN reference_type = '{$earning}' AND direction = 'credit' THEN units ELSE 0 END) AS earned_paise, "
+            ."SUM(CASE WHEN reference_type = '{$earning}' AND direction = 'credit' THEN 1 ELSE 0 END) AS minutes, "
+            ."SUM(CASE WHEN reference_type IN ({$recoveryList}) AND direction = 'debit' THEN units ELSE 0 END) AS reduced_paise"
+        )->groupByRaw("CASE WHEN reference_type IN ({$family}) THEN 0 ELSE id END, CASE WHEN reference_type IN ({$family}) THEN reference_id ELSE NULL END");
+
+        $rows = DB::query()->fromSub($grouped, 'grouped_entries')
+            ->orderByDesc('first_at')->orderByDesc('min_id')
+            ->paginate($perPage)->withQueryString();
+
+        $items = $rows->getCollection();
+        $entries = WalletLedgerEntry::query()->whereIn('id', $items->where('row_id', '>', 0)->pluck('row_id')->map(static fn ($id): int => (int) $id)->all())->get()->keyBy('id');
+        $callIds = $items->whereNotNull('call_ref')->pluck('call_ref')
+            ->merge($entries->where('reference_type', HostEarningsService::GIFT_EARNING)->pluck('reference_id'))
+            ->filter(static fn ($id): bool => ctype_digit((string) $id))->map(static fn ($id): int => (int) $id)->unique()->all();
+        $calls = CallSession::query()->where('callee_id', $host->getKey())->whereIn('id', $callIds)->get()->keyBy('id');
+        $grants = DB::table('chat_message_allowance_grants')->where('host_user_id', $host->getKey())
+            ->whereIn('id', $entries->where('reference_type', HostEarningsService::CHAT_EARNING)->pluck('reference_id')->filter(static fn ($id): bool => ctype_digit((string) $id))->map(static fn ($id): int => (int) $id)->all())
+            ->get(['id', 'coins_charged', 'plan_snapshot'])->keyBy('id');
+        $giftIds = $entries->where('reference_type', HostEarningsService::GIFT_EARNING)
+            ->map(static fn (WalletLedgerEntry $entry): ?int => preg_match('/:gift:(\d+):earning\z/', (string) $entry->idempotency_key, $matches) === 1 ? (int) $matches[1] : null)
+            ->filter()->unique()->values()->all();
+        $gifts = DB::table('call_gifts')->where('recipient_user_id', $host->getKey())->whereIn('id', $giftIds)->get(['id', 'coins', 'gift_name', 'gift_image_path'])->keyBy('id');
+
+        $rows->getCollection()->transform(function (object $row) use ($entries, $calls, $grants, $gifts): array {
+            if ((int) $row->row_id > 0) {
+                return $this->transactionResource($entries->get((int) $row->row_id), $calls, $grants, $gifts);
+            }
+
+            return $this->callGroupResource($row, $calls->get((int) $row->call_ref));
+        });
+
+        return $rows->toArray();
+    }
+
+    private function callGroupResource(object $row, ?CallSession $call): array
+    {
+        $earned = (int) $row->earned_paise;
+        $reduced = (int) $row->reduced_paise;
+        $net = $earned - $reduced;
+        $ref = 'call:'.$row->call_ref;
+        $duration = $call?->answered_at && $call->ended_at ? max(0, (int) $call->answered_at->diffInSeconds($call->ended_at, true)) : null;
+
+        return [
+            'transaction_id' => $ref,
+            'type' => $call?->type ?? 'call',
+            'interaction_reference' => $ref,
+            'date' => Carbon::parse($row->first_at, config('app.timezone'))->toIso8601String(),
+            'last_activity_at' => Carbon::parse($row->last_at, config('app.timezone'))->toIso8601String(),
+            'minutes' => (int) $row->minutes,
+            'earned_paise' => $earned,
+            'reduced_paise' => $reduced,
+            'duration_seconds' => $duration,
+            'coins_consumed' => $call ? (int) $call->rate_coins_per_minute : null,
+            'gross_eligible_revenue' => null,
+            'direct_expense_attribution' => null,
+            'commission_percentage' => $call?->commission_percentage,
+            'host_earnings' => $net,
+            'refund_or_reversal_adjustment' => $reduced > 0 ? -$reduced : null,
+            'finalized_amount' => $net,
+            'unit_code' => 'INR_PAISE',
+            'currency' => 'INR_PAISE',
+            'status' => 'finalized',
+        ];
     }
 
     /**
