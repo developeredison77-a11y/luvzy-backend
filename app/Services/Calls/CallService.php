@@ -17,6 +17,7 @@ use App\Services\Notifications\AutomaticNotificationKeys;
 use App\Services\Wallet\EarningsHoldService;
 use App\Services\Wallet\MemberWalletService;
 use App\Services\Wallet\RevenueShareCalculator;
+use App\Support\MemberPhoto;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Contracts\Encryption\DecryptException;
@@ -42,6 +43,9 @@ use Throwable;
 final class CallService
 {
     private const RANDOM_CANDIDATES = 20;
+
+    /** Seconds a random-match token stays valid. */
+    private const MATCH_TOKEN_TTL = 600;
 
     /** Top-level transactions are retried this many times when MySQL aborts them as a deadlock victim. */
     private const TRANSACTION_ATTEMPTS = 3;
@@ -800,6 +804,175 @@ final class CallService
 
     // ------------------------------------------------------------------ creation
 
+    /**
+     * Find (or, with `$matchToken`, re-validate) a random-call host. Creates no call and charges nothing for the match;
+     * like create() it may settle the caller's own stale calls first.
+     * Pick mode applies createRandom's candidate rules to a query that skips `$excludeKeys`; confirm mode applies the
+     * createForMatchedHost checks to the host bound in the token. Both also refuse billable matches while coin spending is paused.
+     *
+     * @param  list<string>  $excludeKeys  profile keys already shown; undecodable ones are ignored
+     * @return array{match:array<string,mixed>,orbit:list<array{photo:?string}>,balance:int,type:string}
+     */
+    public function matchRandom(User $caller, string $type, array $excludeKeys = [], ?string $matchToken = null): array
+    {
+        $this->assertEnabled();
+        $caller->loadMissing('profile');
+        if ($problem = $this->callerProblem($caller)) {
+            throw $problem;
+        }
+        $this->expireActiveFor([(int) $caller->getKey()]);
+        if ($this->isBusy((int) $caller->getKey())) {
+            throw CallException::callerBusy();
+        }
+
+        $balance = $this->wallets->balance($caller);
+
+        $paused = app(EarningsHoldService::class)->spendingPaused($caller);
+
+        if ($matchToken !== null && $matchToken !== '') {
+            [$hostId, $tokenExpiry] = $this->decodeMatchToken($matchToken, $caller, $type);
+            $host = $this->randomCandidateQuery($caller, $type)->whereKey($hostId)->first();
+            if (! $host) {
+                throw CallException::matchedHostUnavailable();
+            }
+            try {
+                [$rate, $billable] = $this->quote($host, $type);
+            } catch (CallException) {
+                throw CallException::matchedHostUnavailable();
+            }
+            if ($billable) {
+                if (! $this->tokens->paidReady()) {
+                    throw CallException::notConfigured();
+                }
+                if ($paused) {
+                    throw CallException::spendingPaused();
+                }
+                if ($balance < $rate) {
+                    throw CallException::insufficientCoins($rate, $balance);
+                }
+            }
+
+            return $this->matchPayload($caller, $host, $type, $rate, $billable, $balance, [], $tokenExpiry);
+        }
+
+        $ids = [];
+        foreach (array_slice($excludeKeys, 0, 50) as $key) {
+            try {
+                $ids[] = $this->decodeProfileKey((string) $key);
+            } catch (CallException) {
+                // A key that does not decode excludes nothing.
+            }
+        }
+        $ids = array_values(array_unique($ids));
+
+        $query = $this->randomCandidateQuery($caller, $type);
+        if ($ids !== []) {
+            $query->whereKeyNot($ids);
+        }
+
+        $required = null;
+        $paidUnavailable = false;
+        $pausedSkip = false;
+        $picked = null;
+        foreach ($query->inRandomOrder()->limit(self::RANDOM_CANDIDATES)->get() as $candidate) {
+            try {
+                [$rate, $billable] = $this->quote($candidate, $type);
+            } catch (CallException) {
+                continue; // The host's plan was deactivated after the candidate query.
+            }
+            if ($billable && ! $this->tokens->paidReady()) {
+                $paidUnavailable = true;
+
+                continue;
+            }
+            if ($billable && $paused) {
+                $pausedSkip = true;
+
+                continue;
+            }
+            if ($billable && $balance < $rate) {
+                $required = $required === null ? $rate : min($required, $rate);
+
+                continue;
+            }
+            $picked = [$candidate, $rate, $billable];
+
+            break;
+        }
+
+        if ($picked === null && ($paidUnavailable || $pausedSkip || $required !== null)) {
+            // The sample held only paid hosts this caller cannot use; a free host outside it may still exist.
+            $fallback = $this->randomCandidateQuery($caller, $type);
+            if ($ids !== []) {
+                $fallback->whereKeyNot($ids);
+            }
+            $freeHost = $fallback->where('is_paid_host', false)->inRandomOrder()->first();
+            if ($freeHost) {
+                try {
+                    [$freeRate, $freeBillable] = $this->quote($freeHost, $type);
+                    if (! $freeBillable) {
+                        $picked = [$freeHost, $freeRate, false];
+                    }
+                } catch (CallException) {
+                    // Plan deactivated: ignore this host and keep the original failure.
+                }
+            }
+        }
+
+        if ($picked === null) {
+            if ($paidUnavailable) {
+                throw CallException::notConfigured();
+            }
+            if ($pausedSkip) {
+                throw CallException::spendingPaused();
+            }
+            if ($required !== null) {
+                throw CallException::insufficientCoins($required, $balance);
+            }
+
+            throw CallException::noHostsAvailable($ids !== [] && $this->randomCandidateQuery($caller, $type)->exists());
+        }
+
+        [$host, $rate, $billable] = $picked;
+        $orbit = $this->randomCandidateQuery($caller, $type)
+            ->whereKeyNot((int) $host->getKey())
+            ->inRandomOrder()
+            ->limit(8)
+            ->get();
+
+        return $this->matchPayload($caller, $host, $type, $rate, $billable, $balance, $orbit->all());
+    }
+
+    /**
+     * @param  list<User>  $orbit
+     * @return array{match:array<string,mixed>,orbit:list<array{photo:?string}>,balance:int,type:string}
+     */
+    private function matchPayload(User $caller, User $host, string $type, int $rate, bool $billable, int $balance, array $orbit, ?int $expiresAt = null): array
+    {
+        $key = $this->encodeProfileKey((int) $host->getKey());
+
+        return [
+            'match' => [
+                'profile_key' => $key,
+                'name' => $host->name,
+                'age' => $host->displayAge(),
+                'photo' => MemberPhoto::route('api.website.home.random-call-profile-photo', $host, ['profileKey' => $key, 'mode' => $type]),
+                'match_token' => $this->encodeMatchToken($caller, $host, $type, $expiresAt),
+                'presence' => 'online',
+                'is_paid_host' => (bool) $host->is_paid_host,
+                'billable' => $billable,
+                'coins_per_minute' => $billable ? $rate : 0,
+            ],
+            'orbit' => array_map(function (User $other) use ($type): array {
+                $otherKey = $this->encodeProfileKey((int) $other->getKey());
+
+                return ['photo' => MemberPhoto::route('api.website.home.random-call-profile-photo', $other, ['profileKey' => $otherKey, 'mode' => $type])];
+            }, $orbit),
+            'balance' => $balance,
+            'type' => $type,
+        ];
+    }
+
     /** @param int|null $hostId the host the client matched (random + profile_key); null lets the server pick */
     private function createRandom(User $caller, string $type, string $key, ?int $hostId = null): CallSession|CallException
     {
@@ -1086,7 +1259,48 @@ final class CallService
         return (int) ($input['callee_id'] ?? 0);
     }
 
+    /** Binds a match to its caller, host and call type for {@see MATCH_TOKEN_TTL} seconds; confirm mode accepts nothing else.
+     * A confirm re-issues the token with the original `$expiresAt`, so one match lives at most that long in total. */
+    private function encodeMatchToken(User $caller, User $host, string $type, ?int $expiresAt = null): string
+    {
+        return Crypt::encryptString(json_encode([
+            'c' => (int) $caller->getKey(),
+            'h' => (int) $host->getKey(),
+            't' => $type,
+            'e' => $expiresAt ?? now()->getTimestamp() + self::MATCH_TOKEN_TTL,
+        ], JSON_THROW_ON_ERROR));
+    }
+
+    /**
+     * The host id and expiry of a match token that is intact, unexpired, for this caller and type; anything else is the generic "no longer available".
+     *
+     * @return array{0:int,1:int}
+     */
+    private function decodeMatchToken(string $token, User $caller, string $type): array
+    {
+        try {
+            $data = json_decode(Crypt::decryptString($token), true, 4, JSON_THROW_ON_ERROR);
+        } catch (Throwable) {
+            throw CallException::matchedHostUnavailable();
+        }
+        if (! is_array($data)
+            || ($data['c'] ?? null) !== (int) $caller->getKey()
+            || ($data['t'] ?? null) !== $type
+            || ! is_int($data['e'] ?? null) || $data['e'] < now()->getTimestamp()
+            || ! is_int($data['h'] ?? null) || $data['h'] < 1) {
+            throw CallException::matchedHostUnavailable();
+        }
+
+        return [$data['h'], $data['e']];
+    }
+
     /** Same encoding as HomeController::profileKey(): URL-safe base64 of Crypt::encryptString(user id). */
+    private function encodeProfileKey(int $userId): string
+    {
+        return rtrim(strtr(Crypt::encryptString((string) $userId), '+/', '-_'), '=');
+    }
+
+    /** Inverse of encodeProfileKey(); see HomeController::profileKey(). */
     private function decodeProfileKey(string $profileKey): int
     {
         if (preg_match('/\A[A-Za-z0-9_-]+\z/', $profileKey) !== 1) {

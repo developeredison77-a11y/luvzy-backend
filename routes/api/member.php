@@ -155,6 +155,7 @@ Route::prefix('calls')->name('api.calls.')->middleware(['auth:sanctum', 'member.
     Route::get('/incoming', [CallController::class, 'incoming'])->withoutMiddleware('throttle:api')->middleware('throttle:calls-incoming')->name('incoming');
     Route::get('/', [CallController::class, 'index'])->name('index');
     Route::post('/', [CallController::class, 'store'])->middleware(['calls.app-only', 'throttle:10,1,calls-create'])->name('store');
+    Route::post('/random-match', [CallController::class, 'randomMatch'])->middleware(['calls.app-only', 'throttle:30,1,calls-match'])->name('random-match');
     Route::post('/history/clear', [CallController::class, 'clearHistory'])->middleware('throttle:5,1,calls-history-clear')->name('history.clear');
     Route::get('/{call}', [CallController::class, 'show'])->whereNumber('call')->name('show');
     Route::delete('/{call}', [CallController::class, 'hide'])->whereNumber('call')->middleware('throttle:20,1,calls-hide')->name('hide');

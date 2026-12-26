@@ -581,6 +581,40 @@ paths:
       externalDocs:
         description: 'Payload details'
         url: ../payments-and-calls-api.md
+  /calls/random-match:
+    post:
+      tags:
+        - Calls
+      operationId: api_calls_random_match
+      summary: 'Calls random match'
+      description: 'Handled by `CallController@randomMatch`. Website twin: `/api/v1/calls/random-match`.'
+      x-route-name: mobile.api.calls.random-match
+      x-rate-limit:
+        - api
+        - '30,1,calls-match'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../payments-and-calls-api.md
   '/calls/{call}':
     get:
       tags:

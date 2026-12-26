@@ -61,6 +61,24 @@ final class CallException extends RuntimeException
         return new self(422, $message, ['errors' => ['coins' => [$message]], 'required_coins' => $required, 'balance' => $balance]);
     }
 
+    /** Random match found no eligible host. `exhausted` is true when eligible hosts exist but all were already shown to this caller. */
+    public static function noHostsAvailable(bool $exhausted): self
+    {
+        return new self(409, __('errors.calls.no_hosts_available'), ['code' => 'no_hosts_available', 'exhausted' => $exhausted]);
+    }
+
+    /** The host the client matched is no longer eligible; the client shuffles again. */
+    public static function matchedHostUnavailable(): self
+    {
+        return new self(409, __('errors.calls.matched_host_unavailable'), ['code' => 'matched_host_unavailable']);
+    }
+
+    /** Coin spending is paused on the caller's account, so no billable call can start. */
+    public static function spendingPaused(): self
+    {
+        return new self(409, __('errors.wallet.spending_paused'), ['code' => 'spending_paused']);
+    }
+
     /** The call cannot take gifts: not ongoing, not billable, or no earnings snapshot. */
     public static function giftUnavailable(): self
     {

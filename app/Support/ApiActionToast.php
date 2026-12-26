@@ -13,6 +13,7 @@ final class ApiActionToast
         'api.website.home.stories.view',
         'api.calls.heartbeat',
         'api.calls.token',
+        'api.calls.random-match',
         'api.chat.conversations.open',
         'api.chat.conversations.read',
         'api.chat.messages.store',

@@ -9,6 +9,7 @@ use App\Http\Requests\Api\Calls\CallHistoryRequest;
 use App\Http\Requests\Api\Calls\ClearCallHistoryRequest;
 use App\Http\Requests\Api\Calls\CreateCallRequest;
 use App\Http\Requests\Api\Calls\EndCallRequest;
+use App\Http\Requests\Api\Calls\RandomMatchRequest;
 use App\Models\CallSession;
 use App\Models\User;
 use App\Services\Calls\CallPayloadBuilder;
@@ -68,6 +69,19 @@ final class CallController extends Controller
             'call' => $this->payloads->make($result['call'], $user),
             'rtc' => $this->calls->rtcFor($user, $result['call']),
         ]], $result['created'] ? 201 : 200);
+    }
+
+    /** Find (or re-validate) a random-call host. Creates no call and charges nothing for the match; like POST /calls it may settle the caller's own stale calls first. */
+    public function randomMatch(RandomMatchRequest $request): JsonResponse
+    {
+        $data = $request->validated();
+
+        return $this->json(['data' => $this->calls->matchRandom(
+            $request->user(),
+            (string) $data['type'],
+            array_values($data['exclude'] ?? []),
+            $data['match_token'] ?? null,
+        )]);
     }
 
     public function incoming(Request $request): JsonResponse
