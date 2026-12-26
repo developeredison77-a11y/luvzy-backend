@@ -38,7 +38,7 @@ class AdminUserManagementTest extends TestCase
         UserProfile::query()->create(['user_id' => $target->id, 'account_type' => 'girl', 'city' => 'Pune']);
         User::factory()->create(['name' => 'Other Person', 'email' => 'other@example.test']);
 
-        $this->get('/admin/users?search=Mira&account_type=girl&sort=name&direction=asc&per_page=10')
+        $this->get('/admin/hosts?search=Mira&sort=name&direction=asc&per_page=10')
             ->assertOk()
             ->assertInertia(fn ($page) => $page
                 ->component('Admin/Users/Index')
@@ -292,7 +292,7 @@ class AdminUserManagementTest extends TestCase
             'subject_id' => (string) $user->id,
         ]);
 
-        $this->get('/admin/users')->assertInertia(fn ($page) => $page
+        $this->get('/admin/hosts')->assertInertia(fn ($page) => $page
             ->where('can.viewProfileImages', true)
             ->where('users.data.0.profileImageUrl', route('admin.users.profile-image', $user))
             ->missing('users.data.0.profile_image_path'));

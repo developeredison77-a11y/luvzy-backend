@@ -70,13 +70,15 @@ final class UserController extends Controller
     private function renderList(AdminUserIndexRequest $request, string $mode): Response
     {
         $filters = $request->filters();
-        if ($mode === 'hosts') {
-            $filters['account_type'] = 'girl';
+        // The page scope (Hosts = girls, Users = everyone else) is applied by the server, never by a filter: Hosts drops
+        // account_type entirely, Users drops only the girl value (girls are managed on Hosts).
+        if ($mode === 'hosts' || ($filters['account_type'] ?? null) === 'girl') {
+            unset($filters['account_type']);
         }
         $from = Carbon::parse($filters['from'] ?? now()->subDays(13)->toDateString())->startOfDay();
         $to = Carbon::parse($filters['to'] ?? now()->toDateString())->endOfDay();
 
-        $query = $this->userQuery($filters, $from, $to);
+        $query = $this->userQuery($filters, $from, $to, $mode);
 
         $sortColumns = ['created_at' => 'users.created_at', 'name' => 'users.name', 'status' => 'users.status', 'order_number' => 'users.order_number'];
         // Default: the website listing position, the view where admins move members (drag or arrows).
@@ -136,11 +138,12 @@ final class UserController extends Controller
             && ! ($filters['search'] ?? null)
             && ! ($filters['status'] ?? null)
             && ! ($filters['account_type'] ?? null)
+            && ! ($filters['presence'] ?? null)
             && ! ($filters['from'] ?? null)
             && ! ($filters['to'] ?? null);
         $ordering = ['previousUserId' => null, 'nextUserId' => null];
         if ($isUnfilteredManualOrder && $users->firstItem() !== null) {
-            $orderedUsers = User::query()->orderBy('order_number')->orderBy('id');
+            $orderedUsers = self::applyScope(User::query(), $mode)->orderBy('order_number')->orderBy('id');
             if ($users->firstItem() > 1) {
                 $previousUserId = (clone $orderedUsers)->offset($users->firstItem() - 2)->value('id');
                 $ordering['previousUserId'] = $previousUserId === null ? null : (int) $previousUserId;
@@ -158,14 +161,12 @@ final class UserController extends Controller
             $summary = [
                 'matchingUsers' => (clone $summaryQuery)->count('users.id'),
                 // The Hosts list counts girl accounts only; an account with no profile record has no type, so it is not a host.
-                'newUsers' => User::query()->whereBetween('created_at', [$from, $to])
-                    ->when($mode === 'hosts', fn ($builder) => $builder->whereHas('profile', fn ($profile) => $profile->where('account_type', 'girl')))
-                    ->count(),
+                'newUsers' => self::applyScope(User::query(), $mode)->whereBetween('created_at', [$from, $to])->count(),
                 'suspendedUsers' => (clone $summaryQuery)->where('users.status', 'suspended')->count('users.id'),
-                'profilesMissing' => $mode === 'hosts' ? 0 : User::query()->whereDoesntHave('profile')->count(),
+                'profilesMissing' => $mode === 'hosts' ? 0 : self::applyScope(User::query(), $mode)->whereDoesntHave('profile')->count(),
             ];
 
-            $registrationCounts = User::query()
+            $registrationCounts = self::applyScope(User::query(), $mode)
                 ->selectRaw('DATE(created_at) as day, COUNT(*) as total')
                 ->whereBetween('created_at', [$from, $to])
                 ->when($filters['account_type'] ?? null, fn ($builder, string $type) => $builder->whereHas('profile', fn ($profile) => $profile->where('account_type', $type)))
@@ -225,7 +226,7 @@ final class UserController extends Controller
                 'notifyBoys' => $mode === 'hosts' && ($request->user('admin')?->hasPermission('notifications.templates.manage') ?? false),
                 'remindOffline' => $mode === 'hosts' && ($request->user('admin')?->hasPermission('users.update') ?? false),
                 'manageVerification' => $request->user('admin')?->hasPermission('users.update') ?? false,
-                'reorderUsers' => $mode === 'users' && $canReorderUsers,
+                'reorderUsers' => $canReorderUsers,
                 'viewRatings' => $showRatings,
                 'viewProfileImages' => $canViewProfileImages,
                 'edit' => ($request->user('admin')?->hasPermission('users.update') ?? false)
@@ -242,7 +243,11 @@ final class UserController extends Controller
         $to = Carbon::parse($filters['to'] ?? now()->toDateString())->endOfDay();
         $sortColumns = ['created_at' => 'users.created_at', 'name' => 'users.name', 'status' => 'users.status', 'order_number' => 'users.order_number'];
         $sort = $filters['sort'] ?? 'created_at';
-        $users = $this->userQuery($filters, $from, $to)
+        $scope = $request->scope();
+        if ($scope === 'users' && ($filters['account_type'] ?? null) === 'girl') {
+            unset($filters['account_type']);
+        }
+        $users = $this->userQuery($filters, $from, $to, $scope)
             ->orderBy($sortColumns[$sort], $filters['direction'] ?? ($sort === 'order_number' ? 'asc' : 'desc'))
             ->orderByDesc('users.id')
             ->limit(5001)
@@ -259,7 +264,7 @@ final class UserController extends Controller
             null,
             $request->string('reason')->trim()->toString(),
             null,
-            ['row_count' => $users->count()],
+            ['row_count' => $users->count(), 'scope' => $scope],
         );
 
         return response()->streamDownload(static function () use ($users): void {
@@ -278,9 +283,17 @@ final class UserController extends Controller
         }, 'luvzy-users-'.now()->toDateString().'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
-    private function userQuery(array $filters, Carbon $from, Carbon $to): Builder
+    /** The page scope: 'hosts' = girls only; 'users' = everyone who is not a girl (boys and accounts with no type yet). */
+    private static function applyScope(Builder $builder, string $scope): Builder
     {
-        return User::query()
+        return $scope === 'hosts'
+            ? $builder->whereHas('profile', fn ($profile) => $profile->where('account_type', 'girl'))
+            : $builder->whereDoesntHave('profile', fn ($profile) => $profile->where('account_type', 'girl'));
+    }
+
+    private function userQuery(array $filters, Carbon $from, Carbon $to, string $scope = 'users'): Builder
+    {
+        return self::applyScope(User::query(), $scope)
             ->select(['users.id', 'users.name', 'users.profile_image_path', 'users.status', 'users.presence_status', 'users.created_at', 'users.is_verified', 'users.order_number'])
             ->with('profile:id,user_id,account_type,offline_alerts_enabled')
             ->when($filters['search'] ?? null, function ($builder, string $search): void {
@@ -839,8 +852,15 @@ final class UserController extends Controller
         $userId = (int) $request->validated('user_id');
         $targetId = (int) $request->validated('target_id');
         $placement = $request->validated('placement');
+        $scope = $request->scope();
 
-        $reordered = DB::transaction(function () use ($request, $audit, $userId, $targetId, $placement): bool {
+        // Both members must belong to the page's scope: Users moves boys (and untyped) among themselves, Hosts girls among girls.
+        $inScope = self::applyScope(User::query(), $scope)->whereIn('users.id', [$userId, $targetId])->count();
+        if ($inScope !== 2) {
+            throw ValidationException::withMessages(['target_id' => $scope === 'hosts' ? 'Hosts can only be moved among hosts.' : 'Users can only be moved among users.']);
+        }
+
+        $reordered = DB::transaction(function () use ($request, $audit, $userId, $targetId, $placement, $scope): bool {
             $users = User::query()
                 ->orderBy('order_number')
                 ->orderBy('id')
@@ -885,9 +905,9 @@ final class UserController extends Controller
                 $request->user('admin'),
                 User::class,
                 $userId,
-                'Reordered the admin users list.',
+                $scope === 'hosts' ? 'Reordered the admin hosts list.' : 'Reordered the admin users list.',
                 ['position' => $previousOrder],
-                ['position' => $newOrder, 'target_user_id' => $targetId, 'placement' => $placement],
+                ['position' => $newOrder, 'target_user_id' => $targetId, 'placement' => $placement, 'scope' => $scope],
             );
 
             return true;

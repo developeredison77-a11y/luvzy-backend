@@ -29,6 +29,7 @@ final class ExportUsersRequest extends FormRequest
             'to' => ['sometimes', 'nullable', 'date_format:Y-m-d', 'before_or_equal:today', 'after_or_equal:from'],
             'sort' => ['sometimes', 'nullable', 'in:created_at,name,status,order_number'],
             'direction' => ['sometimes', 'nullable', 'in:asc,desc'],
+            'scope' => ['sometimes', 'nullable', 'in:users,hosts'],
             'reason' => ['required', 'string', 'max:1000'],
         ];
     }
@@ -46,6 +47,13 @@ final class ExportUsersRequest extends FormRequest
                 $validator->errors()->add('to', 'The selected date range may not exceed 366 days.');
             }
         }];
+    }
+
+    /** The list the export was started from: 'users' (never girls) or 'hosts' (girls only). */
+    public function scope(): string
+    {
+        // A page that predates the scope field (stale Hosts JS) posts account_type=girl without it: that means Hosts.
+        return $this->validated('scope') ?: ($this->validated('account_type') === 'girl' ? 'hosts' : 'users');
     }
 
     public function filters(): array

@@ -271,13 +271,13 @@ final class AdminUsersRealtimeTest extends TestCase
     public function test_admin_reorder(): void
     {
         $boy = $this->boy();
-        $girl = $this->girl();
+        $other = $this->boy();
         $this->login($this->superAdmin());
         Event::fake([AdminUsersUpdated::class]);
 
-        $this->patch('/admin/users/order', ['user_id' => $girl->id, 'target_id' => $boy->id, 'placement' => 'before'])->assertRedirect();
+        $this->patch('/admin/users/order', ['user_id' => $other->id, 'target_id' => $boy->id, 'placement' => 'before'])->assertRedirect();
 
-        $this->assertUsersEvent([$girl->id, $boy->id], 'order_number');
+        $this->assertUsersEvent([$other->id, $boy->id], 'order_number');
     }
 
     public function test_admin_reorder_names_rows_renumbered_without_moving(): void
