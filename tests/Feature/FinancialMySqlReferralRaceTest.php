@@ -252,6 +252,46 @@ final class FinancialMySqlReferralRaceTest extends TestCase
         }
     }
 
+    // ---- (c2) two Play-qualified friends racing the Play review limit ---------------------------------------------------------
+
+    public function test_two_play_qualified_friends_racing_at_the_limit_minus_one_both_wait_and_exactly_one_carries_the_limit_reason(): void
+    {
+        $referrer = $this->boy();
+        $code = $this->code($referrer);
+        // Two Play-qualified rewards already exist: the limit (3) minus one.
+        foreach (range(1, 2) as $ignored) {
+            $prior = $this->referralFor($referrer, $code);
+            $this->settlePlay(User::query()->findOrFail($prior->referred_user_id));
+            $this->assertSame(ReferralRewardService::HELD, app(ReferralRewardService::class)->evaluate($prior->id, 'seed'));
+            $this->approveHere($prior);
+        }
+        $this->assertSame(1000, $this->balanceOf($referrer));
+
+        $one = $this->referralFor($referrer, $code);
+        $two = $this->referralFor($referrer, $code);
+        $this->settlePlay(User::query()->findOrFail($one->referred_user_id));
+        $this->settlePlay(User::query()->findOrFail($two->referred_user_id));
+
+        $results = $this->race([
+            ['referral-evaluate', ['referral_id' => $one->id]],
+            ['referral-evaluate', ['referral_id' => $two->id]],
+        ]);
+
+        $this->assertSame(['ok:held', 'ok:held'], $results);
+        $rewards = ReferralReward::query()->whereIn('referral_id', [$one->id, $two->id])->get();
+        $this->assertCount(2, $rewards);
+        $this->assertSame([ReferralReward::PENDING_REVIEW, ReferralReward::PENDING_REVIEW], $rewards->pluck('status')->all());
+        // Both wait for an admin; the code-row lock serialises them, so exactly one is the 3rd Play-qualified reward and the other the 4th.
+        $limited = $rewards->filter(fn (ReferralReward $reward): bool => in_array(ReferralReward::HOLD_PLAY_QUALIFIED_LIMIT, $reward->hold_reasons, true));
+        $this->assertCount(1, $limited);
+        foreach ($rewards as $reward) {
+            $this->assertSame(ReferralReward::HOLD_ADMIN_APPROVAL, $reward->hold_reasons[0]);
+            $this->assertSame(0, WalletLedgerEntry::query()->where('idempotency_key', 'referral-reward:'.$reward->id)->count());
+        }
+        $this->assertSame(1000, $this->balanceOf($referrer), 'Nothing new reached the wallet before approval.');
+        $this->assertConserved($referrer, 0);
+    }
+
     // ---- (d) refund after the credit racing an evaluation -------------------------------------------------------------------
 
     public function test_a_refund_after_the_credit_racing_an_evaluation_reverses_once_and_never_goes_negative(): void
@@ -368,6 +408,15 @@ final class FinancialMySqlReferralRaceTest extends TestCase
         $this->assertSame(CoinPurchase::PAID, $purchase->status);
 
         return $purchase;
+    }
+
+    /** A Rs 500 purchase settled through the webhook path, then relabelled as a verified Google Play purchase of the friend. */
+    private function settlePlay(User $friend): CoinPurchase
+    {
+        $purchase = $this->settle($this->purchase($friend, 50000));
+        CoinPurchase::query()->whereKey($purchase->id)->update(['provider' => CoinPurchase::PROVIDER_GOOGLE_PLAY]);
+
+        return $purchase->fresh();
     }
 
     /** A Rs 500 purchase settled and the reward credited, the referrer at 500 coins. */

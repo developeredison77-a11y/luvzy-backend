@@ -1,5 +1,7 @@
 # Referral qualification and payment sources (audit, 2026-12-22)
 
+> **Decision (2026-12-23): Play purchases count — implemented.** Verified Google Play purchases (`provider = google_play`, INR only) now count toward the ₹500 referral qualification using `amount_minor - refunded_minor`. Refunds and voids reverse the reward exactly as for Razorpay. Play purchases with `mode = test` never count in production. Sections 1 and 2 below describe the state before this change. Code: `ReferralQualification::compute()`. Tests: `tests/Feature/Referrals/ReferralGooglePlayQualificationTest.php`.
+
 **PAYMENT OWNER DECISION REQUIRED.** This is an audit only. No payment, referral, coin-crediting, refund, GST or Razorpay code or setting was changed. Razorpay stays in test mode.
 
 ## 1. Which payment sources count today
@@ -14,7 +16,11 @@ So these count: Razorpay purchases on the website, and Razorpay purchases inside
 
 ## 2. Play Billing purchases
 
-Google Play Billing (Google's own checkout) is **not implemented**. There is no Play Billing provider, no purchase-token verification and no `coin_purchases` row with a Play provider. Because of the `provider = 'razorpay'` filter, a Play Billing purchase would be **excluded** today even if one were recorded.
+> **Update 2026-12-23 (uncommitted, not verified in Play Console):** Play Billing is now built. Verified Play purchases
+> (`provider = google_play`, INR) count toward the threshold, and test-mode purchases never count in production. See
+> `docs/google-play-billing.md` section 8. The text below describes the state on 2026-12-22.
+
+Google Play Billing (Google's own checkout) was **not implemented** on 2026-12-22. There was no Play Billing provider, no purchase-token verification and no `coin_purchases` row with a Play provider. The `provider = 'razorpay'` filter then excluded any Play purchase.
 
 Related code that exists but is not Play Billing: `app/Services/Payments/GooglePlay/ExternalTransactionReporter.php` reports Android Razorpay purchases to Google Play as external transactions (User Choice Billing). It is dormant until `services.google_play.alternative_billing_enrolled`, the package name and a service account are configured. Its reporting status does not affect referral qualification.
 
@@ -36,3 +42,16 @@ Related code that exists but is not Play Billing: `app/Services/Payments/GoogleP
 | D. Change the ₹500 threshold | Update the single `referral_settings` row through a reviewed, audited operation (it is not editable in the admin UI by design). No code change. | Update the Referral Policy, FAQ and any in-app copy that shows ₹500. |
 
 Nothing above was implemented.
+
+## Decision (2026-12-23): Play-qualified referral reward hold — implemented
+
+Owner rule: when a referrer already has 3 or more Play-qualified referred friends, every further Play-qualified referral reward carries the extra reason `play_qualified_limit`. (Since 2026-12-23 every reward waits in `pending_review` until an admin approves or rejects it; see the note below.) The friend's Play purchase is never blocked or delayed, and a reward is never credited automatically.
+
+- **Play-qualified:** the friend's Google Play contribution was needed to reach the threshold: `playQualifyingMinor > 0` and the non-Play part of `qualifyingMinor` is below `threshold_minor`. A friend who reached ₹500 with Razorpay alone is not Play-qualified. Stored once, at reward creation, in `referral_rewards.play_qualified`.
+- **Limit:** `config('referrals.play_qualified_review_after')`, default 3, no admin UI. The count covers every earlier Play-qualified reward of the referrer in any status, so credited, held, voided and reversed rewards all count (monotonic). `0` holds every Play-qualified reward.
+- **Hold reason:** `play_qualified_limit`, listed next to any other reason (monthly cap, risk). The count runs under the referrer's code-row lock, so two friends qualifying together cannot both pass the limit.
+- **Admin:** approve credits once (ledger key `referral-reward:{id}`), void is final, both audited as before. The list has a "Google Play" badge and filter; the detail shows "Qualified with Google Play" and the earlier-friend count on the held event. The member app shows `pending_review` as under review as before.
+- **Superseded in part (2026-12-23, owner): every reward now waits for admin approval.** The 3-friend Play limit above only adds the reason `play_qualified_limit` after `admin_approval_required`; it no longer decides whether a reward waits. Details in `docs/ai/decisions.md` (2026-12-23, referral approval).
+- **Admin copy fix:** the payments section and the exclusion reasons now name Razorpay and Google Play (INR) as counting providers.
+- **Unchanged:** OTP, shared-device checks, qualification rules, Razorpay referral behaviour, existing coin transactions and ledger rows.
+- **Code and tests:** `ReferralRewardService::createReward()` and `holdReasons()`, `ReferralQualification::compute()`, migration `2026_12_23_000002_add_play_qualified_to_referral_rewards.php`. Tests: `tests/Feature/Referrals/ReferralPlayQualifiedHoldTest.php`, `FinancialMySqlReferralRaceTest` (race case, needs the MySQL harness).

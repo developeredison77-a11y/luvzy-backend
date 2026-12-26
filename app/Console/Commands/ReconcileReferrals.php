@@ -68,11 +68,13 @@ final class ReconcileReferrals extends Command
             return;
         }
 
-        // Pending referrals whose friend has a credited Razorpay purchase, and referrals with a live reward.
+        // Pending referrals whose friend has a credited Razorpay or Google Play (INR) purchase, and referrals with a live reward.
         $pending = Referral::query()->where('status', Referral::PENDING)
             ->whereExists(fn ($query) => $query->selectRaw('1')->from('coin_purchases')
                 ->whereColumn('coin_purchases.user_id', 'referrals.referred_user_id')
-                ->where('coin_purchases.provider', 'razorpay')
+                ->where(fn ($provider) => $provider
+                    ->where('coin_purchases.provider', 'razorpay')
+                    ->orWhere(fn ($play) => $play->where('coin_purchases.provider', CoinPurchase::PROVIDER_GOOGLE_PLAY)->where('coin_purchases.currency', 'INR')))
                 ->whereIn('coin_purchases.status', CoinPurchase::CREDITED_STATUSES));
         $live = Referral::query()->whereExists(fn ($query) => $query->selectRaw('1')->from('referral_rewards')
             ->whereColumn('referral_rewards.referral_id', 'referrals.id')

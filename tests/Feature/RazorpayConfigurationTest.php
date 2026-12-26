@@ -8,7 +8,6 @@ use App\Models\CoinPackage;
 use App\Models\CoinPurchase;
 use App\Models\User;
 use App\Services\Payments\GooglePlay\ExternalTransactionReporter;
-use App\Services\Payments\GooglePlay\GooglePlayReportingNotConfigured;
 use App\Services\Payments\RazorpayClient;
 use App\Services\Payments\RazorpaySignature;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -232,7 +231,7 @@ final class RazorpayConfigurationTest extends TestCase
             'razorpay_signature' => hash_hmac('sha256', 'order_AND1|pay_AND1', self::KEY_SECRET),
         ])->assertOk();
 
-        $this->assertDatabaseHas('coin_purchases', ['id' => $id, 'play_external_transaction_id' => 'lvz_cp_'.$id, 'play_report_status' => 'pending']);
+        $this->assertDatabaseHas('coin_purchases', ['id' => $id, 'play_external_transaction_id' => 'lvz_cp_'.$id, 'play_report_status' => 'test_mode']);
     }
 
     public function test_website_session_order_records_mode_and_platform(): void
@@ -252,6 +251,7 @@ final class RazorpayConfigurationTest extends TestCase
 
         $this->actingAs($user)->getJson('/api/v1/wallet')->assertOk()->assertJsonPath('data.payments', [
             'enabled' => true, 'provider' => 'razorpay', 'dummy_enabled' => false, 'unavailable_reason' => null, 'mode' => 'test', 'platform' => 'website',
+            'play_billing' => ['enabled' => false, 'alternative_billing' => false, 'obfuscated_account_id' => null],
         ]);
     }
 
@@ -261,6 +261,7 @@ final class RazorpayConfigurationTest extends TestCase
 
         $this->withToken($user->createToken('luvzy-mobile')->plainTextToken)->getJson('/api/v1/wallet')->assertOk()->assertJsonPath('data.payments', [
             'enabled' => false, 'provider' => null, 'dummy_enabled' => false, 'unavailable_reason' => 'platform_disabled', 'mode' => 'test', 'platform' => 'android',
+            'play_billing' => ['enabled' => false, 'alternative_billing' => false, 'obfuscated_account_id' => null],
         ]);
     }
 
@@ -333,7 +334,7 @@ final class RazorpayConfigurationTest extends TestCase
         $this->assertFalse($signature->verifyWebhook($body, 'deadbeef', 'hook'));
     }
 
-    public function test_play_reporter_is_dormant_and_the_command_fails_without_touching_rows(): void
+    public function test_play_reporter_skips_cleanly_when_not_configured_and_never_touches_rows(): void
     {
         $user = $this->member();
         $package = $this->package();
@@ -352,14 +353,7 @@ final class RazorpayConfigurationTest extends TestCase
         $this->assertSame('IN', $body['userTaxAddress']['regionCode']);
         $this->assertMatchesRegularExpression('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/', $body['transactionTime']);
 
-        try {
-            $reporter->report($purchase);
-            $this->fail('Expected GooglePlayReportingNotConfigured.');
-        } catch (GooglePlayReportingNotConfigured) {
-            $this->addToAssertionCount(1);
-        }
-
-        $this->artisan('payments:report-play-external-transactions')->assertFailed();
+        $this->artisan('payments:report-play-external-transactions')->assertSuccessful();
         $this->assertDatabaseHas('coin_purchases', ['id' => $purchase->id, 'play_report_status' => 'pending', 'play_report_attempts' => 0]);
     }
 

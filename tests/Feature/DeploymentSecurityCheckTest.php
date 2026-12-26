@@ -234,6 +234,146 @@ final class DeploymentSecurityCheckTest extends TestCase
             ->expectsOutputToContain('is in the past')->assertExitCode(0);
     }
 
+    public function test_google_play_billing_disabled_is_informational(): void
+    {
+        $this->goodProduction();
+        config(['services.google_play.billing_enabled' => false]);
+
+        $this->artisan('security:check-deployment', ['--assume-production' => true])
+            ->expectsOutputToContain('Google Play billing is disabled')
+            ->assertExitCode(0);
+    }
+
+    public function test_google_play_billing_enabled_with_safe_config_passes(): void
+    {
+        $this->goodProduction();
+        $file = $this->fakeServiceAccountFile(sys_get_temp_dir());
+        try {
+            $this->playConfig($file);
+            $this->artisan('security:check-deployment', ['--assume-production' => true])
+                ->expectsOutputToContain('Google Play billing configuration looks safe')
+                ->doesntExpectOutputToContain('fake-sa-content')
+                ->assertExitCode(0);
+        } finally {
+            @unlink($file);
+        }
+    }
+
+    public function test_google_play_billing_with_an_unknown_app_env_fails_and_a_known_one_passes(): void
+    {
+        $this->goodProduction();
+        $file = $this->fakeServiceAccountFile(sys_get_temp_dir());
+        try {
+            $this->playConfig($file);
+            $original = $this->app['env'];
+            foreach (['prod', 'live', 'Production '] as $env) {
+                $this->app['env'] = $env;
+                $this->artisan('security:check-deployment', ['--assume-production' => true])
+                    ->expectsOutputToContain('APP_ENV must be local, testing, staging or production when Google Play billing is enabled')
+                    ->assertExitCode(1);
+            }
+            foreach (['staging', 'production'] as $env) {
+                $this->app['env'] = $env;
+                $this->artisan('security:check-deployment', ['--assume-production' => true])
+                    ->doesntExpectOutputToContain('APP_ENV must be local, testing, staging or production')
+                    ->run();
+            }
+            $this->app['env'] = $original;
+        } finally {
+            @unlink($file);
+        }
+    }
+
+    public function test_google_play_billing_enabled_with_a_non_https_base_url_fails(): void
+    {
+        $this->goodProduction();
+        $file = $this->fakeServiceAccountFile(sys_get_temp_dir());
+        try {
+            $this->playConfig($file, ['base_url' => 'http://androidpublisher.googleapis.com/androidpublisher/v3']);
+            $this->artisan('security:check-deployment', ['--assume-production' => true])
+                ->expectsOutputToContain('GOOGLE_PLAY_API_BASE_URL must start with https://')
+                ->assertExitCode(1);
+        } finally {
+            @unlink($file);
+        }
+    }
+
+    public function test_google_play_billing_enabled_without_package_name_fails(): void
+    {
+        $this->goodProduction();
+        $file = $this->fakeServiceAccountFile(sys_get_temp_dir());
+        try {
+            $this->playConfig($file, ['package_name' => '']);
+            $this->artisan('security:check-deployment', ['--assume-production' => true])
+                ->expectsOutputToContain('GOOGLE_PLAY_PACKAGE_NAME must be set')
+                ->assertExitCode(1);
+        } finally {
+            @unlink($file);
+        }
+    }
+
+    public function test_google_play_billing_enabled_without_service_account_path_fails(): void
+    {
+        $this->goodProduction();
+        $this->playConfig('');
+        $this->artisan('security:check-deployment', ['--assume-production' => true])
+            ->expectsOutputToContain('GOOGLE_PLAY_SERVICE_ACCOUNT_JSON must be set')
+            ->assertExitCode(1);
+    }
+
+    public function test_google_play_billing_enabled_with_missing_file_fails_without_printing_the_path(): void
+    {
+        $this->goodProduction();
+        $missing = sys_get_temp_dir().DIRECTORY_SEPARATOR.'luvzy-missing-sa-'.bin2hex(random_bytes(4)).'.json';
+        $this->playConfig($missing);
+
+        $this->artisan('security:check-deployment', ['--assume-production' => true])
+            ->expectsOutputToContain('service account file is missing or not readable')
+            ->doesntExpectOutputToContain('luvzy-missing-sa-')
+            ->assertExitCode(1);
+    }
+
+    public function test_google_play_service_account_inside_a_web_directory_fails(): void
+    {
+        $this->goodProduction();
+        $public = $this->fakeServiceAccountFile(base_path('public'));
+        $storagePublicDir = storage_path('app/public');
+        if (! is_dir($storagePublicDir)) {
+            mkdir($storagePublicDir, 0777, true);
+        }
+        $storagePublic = $this->fakeServiceAccountFile($storagePublicDir);
+        try {
+            foreach ([$public, $storagePublic] as $file) {
+                $this->playConfig($file);
+                $this->artisan('security:check-deployment', ['--assume-production' => true])
+                    ->expectsOutputToContain('must not be inside a web-served directory')
+                    ->doesntExpectOutputToContain('fake-sa-content')
+                    ->assertExitCode(1);
+            }
+        } finally {
+            @unlink($public);
+            @unlink($storagePublic);
+        }
+    }
+
+    private function fakeServiceAccountFile(string $dir): string
+    {
+        $file = rtrim($dir, '/\\').DIRECTORY_SEPARATOR.'luvzy-fake-sa-'.bin2hex(random_bytes(4)).'.json';
+        file_put_contents($file, '{"note":"fake-sa-content"}');
+
+        return $file;
+    }
+
+    /** @param array<string, mixed> $override */
+    private function playConfig(string $path, array $override = []): void
+    {
+        config(['services.google_play' => array_merge([
+            'billing_enabled' => true,
+            'package_name' => 'in.luvzy.app',
+            'service_account_json' => $path,
+        ], $override)]);
+    }
+
     /** @param array<string, string> $override */
     private function reviewerConfig(array $override = []): void
     {

@@ -37,6 +37,7 @@ export default function ReferralIndex({ referrals, filters, metrics, settings, c
     const [rewardStatus, setRewardStatus] = useState(filters.reward_status ?? '');
     const [openCase, setOpenCase] = useState(filters.open_case === '1');
     const [suspicious, setSuspicious] = useState(filters.suspicious === '1');
+    const [playQualified, setPlayQualified] = useState(filters.play_qualified === '1');
     const [from, setFrom] = useState(filters.from ?? '');
     const [to, setTo] = useState(filters.to ?? '');
     const [sort, setSort] = useState(filters.sort ?? 'created_at');
@@ -45,7 +46,7 @@ export default function ReferralIndex({ referrals, filters, metrics, settings, c
         event?.preventDefault();
         router.get('/admin/referrals', {
             search: search.trim() || undefined, status: status || undefined, reward_status: rewardStatus || undefined,
-            open_case: openCase ? 1 : undefined, suspicious: suspicious ? 1 : undefined, from: from || undefined, to: to || undefined,
+            open_case: openCase ? 1 : undefined, suspicious: suspicious ? 1 : undefined, play_qualified: playQualified ? 1 : undefined, from: from || undefined, to: to || undefined,
             sort, direction, per_page: filters.per_page,
         }, { preserveState: true, preserveScroll: true, replace: true });
     };
@@ -103,6 +104,7 @@ export default function ReferralIndex({ referrals, filters, metrics, settings, c
             <label className="grid gap-1.5 text-[11px] font-semibold text-slate-500">Order<select value={direction} onChange={(event) => setDirection(event.target.value)} className="h-11 min-w-28 rounded-xl border border-[#e9e5f5] bg-white px-3 text-[13px] font-medium text-[#3b3156]"><option value="desc">Newest first</option><option value="asc">Oldest first</option></select></label>
             <label className="flex h-11 items-center gap-2 text-[13px] font-semibold text-slate-600"><input type="checkbox" checked={openCase} onChange={(event) => setOpenCase(event.target.checked)} className="size-4 accent-violet-700" />Open case</label>
             <label className="flex h-11 items-center gap-2 text-[13px] font-semibold text-slate-600"><input type="checkbox" checked={suspicious} onChange={(event) => setSuspicious(event.target.checked)} className="size-4 accent-violet-700" />Suspicious</label>
+            <label className="flex h-11 items-center gap-2 text-[13px] font-semibold text-slate-600"><input type="checkbox" checked={playQualified} onChange={(event) => setPlayQualified(event.target.checked)} className="size-4 accent-violet-700" />Google Play</label>
             <div className="admin-table-toolbar-actions"><button className="h-10 rounded-xl bg-[#6c4dff] px-4 text-sm font-semibold text-white">Apply</button><button type="button" onClick={clear} className="h-10 rounded-xl border border-slate-200 px-3 text-sm font-semibold text-slate-600">Clear</button></div>
         </form>
             <div role="region" aria-label="Referrals table. Scroll horizontally to view all columns." tabIndex={0} className="admin-table-scroll overflow-x-auto"><table className="w-full min-w-[1000px] text-left"><thead className="bg-slate-50/70 text-[10px] font-bold uppercase tracking-[.12em] text-slate-400"><tr><th className="px-5 py-3">Code</th><th className="px-4 py-3">Referrer</th><th className="px-4 py-3">Friend</th><th className="px-4 py-3">Spent</th><th className="px-4 py-3">Reward</th><th className="px-4 py-3">Case</th><th className="px-4 py-3">Risk</th><th className="px-4 py-3">Signed up</th><th className="px-5 py-3 text-right">Actions</th></tr></thead>
@@ -111,7 +113,7 @@ export default function ReferralIndex({ referrals, filters, metrics, settings, c
                     <td className="px-4 py-4">{memberCell(row.referrer)}</td>
                     <td className="px-4 py-4">{memberCell(row.friend)}</td>
                     <td className="px-4 py-4 text-sm tabular-nums text-slate-600"><p className="font-semibold text-slate-700">{rupees(Math.min(row.qualifyingMinor, row.thresholdMinor))} <span className="font-normal text-slate-400">of {rupees(row.thresholdMinor)}</span></p><div aria-hidden="true" className="mt-1.5 h-1.5 w-28 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-violet-500" style={{ width: `${Math.min(100, Math.floor((row.qualifyingMinor / Math.max(1, row.thresholdMinor)) * 100))}%` }} /></div></td>
-                    <td className="px-4 py-4">{row.rewardStatus ? <><AdminTableStatus status={rewardStatusLabels[row.rewardStatus] ?? row.rewardStatus} />{row.rewardCoins !== null && <p className="mt-1 text-[10px] text-slate-400">{count(row.rewardCoins)} coins</p>}</> : <span className="text-xs text-slate-400">No reward yet</span>}</td>
+                    <td className="px-4 py-4">{row.rewardStatus ? <><AdminTableStatus status={rewardStatusLabels[row.rewardStatus] ?? row.rewardStatus} />{row.playQualified && <span className="ml-1.5 inline-flex rounded-full bg-sky-50 px-2 py-1 text-[10px] font-semibold text-sky-700 ring-1 ring-inset ring-sky-200">Google Play</span>}{row.rewardCoins !== null && <p className="mt-1 text-[10px] text-slate-400">{count(row.rewardCoins)} coins</p>}</> : <span className="text-xs text-slate-400">No reward yet</span>}</td>
                     <td className="px-4 py-4">{row.caseStatus ? <span className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-medium capitalize ring-1 ring-inset ${row.caseStatus === 'open' ? 'bg-amber-50 text-amber-700 ring-amber-200' : 'bg-slate-50 text-slate-600 ring-slate-200'}`}>{row.caseStatus}</span> : <span className="text-xs text-slate-400">—</span>}</td>
                     <td className="px-4 py-4">{row.riskLevel !== 'none' ? <><span className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-medium capitalize ring-1 ring-inset ${riskClass[row.riskLevel] ?? ''}`}>{row.riskLevel} risk</span>{row.suspicious && <span className="ml-1.5 inline-flex rounded-full bg-rose-600 px-2 py-1 text-[10px] font-semibold uppercase text-white">Suspicious</span>}<ul className="mt-1.5 space-y-0.5 text-[10px] text-slate-500">{row.riskFlags.map((flag) => <li key={flag}>{riskFlagLabels[flag] ?? flag}</li>)}</ul></> : <span className="text-xs text-slate-400">None</span>}</td>
                     <td className="px-4 py-4 text-xs text-slate-500">{when(row.createdAt)}</td>

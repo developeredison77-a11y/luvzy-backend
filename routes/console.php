@@ -1,5 +1,6 @@
 <?php
 
+use App\Services\Payments\GooglePlay\GooglePlayClient;
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
@@ -49,3 +50,13 @@ Schedule::command('accounts-analytics:sync apitxt')->hourlyAt(20)->withoutOverla
 Schedule::command('accounts-analytics:prune')->dailyAt('04:30')->withoutOverlapping()->onOneServer();
 // Re-evaluates referrals whose queued evaluation was lost, then checks reward ledger entries (read-only; non-zero exit on mismatch).
 Schedule::command('referrals:reconcile')->dailyAt('03:30')->withoutOverlapping(30)->onOneServer();
+// Settles Google Play purchases left pending, retries consumes after a credit and expires abandoned Play orders.
+// Gated on credentials, not the billing switch, so purchases already paid for settle even after billing is switched off.
+Schedule::command('payments:reconcile-google-play')->everyFiveMinutes()->withoutOverlapping(15)->onOneServer()
+    ->when(fn (): bool => app(GooglePlayClient::class)->hasCredentials());
+// Daily sweep of Google Play's voided-purchases report: refunds and chargebacks claw back coins through the refund service.
+Schedule::command('payments:sweep-google-play-voided')->dailyAt('03:20')->withoutOverlapping(60)->onOneServer()
+    ->when(fn (): bool => app(GooglePlayClient::class)->hasCredentials());
+// Reports live Android Razorpay purchases to Google Play as external transactions (user choice billing).
+Schedule::command('payments:report-play-external-transactions')->everyFifteenMinutes()->withoutOverlapping(30)->onOneServer()
+    ->when(fn (): bool => (bool) config('services.google_play.billing_enabled') && config('services.google_play.alternative_billing_enrolled') === true);

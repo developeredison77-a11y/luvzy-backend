@@ -457,6 +457,38 @@ final class ClientAccessMiddlewareTest extends TestCase
         $this->withToken($token)->postJson(self::MOBILE.'/wallet/orders', [])->assertStatus(503);
     }
 
+    public function test_the_play_purchase_verification_route_stays_open_but_play_order_creation_stays_gated(): void
+    {
+        $member = $this->member();
+        $token = $this->appToken($member);
+        $gates = [
+            'app maintenance' => fn () => $this->appMaintenance(),
+            'website maintenance' => fn () => $this->websiteMaintenance(),
+            'version gate' => fn () => $this->versionGate('mandatory'),
+        ];
+
+        foreach ($gates as $name => $turnOn) {
+            $this->settings(['android_maintenance_enabled' => false, 'website_maintenance_enabled' => false, 'android_latest_version' => null, 'android_min_version' => null, 'android_update_mode' => 'optional']);
+            $turnOn();
+            $this->app['auth']->forgetGuards();
+
+            // Verification reaches the controller (never the 503/426 gate response).
+            foreach ([self::MOBILE, self::WEBSITE] as $prefix) {
+                $response = $this->withToken($token)->withHeader('X-App-Version', '1.0.0')->postJson($prefix.'/wallet/play/purchases', []);
+                self::assertNotContains($response->getStatusCode(), [426, 503], $name.' '.$prefix);
+                $this->app['auth']->forgetGuards();
+            }
+            $this->flushHeaders();
+            $session = $this->actingAs($member)->postJson(self::WEBSITE.'/wallet/play/purchases', []);
+            self::assertNotContains($session->getStatusCode(), [426, 503], $name);
+        }
+
+        // Creating a Play order stays gated for a signed-in member.
+        $this->settings(['android_maintenance_enabled' => true]);
+        $this->app['auth']->forgetGuards();
+        $this->withToken($token)->postJson(self::MOBILE.'/wallet/play/orders', [])->assertStatus(503);
+    }
+
     // ---------------------------------------------------------------- fail open
 
     public function test_a_settings_failure_never_blocks_members_or_webhooks(): void

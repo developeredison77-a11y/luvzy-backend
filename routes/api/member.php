@@ -13,6 +13,7 @@ use App\Http\Controllers\Api\ChatController;
 use App\Http\Controllers\Api\HostCallPlanController;
 use App\Http\Controllers\Api\HostEarningsController;
 use App\Http\Controllers\Api\HostTermsController;
+use App\Http\Controllers\Api\PlayBillingController;
 use App\Http\Controllers\Api\ReferralController;
 use App\Http\Controllers\Api\SafetyController;
 use App\Http\Controllers\Api\SupportChatController;
@@ -141,6 +142,8 @@ Route::middleware(['auth:sanctum', 'member.active', 'member.verified', 'member.p
     Route::get('/orders', [WalletController::class, 'orders'])->name('orders.index');
     Route::post('/orders', [WalletController::class, 'createOrder'])->middleware('throttle:wallet-order')->name('orders.store');
     Route::post('/demo-purchases', [WalletController::class, 'createDemoPurchase'])->middleware('throttle:wallet-order')->name('demo-purchases.store');
+    Route::post('/play/orders', [PlayBillingController::class, 'createOrder'])->middleware('throttle:wallet-order')->name('play-orders.store');
+    Route::post('/play/purchases', [PlayBillingController::class, 'verifyPurchase'])->middleware('throttle:play-verify')->name('play-purchases.store');
     Route::get('/orders/{order}', [WalletController::class, 'showOrder'])->whereNumber('order')->name('orders.show');
     Route::post('/orders/{order}/verify', [WalletController::class, 'verifyOrder'])->whereNumber('order')->middleware('throttle:wallet-verify')->name('orders.verify');
     Route::post('/orders/{order}/failure', [WalletController::class, 'recordFailure'])->whereNumber('order')->middleware('throttle:wallet-failure')->name('orders.failure');

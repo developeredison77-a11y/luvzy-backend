@@ -26,4 +26,11 @@ return [
 
     /** How many of the referrer's latest eligible purchases get their payment signals collected at attribution. */
     'payment_signal_backfill' => 5,
+
+    /*
+    | Owner rule: once a referrer already has this many Play-qualified friends (friends whose Razorpay payments alone did
+    | not reach the threshold), every further Play-qualified referral reward waits for admin review. The friend's purchase
+    | is never blocked or delayed. Voided and reversed rewards still count. 0 holds every Play-qualified reward.
+    */
+    'play_qualified_review_after' => 3,
 ];

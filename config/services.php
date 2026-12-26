@@ -137,6 +137,17 @@ return [
         'alternative_billing_enrolled' => (bool) env('GOOGLE_PLAY_ALTERNATIVE_BILLING_ENROLLED', false),
         'package_name' => env('GOOGLE_PLAY_PACKAGE_NAME'),
         'service_account_json' => env('GOOGLE_PLAY_SERVICE_ACCOUNT_JSON'),
+        // Play Billing (in-app coin packs). Off until the service account and Play Console products exist.
+        'billing_enabled' => (bool) env('GOOGLE_PLAY_BILLING_ENABLED', false),
+        'base_url' => env('GOOGLE_PLAY_API_BASE_URL', 'https://androidpublisher.googleapis.com/androidpublisher/v3'),
+        'timeout' => (int) env('GOOGLE_PLAY_TIMEOUT', 15),
+        // Accept Play license-tester purchases (stored with mode=test, never reported to Google). Local, staging and testing only:
+        // the production server refuses every test purchase whatever this says (GooglePlayPurchaseService).
+        'accept_test_purchases' => (bool) env('GOOGLE_PLAY_ACCEPT_TEST_PURCHASES', true),
+        'voided_lookback_days' => (int) env('GOOGLE_PLAY_VOIDED_LOOKBACK_DAYS', 30),
+        'report_max_attempts' => (int) env('GOOGLE_PLAY_REPORT_MAX_ATTEMPTS', 20),
+        // Indian state (Google's administrativeArea list) sent when reporting; LUVZY collects no state, null blocks reporting.
+        'external_tx_admin_area_fallback' => env('GOOGLE_PLAY_EXTERNAL_TX_ADMIN_AREA_FALLBACK'),
     ],
 
     // FCM HTTP v1 pushes (incoming-call ring). Off by default; credentials is a service-account JSON file path, never inlined.

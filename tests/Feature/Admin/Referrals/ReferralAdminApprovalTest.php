@@ -49,6 +49,8 @@ final class ReferralAdminApprovalTest extends TestCase
     {
         return [
             'razorpay only' => [[['razorpay', 50000]]],
+            'google play only' => [[['google_play', 50000]]],
+            'mixed razorpay and play' => [[['razorpay', 30000], ['google_play', 20000]]],
         ];
     }
 
@@ -58,8 +60,8 @@ final class ReferralAdminApprovalTest extends TestCase
     {
         $referral = $this->referral();
         $walletBefore = $this->coins($referral->referrer);
-        foreach ($payments as [, $paise]) {
-            $this->paid($referral->referred, $paise);
+        foreach ($payments as [$provider, $paise]) {
+            $this->paid($referral->referred, $paise, $provider === 'google_play' ? ['provider' => CoinPurchase::PROVIDER_GOOGLE_PLAY] : []);
         }
 
         $this->assertSame(ReferralRewardService::HELD, $this->evaluate($referral));

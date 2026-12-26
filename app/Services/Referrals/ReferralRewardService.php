@@ -32,7 +32,10 @@ use Throwable;
  * transaction starts, so the REPEATABLE READ snapshot is taken after the locks and never shows stale payments.
  * Purchases, host earnings, withdrawals and existing ledger rows are never modified.
  *
- * Only an admin approval credits a reward, once.
+ * Play review hold (owner rule): a reward is Play-qualified when the friend's Razorpay payments alone would not have reached
+ * the threshold. Once the referrer already has config('referrals.play_qualified_review_after') Play-qualified rewards (any
+ * status, so voided and reversed ones still count), each further one is created pending_review with the reason
+ * play_qualified_limit. Only an admin approval credits a reward, once.
  */
 final class ReferralRewardService
 {
@@ -200,8 +203,10 @@ final class ReferralRewardService
     /** @param array{level: string, flags: list<string>} $assessment */
     private function createReward(Referral $referral, QualificationResult $result, ReferralSetting $settings, array $assessment): string
     {
+        $playQualified = $this->isPlayQualified($result, (int) $settings->threshold_minor);
+        $playCount = null;
         // Owner rule: every reward waits for an admin. The approval reason always comes first; flagged rewards add their reasons.
-        $holds = [ReferralReward::HOLD_ADMIN_APPROVAL, ...$this->holdReasons($referral, $settings, $assessment)];
+        $holds = [ReferralReward::HOLD_ADMIN_APPROVAL, ...$this->holdReasons($referral, $settings, $assessment, $playQualified, $playCount)];
 
         $reward = (new ReferralReward)->forceFill([
             'referral_id' => $referral->getKey(),
@@ -211,12 +216,13 @@ final class ReferralRewardService
             'qualifying_minor' => $result->qualifyingMinor,
             'status' => ReferralReward::PENDING_REVIEW,
             'hold_reasons' => $holds,
+            'play_qualified' => $playQualified,
         ]);
         $reward->save();
 
         $referral->forceFill(['status' => Referral::QUALIFIED, 'qualified_at' => now()])->save();
-        $this->event($referral, ReferralEvent::QUALIFIED, $reward, ['qualifying_minor' => $result->qualifyingMinor]);
-        $this->event($referral, ReferralEvent::REWARD_HELD, $reward, ['reasons' => $holds]);
+        $this->event($referral, ReferralEvent::QUALIFIED, $reward, ['qualifying_minor' => $result->qualifyingMinor, 'play_qualified' => $playQualified, 'play_minor' => $result->playQualifyingMinor]);
+        $this->event($referral, ReferralEvent::REWARD_HELD, $reward, ['reasons' => $holds] + ($playCount !== null ? ['play_qualified_count' => $playCount] : []));
         $this->broadcast((int) $referral->referrer_user_id, ['referrals']);
         $this->notifyAfterCommit((int) $reward->getKey(), 'pending');
 
@@ -266,9 +272,10 @@ final class ReferralRewardService
      * so two friends reaching the threshold together can never both slip under a cap.
      *
      * @param  array{level: string, flags: list<string>}  $assessment
+     * @param  int|null  $playCount  Set to the referrer's earlier Play-qualified rewards when the Play limit hold applies.
      * @return list<string>
      */
-    private function holdReasons(Referral $referral, ReferralSetting $settings, array $assessment): array
+    private function holdReasons(Referral $referral, ReferralSetting $settings, array $assessment, bool $playQualified, ?int &$playCount): array
     {
         $holds = [];
         if (! $settings->rewards_enabled) {
@@ -295,8 +302,24 @@ final class ReferralRewardService
         if ($settings->hold_on_strong_risk && $assessment['level'] === Referral::RISK_STRONG) {
             $holds[] = ReferralReward::HOLD_STRONG_RISK;
         }
+        if ($playQualified) {
+            $prior = ReferralReward::query()
+                ->where('referrer_user_id', $referral->referrer_user_id)
+                ->where('play_qualified', true)
+                ->count();
+            if ($prior >= max(0, (int) config('referrals.play_qualified_review_after', 3))) {
+                $holds[] = ReferralReward::HOLD_PLAY_QUALIFIED_LIMIT;
+                $playCount = $prior;
+            }
+        }
 
         return $holds;
+    }
+
+    /** True when Google Play purchases were needed to reach the threshold: the non-Play part alone is below it. */
+    private function isPlayQualified(QualificationResult $result, int $thresholdMinor): bool
+    {
+        return $result->playQualifyingMinor > 0 && ($result->qualifyingMinor - $result->playQualifyingMinor) < $thresholdMinor;
     }
 
     private function isBoy(User $user): bool

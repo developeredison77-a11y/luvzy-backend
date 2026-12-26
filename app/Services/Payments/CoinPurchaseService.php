@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Models\WalletLedgerEntry;
 use App\Services\Notifications\AutomaticNotificationDispatcher;
 use App\Services\Notifications\AutomaticNotificationKeys;
+use App\Services\Payments\GooglePlay\GooglePlayIdentity;
 use App\Services\Referrals\ReferralHooks;
 use App\Services\Wallet\MemberWalletService;
 use App\Support\ClientPlatform;
@@ -115,12 +116,18 @@ final class CoinPurchaseService
     }
 
     /** Whether this uncredited purchase is for a first-purchase-only package although the member already has another captured purchase. */
-    private function isWelcomeRepeat(CoinPurchase $purchase): bool
+    public function isWelcomeRepeat(CoinPurchase $purchase, bool $lock = false): bool
     {
-        return $purchase->user_id !== null
-            && CoinPackage::query()->whereKey($purchase->coin_package_id)->where('is_first_purchase_only', true)->exists()
-            && CoinPurchase::query()->where('user_id', $purchase->user_id)->whereKeyNot($purchase->getKey())
-                ->whereIn('status', CoinPurchase::CREDITED_STATUSES)->exists();
+        if ($purchase->user_id === null
+            || ! CoinPackage::query()->whereKey($purchase->coin_package_id)->where('is_first_purchase_only', true)->exists()) {
+            return false;
+        }
+
+        $others = CoinPurchase::query()->where('user_id', $purchase->user_id)->whereKeyNot($purchase->getKey())
+            ->whereIn('status', CoinPurchase::CREDITED_STATUSES);
+
+        // A locking read always sees the latest committed rows (a plain read may use an older InnoDB snapshot).
+        return $lock ? $others->lockForUpdate()->first(['id']) !== null : $others->exists();
     }
 
     /**
@@ -174,6 +181,47 @@ final class CoinPurchaseService
     }
 
     /**
+     * Create (or replay) a Google Play order: the local row a Play purchase is later attached to. Same replay, fraud-pause and
+     * welcome-pack rules as a Razorpay order, but no gateway order: the row stays CREATED until a purchase token is verified.
+     *
+     * @throws ValidationException
+     * @throws OrderExpired A replayed order that already has a purchase token, was credited, expired or aged out.
+     * @throws PaymentsRestricted New orders are temporarily paused for this member (a replay is not a new order).
+     */
+    public function createPlayOrder(User $user, int $packageId, string $idempotencyKey): CoinPurchase
+    {
+        $replay = CoinPurchase::query()->where('user_id', $user->getKey())->where('idempotency_key', $idempotencyKey)->first();
+        if ($replay === null) {
+            $this->restrictions->assertCanCreateOrder($user);
+        } elseif ($replay->provider === CoinPurchase::PROVIDER_GOOGLE_PLAY && ($replay->play_purchase_token_hash !== null || $replay->isCredited())) {
+            // A purchase is already attached: the member must not launch a second billing flow for it.
+            throw new OrderExpired;
+        }
+
+        $purchase = $this->findOrCreatePurchase($user, $packageId, $idempotencyKey, CoinPurchase::PROVIDER_GOOGLE_PLAY, [
+            'mode' => null,
+            'platform' => ClientPlatform::ANDROID,
+        ], guardReplay: true);
+
+        if ($purchase->status === CoinPurchase::EXPIRED) {
+            throw new OrderExpired;
+        }
+
+        return $purchase;
+    }
+
+    /** Expire an uncredited purchase under its row lock. Returns whether it is expired afterwards. */
+    public function expireIfUncredited(CoinPurchase $purchase): bool
+    {
+        return DB::transaction(function () use ($purchase): bool {
+            $locked = CoinPurchase::query()->lockForUpdate()->findOrFail($purchase->getKey());
+            $this->expireLocked($locked);
+
+            return $locked->status === CoinPurchase::EXPIRED;
+        });
+    }
+
+    /**
      * Free demo checkout: only ever on a local or test machine. The COIN_PURCHASES_DUMMY_ENABLED flag can switch it
      * off there, but no setting can switch it on anywhere else (free coins would turn into withdrawable earnings).
      */
@@ -221,7 +269,7 @@ final class CoinPurchaseService
             return $this->finalize($purchase, $paymentId, null, true)['purchase'];
         } catch (RazorpayGatewayException) {
             // The webhook can still settle it; the client polls the order.
-            return $this->markProcessing($purchase);
+            return $this->markProcessingIfOpen($purchase);
         }
     }
 
@@ -313,7 +361,7 @@ final class CoinPurchaseService
                 'purchase' => $this->recordFailure($purchase, (string) ($payment['error_code'] ?? 'payment_failed'), (string) ($payment['error_description'] ?? 'The payment failed.')),
                 'outcome' => 'failed',
             ],
-            default => ['purchase' => $this->markProcessing($purchase), 'outcome' => 'processing'],
+            default => ['purchase' => $this->markProcessingIfOpen($purchase), 'outcome' => 'processing'],
         };
     }
 
@@ -520,7 +568,8 @@ final class CoinPurchaseService
      * Like settle(), but also reports what happened to this payment id:
      * `credited` (credited now, or already credited by this very payment), `duplicate_payment` (the purchase was
      * credited by a different payment; the extra id is recorded for admins) or `mismatch` (the payment id is
-     * already attached to another purchase, nothing changed).
+     * already attached to another purchase, nothing changed). A Google Play row that is a repeat welcome pack is not
+     * credited and reports `welcome_repeat_refused`.
      *
      * @return array{purchase: CoinPurchase, outcome: string}
      */
@@ -543,9 +592,24 @@ final class CoinPurchaseService
                 if ($locked->user_id === null) {
                     throw ValidationException::withMessages(['order' => __('errors.payments.purchaser_missing')]);
                 }
+                // Google Play only: take the wallet lock right after the purchase row lock and before any plain read, so the
+                // reads below see every credit that committed while holding this wallet lock (lock order: purchase row, then wallet).
+                if ($locked->provider === CoinPurchase::PROVIDER_GOOGLE_PLAY) {
+                    $this->wallets->coinWallet($locked->user_id, lock: true);
+                }
                 if ($this->paymentIdTaken($locked, $paymentId)) {
                     $outcome = 'mismatch';
                     Log::warning('A payment id is already attached to another coin purchase.', ['purchase_id' => $locked->getKey()]);
+
+                    return $locked;
+                }
+
+                // Google Play only: nothing is charged to the member until the purchase is consumed, so a repeat welcome pack is
+                // refused here (never credited). The wallet lock serialises two welcome rows of one member and every credit
+                // commits while holding it, so this plain read sees whichever credit committed first (no row-scan lock).
+                // Razorpay keeps its alert-and-credit below (the money is taken).
+                if ($locked->provider === CoinPurchase::PROVIDER_GOOGLE_PLAY && $this->isWelcomeRepeat($locked)) {
+                    $outcome = 'welcome_repeat_refused';
 
                     return $locked;
                 }
@@ -586,11 +650,12 @@ final class CoinPurchaseService
 
                 // Android purchases must be reported to Google Play (dormant reporter); queue it with the credit.
                 // Raw column check: decrypting the token here could throw and must never block a credit.
-                if ($locked->platform !== ClientPlatform::WEBSITE && $locked->play_report_status !== CoinPurchase::PLAY_REPORT_SIDELOAD_TEST
+                // Test-mode orders are never reported; google_play rows are never reported either.
+                if ($locked->provider === 'razorpay' && $locked->platform !== ClientPlatform::WEBSITE && $locked->play_report_status !== CoinPurchase::PLAY_REPORT_SIDELOAD_TEST
                     && $locked->getRawOriginal('play_external_transaction_token') !== null) {
                     $locked->forceFill([
                         'play_external_transaction_id' => 'lvz_cp_'.$locked->getKey(),
-                        'play_report_status' => 'pending',
+                        'play_report_status' => $locked->mode === 'test' ? CoinPurchase::PLAY_REPORT_TEST_MODE : 'pending',
                     ])->save();
                 }
 
@@ -843,6 +908,7 @@ final class CoinPurchaseService
             'currency' => strtoupper($package->currency_code),
             'label' => $package->promotional_label,
             'image_url' => CoinPackageImage::url($package->image_path),
+            'play_product_id' => GooglePlayIdentity::productIdFor((string) $package->code),
         ];
     }
 
@@ -974,7 +1040,7 @@ final class CoinPurchaseService
         });
     }
 
-    private function markProcessing(CoinPurchase $purchase): CoinPurchase
+    public function markProcessingIfOpen(CoinPurchase $purchase): CoinPurchase
     {
         return DB::transaction(function () use ($purchase): CoinPurchase {
             $locked = CoinPurchase::query()->lockForUpdate()->findOrFail($purchase->getKey());

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Feature\Referrals;
 
+use App\Models\CoinPurchase;
 use App\Models\Referral;
 use App\Models\ReferralReward;
 use App\Models\WalletLedgerEntry;
@@ -46,6 +47,19 @@ final class ReferralReconcileCommandTest extends TestCase
         $this->assertNull($this->reward($quiet));
         $this->assertNull($quiet->fresh()->last_evaluated_at);
         $this->assertSame(0, $this->coins($paid->referrer));
+    }
+
+    public function test_it_also_sweeps_google_play_inr_purchases_but_not_other_currencies(): void
+    {
+        $play = $this->referral();
+        $this->paid($play->referred, 50000, ['provider' => CoinPurchase::PROVIDER_GOOGLE_PLAY, 'currency' => 'INR', 'provider_payment_id' => 'GPA.1111-2222-3333-44444']);
+        $usd = $this->referral();
+        $this->paid($usd->referred, 50000, ['provider' => CoinPurchase::PROVIDER_GOOGLE_PLAY, 'currency' => 'USD', 'provider_payment_id' => 'GPA.5555-6666-7777-88888']);
+
+        $this->artisan('referrals:reconcile')->assertExitCode(0);
+
+        $this->assertNotNull($play->fresh()->last_evaluated_at);
+        $this->assertNull($usd->fresh()->last_evaluated_at);
     }
 
     public function test_it_catches_up_credited_rewards_whose_payments_were_refunded(): void

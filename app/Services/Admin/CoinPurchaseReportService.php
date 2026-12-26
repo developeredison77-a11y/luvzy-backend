@@ -122,6 +122,20 @@ final class CoinPurchaseReportService
         ];
     }
 
+    public static function isGooglePlay(CoinPurchase $purchase): bool
+    {
+        return $purchase->provider === CoinPurchase::PROVIDER_GOOGLE_PLAY;
+    }
+
+    private static function providerLabel(CoinPurchase $purchase): string
+    {
+        return match ($purchase->provider) {
+            CoinPurchase::PROVIDER_GOOGLE_PLAY => 'Google Play',
+            'razorpay' => 'Razorpay',
+            default => ucfirst(str_replace('_', ' ', (string) $purchase->provider)),
+        };
+    }
+
     /** @return array<string, mixed> */
     public function row(CoinPurchase $purchase): array
     {
@@ -138,6 +152,8 @@ final class CoinPurchaseReportService
             'status' => $purchase->status,
             'mode' => $purchase->mode,
             'platform' => $purchase->platform,
+            'providerLabel' => self::providerLabel($purchase),
+            'isGooglePlay' => self::isGooglePlay($purchase),
             'orderId' => $purchase->provider_order_id,
             'paymentId' => $purchase->provider_payment_id,
             'createdAt' => $purchase->created_at?->toISOString(),
@@ -181,6 +197,9 @@ final class CoinPurchaseReportService
                 'coinsClawedBack' => $purchase->coins_clawed_back,
                 'clawbackShortfall' => $purchase->clawback_shortfall,
                 'refundableMinor' => $this->refunds->refundableMinor($purchase, $refunds),
+                'playConsumedAt' => $purchase->play_consumed_at?->toISOString(),
+                // Boolean only: neither the purchase token nor its hash ever leaves the server.
+                'purchaseTokenStored' => $purchase->play_purchase_token_hash !== null && $purchase->play_purchase_token_hash !== '',
                 'userStatus' => $purchase->user?->status,
                 'updatedAt' => $purchase->updated_at?->toISOString(),
             ],
@@ -214,11 +233,11 @@ final class CoinPurchaseReportService
             ])->values(),
             'refundPendingWebhook' => $refunds->contains(fn (CoinPurchaseRefund $refund): bool => $refund->displayState($purchase) === 'pending_webhook'),
             'can' => [
-                'refund' => $admin->hasPermission('payments.refund'),
+                'refund' => ! self::isGooglePlay($purchase) && $admin->hasPermission('payments.refund'),
                 'viewUser' => $admin->hasPermission('users.view'),
                 'gatewayConfigured' => $this->refunds->isConfigured(),
-                'reconcile' => $admin->hasPermission('payments.reconcile'),
-                'reconcileAvailable' => $this->razorpay->isConfigured() && ($purchase->mode === null || $purchase->mode === $this->razorpay->mode()),
+                'reconcile' => ! self::isGooglePlay($purchase) && $admin->hasPermission('payments.reconcile'),
+                'reconcileAvailable' => ! self::isGooglePlay($purchase) && $this->razorpay->isConfigured() && ($purchase->mode === null || $purchase->mode === $this->razorpay->mode()),
             ],
         ];
     }
@@ -261,7 +280,9 @@ final class CoinPurchaseReportService
         $items = [[
             'at' => $purchase->created_at?->toISOString(),
             'label' => 'Order created',
-            'detail' => $purchase->provider_order_id ? 'Razorpay order '.$purchase->provider_order_id : 'No Razorpay order was attached',
+            'detail' => self::isGooglePlay($purchase)
+                ? ($purchase->provider_payment_id ? 'Google Play order '.$purchase->provider_payment_id : 'Google Play purchase awaiting verification')
+                : ($purchase->provider_order_id ? 'Razorpay order '.$purchase->provider_order_id : 'No Razorpay order was attached'),
             'tone' => 'neutral',
         ]];
 

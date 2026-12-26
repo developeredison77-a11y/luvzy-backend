@@ -37,6 +37,7 @@ export type ReferralListRow = {
     rewardStatus: 'credited' | 'pending_review' | 'voided' | 'reversed' | null;
     rewardCoins: number | null;
     caseStatus: 'open' | 'resolved' | null;
+    playQualified: boolean;
     riskLevel: 'none' | 'weak' | 'strong';
     riskFlags: string[];
     suspicious: boolean;
@@ -84,6 +85,7 @@ export type ReferralRewardDetail = {
     thresholdMinor: number;
     qualifyingMinor: number;
     holdReasons: string[];
+    playQualified: boolean;
     creditedAt: string | null;
     approvedBy: string | null;
     voidedAt: string | null;

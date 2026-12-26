@@ -32,6 +32,8 @@ final class ReferralReward extends Model
 
     public const HOLD_ACCOUNT_TYPE_CHANGED = 'account_type_changed';
 
+    public const HOLD_PLAY_QUALIFIED_LIMIT = 'play_qualified_limit';
+
     public const REVERSAL_REFUND = 'refund';
 
     public const REVERSAL_DISPUTE_LOST = 'dispute_lost';
@@ -58,6 +60,7 @@ final class ReferralReward extends Model
             'threshold_minor' => 'integer',
             'qualifying_minor' => 'integer',
             'hold_reasons' => 'array',
+            'play_qualified' => 'boolean',
             'credited_at' => 'immutable_datetime',
             'voided_at' => 'immutable_datetime',
             'reversed_units' => 'integer',

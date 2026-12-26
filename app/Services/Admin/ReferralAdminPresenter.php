@@ -89,6 +89,7 @@ final class ReferralAdminPresenter
             'rewardStatus' => $reward?->status,
             'rewardCoins' => $reward?->coins,
             'caseStatus' => $reward?->case_status === ReferralReward::CASE_NONE ? null : $reward?->case_status,
+            'playQualified' => (bool) $reward?->play_qualified,
             'riskLevel' => $referral->risk_level,
             'riskFlags' => array_values($referral->risk_flags ?? []),
             'suspicious' => (bool) $referral->suspicious,
@@ -175,6 +176,7 @@ final class ReferralAdminPresenter
             'thresholdMinor' => (int) $reward->threshold_minor,
             'qualifyingMinor' => (int) $reward->qualifying_minor,
             'holdReasons' => array_values($reward->hold_reasons ?? []),
+            'playQualified' => (bool) $reward->play_qualified,
             'creditedAt' => $reward->credited_at?->toIso8601String(),
             'approvedBy' => $reward->approvedByAdmin?->name,
             'voidedAt' => $reward->voided_at?->toIso8601String(),
@@ -267,7 +269,7 @@ final class ReferralAdminPresenter
         if ($data === null) {
             return null;
         }
-        $allowed = ['flags', 'level', 'reasons', 'reason', 'coins', 'qualifying_minor', 'retained_minor', 'reversed_units', 'shortfall', 'code_id', 'basis', 'rule', 'consumed', 'total', 'bound_ledger_entry_id', 'hold_ids'];
+        $allowed = ['flags', 'level', 'reasons', 'reason', 'coins', 'qualifying_minor', 'retained_minor', 'reversed_units', 'shortfall', 'code_id', 'basis', 'rule', 'consumed', 'total', 'bound_ledger_entry_id', 'hold_ids', 'play_qualified', 'play_minor', 'play_qualified_count'];
         $out = [];
         foreach ($data as $key => $value) {
             if (! in_array($key, $allowed, true)) {
@@ -336,8 +338,12 @@ final class ReferralAdminPresenter
 
     private function exclusionReason(CoinPurchase $purchase, ?string $expectedMode): string
     {
-        if ($purchase->provider !== 'razorpay') {
-            return 'Not a Razorpay payment.';
+        if ($purchase->provider === CoinPurchase::PROVIDER_GOOGLE_PLAY) {
+            if ($purchase->currency !== 'INR') {
+                return 'Google Play purchase is not in INR.';
+            }
+        } elseif ($purchase->provider !== 'razorpay') {
+            return 'Not a Razorpay or Google Play payment.';
         }
         if (! in_array($purchase->status, [CoinPurchase::PAID, CoinPurchase::PARTIALLY_REFUNDED, CoinPurchase::REFUNDED], true) || $purchase->paid_at === null || $purchase->provider_payment_id === null) {
             return 'Payment not completed.';

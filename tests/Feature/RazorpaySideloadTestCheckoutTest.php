@@ -12,7 +12,6 @@ use App\Models\WalletAccount;
 use App\Models\WalletLedgerEntry;
 use App\Services\Admin\RazorpayOpsReportService;
 use App\Services\Payments\GooglePlay\ExternalTransactionReporter;
-use App\Services\Payments\GooglePlay\GooglePlayReportingNotConfigured;
 use App\Services\Payments\RazorpayClient;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Routing\Middleware\ThrottleRequests;
@@ -136,15 +135,14 @@ final class RazorpaySideloadTestCheckoutTest extends TestCase
         $reporter = app(ExternalTransactionReporter::class);
 
         $sideload = $this->purchase($user, $package, 'rep-key-1', ['play_report_status' => 'sideload_test']);
-        $real = $this->purchase($user, $package, 'rep-key-2', ['play_external_transaction_token' => 'play-token']);
+        $real = $this->purchase($user, $package, 'rep-key-2', ['play_external_transaction_token' => 'play-token', 'mode' => 'live', 'play_report_status' => 'pending']);
         $noToken = $this->purchase($user, $package, 'rep-key-3');
 
         $this->assertFalse($reporter->shouldReport($sideload));
         $this->assertFalse($reporter->shouldReport($noToken));
         $this->assertTrue($reporter->shouldReport($real));
         $reporter->report($sideload);
-        $this->expectException(GooglePlayReportingNotConfigured::class);
-        $reporter->report($real);
+        $this->assertSame('sideload_test', $sideload->fresh()->play_report_status);
     }
 
     public function test_production_environment_never_honours_the_flag_even_with_allow_test_in_production(): void

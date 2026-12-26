@@ -85,6 +85,19 @@ final class ReferralSchemaTest extends TestCase
         }
     }
 
+    public function test_rewards_have_a_play_qualified_flag_defaulting_to_false(): void
+    {
+        $this->assertTrue(Schema::hasColumn('referral_rewards', 'play_qualified'));
+        [$a, $b] = [User::factory()->create(), User::factory()->create()];
+        $referral = $this->makeReferral($this->makeCode($a, 'AAAAAAAA'), $a, $b);
+        DB::table('referral_rewards')->insert([
+            'referral_id' => $referral->id, 'referrer_user_id' => $a->id, 'coins' => 500, 'threshold_minor' => 50000,
+            'qualifying_minor' => 50000, 'status' => ReferralReward::PENDING_REVIEW, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        $this->assertFalse(ReferralReward::query()->sole()->play_qualified);
+    }
+
     public function test_referral_defaults(): void
     {
         [$a, $b] = [User::factory()->create(), User::factory()->create()];

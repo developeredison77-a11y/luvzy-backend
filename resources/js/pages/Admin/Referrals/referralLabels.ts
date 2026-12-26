@@ -17,6 +17,7 @@ export const holdReasonLabels: Record<string, string> = {
     strong_risk: 'Strong fraud signal',
     referrer_inactive: 'Referrer account is not active',
     account_type_changed: 'An account type changed',
+    play_qualified_limit: 'Referrer already has 3 or more friends who qualified with Google Play purchases',
 };
 
 export const rewardStatusLabels: Record<string, string> = {

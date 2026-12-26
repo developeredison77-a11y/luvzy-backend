@@ -107,11 +107,43 @@ final class ReferralAdminActionsTest extends TestCase
         $this->assertSame([], $ids('from='.now()->addDay()->toDateString()));
     }
 
+    public function test_play_qualified_flag_is_listed_filtered_shown_and_audited_on_approve(): void
+    {
+        config(['referrals.play_qualified_review_after' => 0]);
+        $referrer = $this->boy('Referrer');
+        $play = $this->referral($referrer, $this->boy('Play friend'));
+        $this->paid($play->referred, 50000, ['provider' => CoinPurchase::PROVIDER_GOOGLE_PLAY]);
+        $this->assertSame(ReferralRewardService::HELD, $this->evaluate($play));
+        $plain = $this->referral($referrer, $this->boy('Razorpay friend'));
+        $this->paid($plain->referred, 50000);
+        $this->assertSame(ReferralRewardService::HELD, $this->evaluate($plain));
+        $this->approveReward($plain);
+        $admin = $this->loginAs('finance-manager');
+
+        $rows = collect($this->get('/admin/referrals')->assertOk()->viewData('page')['props']['referrals']['data'])->keyBy('id');
+        $this->assertTrue($rows[$play->id]['playQualified']);
+        $this->assertFalse($rows[$plain->id]['playQualified']);
+        $filtered = collect($this->get('/admin/referrals?play_qualified=1')->assertOk()->viewData('page')['props']['referrals']['data'])->pluck('id')->all();
+        $this->assertSame([$play->id], $filtered);
+
+        $this->get('/admin/referrals/'.$play->id)->assertOk()->assertInertia(fn (Assert $page) => $page
+            ->where('reward.playQualified', true)->where('reward.holdReasons', [ReferralReward::HOLD_ADMIN_APPROVAL, ReferralReward::HOLD_PLAY_QUALIFIED_LIMIT])
+            ->where('events', fn ($events) => collect($events)->contains(fn ($event) => $event['type'] === ReferralEvent::REWARD_HELD && ($event['data']['play_qualified_count'] ?? null) === 0)));
+
+        $reward = $this->reward($play);
+        $this->post('/admin/referrals/rewards/'.$reward->id.'/approve', ['note' => self::NOTE])->assertRedirect()->assertSessionHas('success');
+        $audit = AdminAuditLog::query()->where('action', 'referrals.reward.approved')->sole();
+        $this->assertSame($admin->id, $audit->admin_user_id);
+        $this->assertTrue($audit->after_values['play_qualified']);
+        $this->assertSame(ReferralReward::CREDITED, $reward->fresh()->status);
+        $this->assertSame(1000, $this->coins($referrer));
+    }
+
     public function test_index_rejects_unknown_filters_and_page_sizes(): void
     {
         $this->loginAs('finance-manager');
 
-        foreach (['per_page=25', 'sort=password', 'status=other', 'reward_status=x', 'direction=up'] as $query) {
+        foreach (['per_page=25', 'sort=password', 'status=other', 'reward_status=x', 'direction=up', 'play_qualified=maybe'] as $query) {
             $this->getJson('/admin/referrals?'.$query)->assertStatus(422);
         }
         $this->get('/admin/referrals?per_page=50&sort=qualifying_minor&direction=asc')->assertOk();
@@ -215,6 +247,7 @@ final class ReferralAdminActionsTest extends TestCase
         $this->assertSame($referral->id, $audit->before_values['referral_id']);
         $this->assertSame($referral->referrer_user_id, $audit->before_values['referrer_user_id']);
         $this->assertSame(['admin_approval_required', 'monthly_cap'], $audit->before_values['hold_reasons']);
+        $this->assertFalse($audit->before_values['play_qualified']);
         $this->assertSame(50000, $audit->before_values['qualifying_minor']);
         $this->assertSame(500, $audit->after_values['coins']);
         $this->assertSame($reward->credit_ledger_entry_id, $audit->after_values['credit_ledger_entry_id']);

@@ -447,7 +447,7 @@ final class RazorpayReviewFixesTest extends TestCase
         $settled = app(CoinPurchaseService::class)->settle($purchase->fresh(), 'pay_S3');
 
         $this->assertSame(CoinPurchase::PAID, $settled->status);
-        $this->assertSame('pending', $settled->fresh()->play_report_status);
+        $this->assertSame('test_mode', $settled->fresh()->play_report_status);
         $this->assertSame(110, $this->balance($user));
     }
 

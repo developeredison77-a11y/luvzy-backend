@@ -60,7 +60,7 @@ Set these in the server `.env`. The defaults come from `config/services.php` and
 | `RAZORPAY_TIMEOUT` | Seconds to wait for a Razorpay API response. Not in `.env.example`; leave the default. | `15` | default |
 | `GOOGLE_PLAY_ALTERNATIVE_BILLING_ENROLLED` | Owner confirms Play User Choice Billing enrolment. Android purchases are refused without it. | `false` | `false` until enrolment is confirmed in Play Console |
 | `GOOGLE_PLAY_PACKAGE_NAME` | Play package name used for external transaction reporting. | empty | `<YOUR_PLAY_PACKAGE_NAME>` |
-| `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` | Service account credentials (path or content) for the Play Developer API. | empty | `<PATH_TO_SERVICE_ACCOUNT_JSON>` |
+| `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` | File path to the service account JSON for the Play Developer API (not the content). Keep it outside `public/`. | empty | `<PATH_TO_SERVICE_ACCOUNT_JSON>` |
 | `COIN_PURCHASES_DUMMY_ENABLED` | Free demo checkout that bypasses Razorpay. Not a payment. | `true` only when `APP_ENV` is `local` or `testing` | `false` or unset in production |
 | `TRUSTED_PROXIES` | Proxy IPs/CIDRs whose `X-Forwarded-*` headers are trusted. Matters for the webhook throttle (see section 7). | empty | `<LOAD_BALANCER_IP_OR_CIDR>` (never `*`) |
 | `TRUSTED_PROXIES_ALLOW_ALL` | Explicit opt-in to trust `X-Forwarded-For` from whichever peer connects, for platforms with dynamic edge IPs. Unsafe if the app is reachable directly (section 12.1). | `false` | `false` |
@@ -576,7 +576,10 @@ Admins make every money decision about a dispute. No coins are clawed back autom
   `--dart-define=LUVZY_RAZORPAY_CHECKOUT=true`.
 - **iOS Razorpay is OFF.** Apple's App Store rules for digital goods apply. This is an owner decision.
 - The server contract for an external transaction token is in place (`external_transaction_token` on order creation).
-  The reporting command exists but does not report anything yet.
+- The external transaction reporter is built (`payments:report-play-external-transactions`, every 15 minutes, only when
+  `GOOGLE_PLAY_BILLING_ENABLED` and `GOOGLE_PLAY_ALTERNATIVE_BILLING_ENROLLED` are both `true`). It is not verified
+  against a real Play Console report yet, and it is blocked until a tax region fallback is set. See
+  [google-play-billing.md](google-play-billing.md).
 
 ### 10.2 Requirements before Android can be enabled
 
@@ -591,9 +594,8 @@ Do not enable Android until the owner confirms each item. Do not mark any item d
    (create, and refund for refunds). Google's in-app guide requires reporting within 24 hours. A service account with
    the "Manage orders and subscriptions" permission must do this.
 5. Agree the tax split and the user tax address policy (administrative area for India) with the owner.
-6. Implement the reporter. Until then, `php artisan payments:report-play-external-transactions` only prints the number
-   of pending reports, warns that reporting is not implemented, and exits with failure. It changes no rows and is not
-   scheduled.
+6. The reporter is implemented (section 10.1). Its remaining blocker is the Indian state for `administrativeArea`, which
+   LUVZY does not collect (`GOOGLE_PLAY_EXTERNAL_TX_ADMIN_AREA_FALLBACK`). See [google-play-billing.md](google-play-billing.md).
 
 ### 10.3 Never claim approval
 

@@ -81,6 +81,7 @@ const eventDetail = (event: ReferralEventRow): string | null => {
     if (typeof data.total === 'number') parts.push(`${rupees(data.total)} of host earnings`);
     if (typeof data.basis === 'string') parts.push(holdBasisLabels[data.basis] ?? data.basis);
     if (typeof data.qualifying_minor === 'number') parts.push(`${rupees(data.qualifying_minor)} counted`);
+    if (typeof data.play_qualified_count === 'number') parts.push(`${count(data.play_qualified_count)} earlier Google Play friends`);
 
     return parts.filter(Boolean).join(' · ') || null;
 };
@@ -169,7 +170,7 @@ export default function ReferralShow({ referral, code, referrer, friend, purchas
             </dl>
         </AdminDetailSection>
 
-        <AdminDetailSection title="Payments" description={`Only live Razorpay payments of the friend count. Spent so far: ${rupees(referral.qualifyingMinor)} of ${rupees(referral.thresholdMinor)}.`}>
+        <AdminDetailSection title="Payments" description={`Only live Razorpay and Google Play (INR) payments of the friend count. Spent so far: ${rupees(referral.qualifyingMinor)} of ${rupees(referral.thresholdMinor)}.`}>
             <div aria-hidden="true" className="mb-4 h-2 w-full max-w-md overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-violet-500" style={{ width: `${progress}%` }} /></div>
             <dl className="admin-detail-fields">
                 <AdminDetailField label="Counted now">{cumulative.qualifyingMinor === null ? 'Could not be checked' : rupees(cumulative.qualifyingMinor)}</AdminDetailField>
@@ -198,6 +199,7 @@ export default function ReferralShow({ referral, code, referrer, friend, purchas
                     <AdminDetailField label="Coins">{count(reward.coins)}</AdminDetailField>
                     <AdminDetailField label="Threshold at the time">{rupees(reward.thresholdMinor)}</AdminDetailField>
                     <AdminDetailField label="Counted at the time">{rupees(reward.qualifyingMinor)}</AdminDetailField>
+                    <AdminDetailField label="Qualified with Google Play">{reward.playQualified ? 'Yes' : 'No'}</AdminDetailField>
                     {reward.creditedAt && <AdminDetailField label="Credited">{when(reward.creditedAt)}{reward.approvedBy ? ` · approved by ${reward.approvedBy}` : ''}</AdminDetailField>}
                     {reward.voidedAt && <AdminDetailField label="Rejected">{when(reward.voidedAt)}{reward.voidedBy ? ` by ${reward.voidedBy}` : ''}</AdminDetailField>}
                     {reward.status === 'reversed' && <>

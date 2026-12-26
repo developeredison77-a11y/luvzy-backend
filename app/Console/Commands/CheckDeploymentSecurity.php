@@ -39,6 +39,7 @@ final class CheckDeploymentSecurity extends Command
         $this->checkPlayReviewerLogin($production);
         $this->checkWebOrigins($production);
         $this->checkRuntimeSettings($production);
+        $this->checkGooglePlayBilling();
 
         if (config('session.secure') !== true) {
             $this->report($production, 'SESSION_SECURE_COOKIE must be true in production');
@@ -189,6 +190,63 @@ final class CheckDeploymentSecurity extends Command
         }
 
         return false;
+    }
+
+    /** Google Play billing needs a package name and a readable service-account file that is not web-served. Never reads or prints the file or its path. */
+    private function checkGooglePlayBilling(): void
+    {
+        if (! (bool) config('services.google_play.billing_enabled', false)) {
+            $this->line('Google Play billing is disabled.');
+
+            return;
+        }
+
+        $unsafe = [];
+        // Test purchases are accepted only on local, testing and staging; the flag is irrelevant in production. An unknown or
+        // misspelled APP_ENV is a deployment mistake (every other environment-dependent safeguard would misjudge it too).
+        if (! app()->environment(['local', 'testing', 'staging', 'production'])) {
+            $unsafe[] = 'APP_ENV must be local, testing, staging or production when Google Play billing is enabled (found an unknown value)';
+        }
+        if (trim((string) config('services.google_play.package_name', '')) === '') {
+            $unsafe[] = 'GOOGLE_PLAY_PACKAGE_NAME must be set when Google Play billing is enabled';
+        }
+
+        $baseUrl = trim((string) config('services.google_play.base_url', ''));
+        if ($baseUrl !== '' && ! str_starts_with(strtolower($baseUrl), 'https://')) {
+            $unsafe[] = 'GOOGLE_PLAY_API_BASE_URL must start with https:// when Google Play billing is enabled';
+        }
+
+        $path = trim((string) config('services.google_play.service_account_json', ''));
+        if ($path === '') {
+            $unsafe[] = 'GOOGLE_PLAY_SERVICE_ACCOUNT_JSON must be set when Google Play billing is enabled';
+        } elseif (! is_file($path) || ! is_readable($path)) {
+            $unsafe[] = 'The Google Play service account file is missing or not readable';
+        } else {
+            $resolved = $this->normalizePath((string) (realpath($path) ?: $path));
+            foreach ([base_path('public'), storage_path('app/public')] as $webRoot) {
+                $root = $this->normalizePath((string) (realpath($webRoot) ?: $webRoot));
+                if ($resolved === $root || str_starts_with($resolved, $root.'/')) {
+                    $unsafe[] = 'The Google Play service account file must not be inside a web-served directory (public or storage/app/public)';
+                    break;
+                }
+            }
+        }
+
+        if ($unsafe === []) {
+            $this->components->info('Google Play billing configuration looks safe.');
+
+            return;
+        }
+
+        foreach ($unsafe as $message) {
+            $this->problems[] = $message;
+            $this->components->error($message);
+        }
+    }
+
+    private function normalizePath(string $path): string
+    {
+        return strtolower(rtrim(str_replace('\\', '/', $path), '/'));
     }
 
     /** MFA can only be switched off in local and testing; a deployment judged as production must not run that way. */

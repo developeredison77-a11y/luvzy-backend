@@ -37,7 +37,7 @@ final class WalletApiTest extends TestCase
         $this->assertDatabaseCount('wallet_accounts', 0);
 
         $this->actingAs($user)->getJson('/api/v1/wallet')->assertOk()
-            ->assertExactJson(['data' => ['balance' => 0, 'unit' => 'COIN', 'payments' => ['enabled' => false, 'provider' => null, 'mode' => null, 'dummy_enabled' => false, 'platform' => 'website', 'unavailable_reason' => 'disabled']]]);
+            ->assertExactJson(['data' => ['balance' => 0, 'unit' => 'COIN', 'payments' => ['enabled' => false, 'provider' => null, 'mode' => null, 'dummy_enabled' => false, 'platform' => 'website', 'play_billing' => ['enabled' => false, 'alternative_billing' => false, 'obfuscated_account_id' => null], 'unavailable_reason' => 'disabled']]]);
 
         $this->assertDatabaseHas('wallet_accounts', ['user_id' => $user->id, 'asset_type' => 'coins', 'unit_code' => 'COIN', 'balance_units' => 0, 'is_active' => true]);
         $this->getJson('/api/v1/wallet')->assertOk();
@@ -121,7 +121,7 @@ final class WalletApiTest extends TestCase
             ->assertJsonPath('data.0.label', 'Popular')
             ->assertJsonPath('data.1.code', 'B')
             ->assertJsonPath('data.2.code', 'TODAY');
-        $this->assertSame(['id', 'code', 'name', 'coins', 'bonus_coins', 'total_coins', 'price_minor', 'price', 'currency', 'label', 'image_url'], array_keys($response->json('data.0')));
+        $this->assertSame(['id', 'code', 'name', 'coins', 'bonus_coins', 'total_coins', 'price_minor', 'price', 'currency', 'label', 'image_url', 'play_product_id'], array_keys($response->json('data.0')));
     }
 
     public function test_transactions_map_reference_types_describe_entries_and_paginate_for_the_coin_wallet_only(): void

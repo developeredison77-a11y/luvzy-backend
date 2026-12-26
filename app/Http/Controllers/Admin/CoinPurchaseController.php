@@ -101,6 +101,12 @@ final class CoinPurchaseController extends Controller
         }, 'luvzy-payments-'.now()->toDateString().'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 
+    /** Play purchases are refunded in Play Console and arrive via the voided-purchases poll, never through Razorpay. */
+    private static function refuseGooglePlay(CoinPurchase $purchase): void
+    {
+        abort_if($purchase->provider === CoinPurchase::PROVIDER_GOOGLE_PLAY, 422, 'Google Play purchases are refunded in Play Console.');
+    }
+
     /** Neutralise spreadsheet formulas: a cell starting with = + - @ tab or CR gets a leading single quote. */
     private static function csvSafe(mixed $value): string
     {
@@ -111,6 +117,7 @@ final class CoinPurchaseController extends Controller
 
     public function reconcile(Request $request, CoinPurchase $purchase, RazorpayClient $razorpay, RazorpayReconciliationService $reconciliation, AdminAuditService $audit): RedirectResponse
     {
+        self::refuseGooglePlay($purchase);
         if (! $razorpay->isConfigured()) {
             return back()->with('error', 'Razorpay is not configured, so this purchase cannot be reconciled.');
         }
@@ -161,6 +168,7 @@ final class CoinPurchaseController extends Controller
 
     public function refund(RefundCoinPurchaseRequest $request, CoinPurchase $purchase, CoinPurchaseRefundService $refunds): RedirectResponse
     {
+        self::refuseGooglePlay($purchase);
         try {
             $result = $refunds->request(
                 $request,

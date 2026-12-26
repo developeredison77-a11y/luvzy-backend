@@ -173,9 +173,9 @@ Scheduler checks:
 ## 17. Mobile and store gates
 
 - [ ] Android: Google Play User Choice Billing enrolment confirmed in Play Console
-- [ ] Android: Play Billing Library 5.2 or later with user choice billing integrated
+- [ ] Android: Play Billing Library 5.2 or later with user choice billing integrated (build uses 8.3.0; user choice not yet verified on a device, 2026-12-23)
 - [ ] Android: `GOOGLE_PLAY_ALTERNATIVE_BILLING_ENROLLED=true` set only after enrolment
-- [ ] Android: external transaction reporter built and tested (not present today)
+- [ ] Android: external transaction reporter built (2026-12-23, uncommitted); tested against Play only with fakes; not verified in Play Console. See `docs/google-play-billing.md`
 - [ ] Android: `--dart-define=LUVZY_RAZORPAY_CHECKOUT=true` only in a build the owner approves
 - [ ] iOS: Apple policy decision recorded; iOS switch off unless approved
 - [ ] Store listing and release notes do not claim Android or iOS Razorpay purchases are approved

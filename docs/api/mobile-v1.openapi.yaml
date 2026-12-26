@@ -4431,7 +4431,7 @@ paths:
         - Wallet
       operationId: api_wallet_packages
       summary: 'Wallet packages'
-      description: 'Handled by `WalletController@packages`. Website twin: `/api/v1/wallet/packages`. Each package has `image_url`: an absolute, public (no auth), versioned URL of the optional pack image, or null.'
+      description: 'Handled by `WalletController@packages`. Website twin: `/api/v1/wallet/packages`. Each package has `image_url`: an absolute, public (no auth), versioned URL of the optional pack image, or null. Each package also has `play_product_id` (the Google Play product id).'
       x-route-name: mobile.api.wallet.packages
       x-rate-limit:
         - api
@@ -4444,6 +4444,117 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../payments-and-calls-api.md
+  /wallet/play/orders:
+    post:
+      tags:
+        - Wallet
+      operationId: api_wallet_play_orders_store
+      summary: 'Wallet play orders store'
+      description: 'Handled by `PlayBillingController@createOrder`. Website twin: `/api/v1/wallet/play/orders`. Android app only (iOS and the website get 403 `play_billing_disabled`). 409 `order_expired`: the replayed key expired, was credited or already has a purchase token. 429 `payments_paused` (with `Retry-After`).'
+      x-route-name: mobile.api.wallet.play-orders.store
+      x-rate-limit:
+        - api
+        - wallet-order
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - package_id
+                - idempotency_key
+              properties:
+                package_id:
+                  type: integer
+                  minimum: 1
+                  description: 'Coin package id from GET /wallet/packages'
+                idempotency_key:
+                  type: string
+                  minLength: 16
+                  maxLength: 64
+                  pattern: '^[A-Za-z0-9_-]+$'
+                  description: 'Client-generated key; a replay returns the same order'
+      responses:
+        '201':
+          $ref: '#/components/responses/Json'
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: 'order_expired: start a new order with a fresh idempotency key'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+      externalDocs:
+        description: 'Payload details'
+        url: ../payments-and-calls-api.md
+  /wallet/play/purchases:
+    post:
+      tags:
+        - Wallet
+      operationId: api_wallet_play_purchases_store
+      summary: 'Wallet play purchases store'
+      description: 'Handled by `PlayBillingController@verifyPurchase`. Website twin: `/api/v1/wallet/play/purchases`. Android app only (403 `play_billing_disabled` otherwise). Own limiter `play-verify` (10 a minute). 422 `reason`: purchase_mismatch (also when the member has no open Play order for the token), purchase_cancelled, quantity_unsupported, test_purchase_refused (only local, testing and staging accept Play test purchases: production and any other environment refuse every one), order_closed (repeat welcome pack, a stale order older than 3 days, or an order whose package was switched off or changed: not credited, not consumed, Google refunds it). The 202 body is `{data: {order}}`. 502 `play_unavailable`: Google unreachable or not authorised; retry later.'
+      x-route-name: mobile.api.wallet.play-purchases.store
+      x-rate-limit:
+        - api
+        - play-verify
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - purchase_token
+                - product_id
+              properties:
+                purchase_token:
+                  type: string
+                  minLength: 20
+                  maxLength: 1024
+                  pattern: '^[A-Za-z0-9_][A-Za-z0-9._:-]{19,1023}$'
+                  description: 'Google Play purchase token. Never echoed back or logged.'
+                product_id:
+                  type: string
+                  maxLength: 140
+                  pattern: '^[a-z0-9][a-z0-9._]{0,139}$'
+                  description: 'Play product id, `coins_<package code with - as _>`'
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '202':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '502':
+          description: 'play_unavailable: nothing was credited; retry later'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         '422':
           $ref: '#/components/responses/ValidationError'
         '429':

@@ -17,6 +17,7 @@ final readonly class QualificationResult
      * @param  int  $refundedMinor  Refunded amount across the eligible purchases.
      * @param  bool  $hasPendingDispute  An eligible purchase has an open or closed (admin review) dispute.
      * @param  DateTimeInterface|null  $pendingDisputeChangedAt  Latest update of an eligible purchase whose dispute is open or in admin review.
+     * @param  int  $playQualifyingMinor  The part of qualifyingMinor that comes from Google Play purchases.
      */
     public function __construct(
         public int $qualifyingMinor,
@@ -26,5 +27,6 @@ final readonly class QualificationResult
         public int $refundedMinor,
         public bool $hasPendingDispute,
         public ?DateTimeInterface $pendingDisputeChangedAt = null,
+        public int $playQualifyingMinor = 0,
     ) {}
 }

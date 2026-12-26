@@ -7,6 +7,9 @@ use App\Services\Auth\ApiTxtSmsOtpSender;
 use App\Services\Auth\LiveMemberSessions;
 use App\Services\Auth\SmsOtpSender;
 use App\Services\Auth\TwilioSmsOtpSender;
+use App\Services\Payments\GooglePlay\Contracts\PlayAccessTokenProvider;
+use App\Services\Payments\GooglePlay\GooglePlayAccessTokenProvider;
+use App\Services\Payments\GooglePlay\GooglePlayClient;
 use App\Services\Push\FcmAccessTokenProvider;
 use App\Services\Push\FcmClient;
 use App\Services\Push\GoogleServiceAccountTokenProvider;
@@ -42,6 +45,13 @@ class AppServiceProvider extends ServiceProvider
         $this->app->singleton(FcmClient::class, static fn ($app): FcmClient => new FcmClient(
             $app->make(FcmAccessTokenProvider::class),
             (string) config('services.fcm.project_id'),
+        ));
+        $this->app->singleton(PlayAccessTokenProvider::class, static fn ($app): PlayAccessTokenProvider => new GooglePlayAccessTokenProvider(
+            $app->make(CacheFactory::class)->store(),
+            config('services.google_play.service_account_json'),
+        ));
+        $this->app->singleton(GooglePlayClient::class, static fn ($app): GooglePlayClient => new GooglePlayClient(
+            $app->make(PlayAccessTokenProvider::class),
         ));
     }
 
@@ -135,12 +145,14 @@ class AppServiceProvider extends ServiceProvider
         // Payment limiters (SEC-03). Two limits each: one per member (the cap, whatever IPs the member uses, so rotating IPs
         // cannot raise it) and one per member and IP, where the IP is the one Laravel resolved after trusted-proxy handling
         // ($request->ip(), so an X-Forwarded-For from an untrusted peer is ignored). Orders and demo purchases share one budget
-        // (the `wallet-order` limiter), as they always did. The Razorpay webhook stays a plain IP-only throttle
+        // (the `wallet-order` limiter), as they always did. `play-verify` (10 a minute) guards POST /wallet/play/purchases, which calls Google on every request; `wallet-verify` stays Razorpay-only. The Razorpay webhook stays a plain IP-only throttle
         // (`throttle:600,1,razorpay-webhook`) because it is unauthenticated until the signature check.
-        foreach (['wallet-order' => 10, 'wallet-verify' => 20, 'wallet-failure' => 20] as $name => $perMinute) {
+        foreach (['wallet-order' => 10, 'wallet-verify' => 20, 'wallet-failure' => 20, 'play-verify' => 10] as $name => $perMinute) {
             RateLimiter::for($name, static function ($request) use ($perMinute): array {
                 $member = 'user:'.($request->user()?->getAuthIdentifier() ?? 'guest');
 
+                // The global Google quota budget for `play-verify` is not here: GooglePlayPurchaseService::verify() spends it only
+                // right before a Google call, so refused junk requests cannot drain it.
                 return [
                     Limit::perMinute($perMinute)->by($member),
                     Limit::perMinute($perMinute)->by($member.'|ip:'.self::ipKey($request)),

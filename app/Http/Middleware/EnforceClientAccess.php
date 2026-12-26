@@ -58,7 +58,7 @@ final class EnforceClientAccess
     ];
 
     /** Payment confirmation: a member who paid just before a gate must not see an error (coins also arrive by webhook). Signed in only. */
-    private const SIGNED_IN_ROUTES = ['api.wallet.orders.verify'];
+    private const SIGNED_IN_ROUTES = ['api.wallet.orders.verify', 'api.wallet.play-purchases.store'];
 
     /** Needed by the call screens while a call rings or runs; allowed only for a member with an active call. */
     private const IN_CALL_ROUTES = [

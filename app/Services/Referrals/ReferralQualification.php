@@ -11,8 +11,9 @@ use App\Services\Payments\RazorpayClient;
 use Illuminate\Support\Collection;
 
 /**
- * Adds up what a referred member paid. Only real Razorpay payments of the current mode count: never demo orders, the
- * sideload test checkout, rows of the other mode or rows without a mode (legacy). Production never counts test payments.
+ * Adds up what a referred member paid. Only real Razorpay payments and verified Google Play purchases (INR only) of the
+ * current mode count: never demo orders, the sideload test checkout, rows of the other mode or rows without a mode (legacy).
+ * Production never counts test payments, Razorpay or Play. The amount is amount_minor minus refunded_minor for both.
  * Callers hold the referral locks; this reads the purchases fresh each time.
  */
 final class ReferralQualification
@@ -29,7 +30,9 @@ final class ReferralQualification
         /** @var \Illuminate\Database\Eloquent\Collection<int, CoinPurchase> $purchases */
         $purchases = CoinPurchase::query()
             ->where('user_id', $referredUserId)
-            ->where('provider', 'razorpay')
+            ->where(fn ($query) => $query
+                ->where('provider', 'razorpay')
+                ->orWhere(fn ($play) => $play->where('provider', CoinPurchase::PROVIDER_GOOGLE_PLAY)->where('currency', 'INR')))
             ->whereIn('status', [CoinPurchase::PAID, CoinPurchase::PARTIALLY_REFUNDED, CoinPurchase::REFUNDED])
             ->whereNotNull('paid_at')
             ->whereNotNull('provider_payment_id')
@@ -40,6 +43,7 @@ final class ReferralQualification
 
         $reserved = $this->reservedByPurchase($purchases);
         $qualifying = 0;
+        $playQualifying = 0;
         $retained = 0;
         $lost = 0;
         $refunded = 0;
@@ -62,6 +66,9 @@ final class ReferralQualification
                 $contribution = max(0, $net - ($reserved[$purchase->getKey()] ?? 0));
                 if ($contribution > 0) {
                     $qualifying += $contribution;
+                    if ($purchase->provider === CoinPurchase::PROVIDER_GOOGLE_PLAY) {
+                        $playQualifying += $contribution;
+                    }
                     $counted[] = (int) $purchase->getKey();
                 }
             } elseif (in_array($dispute, [...self::OPEN_DISPUTES, 'closed'], true)) {
@@ -72,7 +79,7 @@ final class ReferralQualification
             }
         }
 
-        return new QualificationResult($qualifying, $retained, $counted, $lost, $refunded, $pendingDispute, $pendingChangedAt);
+        return new QualificationResult($qualifying, $retained, $counted, $lost, $refunded, $pendingDispute, $pendingChangedAt, $playQualifying);
     }
 
     /** @throws ReferralEvaluationDeferred */

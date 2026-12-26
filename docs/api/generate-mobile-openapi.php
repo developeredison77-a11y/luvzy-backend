@@ -15,6 +15,8 @@ $bodies = [
     'auth/register' => ['phone', 'challenge_id', 'registration_token', 'name', 'city', 'account_type', 'adult_consent', 'notifications_enabled?', 'referral_code?'],
     'auth/phone/link/request' => ['email', 'password', 'phone'],
     'auth/phone/link/verify' => ['phone', 'challenge_id', 'otp'],
+    'wallet/play/orders' => ['package_id', 'idempotency_key'],
+    'wallet/play/purchases' => ['purchase_token', 'product_id'],
     'devices' => ['fid', 'platform', 'app_version?', 'notifications_permission?', 'incoming_call_channel?', 'full_screen_intent?'],
 ];
 $props = [
@@ -30,6 +32,10 @@ $props = [
     'referral_code' => ['type' => 'string', 'maxLength' => 32, 'description' => 'Optional referral code; send only for boy accounts. Any problem with it returns a generic 422 on this field.'],
     'email' => ['type' => 'string', 'format' => 'email', 'maxLength' => 255],
     'password' => ['type' => 'string', 'maxLength' => 255, 'format' => 'password'],
+    'package_id' => ['type' => 'integer', 'minimum' => 1, 'description' => 'Coin package id from GET /wallet/packages'],
+    'idempotency_key' => ['type' => 'string', 'minLength' => 16, 'maxLength' => 64, 'pattern' => '^[A-Za-z0-9_-]+$', 'description' => 'Client-generated key; a replay returns the same order'],
+    'purchase_token' => ['type' => 'string', 'minLength' => 20, 'maxLength' => 1024, 'pattern' => '^[A-Za-z0-9_][A-Za-z0-9._:-]{19,1023}$', 'description' => 'Google Play purchase token. Never echoed back or logged.'],
+    'product_id' => ['type' => 'string', 'maxLength' => 140, 'pattern' => '^[a-z0-9][a-z0-9._]{0,139}$', 'description' => 'Play product id, `coins_<package code with - as _>`'],
     'fid' => ['type' => 'string', 'minLength' => 8, 'maxLength' => 255, 'description' => 'Firebase registration id of this install (never returned by the API)'],
     'platform' => ['type' => 'string', 'enum' => ['android']],
     'app_version' => ['type' => 'string', 'maxLength' => 32],
@@ -65,7 +71,7 @@ foreach ($routes as $r) {
             'x-route-name' => $name,
         ];
         if ($rel === 'wallet/packages') {
-            $op['description'] .= ' Each package has `image_url`: an absolute, public (no auth), versioned URL of the optional pack image, or null.';
+            $op['description'] .= ' Each package has `image_url`: an absolute, public (no auth), versioned URL of the optional pack image, or null. Each package also has `play_product_id` (the Google Play product id).';
         }
         if ($rel === 'app-status') {
             $op['description'] .= ' No auth. Returns `{data: {android: {maintenance, migration, update}, website: {maintenance, play_banner}, updated_at}}` with `Cache-Control: public, max-age=15`; re-read it on `member.page.updated` with resource `app_status`. While app maintenance is on every other mobile route (except logout, broadcasting auth and calls already in progress) answers 503 `{message, code: app_maintenance, maintenance}`; below the minimum version (header `X-App-Version: x.y.z`, missing header passes) it answers 426 `{message, code: app_update_required, update}`.';
@@ -104,13 +110,22 @@ foreach ($routes as $r) {
             $rel === 'auth/register' => ['201' => ['description' => 'Account created and signed in', 'content' => ['application/json' => ['schema' => ['$ref' => '#/components/schemas/AuthSession']]]]],
             $rel === 'auth/phone/link/verify' => ['200' => ['description' => 'Phone linked and signed in', 'content' => ['application/json' => ['schema' => ['$ref' => '#/components/schemas/AuthSession']]]]],
             str_ends_with($rel, '/photo') || str_ends_with($rel, '/media') => ['200' => ['description' => 'Binary media (image or video)', 'content' => ['image/*' => ['schema' => ['type' => 'string', 'format' => 'binary']], 'video/*' => ['schema' => ['type' => 'string', 'format' => 'binary']]]]],
-            $verb === 'POST' && in_array($rel, ['calls', 'support/requests', 'home/stories', 'home/posts', 'host/withdrawals', 'spotlight/bookings', 'wallet/orders', 'wallet/demo-purchases'], true) => ['201' => ['$ref' => '#/components/responses/Json'], '200' => ['$ref' => '#/components/responses/Json']],
+            $verb === 'POST' && $rel === 'wallet/play/purchases' => ['200' => ['$ref' => '#/components/responses/Json'], '202' => ['$ref' => '#/components/responses/Json']],
+            $verb === 'POST' && in_array($rel, ['calls', 'support/requests', 'home/stories', 'home/posts', 'host/withdrawals', 'spotlight/bookings', 'wallet/orders', 'wallet/demo-purchases', 'wallet/play/orders'], true) => ['201' => ['$ref' => '#/components/responses/Json'], '200' => ['$ref' => '#/components/responses/Json']],
             default => ['200' => ['$ref' => '#/components/responses/Json']],
         };
         $errs = ['422' => ['$ref' => '#/components/responses/ValidationError'], '429' => ['$ref' => '#/components/responses/TooManyRequests']];
         if ($rel === 'home/presence' && $verb === 'PATCH') {
             $op['description'] .= ' A girl going online without a phone that can ring gets 409 `{message, code: "ring_device_required", reason: no_device|notifications_denied|call_alerts_blocked}` and nothing changes; going offline is always allowed. Boys are unaffected. `GET /home` returns `profile.call_readiness: {ready, reason}` for girls (null for boys).';
             $errs = ['409' => ['description' => 'ring_device_required: this girl has no phone that can ring', 'content' => ['application/json' => ['schema' => ['$ref' => '#/components/schemas/Error']]]]] + $errs;
+        }
+        if ($rel === 'wallet/play/orders' && $verb === 'POST') {
+            $op['description'] .= ' Android app only (iOS and the website get 403 `play_billing_disabled`). 409 `order_expired`: the replayed key expired, was credited or already has a purchase token. 429 `payments_paused` (with `Retry-After`).';
+            $errs = ['409' => ['description' => 'order_expired: start a new order with a fresh idempotency key', 'content' => ['application/json' => ['schema' => ['$ref' => '#/components/schemas/Error']]]]] + $errs;
+        }
+        if ($rel === 'wallet/play/purchases' && $verb === 'POST') {
+            $op['description'] .= ' Android app only (403 `play_billing_disabled` otherwise). Own limiter `play-verify` (10 a minute). 422 `reason`: purchase_mismatch (also when the member has no open Play order for the token), purchase_cancelled, quantity_unsupported, test_purchase_refused (only local, testing and staging accept Play test purchases: production and any other environment refuse every one), order_closed (repeat welcome pack, a stale order older than 3 days, or an order whose package was switched off or changed: not credited, not consumed, Google refunds it). The 202 body is `{data: {order}}`. 502 `play_unavailable`: Google unreachable or not authorised; retry later.';
+            $errs = ['502' => ['description' => 'play_unavailable: nothing was credited; retry later', 'content' => ['application/json' => ['schema' => ['$ref' => '#/components/schemas/Error']]]]] + $errs;
         }
         if ($secured) {
             $errs = ['401' => ['$ref' => '#/components/responses/Unauthenticated'], '403' => ['$ref' => '#/components/responses/Forbidden'], '404' => ['$ref' => '#/components/responses/NotFound']] + $errs;

@@ -22,6 +22,7 @@ final class AdminReferralIndexRequest extends FormRequest
             'reward_status' => ['sometimes', 'nullable', 'in:none,credited,pending_review,voided,reversed'],
             'open_case' => ['sometimes', 'nullable', 'boolean'],
             'suspicious' => ['sometimes', 'nullable', 'boolean'],
+            'play_qualified' => ['sometimes', 'nullable', 'boolean'],
             'search' => ['sometimes', 'nullable', 'string', 'max:100'],
             'from' => ['sometimes', 'nullable', 'date_format:Y-m-d'],
             'to' => ['sometimes', 'nullable', 'date_format:Y-m-d', 'after_or_equal:from'],

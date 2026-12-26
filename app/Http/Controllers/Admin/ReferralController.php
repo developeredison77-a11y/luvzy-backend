@@ -128,6 +128,7 @@ final class ReferralController extends Controller
             'referral_id' => $reward->referral_id,
             'referrer_user_id' => $reward->referrer_user_id,
             'hold_reasons' => array_values($reward->hold_reasons ?? []),
+            'play_qualified' => (bool) $reward->play_qualified,
             'qualifying_minor' => (int) $reward->qualifying_minor,
         ];
     }
@@ -197,6 +198,7 @@ final class ReferralController extends Controller
             })
             ->when(($filters['open_case'] ?? null) !== null && filter_var($filters['open_case'], FILTER_VALIDATE_BOOLEAN), fn (Builder $q) => $q->whereHas('reward', fn (Builder $reward) => $reward->where('case_status', ReferralReward::CASE_OPEN)))
             ->when(($filters['suspicious'] ?? null) !== null && filter_var($filters['suspicious'], FILTER_VALIDATE_BOOLEAN), fn (Builder $q) => $q->where('referrals.suspicious', true))
+            ->when(($filters['play_qualified'] ?? null) !== null && filter_var($filters['play_qualified'], FILTER_VALIDATE_BOOLEAN), fn (Builder $q) => $q->whereHas('reward', fn (Builder $reward) => $reward->where('play_qualified', true)))
             ->when($filters['from'] ?? null, fn (Builder $q, string $date) => $q->whereDate('referrals.created_at', '>=', $date))
             ->when($filters['to'] ?? null, fn (Builder $q, string $date) => $q->whereDate('referrals.created_at', '<=', $date))
             ->when($filters['search'] ?? null, function (Builder $q, string $search): void {

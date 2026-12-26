@@ -13,6 +13,8 @@ use App\Models\CoinPurchase;
 use App\Models\User;
 use App\Models\WalletLedgerEntry;
 use App\Services\Payments\CoinPurchaseService;
+use App\Services\Payments\GooglePlay\GooglePlayClient;
+use App\Services\Payments\GooglePlay\GooglePlayIdentity;
 use App\Services\Payments\OrderExpired;
 use App\Services\Payments\PaymentsNotConfigured;
 use App\Services\Payments\PaymentsRestricted;
@@ -60,6 +62,7 @@ final class WalletController extends Controller
         private readonly MemberWalletService $wallets,
         private readonly CoinPurchaseService $purchases,
         private readonly RazorpayClient $razorpay,
+        private readonly GooglePlayClient $googlePlay,
     ) {}
 
     public function show(Request $request): JsonResponse
@@ -70,7 +73,7 @@ final class WalletController extends Controller
         return response()->json(['data' => [
             'balance' => (int) $wallet->balance_units,
             'unit' => 'COIN',
-            'payments' => $this->paymentsPayload(ClientPlatform::fromRequest($request)),
+            'payments' => $this->paymentsPayload(ClientPlatform::fromRequest($request), $user),
         ]]);
     }
 
@@ -237,9 +240,9 @@ final class WalletController extends Controller
     }
 
     /** @return array<string, mixed> */
-    private function paymentsPayload(string $platform): array
+    private function paymentsPayload(string $platform, User $user): array
     {
-        $base = ['mode' => $this->razorpay->mode(), 'platform' => $platform];
+        $base = ['mode' => $this->razorpay->mode(), 'platform' => $platform, 'play_billing' => $this->playBillingPayload($platform, $user)];
 
         if ($this->razorpay->acceptsNewPayments($platform)) {
             return ['enabled' => true, 'provider' => 'razorpay', 'dummy_enabled' => false, 'unavailable_reason' => null] + $base;
@@ -249,6 +252,30 @@ final class WalletController extends Controller
         }
 
         return ['enabled' => false, 'provider' => null, 'dummy_enabled' => false, 'unavailable_reason' => $this->razorpay->unavailableReason($platform)] + $base;
+    }
+
+    /**
+     * Google Play billing for the Android app only (a session request is the website, an iOS request never gets Play). Alternative billing (Razorpay inside
+     * the app) is offered only while Razorpay takes app payments, Play enrolment is confirmed and it is not the sideload test path.
+     *
+     * obfuscated_account_id is the caller's own Play account id (an HMAC of the user id), so the app can tell its purchases from
+     * those of another member on the same device; null while Play billing is off.
+     *
+     * @return array{enabled: bool, alternative_billing: bool, obfuscated_account_id: string|null}
+     */
+    private function playBillingPayload(string $platform, User $user): array
+    {
+        $app = $platform === ClientPlatform::ANDROID;
+        $enabled = $app && $this->googlePlay->isConfigured();
+
+        return [
+            'enabled' => $enabled,
+            'alternative_billing' => $app
+                && $this->razorpay->acceptsNewPayments(ClientPlatform::ANDROID)
+                && config('services.google_play.alternative_billing_enrolled') === true
+                && ! $this->razorpay->sideloadTestCheckoutActive(),
+            'obfuscated_account_id' => $enabled ? GooglePlayIdentity::accountId($user) : null,
+        ];
     }
 
     private function member(Request $request): User

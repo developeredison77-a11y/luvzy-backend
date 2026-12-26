@@ -27,15 +27,21 @@ final class CoinPurchase extends Model
     /** `play_report_status` marker of an order made through the sideload test checkout: never reported to Google Play. */
     public const PLAY_REPORT_SIDELOAD_TEST = 'sideload_test';
 
+    public const PROVIDER_GOOGLE_PLAY = 'google_play';
+
+    /** `play_report_status` marker of a Play license-tester (test mode) purchase: never reported as an external transaction. */
+    public const PLAY_REPORT_TEST_MODE = 'test_mode';
+
     /** Statuses in which the coins were credited to the member. */
     public const CREDITED_STATUSES = [self::PAID, self::REFUNDED, self::PARTIALLY_REFUNDED];
 
-    /** Never serialise the (encrypted) Google Play external transaction token. */
-    protected $hidden = ['play_external_transaction_token'];
+    /** Never serialise the (encrypted) Google Play external transaction token or in-app purchase token. */
+    protected $hidden = ['play_external_transaction_token', 'play_purchase_token'];
 
     protected $fillable = [
         'user_id', 'coin_package_id', 'package_name', 'package_code', 'coin_amount', 'bonus_coins', 'total_coins',
         'amount_minor', 'currency', 'idempotency_key', 'provider', 'status', 'mode', 'platform', 'play_external_transaction_token', 'play_report_status',
+        'play_purchase_token', 'play_purchase_token_hash',
     ];
 
     protected function casts(): array
@@ -55,6 +61,8 @@ final class CoinPurchase extends Model
             'last_refund_at' => 'immutable_datetime',
             'play_external_transaction_token' => 'encrypted',
             'play_reported_at' => 'immutable_datetime',
+            'play_purchase_token' => 'encrypted',
+            'play_consumed_at' => 'immutable_datetime',
             'reconciled_at' => 'immutable_datetime',
             'play_report_attempts' => 'integer',
             'reconcile_attempts' => 'integer',
