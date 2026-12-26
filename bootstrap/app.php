@@ -99,7 +99,11 @@ return Application::configure(basePath: dirname(__DIR__))
         // Client-facing 4xx call refusals are expected, so log them as info instead of error-level noise.
         $exceptions->report(function (CallException $e) {
             if ($e->status < 500) {
-                Log::info('Call request refused.', ['status' => $e->status, 'message' => $e->getMessage()]);
+                Log::info('Call request refused.', [
+                    'status' => $e->status,
+                    'message' => $e->getMessage(),
+                    'user_id' => auth()->id(),
+                ]);
 
                 return false;
             }
