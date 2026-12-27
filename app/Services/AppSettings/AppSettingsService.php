@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\AppSettings;
 
 use App\Models\AppSetting;
+use App\Models\PushDevice;
 use Illuminate\Support\Facades\Cache;
 
 /**
@@ -17,6 +18,17 @@ final class AppSettingsService
 
     /** Finite so a read racing a save cannot keep a stale payload; save still forgets it after commit. */
     public const CACHE_TTL_SECONDS = 60;
+
+    public const SUGGESTION_CACHE_KEY = 'app-settings:installed-version-suggestion:v1';
+
+    private const SUGGESTION_TTL_SECONDS = 300;
+
+    private const SUGGESTION_DAYS = 30;
+
+    private const SUGGESTION_MIN_MEMBERS = 3;
+
+    /** Share of all recently seen members a version needs, so a few colluding accounts cannot win in a big fleet. */
+    private const SUGGESTION_MIN_SHARE = 0.05;
 
     /**
      * @return array{android: array{maintenance: array<string, mixed>, migration: array<string, mixed>, update: array<string, mixed>}, website: array{maintenance: array<string, mixed>, play_banner: array<string, mixed>}, updated_at: ?string}
@@ -35,6 +47,10 @@ final class AppSettingsService
     /** The version below which the app is blocked: the latest one for a mandatory update, else the minimum. Null when there is no floor. */
     public static function effectiveMinimum(array $update): ?string
     {
+        // Switched off: no version checking at all.
+        if (array_key_exists('enabled', $update) && $update['enabled'] === false) {
+            return null;
+        }
         $latest = $update['latest_version'] ?? null;
         if (($update['mode'] ?? null) === AppSetting::UPDATE_MANDATORY && is_string($latest) && $latest !== '') {
             return $latest;
@@ -42,6 +58,45 @@ final class AppSettingsService
         $minimum = $update['minimum_version'] ?? null;
 
         return is_string($minimum) && $minimum !== '' ? $minimum : null;
+    }
+
+    /**
+     * The highest strict x.y.z versionName reported by at least max(3, 5% of all members with a versioned device) distinct
+     * members, counting devices seen in the last 30 days. Only a suggestion for the admin form. app_version is
+     * member-controlled, so a few colluding accounts cannot win in a big fleet and one member can never set it alone.
+     * Cached for 5 minutes.
+     *
+     * @return array{version: string, members: int}|null
+     */
+    public function installedVersionSuggestion(): ?array
+    {
+        $found = Cache::remember(self::SUGGESTION_CACHE_KEY, self::SUGGESTION_TTL_SECONDS, function (): array {
+            $best = null;
+            $since = now()->subDays(self::SUGGESTION_DAYS);
+            $total = (int) PushDevice::query()
+                ->whereNotNull('app_version')
+                ->where('last_seen_at', '>=', $since)
+                ->distinct()
+                ->count('user_id');
+            $required = max(self::SUGGESTION_MIN_MEMBERS, (int) ceil(self::SUGGESTION_MIN_SHARE * $total));
+            $rows = PushDevice::query()
+                ->whereNotNull('app_version')
+                ->where('last_seen_at', '>=', $since)
+                ->groupBy('app_version')
+                ->havingRaw('COUNT(DISTINCT user_id) >= ?', [$required])
+                ->selectRaw('app_version, COUNT(DISTINCT user_id) as members')
+                ->get();
+            foreach ($rows as $row) {
+                $version = (string) $row->app_version;
+                if (preg_match('/^\d{1,4}\.\d{1,4}\.\d{1,4}$/', $version) === 1 && ($best === null || version_compare($version, $best['version'], '>'))) {
+                    $best = ['version' => $version, 'members' => (int) $row->members];
+                }
+            }
+
+            return ['suggestion' => $best];
+        });
+
+        return $found['suggestion'];
     }
 
     private function build(AppSetting $row): array
@@ -52,6 +107,8 @@ final class AppSettingsService
             'description' => $row->maintenance_description,
             'restore_message' => $row->maintenance_restore_message,
         ];
+
+        $updateEnabled = (bool) $row->android_update_enabled;
 
         return [
             'android' => [
@@ -65,8 +122,10 @@ final class AppSettingsService
                     'description' => $row->migration_description,
                 ],
                 'update' => [
-                    'latest_version' => $row->android_latest_version,
-                    'minimum_version' => $row->android_min_version,
+                    'enabled' => $updateEnabled,
+                    // Nulled when switched off so older app builds, which do not know `enabled`, show nothing either.
+                    'latest_version' => $updateEnabled ? $row->android_latest_version : null,
+                    'minimum_version' => $updateEnabled ? $row->android_min_version : null,
                     'mode' => $row->android_update_mode ?: AppSetting::UPDATE_OPTIONAL,
                     'store_url' => $row->android_update_url,
                     'message' => $row->android_update_message,

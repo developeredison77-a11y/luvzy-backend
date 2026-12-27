@@ -1422,6 +1422,21 @@ final class CallService
         return $call;
     }
 
+    /**
+     * Whether the user is in an ongoing (answered) call right now, as caller or callee. Stale calls are settled first,
+     * so a call whose peers went silent never keeps a host locked. A ringing call does not count.
+     */
+    public function hasOngoingCall(User $user): bool
+    {
+        $id = (int) $user->getKey();
+        $this->expireActiveFor([$id]);
+
+        return CallSession::query()
+            ->where('status', CallSession::STATUS_ONGOING)
+            ->where(fn (Builder $query) => $query->where('caller_id', $id)->orWhere('callee_id', $id))
+            ->exists();
+    }
+
     /** @param list<int> $userIds */
     private function expireActiveFor(array $userIds): void
     {

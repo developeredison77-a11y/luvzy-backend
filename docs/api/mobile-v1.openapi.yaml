@@ -72,10 +72,10 @@ paths:
         - 'App status'
       operationId: app_status_show
       summary: 'App status show'
-      description: 'Handled by `AppStatusController@__invoke`. Website twin: `/api/v1/app-status`. No auth. Returns `{data: {android: {maintenance, migration, update}, website: {maintenance, play_banner}, updated_at}}` with `Cache-Control: public, max-age=15`; re-read it on `member.page.updated` with resource `app_status`. While app maintenance is on every other mobile route (except logout, broadcasting auth and calls already in progress) answers 503 `{message, code: app_maintenance, maintenance}`; below the minimum version (header `X-App-Version: x.y.z`, missing header passes) it answers 426 `{message, code: app_update_required, update}`.'
+      description: 'Handled by `AppStatusController@__invoke`. Website twin: `/api/v1/app-status`. No auth. Returns `{data: {android: {maintenance, migration, update}, website: {maintenance, play_banner}, updated_at}}` with `Cache-Control: public, max-age=15`; re-read it on `member.page.updated` with resource `app_status`. While app maintenance is on every other mobile route (except logout, broadcasting auth and calls already in progress) answers 503 `{message, code: app_maintenance, maintenance}`; below the minimum version (header `X-App-Version: x.y.z`, missing header passes) it answers 426 `{message, code: app_update_required, update}`. `android.update.enabled` (boolean) is the ON/OFF switch of version checking: when false, `latest_version` and `minimum_version` are null and no 426 is ever returned.'
       x-route-name: mobile.app-status.show
       x-rate-limit:
-        - '120,1,app-status'
+        - '600,1,app-status'
       security: []
       responses:
         '200':
@@ -2140,7 +2140,7 @@ paths:
         - Home
       operationId: api_website_home_presence
       summary: 'Home presence'
-      description: 'Handled by `HomeController@presence`. Website twin: `/api/v1/home/presence`. A girl going online without a phone that can ring gets 409 `{message, code: "ring_device_required", reason: no_device|notifications_denied|call_alerts_blocked}` and nothing changes; going offline is always allowed. Boys are unaffected. `GET /home` returns `profile.call_readiness: {ready, reason}` for girls (null for boys).'
+      description: 'Handled by `HomeController@presence`. Website twin: `/api/v1/home/presence`. A girl going online without a phone that can ring gets 409 `{message, code: "ring_device_required", reason: no_device|notifications_denied|call_alerts_blocked}` and nothing changes. A girl in an ongoing call cannot change her status either way: 409 `{message, code: "presence_locked_in_call", online}` (`online` = her current status) and nothing changes until the call ends; a ringing call does not lock, and going offline still stops the ring. Boys are unaffected. `GET /home` returns `profile.call_readiness: {ready, reason}` for girls (null for boys).'
       x-route-name: mobile.api.website.home.presence
       x-rate-limit:
         - api
@@ -2162,7 +2162,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: 'ring_device_required: this girl has no phone that can ring'
+          description: 'ring_device_required: this girl has no phone that can ring; presence_locked_in_call: she is in an ongoing call'
           content:
             application/json:
               schema:
@@ -2256,7 +2256,7 @@ paths:
         - Home
       operationId: api_website_home_profile_photo_status
       summary: 'Home profile photo status'
-      description: 'Handled by `ProfileImageController@status`. Website twin: `/api/v1/home/profile/photo/status`.'
+      description: 'Handled by `ProfileImageController@status`. Website twin: `/api/v1/home/profile/photo/status`. The response carries `upload_limits`: `{max_image_bytes: int, max_video_bytes: int, max_video_seconds: int, image_types: string[], image_extensions: string[], video_types: string[], video_extensions: string[]}`, the one upload policy for stories and profile photos (HEIC/HEIF are listed only when the server can decode them).'
       x-route-name: mobile.api.website.home.profile.photo.status
       x-rate-limit:
         - api
@@ -2514,7 +2514,7 @@ paths:
         - Home
       operationId: api_website_home_stories_settings
       summary: 'Home stories settings'
-      description: 'Handled by `StoryController@settings`. Website twin: `/api/v1/home/stories/settings`.'
+      description: 'Handled by `StoryController@settings`. Website twin: `/api/v1/home/stories/settings`. The response carries `upload_limits`: `{max_image_bytes: int, max_video_bytes: int, max_video_seconds: int, image_types: string[], image_extensions: string[], video_types: string[], video_extensions: string[]}`, the one upload policy for stories and profile photos (HEIC/HEIF are listed only when the server can decode them).'
       x-route-name: mobile.api.website.home.stories.settings
       x-rate-limit:
         - api

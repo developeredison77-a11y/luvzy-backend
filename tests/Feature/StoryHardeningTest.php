@@ -217,6 +217,55 @@ final class StoryHardeningTest extends TestCase
         $this->assertStringNotContainsString('SECRET-GPS', $bytes);
         $this->assertSame(IMAGETYPE_PNG, getimagesizefromstring($bytes)[2]);
         $png->discard();
+
+        $gifPath = $this->temp($this->gifWithComment('SECRET-GPS-12.34N'));
+        $this->assertStringContainsString('SECRET-GPS', (string) file_get_contents($gifPath));
+        $gif = $stripper->image($gifPath);
+        $bytes = (string) file_get_contents($gif->path);
+        $this->assertSame('gif', $gif->extension);
+        $this->assertStringNotContainsString('SECRET-GPS', $bytes);
+        $this->assertSame(IMAGETYPE_GIF, getimagesizefromstring($bytes)[2]);
+        $gif->discard();
+    }
+
+    public function test_imagick_keeps_every_frame_of_an_animated_gif(): void
+    {
+        if (! extension_loaded('imagick')) {
+            $this->markTestSkipped('The imagick extension is not installed.');
+        }
+        $animation = new \Imagick;
+        foreach ([[255, 0, 0], [0, 0, 255]] as [$r, $g, $b]) {
+            $frame = new \Imagick;
+            $frame->newImage(16, 16, new \ImagickPixel("rgb($r,$g,$b)"));
+            $frame->setImageFormat('gif');
+            $frame->setImageDelay(10);
+            $animation->addImage($frame);
+        }
+        $animation->setImageIterations(0);
+        $source = $this->temp($animation->getImagesBlob());
+
+        $out = (new MediaMetadataStripper('imagick'))->image($source);
+        $this->assertSame('gif', $out->extension);
+        $check = new \Imagick;
+        $check->readImageBlob((string) file_get_contents($out->path));
+        $this->assertGreaterThan(1, $check->getNumberImages());
+        $out->discard();
+    }
+
+    public function test_imagick_converts_heic_to_jpeg_when_it_can_decode_it(): void
+    {
+        if (! extension_loaded('imagick') || \Imagick::queryFormats('HEIC') === []) {
+            $this->markTestSkipped('Imagick with HEIC support is not installed.');
+        }
+        $heic = new \Imagick;
+        $heic->newImage(32, 24, new \ImagickPixel('red'));
+        $heic->setImageFormat('heic');
+        $source = $this->temp($heic->getImageBlob());
+
+        $out = (new MediaMetadataStripper('imagick'))->image($source);
+        $this->assertSame('jpg', $out->extension);
+        $this->assertSame(IMAGETYPE_JPEG, getimagesizefromstring((string) file_get_contents($out->path))[2]);
+        $out->discard();
     }
 
     public function test_gd_driver_applies_every_exif_orientation(): void
@@ -680,6 +729,16 @@ final class StoryHardeningTest extends TestCase
         $exif = @exif_read_data('data://image/jpeg;base64,'.base64_encode($bytes));
         $this->assertArrayNotHasKey('GPSLatitude', $exif ?: []);
         $this->assertArrayNotHasKey('Orientation', $exif ?: []);
+    }
+
+    private function gifWithComment(string $comment): string
+    {
+        $image = imagecreatetruecolor(8, 8);
+        ob_start();
+        imagegif($image);
+        $gif = (string) ob_get_clean();
+
+        return substr($gif, 0, -1)."\x21\xFE".chr(strlen($comment)).$comment."\x00".';';
     }
 
     private function temp(string $contents): string

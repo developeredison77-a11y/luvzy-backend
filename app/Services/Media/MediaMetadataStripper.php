@@ -28,6 +28,12 @@ class MediaMetadataStripper
     /** Spare memory kept free on top of the pixel buffers GD needs (decoder state, output buffers, the PHP runtime). */
     private const GD_MEMORY_HEADROOM_BYTES = 8 * 1024 * 1024;
 
+    /** Frames x canvas width x canvas height above which an animated GIF is reduced to its first frame instead of being coalesced. */
+    private const GIF_MAX_ANIMATION_PIXELS = 20_000_000;
+
+    /** A GIF with more frames than this is refused. */
+    private const GIF_MAX_FRAMES = 300;
+
     /** @var list<string> Temp files created by this process; removed at shutdown in case a fatal error skipped cleanup. */
     private static array $temporaryPaths = [];
 
@@ -47,11 +53,20 @@ class MediaMetadataStripper
 
     public function image(string $source, string $field = 'media'): StrippedMedia
     {
-        $type = @getimagesize($source)[2] ?? null;
-        $extension = match ($type) {
-            IMAGETYPE_JPEG => 'jpg',
-            IMAGETYPE_PNG => 'png',
-            IMAGETYPE_WEBP => 'webp',
+        // HEIC/HEIF is stored as JPEG (browsers and the apps cannot all show it); the others keep their format.
+        $detected = app(ImageFormatSupport::class)->detect($source);
+        $extension = match ($detected) {
+            'jpeg', 'heic' => 'jpg',
+            'png' => 'png',
+            'webp' => 'webp',
+            'gif' => 'gif',
+            default => null,
+        };
+        $expectedType = match ($extension) {
+            'jpg' => IMAGETYPE_JPEG,
+            'png' => IMAGETYPE_PNG,
+            'webp' => IMAGETYPE_WEBP,
+            'gif' => IMAGETYPE_GIF,
             default => null,
         };
         $target = $this->temporaryPath();
@@ -59,8 +74,20 @@ class MediaMetadataStripper
             if ($extension === null) {
                 throw new \RuntimeException('Unsupported image type.');
             }
+            if ($detected === 'gif') {
+                // Judged by a pure-PHP block walk before any decoder allocates memory for the frames.
+                $gif = GifInspector::inspect($source, self::GIF_MAX_FRAMES);
+                if ($gif === null || $gif['frames'] > self::GIF_MAX_FRAMES || $gif['outside']) {
+                    throw new \RuntimeException('GIF is malformed, has too many frames or a frame outside its screen.');
+                }
+            }
             if ($this->imageDriver !== 'gd' && extension_loaded('imagick')) {
-                $this->stripWithImagick($source, $target, $extension);
+                $detected === 'gif'
+                    ? $this->stripGifWithImagick($source, $target)
+                    : $this->stripWithImagick($source, $target, $extension, (string) $detected);
+            } elseif ($detected === 'heic') {
+                // GD cannot decode HEIC/HEIF: only Imagick can. The upload is refused instead of stored raw.
+                throw new \RuntimeException('HEIC/HEIF needs Imagick.');
             } elseif ($this->imageDriver !== 'imagick' && extension_loaded('gd')) {
                 // GD decodes into memory and a fatal out-of-memory error cannot be caught: refuse images it cannot hold.
                 $this->assertGdCanDecode($source, $field);
@@ -69,7 +96,7 @@ class MediaMetadataStripper
                 throw new \RuntimeException('No image library available.');
             }
             // The output must be a readable image of the same family, never an empty or truncated file.
-            if (filesize($target) === 0 || (@getimagesize($target)[2] ?? null) !== $type) {
+            if (filesize($target) === 0 || (@getimagesize($target)[2] ?? null) !== $expectedType) {
                 throw new \RuntimeException('Re-encoded image is not valid.');
             }
         } catch (ValidationException $exception) {
@@ -131,11 +158,13 @@ class MediaMetadataStripper
         return new StrippedMedia($target, $extension);
     }
 
-    private function stripWithImagick(string $source, string $target, string $extension): void
+    private function stripWithImagick(string $source, string $target, string $extension, string $coder): void
     {
+        // The coder prefix pins the decoder to the sniffed type: ImageMagick never auto-detects from the content.
+        ImageFormatSupport::applyImagickLimits();
         $image = new \Imagick;
         try {
-            $image->readImage($source.'[0]');
+            $image->readImage($coder.':'.$source.'[0]');
             $quality = $extension === 'jpg' ? max(70, min(95, $image->getImageCompressionQuality() ?: 90)) : 90;
             $profile = null;
             try {
@@ -153,7 +182,7 @@ class MediaMetadataStripper
                     // Colours fall back to sRGB.
                 }
             }
-            $format = ['jpg' => 'jpeg', 'png' => 'png', 'webp' => 'webp'][$extension];
+            $format = ['jpg' => 'jpeg', 'png' => 'png', 'webp' => 'webp', 'gif' => 'gif'][$extension];
             $image->setImageFormat($format);
             $image->setImageCompressionQuality($quality);
             if (! $image->writeImage($format.':'.$target)) {
@@ -161,6 +190,91 @@ class MediaMetadataStripper
             }
         } finally {
             $image->clear();
+        }
+    }
+
+    /**
+     * Animated GIFs keep every frame: frames are coalesced, stripped of comments/profiles one by one and written back
+     * with the loop count. A GIF with more than GIF_MAX_FRAMES frames, or a frame outside its logical screen, is
+     * refused; one whose frames x screen size would hold too many pixels falls back to its first frame.
+     */
+    private function stripGifWithImagick(string $source, string $target): void
+    {
+        ImageFormatSupport::applyImagickLimits();
+        // The logical screen is what coalescing expands every frame to, so it (not the last frame) sizes the budget.
+        $screen = @getimagesize($source);
+        if ($screen === false || $screen[0] < 1 || $screen[1] < 1) {
+            throw new \RuntimeException('GIF has no readable screen size.');
+        }
+        [$screenWidth, $screenHeight] = $screen;
+
+        $probe = new \Imagick;
+        try {
+            $probe->pingImage('gif:'.$source.'[0-'.(self::GIF_MAX_FRAMES - 1).']');
+            $count = $probe->getNumberImages();
+            if ($count > self::GIF_MAX_FRAMES) {
+                throw new \RuntimeException('GIF has too many frames.');
+            }
+            for ($index = 0; $index < $count; $index++) {
+                $probe->setIteratorIndex($index);
+                $page = $probe->getImagePage();
+                $x = (int) $page['x'];
+                $y = (int) $page['y'];
+                if ($x < 0 || $y < 0 || $x + $probe->getImageWidth() > $screenWidth || $y + $probe->getImageHeight() > $screenHeight) {
+                    throw new \RuntimeException('GIF frame is larger than its screen.');
+                }
+            }
+        } finally {
+            $probe->clear();
+        }
+        if ($count * $screenWidth * $screenHeight > self::GIF_MAX_ANIMATION_PIXELS) {
+            $this->stripWithImagick($source, $target, 'gif', 'gif');
+
+            return;
+        }
+
+        $image = new \Imagick;
+        $frames = null;
+        try {
+            $image->readImage('gif:'.$source.'[0-'.(self::GIF_MAX_FRAMES - 1).']');
+            // The full decode can find frames that the ping (and the block walker) did not see, for example a frame
+            // descriptor hidden in the leftover bytes of a data block. Refuse the file unless the decode matches the
+            // checked frame list exactly, and re-check every decoded frame before coalescing.
+            if ($image->getNumberImages() !== $count) {
+                throw new \RuntimeException('GIF decodes to a different number of frames.');
+            }
+            for ($index = 0; $index < $count; $index++) {
+                $image->setIteratorIndex($index);
+                $page = $image->getImagePage();
+                $x = (int) $page['x'];
+                $y = (int) $page['y'];
+                if ($x < 0 || $y < 0 || $x + $image->getImageWidth() > $screenWidth || $y + $image->getImageHeight() > $screenHeight) {
+                    throw new \RuntimeException('GIF frame is larger than its screen.');
+                }
+            }
+            $image->setFirstIterator();
+            $iterations = $image->getImageIterations();
+            $frames = $image->coalesceImages();
+            foreach ($frames as $frame) {
+                $frame->stripImage();
+                try {
+                    $frame->deleteImageProperty('comment');
+                } catch (\ImagickException) {
+                    // No comment block on this frame.
+                }
+                // Every coalesced frame is a full canvas: clear it before the next one so transparent pixels never
+                // show the previous frame (no ghost trails). The delay of each frame is kept.
+                $frame->setImageDispose(2) /* DISPOSE_BACKGROUND */;
+                $frame->setImageIterations($iterations);
+            }
+            $frames->setFirstIterator();
+            $frames->setImageFormat('gif');
+            if (! $frames->writeImages('gif:'.$target, true)) {
+                throw new \RuntimeException('Imagick could not write the GIF.');
+            }
+        } finally {
+            $image->clear();
+            $frames?->clear();
         }
     }
 
@@ -180,6 +294,7 @@ class MediaMetadataStripper
                 'jpg' => imagejpeg($image, $target, 90),
                 'png' => imagealphablending($image, false) && imagesavealpha($image, true) && imagepng($image, $target),
                 'webp' => function_exists('imagewebp') && imagewebp($image, $target, 90),
+                'gif' => imagegif($image, $target), // GD keeps only the first frame of an animation.
             };
             if (! $written) {
                 throw new \RuntimeException('GD could not write the image.');

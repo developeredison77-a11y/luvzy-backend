@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Stories;
 
+use App\Services\Media\ImageFormatSupport;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\Process\ExecutableFinder;
@@ -15,8 +16,7 @@ final class StoryMediaInspector
     {
         $mime = $file->getMimeType();
         if (is_string($mime) && str_starts_with($mime, 'image/')) {
-            $image = @getimagesize($file->getPathname());
-            if ($image === false || ! in_array($image[2] ?? null, [IMAGETYPE_JPEG, IMAGETYPE_PNG, IMAGETYPE_WEBP], true)) {
+            if (app(ImageFormatSupport::class)->detect($file->getPathname()) === null) {
                 throw ValidationException::withMessages(['media' => __('errors.stories.image_invalid')]);
             }
 

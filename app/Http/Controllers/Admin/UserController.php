@@ -622,7 +622,7 @@ final class UserController extends Controller
         abort_unless($disk->exists($path), 404);
 
         $mimeType = $disk->mimeType($path);
-        abort_unless(in_array($mimeType, ['image/jpeg', 'image/png', 'image/webp'], true), 404);
+        abort_unless(in_array($mimeType, ['image/jpeg', 'image/png', 'image/webp', 'image/gif'], true), 404);
 
         $audit->record(
             $request,

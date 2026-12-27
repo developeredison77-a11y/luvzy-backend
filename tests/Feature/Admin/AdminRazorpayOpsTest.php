@@ -278,6 +278,8 @@ final class AdminRazorpayOpsTest extends TestCase
 
     public function test_webhook_monitor_filters_cards_and_never_exposes_secrets(): void
     {
+        // Pin the clock to midday so the back-dated fixtures never cross midnight and match the "yesterday" filter.
+        $this->travelTo(now()->setTime(12, 0));
         $purchase = $this->purchase($this->member(), ['status' => CoinPurchase::PROCESSING, 'mode' => 'test', 'paid_at' => null, 'provider_payment_id' => null]);
         $purchase->forceFill(['created_at' => now()->subHour()])->saveQuietly();
         $this->purchase($this->member('Live', '+919000000002'), ['status' => CoinPurchase::PROCESSING, 'mode' => 'live', 'paid_at' => null, 'provider_payment_id' => null])

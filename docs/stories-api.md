@@ -38,7 +38,7 @@ Admin: pending count badge on "Stories & Moderation" (`navigationCounts.pendingS
 
 Order of work in `POST /stories`: member/settings checks, **daily-cap pre-check (429, before any media work)**, media
 inspection (ffprobe for videos), metadata stripping, then the owner-locked transaction that re-checks the cap and stores
-the file. Stored file names are random with the extension of the stripped file (`jpg`, `png`, `webp`, `mp4`, `webm`).
+the file. Stored file names are random with the extension of the stripped file (`jpg`, `png`, `webp`, `gif`, `mp4`, `webm`; HEIC/HEIF is stored as `jpg`).
 
 ### Safety net: automatic hide after reports
 
@@ -60,8 +60,19 @@ Migration `2026_11_20_000002` adds `stories.hidden_reason` (also filled from the
 ### Metadata stripping (EXIF/GPS)
 
 Nothing is stored raw. Story images and member profile photos are re-encoded server-side after the EXIF orientation
-is applied (Imagick when installed, GD otherwise; JPEG/PNG/WebP kept; the ICC profile is preserved with Imagick), which
-drops EXIF/GPS, XMP, IPTC and text chunks. Story videos (mp4/webm) are remuxed with ffmpeg without re-encoding
+is applied (Imagick when installed, GD otherwise; JPEG/PNG/WebP/GIF keep their format; the ICC profile is preserved with
+Imagick), which drops EXIF/GPS, XMP, IPTC, GIF comment blocks and text chunks. Accepted photo formats: JPG, JPEG, PNG,
+WebP and GIF always; **HEIC/HEIF only when Imagick with a HEIC delegate is installed** (`Imagick::queryFormats('HEIC')`),
+and they are converted to JPEG (quality 90, ICC profile and orientation kept) because browsers and apps cannot all show
+HEIC. Without that support HEIC/HEIF is not advertised and is refused with the normal type error (422), and the GD driver
+refuses it too (nothing is stored). An animated GIF keeps all its frames and its loop count with Imagick (frames are
+stripped one by one and written as full frames that clear before the next; a GIF with more than 300 frames, a frame
+larger than its logical screen or a malformed/truncated structure is refused (a pure-PHP block walk decides this before
+Imagick or GD decode anything, on both drivers) with the 422 `image_unprocessable` message; a GIF whose frames x screen width x
+screen height exceed 20 million pixels is reduced to its first frame). Imagick runs with resource limits (memory, map,
+disk, area, width/height 16384, 300 frames) and always reads through an explicit coder (`jpeg:`, `png:`, `webp:`,
+`gif:`, `heic:`), never by auto-detection; GD
+keeps only the first frame. The 4096 x 4096 pixel limit applies to every format. Story videos (mp4/webm) are remuxed with ffmpeg without re-encoding
 (`-f <sniffed demuxer> -map 0:v:0 -map 0:a:0? -map_metadata -1 -map_chapters -1 -c copy`, local files only via
 `-protocol_whitelist file`, 60 s timeout): only the first video and first audio stream survive (cover art and extra
 tracks are dropped) and global/stream metadata, chapters and data tracks (e.g. the QuickTime location track) are removed.
@@ -120,7 +131,7 @@ birth date is under 18 gets 404, as on the comment routes. Pending and rejected 
 
 ## Upload limits
 
-`GET /stories/settings` now also returns the limits a client can really upload within (the configured limit capped by
+`GET /stories/settings` returns the limits a client can really upload within (the configured limit capped by
 PHP `upload_max_filesize` and `post_max_size` minus 64 KB; `0`/`-1` in php.ini mean unlimited):
 ```json
 {"enabled":true,"comments_enabled":true,"reactions_enabled":true,
@@ -131,6 +142,25 @@ PHP `upload_max_filesize` and `post_max_size` minus 64 KB; `0`/`-1` in php.ini m
 A file PHP itself rejected (`UPLOAD_ERR_INI_SIZE`) answers 422 with the same "too large" message instead of
 "media is required". A request body above `post_max_size` is rejected by PHP before routing; for `api/*` it now
 returns **413** with `{"message":"This file is too large to upload."}` (plus the usual `toast` key).
+The same limits and the accepted types are published as one `upload_limits` object, **identical** on
+`GET /stories/settings` and `GET /home/profile/photo/status` (website `/api/v1` and mobile `/api/mobile/v1`); clients
+must not hardcode sizes or formats:
+```json
+"upload_limits": {
+  "max_image_bytes": 10485760, "max_video_bytes": 41943040, "max_video_seconds": 60,
+  "image_types": ["image/jpeg","image/png","image/webp","image/gif","image/heic","image/heif"],
+  "image_extensions": ["jpg","jpeg","png","webp","gif","heic","heif"],
+  "video_types": ["video/mp4","video/webm"],
+  "video_extensions": ["mp4","webm"]
+}
+```
+`max_*` are the admin "Photos" and "Videos" settings (Stories settings, KB) capped by PHP as above, and equal the flat
+`max_image_bytes` / `max_video_bytes` / `max_video_seconds` fields of the settings endpoint (those stay). The `heic` and
+`heif` entries (and `image/heic`, `image/heif`) appear only when the server can decode HEIC (see Metadata stripping).
+**Profile photos use the same photo limit** (`max_image_bytes`; the old fixed 5 MB is gone); an upload over it answers
+422 `{"errors":{"profile_image":["Photos can be up to 10 MB."]}}`, a type outside `image_types` answers 422 with the
+list of accepted extensions, and the 4096 x 4096 pixel rule is unchanged. Admin-only uploads (coin packs, gifts,
+notification images, the admin user edit) are not affected.
 The app defaults to 10 MB images and 40 MB videos. PHP and any reverse proxy must allow the full request: set
 `upload_max_filesize=40M`, `post_max_size=42M` (includes multipart headroom), and nginx `client_max_body_size 42m`.
 Restart the PHP/web server after changing its configuration. Until then, the settings endpoint reports the smaller

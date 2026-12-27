@@ -68,6 +68,8 @@ final class StoryController extends Controller
             'eligible' => app(StoryAccessService::class)->mayDiscover($request->user()),
             // Effective limits: the configured story limits capped by what PHP will actually accept.
             ...$limits->forMembers($settings),
+            // The same upload policy (sizes and accepted types) the profile photo status returns.
+            'upload_limits' => $limits->uploadLimits($settings),
             // The daily upload cap and what is left of it today, so apps can hide "Add story" once it is used up.
             // Counted the same way as the upload check below: a story the member deleted gives its upload back.
             'daily_submission_limit' => $dailyLimit,

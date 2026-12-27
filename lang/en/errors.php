@@ -138,6 +138,7 @@ return [
         'start_failed' => 'We could not start the payment right now. Please try again.',
     ],
     'presence' => [
+        'in_call' => "You're on a call. You can change your status after the call ends.",
         'ring_device_required' => [
             'no_device' => 'Install the LUVZY app on your Android phone and sign in with this account to go online. Calls ring only on the phone.',
             'notifications_denied' => 'Allow notifications for LUVZY on your phone to go online. Calls ring through notifications.',

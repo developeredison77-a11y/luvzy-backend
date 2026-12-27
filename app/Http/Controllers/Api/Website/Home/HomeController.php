@@ -934,6 +934,14 @@ final class HomeController extends Controller
         abort_unless($this->isDiscoverableProfile($request->user()), 403);
         $request->user()->loadMissing('profile');
         $online = $request->user()->profile?->account_type === 'boy' || $request->validated('online');
+        // A host in an ongoing call keeps her call-related status until it ends (stale calls are settled first).
+        if ($request->user()->profile?->account_type === 'girl' && app(CallService::class)->hasOngoingCall($request->user())) {
+            return response()->json([
+                'message' => __('errors.presence.in_call'),
+                'code' => 'presence_locked_in_call',
+                'online' => $request->user()->presence_status === 'online',
+            ], 409);
+        }
         // A girl can only switch herself online while she owns a phone that can ring (going offline is always allowed).
         if ($online && $request->user()->profile?->account_type === 'girl') {
             $readiness = app(CalleeReachability::class)->ringReadiness($request->user());

@@ -9,6 +9,7 @@ type Settings = {
     android_update_url: string | null;
     android_update_message: string | null;
     android_update_mode: 'optional' | 'mandatory';
+    android_update_enabled: boolean;
     migration_enabled: boolean;
     migration_app_name: string | null;
     migration_package_id: string | null;
@@ -26,15 +27,15 @@ type Settings = {
     website_banner_button_text: string | null;
 };
 
-type Props = { settings: Settings; updatedAt: string | null; can: { manage: boolean } };
+type Props = { settings: Settings; suggestedLatestVersion: string | null; suggestedLatestVersionMembers: number; updatedAt: string | null; can: { manage: boolean } };
 
 const input = 'h-11 w-full rounded-xl border border-[#e9e5f5] px-3 text-sm font-medium focus-visible:outline-violet-300 disabled:bg-slate-50';
 const textarea = 'w-full resize-y rounded-xl border border-[#e9e5f5] px-3 py-2.5 text-sm font-medium focus-visible:outline-violet-300 disabled:bg-slate-50';
 
 const pick = <K extends keyof Settings>(settings: Settings, keys: readonly K[]) => Object.fromEntries(keys.map((key) => [key, settings[key] ?? (typeof settings[key] === 'boolean' ? false : '')])) as { [P in K]: Exclude<Settings[P], null> };
 
-function Field({ label, hint, error, children }: { label: string; hint?: string; error?: string; children: ReactNode }) {
-    return <label className="grid min-w-0 content-start gap-1.5 text-sm font-semibold text-slate-700">{label}{children}{hint && <small className="font-normal text-slate-500">{hint}</small>}{error && <small role="alert" className="text-rose-600">{error}</small>}</label>;
+function Field({ label, hint, warning, error, children }: { label: string; hint?: string; warning?: string; error?: string; children: ReactNode }) {
+    return <label className="grid min-w-0 content-start gap-1.5 text-sm font-semibold text-slate-700">{label}{children}{hint && <small className="font-normal text-slate-500">{hint}</small>}{warning && <small className="font-normal text-amber-700">{warning}</small>}{error && <small role="alert" className="text-rose-600">{error}</small>}</label>;
 }
 
 function Toggle({ label, hint, checked, disabled, onChange }: { label: string; hint: string; checked: boolean; disabled: boolean; onChange: (value: boolean) => void }) {
@@ -68,18 +69,19 @@ function Section<T extends Values>({ title, description, path, initial, canManag
     </form>;
 }
 
-export default function AppSettingsPage({ settings, updatedAt, can }: Props) {
+export default function AppSettingsPage({ settings, suggestedLatestVersion, suggestedLatestVersionMembers, updatedAt, can }: Props) {
     return <AdminLayout><Head title="App settings" /><div className="w-full min-w-0 space-y-6">
         <div><p className="text-sm font-medium text-[#705caa]">Administration</p><h1 className="mt-1 text-2xl font-semibold sm:text-3xl tracking-[-.035em] text-[#24134b]">App settings</h1><p className="mt-2 text-sm text-slate-500">Control the Android app version gate, the move to a new Play Store app, maintenance mode and the website Play Store banner. Changes reach open apps and the website within seconds.{updatedAt && <> Last changed {new Date(updatedAt).toLocaleString()}.</>}</p></div>
         <div className="grid gap-6 xl:grid-cols-2">
             <Section title="App version" description="Versions are the app's versionName (x.y.z). Apps below the minimum are blocked until they update. A missing version header is never blocked." path="/admin/app-settings/version" canManage={can.manage}
-                initial={pick(settings, ['android_latest_version', 'android_min_version', 'android_update_url', 'android_update_message', 'android_update_mode'] as const)}>
+                initial={{ ...pick(settings, ['android_latest_version', 'android_min_version', 'android_update_url', 'android_update_message', 'android_update_mode', 'android_update_enabled'] as const), android_latest_version: settings.android_latest_version ?? suggestedLatestVersion ?? '' }}>
                 {({ data, setData, errors, disabled }) => <>
+                    <Toggle label="App update checks" hint="On: apps below the latest or minimum version are prompted or blocked. Off: no version checking and no update prompts. The values below are kept." checked={data.android_update_enabled} disabled={disabled} onChange={(value) => setData('android_update_enabled', value)} />
                     <div className="grid gap-4 sm:grid-cols-2">
-                        <Field label="Latest version" error={errors.android_latest_version}><input disabled={disabled} value={data.android_latest_version} onChange={(event) => setData('android_latest_version', event.target.value)} placeholder="1.2.0" className={input} /></Field>
+                        <Field label="Latest version" hint={suggestedLatestVersion ? `Newest installed version: ${suggestedLatestVersion}` : undefined} warning={!settings.android_latest_version && suggestedLatestVersion && data.android_latest_version === suggestedLatestVersion ? `Suggested from installed apps (${suggestedLatestVersionMembers} members) — not saved yet. Check it before saving.` : undefined} error={errors.android_latest_version}><input disabled={disabled} value={data.android_latest_version} onChange={(event) => setData('android_latest_version', event.target.value)} placeholder="1.2.0" className={input} /></Field>
                         <Field label="Minimum supported version" error={errors.android_min_version}><input disabled={disabled} value={data.android_min_version} onChange={(event) => setData('android_min_version', event.target.value)} placeholder="1.0.0" className={input} /></Field>
                     </div>
-                    <Field label="Update type" hint="Mandatory: every version below the latest is blocked. Optional: only versions below the minimum are blocked." error={errors.android_update_mode}><select disabled={disabled} value={data.android_update_mode} onChange={(event) => setData('android_update_mode', event.target.value)} className={input}><option value="optional">Optional</option><option value="mandatory">Mandatory</option></select></Field>
+                    <Field label="Update type" hint={data.android_update_mode === 'mandatory' ? 'Every version below the latest is blocked with an update screen.' : 'Members below the latest see Update now / Skip; versions below the minimum are still blocked.'} error={errors.android_update_mode}><select disabled={disabled} value={data.android_update_mode} onChange={(event) => setData('android_update_mode', event.target.value)} className={input}><option value="optional">Optional</option><option value="mandatory">Mandatory</option></select></Field>
                     <Field label="Play Store link" hint="https://play.google.com/store/apps/details?id=your.package.id" error={errors.android_update_url}><input disabled={disabled} value={data.android_update_url} onChange={(event) => setData('android_update_url', event.target.value)} className={input} /></Field>
                     <Field label="Update message" error={errors.android_update_message}><textarea disabled={disabled} rows={3} maxLength={500} value={data.android_update_message} onChange={(event) => setData('android_update_message', event.target.value)} className={textarea} /></Field>
                 </>}

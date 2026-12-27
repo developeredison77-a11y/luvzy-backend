@@ -188,6 +188,10 @@ return [
     'present_unless' => 'The :attribute field must be present unless :other is :value.',
     'present_with' => 'The :attribute field must be present when :values is present.',
     'present_with_all' => 'The :attribute field must be present when :values are present.',
+    'profile_upload' => [
+        'too_large' => 'Photos can be up to :size.',
+        'uploaded' => 'The photo could not be uploaded because it is too large. Photos can be up to :size.',
+    ],
     'prohibited' => 'The :attribute field is prohibited.',
     'prohibited_if' => 'The :attribute field is prohibited when :other is :value.',
     'prohibited_if_accepted' => 'The :attribute field is prohibited when :other is accepted.',

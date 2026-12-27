@@ -1,3 +1,10 @@
+## 2026-12-26 — App update ON/OFF toggle
+
+- **Owner decision:** the App version section has an ON/OFF switch (`app_settings.android_update_enabled`, default on). Off = no version checking and no update prompts: `/app-status` returns `android.update.enabled: false` with `latest_version` and `minimum_version` null (so old app builds that ignore `enabled` also show nothing), and the version gate (`effectiveMinimum`) returns no floor, so no 426. Maintenance and migration are not affected. Saved versions are kept while off.
+- **Payload:** `android.update` = `{enabled, latest_version, minimum_version, mode, store_url, message}`.
+- **Auto-fill:** the admin page gets `suggestedLatestVersion` = highest valid x.y.z `push_devices.app_version` reported by at least max(3, 5% of all members with a versioned device) distinct members on devices seen in the last 30 days (cached 5 minutes; the 5% share stops a few colluding accounts planting a version in a big fleet), with `suggestedLatestVersionMembers` shown in an amber "not saved yet" hint. It pre-fills Latest version only when none is saved; it is saved only when the admin presses Save.
+- **Update types:** mandatory = blocking update screen (every version below latest); optional = Update now / Skip (Skip postpones that version for the app process); versions below the minimum are always blocked.
+
 ## 2026-12-24 — App Settings module
 
 - **Owner decision:** an admin "App Settings" page (permissions `app_settings.view` / `app_settings.manage`, Super Admin only) with four sections: app version, app migration, maintenance, website Play Store banner. Each save needs a reason, a recent MFA check, is rate limited (10/min) and audited as `app_settings.<section>_updated`.

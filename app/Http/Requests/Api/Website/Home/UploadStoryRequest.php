@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Requests\Api\Website\Home;
 
 use App\Models\StorySetting;
+use App\Rules\MaxImageDimensions;
 use App\Services\Stories\StoryUploadLimits;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\UploadedFile;
@@ -29,7 +30,7 @@ final class UploadStoryRequest extends FormRequest
         $presence = $media instanceof UploadedFile && ! $media->isValid() ? [] : ['required'];
 
         return [
-            'media' => [...$presence, 'file', 'mimetypes:image/jpeg,image/png,image/webp,video/mp4,video/webm', 'max:'.$maxKb],
+            'media' => ['bail', ...$presence, 'file', 'mimetypes:'.implode(',', [...$limits->imageMimeTypes(), ...$limits->videoMimeTypes()]), 'max:'.$maxKb],
             'caption' => ['nullable', 'string', 'max:240'],
         ];
     }
@@ -45,6 +46,7 @@ final class UploadStoryRequest extends FormRequest
         return [
             'media.uploaded' => __('validation.story_upload.uploaded', $sizes),
             'media.max' => __('validation.story_upload.too_large', $sizes),
+            'media.mimetypes' => __('validation.mimes', ['values' => implode(', ', [...$limits->imageExtensions(), ...$limits->videoExtensions()])]),
         ];
     }
 
@@ -54,7 +56,7 @@ final class UploadStoryRequest extends FormRequest
         $settings = StorySetting::current();
         $upload = $this->file('media');
         $mime = $upload instanceof UploadedFile && $upload->isValid() ? (string) $upload->getMimeType() : '';
-        $validator->sometimes('media', ['image', 'dimensions:max_width=4096,max_height=4096'], fn (): bool => str_starts_with($mime, 'image/'));
+        $validator->sometimes('media', [new MaxImageDimensions(4096, 4096)], fn (): bool => str_starts_with($mime, 'image/'));
         $validator->after(function (Validator $validator) use ($limits, $settings, $mime): void {
             $media = $this->file('media');
             if ($validator->errors()->has('media') || ! $media instanceof UploadedFile || ! $media->isValid()) {

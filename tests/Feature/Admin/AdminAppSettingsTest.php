@@ -10,10 +10,14 @@ use App\Models\AdminPermission;
 use App\Models\AdminRole;
 use App\Models\AdminUser;
 use App\Models\AppSetting;
+use App\Models\PushDevice;
+use App\Models\User;
 use App\Services\Admin\AdminMfaService;
+use App\Services\AppSettings\AppSettingsService;
 use Database\Seeders\AdminAccessSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Routing\Middleware\ThrottleRequests;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Hash;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -56,7 +60,7 @@ final class AdminAppSettingsTest extends TestCase
     public static function validPayloads(): array
     {
         return [
-            'version' => ['version', ['android_latest_version' => '1.4.0', 'android_min_version' => '1.2.0', 'android_update_mode' => 'mandatory', 'android_update_url' => self::URL, 'android_update_message' => 'Please update.', 'reason' => self::REASON]],
+            'version' => ['version', ['android_latest_version' => '1.4.0', 'android_min_version' => '1.2.0', 'android_update_mode' => 'mandatory', 'android_update_enabled' => true, 'android_update_url' => self::URL, 'android_update_message' => 'Please update.', 'reason' => self::REASON]],
             'migration' => ['migration', ['migration_enabled' => true, 'migration_app_name' => 'Luvzy', 'migration_package_id' => 'in.luvzy.app', 'migration_store_url' => self::URL, 'migration_title' => 'We moved', 'migration_description' => 'Install the new app.', 'reason' => self::REASON]],
             'maintenance' => ['maintenance', ['android_maintenance_enabled' => true, 'website_maintenance_enabled' => false, 'maintenance_title' => 'Upgrade', 'maintenance_description' => 'Back soon', 'maintenance_restore_message' => 'About an hour', 'reason' => self::REASON]],
             'banner' => ['banner', ['website_banner_enabled' => true, 'website_banner_text' => 'Get the app', 'website_banner_url' => self::URL, 'website_banner_button_text' => 'Install', 'reason' => self::REASON]],
@@ -171,8 +175,61 @@ final class AdminAppSettingsTest extends TestCase
         // a version needs a store link
         $this->put('/admin/app-settings/version', [...$ok, 'android_update_url' => null])->assertSessionHasErrors('android_update_url');
         // nothing set at all is fine (clears the gate)
-        $this->put('/admin/app-settings/version', ['android_latest_version' => null, 'android_min_version' => null, 'android_update_url' => null, 'android_update_message' => null, 'android_update_mode' => 'optional', 'reason' => self::REASON])->assertSessionHasNoErrors();
+        $this->put('/admin/app-settings/version', ['android_latest_version' => null, 'android_min_version' => null, 'android_update_url' => null, 'android_update_message' => null, 'android_update_mode' => 'optional', 'android_update_enabled' => true, 'reason' => self::REASON])->assertSessionHasNoErrors();
         self::assertNull(AppSetting::current()->android_latest_version);
+    }
+
+    public function test_the_update_toggle_is_saved_audited_and_validated(): void
+    {
+        $this->admin(['app_settings.view', 'app_settings.manage']);
+        $payload = self::validPayloads()['version'][1];
+
+        $this->put('/admin/app-settings/version', [...$payload, 'android_update_enabled' => false])->assertRedirect()->assertSessionHasNoErrors();
+        self::assertFalse(AppSetting::current()->android_update_enabled);
+        self::assertSame('1.4.0', AppSetting::current()->android_latest_version);
+        $audit = AdminAuditLog::query()->where('action', 'app_settings.version_updated')->latest('id')->firstOrFail();
+        self::assertTrue($audit->before_values['android_update_enabled']);
+        self::assertFalse($audit->after_values['android_update_enabled']);
+        $this->getJson('/api/v1/app-status')->assertJsonPath('data.android.update.enabled', false)->assertJsonPath('data.android.update.latest_version', null);
+
+        $this->put('/admin/app-settings/version', [...$payload, 'android_update_enabled' => 'maybe'])->assertSessionHasErrors('android_update_enabled');
+        $without = $payload;
+        unset($without['android_update_enabled']);
+        $this->put('/admin/app-settings/version', $without)->assertSessionHasErrors('android_update_enabled');
+
+        $this->put('/admin/app-settings/version', [...$payload, 'android_update_enabled' => '1'])->assertSessionHasNoErrors();
+        self::assertTrue(AppSetting::current()->android_update_enabled);
+    }
+
+    public function test_the_page_suggests_the_newest_installed_version_without_replacing_a_saved_one(): void
+    {
+        $this->admin(['app_settings.view']);
+        $this->get('/admin/app-settings')->assertInertia(fn ($page) => $page->where('suggestedLatestVersion', null)->where('suggestedLatestVersionMembers', 0)->where('settings.android_update_enabled', true));
+
+        foreach (['1.9.0' => 3, '1.10.0' => 3, '9999.0.0' => 1] as $version => $members) {
+            for ($i = 0; $i < $members; $i++) {
+                $user = User::factory()->create();
+                PushDevice::query()->create(['user_id' => $user->id, 'personal_access_token_id' => $user->createToken('app')->accessToken->id, 'fid' => 'fid_'.bin2hex(random_bytes(10)), 'platform' => 'android', 'app_version' => $version, 'last_seen_at' => now()]);
+            }
+        }
+        Cache::forget(AppSettingsService::SUGGESTION_CACHE_KEY);
+        $this->get('/admin/app-settings')->assertInertia(fn ($page) => $page->where('suggestedLatestVersion', '1.10.0')->where('suggestedLatestVersionMembers', 3)->where('settings.android_latest_version', null));
+
+        AppSetting::current()->forceFill(['android_latest_version' => '1.5.0'])->save();
+        $this->get('/admin/app-settings')->assertInertia(fn ($page) => $page->where('suggestedLatestVersion', '1.10.0')->where('settings.android_latest_version', '1.5.0'));
+    }
+
+    public function test_the_store_link_is_required_only_while_the_update_feature_is_on(): void
+    {
+        $this->admin(['app_settings.view', 'app_settings.manage']);
+        $this->withoutMiddleware(ThrottleRequests::class);
+        $ok = self::validPayloads()['version'][1];
+
+        $this->put('/admin/app-settings/version', [...$ok, 'android_update_enabled' => true, 'android_update_url' => null])->assertSessionHasErrors('android_update_url');
+        $this->put('/admin/app-settings/version', [...$ok, 'android_update_enabled' => false, 'android_update_url' => null])->assertSessionHasNoErrors();
+        self::assertFalse(AppSetting::current()->android_update_enabled);
+        // A given link is still validated while off.
+        $this->put('/admin/app-settings/version', [...$ok, 'android_update_enabled' => false, 'android_update_url' => 'https://evil.com/x'])->assertSessionHasErrors('android_update_url');
     }
 
     public function test_store_urls_are_strictly_validated(): void

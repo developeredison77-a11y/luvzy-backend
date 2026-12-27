@@ -19,7 +19,7 @@ final class AppStatusApiTest extends TestCase
             'android' => [
                 'maintenance' => ['enabled' => false, 'title' => null, 'description' => null, 'restore_message' => null],
                 'migration' => ['enabled' => false, 'app_name' => null, 'package_id' => null, 'store_url' => null, 'title' => null, 'description' => null],
-                'update' => ['latest_version' => null, 'minimum_version' => null, 'mode' => 'optional', 'store_url' => null, 'message' => null],
+                'update' => ['enabled' => true, 'latest_version' => null, 'minimum_version' => null, 'mode' => 'optional', 'store_url' => null, 'message' => null],
             ],
             'website' => [
                 'maintenance' => ['enabled' => false, 'title' => null, 'description' => null, 'restore_message' => null],
@@ -61,7 +61,7 @@ final class AppStatusApiTest extends TestCase
         self::assertTrue($data['android']['maintenance']['enabled']);
         self::assertFalse($data['website']['maintenance']['enabled']);
         self::assertSame('Back soon', $data['website']['maintenance']['title']);
-        self::assertSame(['latest_version' => '1.4.0', 'minimum_version' => '1.2.0', 'mode' => 'mandatory', 'store_url' => 'https://play.google.com/store/apps/details?id=in.luvzy.app', 'message' => 'Update now'], $data['android']['update']);
+        self::assertSame(['enabled' => true, 'latest_version' => '1.4.0', 'minimum_version' => '1.2.0', 'mode' => 'mandatory', 'store_url' => 'https://play.google.com/store/apps/details?id=in.luvzy.app', 'message' => 'Update now'], $data['android']['update']);
         self::assertSame('in.luvzy.two', $data['android']['migration']['package_id']);
         self::assertSame(['enabled' => true, 'text' => 'Get the app', 'button_text' => 'Install', 'store_url' => 'https://play.google.com/store/apps/details?id=in.luvzy.app'], $data['website']['play_banner']);
         self::assertStringStartsWith('2026-12-24T10:00:00', (string) $data['updated_at']);

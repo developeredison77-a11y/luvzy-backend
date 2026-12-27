@@ -25,19 +25,22 @@ final class AppSettingsController extends Controller
 {
     /** Columns each section owns; the audit log records exactly these before and after a save. */
     private const SECTIONS = [
-        'version' => ['label' => 'App version', 'columns' => ['android_latest_version', 'android_min_version', 'android_update_url', 'android_update_message', 'android_update_mode']],
+        'version' => ['label' => 'App version', 'columns' => ['android_latest_version', 'android_min_version', 'android_update_url', 'android_update_message', 'android_update_mode', 'android_update_enabled']],
         'migration' => ['label' => 'App migration', 'columns' => ['migration_enabled', 'migration_app_name', 'migration_package_id', 'migration_store_url', 'migration_title', 'migration_description']],
         'maintenance' => ['label' => 'Maintenance', 'columns' => ['android_maintenance_enabled', 'website_maintenance_enabled', 'maintenance_title', 'maintenance_description', 'maintenance_restore_message']],
         'banner' => ['label' => 'Website Play Store banner', 'columns' => ['website_banner_enabled', 'website_banner_text', 'website_banner_url', 'website_banner_button_text']],
     ];
 
-    public function show(Request $request): Response
+    public function show(Request $request, AppSettingsService $settings): Response
     {
         $row = AppSetting::current();
+        $suggestion = $settings->installedVersionSuggestion();
         $columns = array_merge(...array_column(self::SECTIONS, 'columns'));
 
         return Inertia::render('Admin/AppSettings/Index', [
             'settings' => $row->only($columns),
+            'suggestedLatestVersion' => $suggestion['version'] ?? null,
+            'suggestedLatestVersionMembers' => $suggestion['members'] ?? 0,
             'updatedAt' => $row->updated_at?->toIso8601String(),
             'can' => ['manage' => (bool) $request->user('admin')?->hasPermission('app_settings.manage')],
         ]);

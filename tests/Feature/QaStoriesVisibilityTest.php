@@ -357,6 +357,8 @@ final class QaStoriesVisibilityTest extends TestCase
             'php as jpg' => ['shell.jpg', 'image/jpeg', "<?php system(\$_GET['c']); ?>"],
             'html as png' => ['page.png', 'image/png', '<html><script>alert(1)</script></html>'],
             'svg as webp' => ['x.webp', 'image/webp', '<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"/>'],
+            'html as gif' => ['x.gif', 'image/gif', '<html><script>alert(1)</script></html>'],
+            'text as heic' => ['x.heic', 'image/heic', 'not an image at all'],
             'text as mp4' => ['clip.mp4', 'video/mp4', 'not a video at all'],
             'polyglot php after jpeg magic is not an image' => ['x.jpg', 'image/jpeg', "\xFF\xD8\xFF\xE0<?php echo 1;"],
         ];

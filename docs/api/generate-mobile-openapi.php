@@ -74,7 +74,10 @@ foreach ($routes as $r) {
             $op['description'] .= ' Each package has `image_url`: an absolute, public (no auth), versioned URL of the optional pack image, or null. Each package also has `play_product_id` (the Google Play product id).';
         }
         if ($rel === 'app-status') {
-            $op['description'] .= ' No auth. Returns `{data: {android: {maintenance, migration, update}, website: {maintenance, play_banner}, updated_at}}` with `Cache-Control: public, max-age=15`; re-read it on `member.page.updated` with resource `app_status`. While app maintenance is on every other mobile route (except logout, broadcasting auth and calls already in progress) answers 503 `{message, code: app_maintenance, maintenance}`; below the minimum version (header `X-App-Version: x.y.z`, missing header passes) it answers 426 `{message, code: app_update_required, update}`.';
+            $op['description'] .= ' No auth. Returns `{data: {android: {maintenance, migration, update}, website: {maintenance, play_banner}, updated_at}}` with `Cache-Control: public, max-age=15`; re-read it on `member.page.updated` with resource `app_status`. While app maintenance is on every other mobile route (except logout, broadcasting auth and calls already in progress) answers 503 `{message, code: app_maintenance, maintenance}`; below the minimum version (header `X-App-Version: x.y.z`, missing header passes) it answers 426 `{message, code: app_update_required, update}`. `android.update.enabled` (boolean) is the ON/OFF switch of version checking: when false, `latest_version` and `minimum_version` are null and no 426 is ever returned.';
+        }
+        if ($verb === 'GET' && in_array($rel, ['home/stories/settings', 'home/profile/photo/status'], true)) {
+            $op['description'] .= ' The response carries `upload_limits`: `{max_image_bytes: int, max_video_bytes: int, max_video_seconds: int, image_types: string[], image_extensions: string[], video_types: string[], video_extensions: string[]}`, the one upload policy for stories and profile photos (HEIC/HEIF are listed only when the server can decode them).';
         }
         if ($rel === 'home/stories/{story}/viewers') {
             $op['description'] .= ' Owner only (404 for others). Lists viewers newest first, 20 per page; the author, blocked members and members whose account is not active or who are under 18 are excluded.';
@@ -116,8 +119,8 @@ foreach ($routes as $r) {
         };
         $errs = ['422' => ['$ref' => '#/components/responses/ValidationError'], '429' => ['$ref' => '#/components/responses/TooManyRequests']];
         if ($rel === 'home/presence' && $verb === 'PATCH') {
-            $op['description'] .= ' A girl going online without a phone that can ring gets 409 `{message, code: "ring_device_required", reason: no_device|notifications_denied|call_alerts_blocked}` and nothing changes; going offline is always allowed. Boys are unaffected. `GET /home` returns `profile.call_readiness: {ready, reason}` for girls (null for boys).';
-            $errs = ['409' => ['description' => 'ring_device_required: this girl has no phone that can ring', 'content' => ['application/json' => ['schema' => ['$ref' => '#/components/schemas/Error']]]]] + $errs;
+            $op['description'] .= ' A girl going online without a phone that can ring gets 409 `{message, code: "ring_device_required", reason: no_device|notifications_denied|call_alerts_blocked}` and nothing changes. A girl in an ongoing call cannot change her status either way: 409 `{message, code: "presence_locked_in_call", online}` (`online` = her current status) and nothing changes until the call ends; a ringing call does not lock, and going offline still stops the ring. Boys are unaffected. `GET /home` returns `profile.call_readiness: {ready, reason}` for girls (null for boys).';
+            $errs = ['409' => ['description' => 'ring_device_required: this girl has no phone that can ring; presence_locked_in_call: she is in an ongoing call', 'content' => ['application/json' => ['schema' => ['$ref' => '#/components/schemas/Error']]]]] + $errs;
         }
         if ($rel === 'wallet/play/orders' && $verb === 'POST') {
             $op['description'] .= ' Android app only (iOS and the website get 403 `play_billing_disabled`). 409 `order_expired`: the replayed key expired, was credited or already has a purchase token. 429 `payments_paused` (with `Retry-After`).';
