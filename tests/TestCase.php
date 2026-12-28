@@ -5,6 +5,7 @@ namespace Tests;
 use App\Models\AdminUser;
 use App\Models\Story;
 use App\Models\StorySetting;
+use App\Models\UserProfile;
 use Illuminate\Contracts\Auth\Authenticatable as UserContract;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Http\Request;
@@ -17,6 +18,9 @@ abstract class TestCase extends BaseTestCase
 {
     /** Call tests act as the app (a Sanctum personal access token): starting, accepting and renewing calls refuse website sessions. */
     protected bool $actAsAppClient = false;
+
+    /** See setUp(): a birth date written without a source is treated as confirmed. */
+    protected bool $confirmTestBirthDates = true;
 
     protected function tearDown(): void
     {
@@ -32,6 +36,25 @@ abstract class TestCase extends BaseTestCase
         $this->withoutVite();
         // No test writes into the real storage folder (registration copies a default profile photo, uploads store files).
         Storage::fake('local');
+        // Member routes are for confirmed adults (member.adult), so a test profile that says nothing about its birth date
+        // gets an adult one. A test about a missing date passes 'date_of_birth' => null.
+        UserProfile::creating(static function (UserProfile $profile): void {
+            if (! array_key_exists('date_of_birth', $profile->getAttributes())) {
+                $profile->forceFill(['date_of_birth' => '1995-01-01', 'date_of_birth_confirmed_at' => now()]);
+            }
+        });
+        // A birth date a test writes itself (no source stated) counts as confirmed, so fixtures stay short. Application
+        // code states its source; a test of the unconfirmed default switches this off.
+        UserProfile::saved(function (UserProfile $profile): void {
+            if ($this->confirmTestBirthDates && ($profile->wasRecentlyCreated || $profile->wasChanged('date_of_birth'))
+                && $profile->date_of_birth !== null && $profile->date_of_birth_confirmed_at === null
+                && $profile->date_of_birth_confirmation_source === null) {
+                // A query, not a save: the model still holds the previous confirmation as its original value.
+                $now = now();
+                UserProfile::query()->whereKey($profile->getKey())->update(['date_of_birth_confirmed_at' => $now]);
+                $profile->forceFill(['date_of_birth_confirmed_at' => $now])->syncOriginalAttribute('date_of_birth_confirmed_at');
+            }
+        });
     }
 
     public function actingAs(UserContract $user, $guard = null)

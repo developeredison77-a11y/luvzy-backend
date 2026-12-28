@@ -57,6 +57,35 @@ final class AdminChatMonitoringMessagesTest extends TestCase
 
     // ---------------------------------------------------------------- messages
 
+    public function test_a_removed_message_reads_as_removed_not_empty(): void
+    {
+        [$conversation, $boy, $girl] = $this->freshConversation('2026-12-01 12:00:00');
+        $id = $this->message($conversation, $girl, $boy, '', '2026-12-01 12:00:00');
+        DB::table('chat_messages')->where('id', $id)->update(['removed_at' => '2026-12-02 09:00:00']);
+        $this->adminWithRole('super-admin');
+
+        $this->getJson("/admin/chat-monitoring/{$conversation}/messages")->assertOk()->assertJsonPath('data.0.body', 'Message removed');
+    }
+
+    public function test_retained_removed_text_is_only_for_child_safety_reviewers(): void
+    {
+        [$conversation, $boy, $girl] = $this->freshConversation('2026-12-01 12:00:00');
+        $id = $this->message($conversation, $girl, $boy, 'retained placeholder', '2026-12-01 12:00:00');
+        DB::table('chat_messages')->where('id', $id)->update(['removed_at' => '2026-12-02 09:00:00']);
+        $messages = "/admin/chat-monitoring/{$conversation}/messages";
+        $preview = fn (): ?string => $this->get('/admin/chat-monitoring')->viewData('page')['props']['conversations']['data'][0]['preview'];
+
+        $this->adminWithPermissions(['conversations.view', 'conversations.evidence.view']);
+        $this->getJson($messages)->assertOk()->assertJsonPath('data.0.body', 'Message removed');
+        $this->getJson($messages.'/search?q=retained')->assertOk()->assertJsonPath('data', []);
+        $this->assertSame('Message removed', $preview());
+
+        $this->adminWithPermissions(['conversations.view', 'conversations.evidence.view', 'reports.child_safety.review']);
+        $this->getJson($messages)->assertOk()->assertJsonPath('data.0.body', 'retained placeholder');
+        $this->getJson($messages.'/search?q=retained')->assertOk()->assertJsonPath('data.0.body', 'retained placeholder');
+        $this->assertSame('retained placeholder', $preview());
+    }
+
     public function test_latest_thirty_come_back_oldest_first_with_the_full_shape(): void
     {
         [$conversation, $boy, $girl, $ids] = $this->timeline();

@@ -421,4 +421,18 @@ final class CallRatingTest extends TestCase
         // The host is a participant but not the caller: 403 before any comment check.
         $this->actingAs($call->callee)->postJson("/api/v1/calls/{$call->id}/rating", ['stars' => 3, 'comment' => 'mail me a@b.com'])->assertForbidden();
     }
+
+    public function test_a_rating_comment_offering_a_paid_meeting_is_refused(): void
+    {
+        $boy = $this->boy(1000);
+        $girl = $this->girl();
+        $call = $this->endedCall($boy, $girl);
+
+        $this->actingAs($boy)->postJson("/api/v1/calls/{$call->id}/rating", ['stars' => 4, 'comment' => 'paid meet tonight'])
+            ->assertUnprocessable()->assertJsonValidationErrors('comment');
+        $this->assertSame(0, CallRating::query()->count());
+
+        $this->postJson("/api/v1/calls/{$call->id}/rating", ['stars' => 4, 'comment' => 'Nice to meet you, great talk'])->assertCreated();
+        $this->assertSame('Nice to meet you, great talk', CallRating::query()->sole()->comment);
+    }
 }

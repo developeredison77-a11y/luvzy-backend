@@ -28,10 +28,10 @@ final class QaStoriesAgeRuleTest extends TestCase
         $story = $this->storyRow($owner);
         $minor = $this->member('boy', ['date_of_birth' => now()->subYears(17)->toDateString()]);
 
-        $this->asMember($minor)->get("/api/v1/home/stories/{$story->id}/media")->assertNotFound();
-        $this->asMember($minor)->putJson("/api/v1/home/stories/{$story->id}/reaction", ['reaction' => '🔥', 'active' => true])->assertNotFound();
-        $this->asMember($minor)->postJson("/api/v1/home/stories/{$story->id}/comments", ['body' => 'hello'])->assertNotFound();
-        $this->asMember($minor)->postJson("/api/v1/home/stories/{$story->id}/view")->assertNotFound();
+        $this->asMember($minor)->get("/api/v1/home/stories/{$story->id}/media")->assertForbidden();
+        $this->asMember($minor)->putJson("/api/v1/home/stories/{$story->id}/reaction", ['reaction' => '🔥', 'active' => true])->assertForbidden();
+        $this->asMember($minor)->postJson("/api/v1/home/stories/{$story->id}/comments", ['body' => 'hello'])->assertForbidden();
+        $this->asMember($minor)->postJson("/api/v1/home/stories/{$story->id}/view")->assertForbidden();
 
         $this->assertDatabaseCount('story_reactions', 0);
         $this->assertDatabaseCount('story_comments', 0);
@@ -40,29 +40,30 @@ final class QaStoriesAgeRuleTest extends TestCase
         $this->asMember($this->member('boy'))->get("/api/v1/home/stories/{$story->id}/media")->assertOk();
     }
 
-    public function test_viewer_with_blank_birth_date_can_react_and_comment(): void
+    public function test_viewer_with_blank_birth_date_cannot_react_or_comment(): void
     {
         $story = $this->storyRow($this->member('girl'));
         $viewer = $this->member('boy', ['date_of_birth' => null, 'city' => null]);
 
         $this->asMember($viewer)->putJson("/api/v1/home/stories/{$story->id}/reaction", ['reaction' => '🔥', 'active' => true])
-            ->assertOk()->assertJsonPath('reaction_count', 1);
-        $this->asMember($viewer)->postJson("/api/v1/home/stories/{$story->id}/comments", ['body' => 'Nice one'])->assertCreated();
-        $this->assertDatabaseHas('story_reactions', ['story_id' => $story->id, 'user_id' => $viewer->id]);
-        $this->assertDatabaseHas('story_comments', ['story_id' => $story->id, 'user_id' => $viewer->id, 'body' => 'Nice one']);
+            ->assertForbidden()->assertJsonPath('code', 'date_of_birth_required');
+        $this->asMember($viewer)->postJson("/api/v1/home/stories/{$story->id}/comments", ['body' => 'Nice one'])->assertForbidden();
+        $this->assertDatabaseCount('story_reactions', 0);
+        $this->assertDatabaseCount('story_comments', 0);
     }
 
     public function test_every_story_in_the_feed_has_a_working_media_route_for_that_viewer(): void
     {
-        $viewer = $this->member('boy', ['date_of_birth' => null, 'city' => null]);
+        $viewer = $this->member('boy', ['city' => null]);
         $visible = [
             $this->storyRow($this->member('girl')),
-            $this->storyRow($this->member('girl', ['date_of_birth' => null, 'city' => null])),
+            $this->storyRow($this->member('girl', ['city' => null])),
             $this->storyRow($this->member('girl', ['date_of_birth' => now()->subYears(18)->toDateString()])),
         ];
-        // Never listed: under-18 owner, same-type owner, hidden story.
+        // Never listed: under-18 or undated owner, same-type owner, hidden story.
         $minorStory = $this->storyRow($this->member('girl', ['date_of_birth' => now()->subYears(17)->toDateString()]));
         $sameType = $this->storyRow($this->member('boy'));
+        $undated = $this->storyRow($this->member('girl', ['date_of_birth' => null]));
         $hidden = $this->storyRow($this->member('girl'), ['hidden_at' => now()]);
 
         $response = $this->asMember($viewer)->getJson('/api/v1/home/stories')->assertOk();
@@ -76,24 +77,24 @@ final class QaStoriesAgeRuleTest extends TestCase
         foreach ($visible as $story) {
             $this->assertContains($story->id, $ids);
         }
-        foreach ([$minorStory, $sameType, $hidden] as $story) {
+        foreach ([$minorStory, $sameType, $hidden, $undated] as $story) {
             $this->assertNotContains($story->id, $ids);
         }
         foreach ($ids as $id) {
             $this->asMember($viewer)->get("/api/v1/home/stories/{$id}/media")->assertOk();
         }
-        foreach ([$minorStory, $sameType, $hidden] as $story) {
+        foreach ([$minorStory, $sameType, $hidden, $undated] as $story) {
             $this->asMember($viewer)->get("/api/v1/home/stories/{$story->id}/media")->assertNotFound();
         }
     }
 
-    public function test_under_18_owner_still_sees_their_own_story_in_mine_but_nobody_else_does(): void
+    public function test_under_18_owner_is_locked_out_and_nobody_else_sees_their_story(): void
     {
         $minorOwner = $this->member('girl', ['date_of_birth' => now()->subYears(17)->toDateString()]);
         $story = $this->storyRow($minorOwner);
 
-        $this->asMember($minorOwner)->getJson('/api/v1/home/stories/mine')->assertOk()->assertJsonFragment(['id' => $story->id]);
-        $this->asMember($minorOwner)->get("/api/v1/home/stories/{$story->id}/media")->assertOk();
+        $this->asMember($minorOwner)->getJson('/api/v1/home/stories/mine')->assertForbidden()->assertJsonPath('code', 'age_restricted');
+        $this->asMember($minorOwner)->get("/api/v1/home/stories/{$story->id}/media")->assertForbidden();
 
         $viewer = $this->member('boy');
         $this->asMember($viewer)->getJson('/api/v1/home/stories')->assertOk()->assertJsonMissing(['id' => $story->id]);

@@ -22,7 +22,9 @@ final class UserReportController extends Controller
         $filters = $request->filters();
         $from = Carbon::parse($filters['from'] ?? now()->subDays(13)->toDateString())->startOfDay();
         $to = Carbon::parse($filters['to'] ?? now()->toDateString())->endOfDay();
+        // Child safety reports are never part of the ordinary queue, whatever the admin may see elsewhere.
         $query = UserReport::query()
+            ->where('is_sensitive', false)
             ->select(['id', 'reported_user_id', 'category', 'status', 'priority', 'created_at'])
             ->when($filters['search'] ?? null, function ($builder, string $search): void {
                 $builder->where(static function ($nested) use ($search): void {
@@ -59,10 +61,10 @@ final class UserReportController extends Controller
             'matchingReports' => (clone $query)->count('id'),
             'openReports' => (clone $query)->where('status', 'open')->count('id'),
             'urgentReports' => (clone $query)->whereIn('priority', ['high', 'urgent'])->whereNotIn('status', ['resolved', 'dismissed'])->count('id'),
-            'resolvedInRange' => UserReportStatusHistory::query()->where('to_status', 'resolved')->whereBetween('created_at', [$from, $to])->count(),
+            'resolvedInRange' => UserReportStatusHistory::query()->where('to_status', 'resolved')->whereHas('report', fn ($report) => $report->where('is_sensitive', false))->whereBetween('created_at', [$from, $to])->count(),
         ];
 
-        $trendCounts = UserReport::query()->selectRaw('DATE(created_at) as day, COUNT(*) as total')
+        $trendCounts = UserReport::query()->where('is_sensitive', false)->selectRaw('DATE(created_at) as day, COUNT(*) as total')
             ->whereBetween('created_at', [$from, $to])->groupBy('day')->pluck('total', 'day');
         $trend = [];
         for ($date = $from->copy()->startOfDay(); $date->lte($to->copy()->startOfDay()); $date->addDay()) {
@@ -83,6 +85,8 @@ final class UserReportController extends Controller
 
     public function show(AdminReportIndexRequest $request, UserReport $report): Response
     {
+        abort_if($report->is_sensitive, 404);
+
         return $this->renderReport($report, $request->filters());
     }
 
@@ -132,6 +136,7 @@ final class UserReportController extends Controller
 
     public function updateStatus(UpdateUserReportRequest $request, UserReport $report, UserReportReviewService $service): RedirectResponse
     {
+        abort_if($report->is_sensitive, 404);
         $service->transition(
             $request,
             $request->user('admin'),

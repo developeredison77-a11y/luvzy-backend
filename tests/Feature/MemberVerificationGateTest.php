@@ -267,6 +267,12 @@ final class MemberVerificationGateTest extends TestCase
         $this->assertSame(0, DB::table('interests')->where('target_user_id', $girl->id)->count());
         $this->assertSame(0, DB::table('user_notifications')->where('user_id', $girl->id)->count());
 
+        // A pending girl the boy has never met stays hidden: blocking answers 404 like for an unknown id.
+        $this->asMember($boy)->putJson('/api/v1/home/interactions/'.$girl->id, ['type' => 'block', 'active' => true])->assertNotFound();
+        $this->assertSame(0, DB::table('user_interactions')->where('target_user_id', $girl->id)->count());
+
+        // Once they have been in contact (here a chat), she can be blocked.
+        DB::table('chat_conversations')->insert(['boy_user_id' => $boy->id, 'girl_user_id' => $girl->id, 'created_at' => now(), 'updated_at' => now()]);
         $this->asMember($boy)->putJson('/api/v1/home/interactions/'.$girl->id, ['type' => 'block', 'active' => true])->assertOk();
 
         // Once verified, the usual interactions work again.

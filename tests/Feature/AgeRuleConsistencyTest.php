@@ -8,18 +8,16 @@ use App\Models\AdminRole;
 use App\Models\AdminUser;
 use App\Models\HostCallPlan;
 use App\Models\User;
-use App\Models\UserProfile;
 use App\Services\Notifications\GirlOnlineAlerts;
 use Database\Seeders\AdminAccessSeeder;
 use Database\Seeders\HostCallPlanSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
-/** Sign-up's 18+ confirmation is enough: a member without a saved birth date is treated the same on every path. */
+/** The age rule is the same on every path: only a confirmed adult birth date is allowed. */
 final class AgeRuleConsistencyTest extends TestCase
 {
     use RefreshDatabase;
@@ -30,7 +28,7 @@ final class AgeRuleConsistencyTest extends TestCase
         $this->seed(HostCallPlanSeeder::class);
     }
 
-    public function test_a_verified_girl_without_a_birth_date_opens_takes_likes_and_sends_online_alerts(): void
+    public function test_a_verified_adult_girl_opens_takes_likes_and_sends_online_alerts(): void
     {
         $boy = $this->member('boy', 'Arjun');
         $girl = $this->member('girl', 'Meera Nair', presence: 'offline');
@@ -92,21 +90,12 @@ final class AgeRuleConsistencyTest extends TestCase
         $this->getJson('/api/v1/home')->assertOk()->assertJsonPath('profile.age', null);
     }
 
-    public function test_the_default_sign_up_birth_date_is_1_january_18_years_back_and_always_adult(): void
-    {
-        foreach (['2026-11-21' => '2008-01-01', '2026-01-01' => '2008-01-01', '2026-12-31' => '2008-01-01', '2028-02-29' => '2010-01-01'] as $signedUp => $expected) {
-            $birthDate = UserProfile::defaultSignupBirthDate(Carbon::parse($signedUp));
-            $this->assertSame($expected, $birthDate, 'sign-up on '.$signedUp);
-            $this->assertGreaterThanOrEqual(18, Carbon::parse($birthDate)->diffInYears(Carbon::parse($signedUp)));
-        }
-    }
-
     private function member(string $type, string $name, ?string $birthDate = null, bool $verified = true, string $presence = 'online'): User
     {
         $user = User::factory()->acceptedHostTermsIf($type === 'girl')->create(['name' => $name]);
         $plan = $type === 'girl' ? ['host_call_plan_id' => HostCallPlan::query()->where('slug', 'friendly')->value('id')] : [];
         $user->forceFill(['status' => 'active', 'is_verified' => $verified, 'presence_status' => $presence, 'chat_enabled' => true, 'profile_image_path' => 'users/'.$name.'.webp', ...$plan])->save();
-        $user->profile()->create(['account_type' => $type, 'date_of_birth' => $birthDate, 'city' => 'Kochi']);
+        $user->profile()->create(['account_type' => $type, 'date_of_birth' => $birthDate ?? '1996-01-01', 'city' => 'Kochi']);
 
         return $user->refresh();
     }

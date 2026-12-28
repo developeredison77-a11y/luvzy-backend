@@ -33,6 +33,15 @@ final class RazorpayHardeningGapsTest extends TestCase
     use AdminFinanceFixtures;
     use RefreshDatabase;
 
+    /** Wallet routes are for confirmed adults, so these members need a profile. */
+    private function adult(string $name = 'Asha Member', string $phone = '+919876543210'): User
+    {
+        $user = $this->member($name, $phone);
+        $user->profile()->create(['account_type' => 'boy']);
+
+        return $user;
+    }
+
     private const WEBHOOK_SECRET = 'gap_webhook_secret';
 
     private const KEY_SECRET = 'gap_key_secret_UNIQUE_MARKER';
@@ -396,7 +405,7 @@ final class RazorpayHardeningGapsTest extends TestCase
     public function test_g5_checkout_signature_failures_are_logged_counted_and_alerted_without_blocking(): void
     {
         $this->configure(['alerts' => ['signature_failures_1h' => 3]]);
-        $member = $this->member('Sig Person', '+919444444444');
+        $member = $this->adult('Sig Person', '+919444444444');
         $member->forceFill(['is_verified' => true])->save();
         $purchase = $this->unpaid($member, CoinPurchase::CREATED, ['provider_order_id' => 'order_SIG']);
 
@@ -442,7 +451,7 @@ final class RazorpayHardeningGapsTest extends TestCase
 
     public function test_g6_a_signature_failure_writes_a_sanitized_entry_to_the_payments_channel(): void
     {
-        $member = $this->member('Log Person', '+919666666666');
+        $member = $this->adult('Log Person', '+919666666666');
         $member->forceFill(['is_verified' => true, 'email' => 'private.person@example.test'])->save();
         $purchase = $this->unpaid($member, CoinPurchase::CREATED, ['provider_order_id' => 'order_LOG']);
 
@@ -461,7 +470,7 @@ final class RazorpayHardeningGapsTest extends TestCase
 
     public function test_g6_an_order_id_mismatch_with_a_valid_signature_is_logged_with_ids_only(): void
     {
-        $member = $this->member();
+        $member = $this->adult();
         $member->forceFill(['is_verified' => true])->save();
         $purchase = $this->unpaid($member, CoinPurchase::CREATED, ['provider_order_id' => 'order_REAL']);
         $signature = hash_hmac('sha256', 'order_OTHER|pay_X', self::KEY_SECRET);

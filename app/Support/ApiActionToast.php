@@ -63,7 +63,6 @@ final class ApiActionToast
                 ? $copy('home.toast.status_online')
                 : $copy('home.toast.status_offline'),
             'api.website.home.profile.update' => $copy('profile.toast.updated'),
-            'api.website.home.posts.store' => $copy('home.toast.post_shared'),
             'api.website.home.stories.store' => $copy('stories.toast.uploaded'),
             'api.website.home.stories.reaction' => $active
                 ? $copy('stories.toast.reaction_added')

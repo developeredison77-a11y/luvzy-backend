@@ -22,7 +22,7 @@ final class ExportUsersRequest extends FormRequest
     {
         return [
             'search' => ['sometimes', 'nullable', 'string', 'max:100'],
-            'status' => ['sometimes', 'nullable', 'in:active,suspended'],
+            'status' => ['sometimes', 'nullable', 'in:active,suspended,deleted'],
             'account_type' => ['sometimes', 'nullable', 'in:boy,girl'],
             'presence' => ['sometimes', 'nullable', 'in:online,offline'],
             'from' => ['sometimes', 'nullable', 'date_format:Y-m-d', 'before_or_equal:today'],

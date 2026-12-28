@@ -9,11 +9,17 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 final class ChatMessage extends Model
 {
-    protected $fillable = ['conversation_id', 'sender_id', 'recipient_id', 'body', 'idempotency_key', 'read_at', 'delivered_at'];
+    protected $fillable = ['conversation_id', 'sender_id', 'recipient_id', 'body', 'idempotency_key', 'read_at', 'delivered_at', 'removed_at'];
 
     protected function casts(): array
     {
-        return ['read_at' => 'immutable_datetime', 'delivered_at' => 'immutable_datetime'];
+        return ['read_at' => 'immutable_datetime', 'delivered_at' => 'immutable_datetime', 'removed_at' => 'immutable_datetime'];
+    }
+
+    /** The text was erased (the sender deleted her account). */
+    public function isRemoved(): bool
+    {
+        return $this->removed_at !== null;
     }
 
     public function conversation(): BelongsTo

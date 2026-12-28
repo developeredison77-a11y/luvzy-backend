@@ -106,7 +106,7 @@ final class NotificationCampaignController extends Controller
 
         return response()->json([
             'count' => $audience->query($spec, true, $purpose)->count(),
-            'targeted' => $audience->query($spec)->count(),
+            'targeted' => $audience->query($spec, purpose: $purpose)->count(),
         ]);
     }
 

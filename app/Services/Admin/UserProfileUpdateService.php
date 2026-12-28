@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Admin;
 
+use App\Events\AdminUsersUpdated;
 use App\Events\MemberPageUpdated;
 use App\Exceptions\Admin\StaleMemberEditException;
 use App\Models\AdminUser;
@@ -13,6 +14,7 @@ use App\Models\HostCallPlanSetting;
 use App\Models\User;
 use App\Models\UserProfile;
 use App\Services\Auth\MemberSessionTerminator;
+use App\Services\Calls\CallService;
 use App\Services\HostPlans\HostPlanEligibility;
 use App\Services\Media\MediaMetadataStripper;
 use App\Support\MemberPhotoVariants;
@@ -145,6 +147,9 @@ final class UserProfileUpdateService
                     : null;
                 $planChanged = (int) ($locked->host_call_plan_id ?? 0) !== (int) ($nextPlanId ?? 0);
 
+                // Read before the profile is changed: an edit that takes the member out of the age rule ends their calls.
+                $wasAllowed = $locked->setRelation('profile', $profile->exists ? $profile : null)->meetsAgeRule();
+
                 $before = [
                     'name' => $locked->name,
                     'phone_number' => $locked->phone_number,
@@ -222,8 +227,18 @@ final class UserProfileUpdateService
                         'selected_at' => now(),
                     ]);
                 }
+                $birthDateChanged = in_array('profile.date_of_birth', $changedFields, true);
+                $birthDateBefore = $birthDateChanged ? $this->birthDateState($profile) : null;
                 if ($profileAttributes !== []) {
-                    $profile->forceFill($profileAttributes)->save();
+                    $profile->forceFill($profileAttributes);
+                    // An admin edit never confirms a birth date; confirmDateOfBirth() does.
+                    if ($birthDateChanged && $profile->date_of_birth !== null) {
+                        $profile->holdBirthDateForReview();
+                    }
+                    $profile->save();
+                    if ($wasAllowed) {
+                        $this->endCallsUnlessAllowed($locked, $profile);
+                    }
                 }
 
                 app(AdminAuditService::class)->record(
@@ -234,8 +249,8 @@ final class UserProfileUpdateService
                     User::class,
                     $locked->getKey(),
                     $reason,
-                    null,
-                    ['changed_fields' => $changedFields] + ($phoneChanged ? ['sessions_revoked' => true] : []),
+                    $birthDateBefore,
+                    ['changed_fields' => $changedFields] + ($phoneChanged ? ['sessions_revoked' => true] : []) + ($birthDateChanged ? $this->birthDateState($profile) : []),
                 );
 
                 if ($phoneChanged) {
@@ -285,6 +300,69 @@ final class UserProfileUpdateService
         }
 
         return $updated;
+    }
+
+    /**
+     * The explicit admin confirmation of a member's saved birth date, recorded with who, when and why.
+     * `$expected` is the date the admin saw; another date saved meanwhile refuses the confirmation.
+     */
+    public function confirmDateOfBirth(Request $request, AdminUser $actor, User $user, ?string $expected, string $reason): void
+    {
+        DB::transaction(function () use ($request, $actor, $user, $expected, $reason): void {
+            $locked = User::query()->lockForUpdate()->findOrFail($user->getKey());
+            $profile = UserProfile::query()->where('user_id', $locked->getKey())->lockForUpdate()->first();
+            if ($profile?->date_of_birth === null) {
+                throw ValidationException::withMessages(['date_of_birth' => 'This member has no date of birth to confirm.']);
+            }
+            if ($profile->date_of_birth->toDateString() !== $expected) {
+                throw ValidationException::withMessages(['date_of_birth' => 'The date of birth changed after you opened this page. Reload and review it again.']);
+            }
+            if (! $profile->needsBirthDate() && $profile->date_of_birth_confirmation_source === UserProfile::DOB_SOURCE_ADMIN) {
+                throw ValidationException::withMessages(['date_of_birth' => 'An administrator has already confirmed this date of birth.']);
+            }
+
+            $before = $this->birthDateState($profile);
+            $profile->confirmBirthDate(UserProfile::DOB_SOURCE_ADMIN, (int) $actor->getKey())->save();
+
+            app(AdminAuditService::class)->record($request, 'users.date_of_birth_confirmed', 'succeeded', $actor, User::class, $locked->getKey(), $reason, $before, $this->birthDateState($profile));
+            // Whatever the state before: a confirmed under-18 date never leaves a call running.
+            $this->endCallsUnlessAllowed($locked, $profile);
+
+            app(AdminMemberPageUpdates::class)->broadcastForAccountTypes($profile->account_type, $profile->account_type);
+            event(new MemberPageUpdated((int) $locked->getKey(), ['account', 'profile']));
+            // No field the profile observer watches changed, so open admin pages are told here.
+            AdminUsersUpdated::dispatch([(int) $locked->getKey()], ['date_of_birth']);
+        });
+    }
+
+    /** @return array<string, mixed> */
+    private function birthDateState(UserProfile $profile): array
+    {
+        return [
+            'date_of_birth' => $profile->date_of_birth?->toDateString(),
+            'date_of_birth_confirmed_at' => $profile->date_of_birth_confirmed_at?->toISOString(),
+            'date_of_birth_confirmed_by' => $profile->date_of_birth_confirmed_by,
+            'date_of_birth_confirmation_source' => $profile->date_of_birth_confirmation_source,
+        ];
+    }
+
+    /** After commit: ends the ringing or ongoing calls of a member who does not meet the age rule. */
+    private function endCallsUnlessAllowed(User $member, UserProfile $profile): void
+    {
+        if ($member->setRelation('profile', $profile)->meetsAgeRule()) {
+            return;
+        }
+        $memberId = (int) $member->getKey();
+        DB::afterCommit(static function () use ($memberId): void {
+            try {
+                $member = User::query()->find($memberId);
+                if ($member instanceof User) {
+                    app(CallService::class)->endActiveCallsFor($member, 'ineligible');
+                }
+            } catch (Throwable $exception) {
+                Log::error('Could not end the calls of a member who no longer meets the age rule.', ['user_id' => $memberId, 'exception' => $exception::class]);
+            }
+        });
     }
 
     /**

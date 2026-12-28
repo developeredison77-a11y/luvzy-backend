@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Admin;
 
 use App\Events\MemberPageUpdated;
+use App\Http\Controllers\Admin\Concerns\RefusesDeletedMembers;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\ResetUserHostPlanWaitRequest;
 use App\Http\Requests\Admin\UpdateUserHostPlanRequest;
@@ -20,6 +21,8 @@ use Throwable;
 /** Admin actions on a host's plan: move her to another plan, or lift her plan-change wait. Needs `users.update`. */
 final class UserHostPlanController extends Controller
 {
+    use RefusesDeletedMembers;
+
     /** What changes for others when her plan changes (her prices show on profiles, chats and calls). */
     private const PLAN_RESOURCES = ['profile', 'explore', 'favorites', 'likes', 'chat', 'calls', 'earnings', 'home', 'account'];
 
@@ -33,6 +36,7 @@ final class UserHostPlanController extends Controller
     {
         /** @var AdminUser $admin */
         $admin = $request->user('admin');
+        $this->refuseDeleted($user);
         [$host, $previous] = $this->plans->assignByAdmin($user, (int) $request->validated('plan_id'));
         $planName = (string) $host->hostCallPlan?->name;
         $this->audit->record($request, 'users.host_plan_changed', 'succeeded', $admin, User::class, $host->getKey(), (string) $request->validated('reason'),
@@ -47,6 +51,7 @@ final class UserHostPlanController extends Controller
     {
         /** @var AdminUser $admin */
         $admin = $request->user('admin');
+        $this->refuseDeleted($user);
         $host = $this->plans->resetWait($user);
         $this->audit->record($request, 'users.host_plan_wait_reset', 'succeeded', $admin, User::class, $host->getKey(), (string) $request->validated('reason'),
             null, ['host_plan_wait_reset_at' => $host->host_plan_wait_reset_at?->toISOString()]);

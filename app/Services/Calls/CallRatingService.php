@@ -11,6 +11,7 @@ use App\Models\User;
 use App\Services\Notifications\MemberNotificationService;
 use App\Services\Stories\StoryAccessService;
 use App\Support\ChatContactDetailsGuard;
+use App\Support\UgcTextGuard;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -60,6 +61,10 @@ final class CallRatingService
         $comment = $comment === '' ? null : $comment;
         if ($comment !== null && ChatContactDetailsGuard::containsContactDetails($comment)) {
             throw ValidationException::withMessages(['comment' => __('errors.calls.rating_contact_details_blocked')]);
+        }
+        // The host reads this comment, so offers of paid meetings are refused here as in profile text and story comments.
+        if ($comment !== null && UgcTextGuard::violation($comment) === UgcTextGuard::SOLICITATION) {
+            throw ValidationException::withMessages(['comment' => __('ugc.solicitation')]);
         }
 
         $rating = $this->record($user, $call, ['stars' => $stars, 'comment' => $comment, 'skipped' => false]);

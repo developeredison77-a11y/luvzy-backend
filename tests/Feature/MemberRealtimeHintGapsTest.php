@@ -38,7 +38,7 @@ final class MemberRealtimeHintGapsTest extends TestCase
 
     private const ADMIN_PASSWORD = 'correct-horse-battery-staple';
 
-    private const HOST_TERMS_VERSION = '2026-12-22';
+    private const HOST_TERMS_VERSION = '2026-12-28';
 
     private const AUDIENCE_RESOURCES = ['home', 'presence', 'profiles', 'profile', 'explore', 'favorites', 'likes', 'chat', 'calls', 'stories', 'spotlight'];
 
@@ -79,7 +79,8 @@ final class MemberRealtimeHintGapsTest extends TestCase
         $this->withToken($token)->postJson('/api/v1/account/deletion', ['confirmation' => 'DELETE'])->assertSuccessful();
 
         $this->assertSame('offline', $girl->fresh()->presence_status);
-        $this->assertSame(1, DB::table('member_presence_changes')->where('user_id', $girl->id)->where('to_status', 'offline')->where('source', 'session_ended')->count());
+        // Her presence history is personal data: erased with the account.
+        $this->assertSame(0, DB::table('member_presence_changes')->where('user_id', $girl->id)->count());
         // The closing already told the boys; going offline must not repeat that hint.
         $this->assertAudienceHint('boy');
         $this->assertCount(1, Event::dispatched(MemberPageUpdated::class, fn (MemberPageUpdated $e): bool => $e->audienceRole === 'boy'));

@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace App\Services\Admin;
 
+use App\Models\AccountDeletion;
 use App\Models\AdminUser;
 use App\Models\CallSession;
 use App\Models\CoinPurchase;
 use App\Models\User;
+use App\Models\UserReport;
 use App\Services\Calls\CalleeReachability;
 use App\Services\HostWithdrawalService;
 use App\Services\Legal\HostTermsService;
@@ -156,7 +158,24 @@ final class AdminUserDetailsService
             'notificationsEnabled' => $user->profile === null || (bool) $user->profile->notifications_enabled,
             'updatedAt' => $user->updated_at?->toISOString(),
             'lastActiveAt' => $lastActive?->toISOString(),
-            'signInMethod' => $user->phone_number !== null ? 'Mobile number (OTP)' : ($user->email !== null ? 'Email and password' : 'Not set'),
+            'signInMethod' => $user->isDeleted() ? 'Account deleted' : ($user->phone_number !== null ? 'Mobile number (OTP)' : ($user->email !== null ? 'Email and password' : 'Not set')),
+            'deletion' => $user->isDeleted() ? $this->deletion((int) $user->getKey()) : null,
+        ];
+    }
+
+    /** Erasure progress of a deleted account (no reason text: it is the member's own words). @return array<string, mixed>|null */
+    private function deletion(int $userId): ?array
+    {
+        $deletion = AccountDeletion::query()->where('user_id', $userId)->first();
+
+        return $deletion === null ? null : [
+            'status' => $deletion->status,
+            'source' => $deletion->source,
+            'requestedAt' => $deletion->requested_at?->toISOString(),
+            'erasedAt' => $deletion->erased_at?->toISOString(),
+            'retainUntil' => $deletion->retain_until?->toISOString(),
+            'violation' => $deletion->violation,
+            'lastErrorCode' => $deletion->last_error_code,
         ];
     }
 
@@ -214,6 +233,9 @@ final class AdminUserDetailsService
         return [
             'dateOfBirth' => $profile?->date_of_birth?->toDateString(),
             'age' => $profile?->date_of_birth?->age,
+            'dateOfBirthConfirmedAt' => $profile?->date_of_birth_confirmed_at?->toISOString(),
+            'dateOfBirthConfirmedBy' => $profile?->date_of_birth_confirmed_by,
+            'dateOfBirthSource' => $profile?->date_of_birth_confirmation_source,
             'bio' => $profile?->bio,
             'interests' => array_values(array_filter((array) ($profile?->interests ?? []), 'is_string')),
             'notificationsEnabled' => (bool) ($profile?->notifications_enabled ?? true),
@@ -514,11 +536,14 @@ final class AdminUserDetailsService
     /** @return array<string, mixed> */
     private function reports(int $id): array
     {
+        // Child safety reports never appear here, whoever looks; they live only in their restricted queue.
+        $reports = fn () => UserReport::query()->where('is_sensitive', false);
+
         return [
-            'against' => DB::table('user_reports')->where('reported_user_id', $id)->count(),
-            'openAgainst' => DB::table('user_reports')->where('reported_user_id', $id)->whereIn('status', ['open', 'under_review'])->count(),
-            'made' => DB::table('user_reports')->where('reporter_user_id', $id)->count(),
-            'storyReportsMade' => DB::table('story_reports')->where('reporter_user_id', $id)->count(),
+            'against' => $reports()->where('reported_user_id', $id)->count(),
+            'openAgainst' => $reports()->where('reported_user_id', $id)->whereIn('status', ['open', 'under_review'])->count(),
+            'made' => $reports()->where('reporter_user_id', $id)->count(),
+            'storyReportsMade' => DB::table('story_reports')->where('reporter_user_id', $id)->where('is_sensitive', false)->count(),
             ...$this->withHasMore('recent', $this->page($id, 'reports', 0, self::RECENT)),
         ];
     }
@@ -526,7 +551,7 @@ final class AdminUserDetailsService
     /** @return list<array<string, mixed>> */
     private function reportRows(int $id, int $offset, int $limit): array
     {
-        return DB::table('user_reports')
+        return UserReport::query()->where('is_sensitive', false)->toBase()
             ->where(fn ($query) => $query->where('reported_user_id', $id)->orWhere('reporter_user_id', $id))
             ->orderByDesc('created_at')->orderByDesc('id')->offset($offset)->limit($limit)
             ->get(['id', 'reported_user_id', 'category', 'status', 'priority', 'created_at'])

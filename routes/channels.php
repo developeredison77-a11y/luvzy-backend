@@ -1,10 +1,12 @@
 <?php
 
+use App\Events\AdminChildSafetyReportReceived;
 use App\Events\AdminContactRequestsUpdated;
 use App\Events\AdminUsersUpdated;
 use App\Http\Middleware\EnsureAdminSessionIsCurrent;
 use App\Models\AdminUser;
 use App\Models\User;
+use App\Models\UserReport;
 use App\Services\Admin\AdminMfaService;
 use App\Services\Legal\HostTermsService;
 use Illuminate\Support\Facades\Broadcast;
@@ -19,10 +21,12 @@ Broadcast::channel('App.Members.{role}', function ($user, $role) {
     // A girl still waiting for verification, or who has not accepted the current Host Terms, gets only her own
     // channel (it tells her when she is verified or accepted). So does a locked member (deactivated, or her
     // verification removed by an admin): broadcasting auth admits a lock session, but never this audience channel.
+    // Nor does a member who fails the age rule.
     return $user instanceof User
         && in_array($role, ['boy', 'girl'], true)
         && $user->profile()->where('account_type', $role)->exists()
         && $user->status === 'active'
+        && $user->meetsAgeRule()
         && ! $user->verificationRemovedByAdmin()
         && ! $user->isAwaitingVerification()
         && ! app(HostTermsService::class)->requiresAcceptance($user);
@@ -47,3 +51,6 @@ Broadcast::channel(AdminContactRequestsUpdated::CHANNEL, fn ($admin) => $authori
 
 // Member status, presence, flags, plan and profile changes for the admin member pages.
 Broadcast::channel(AdminUsersUpdated::CHANNEL, fn ($admin) => $authorizeAdminChannel($admin, 'users.view'), ['guards' => ['admin']]);
+
+// Urgent report alerts (ids and category only), for child safety reviewers.
+Broadcast::channel(AdminChildSafetyReportReceived::CHANNEL, fn ($admin) => $authorizeAdminChannel($admin, UserReport::CHILD_SAFETY_PERMISSION), ['guards' => ['admin']]);

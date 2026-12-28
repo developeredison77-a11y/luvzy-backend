@@ -271,10 +271,11 @@ final class HostPresenceAlertsTest extends TestCase
         $this->assertSame(2, UserNotification::query()->where('user_id', $boy->id)->where('template_key', 'host_online_broadcast')->count());
     }
 
-    public function test_an_invalid_preferences_patch_creates_no_profile_row(): void
+    public function test_a_member_without_a_profile_row_is_asked_for_a_birth_date_and_no_row_is_created(): void
     {
         $user = User::factory()->create();
-        $this->actingAs($user)->patchJson('/api/v1/notification-preferences', ['notifications_enabled' => 'maybe'])->assertStatus(422);
+        $this->actingAs($user)->patchJson('/api/v1/notification-preferences', ['notifications_enabled' => 'maybe'])
+            ->assertForbidden()->assertJsonPath('code', 'date_of_birth_required');
         $this->assertSame(0, DB::table('user_profiles')->where('user_id', $user->id)->count());
     }
 

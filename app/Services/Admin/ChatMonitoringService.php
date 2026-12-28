@@ -7,6 +7,7 @@ namespace App\Services\Admin;
 use App\Models\AdminUser;
 use App\Models\ChatConversation;
 use App\Models\User;
+use App\Models\UserReport;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Pagination\Cursor;
@@ -90,6 +91,7 @@ final class ChatMonitoringService
                 'activeConversationsToday' => (int) ($today->conversations ?? 0),
                 'pendingReportedMessages' => (int) DB::table('user_report_messages as urm')
                     ->join('user_reports as ur', 'ur.id', '=', 'urm.user_report_id')
+                    ->where('ur.is_sensitive', false)
                     ->whereIn('ur.status', self::OPEN_REPORT_STATUSES)
                     ->count(),
                 'generatedAt' => now()->toISOString(),
@@ -115,10 +117,13 @@ final class ChatMonitoringService
         $blocks = $this->pairBlocks($boy, $girl);
         $status = $this->statusOf($messageCount > 0, $blocks);
 
+        // Child safety reports never appear here; they live only in their restricted queue.
         $reportedQuery = static fn (): QueryBuilder => DB::table('user_report_messages as urm')
             ->join('user_reports as ur', 'ur.id', '=', 'urm.user_report_id')
+            ->where('ur.is_sensitive', false)
             ->where('urm.conversation_id', $conversation->id);
         $betweenQuery = static fn (): QueryBuilder => DB::table('user_reports')
+            ->where('is_sensitive', false)
             ->where(static function (QueryBuilder $nested) use ($boy, $girl): void {
                 $nested->where(static fn (QueryBuilder $pair) => $pair->where('reporter_user_id', $boy)->where('reported_user_id', $girl))
                     ->orWhere(static fn (QueryBuilder $pair) => $pair->where('reporter_user_id', $girl)->where('reported_user_id', $boy));
@@ -187,12 +192,12 @@ final class ChatMonitoringService
     /**
      * @return array{data: list<array<string, mixed>>, hasOlder: bool, hasNewer: bool}
      */
-    public function messages(ChatConversation $conversation, ?int $before, ?int $after, ?int $around, int $limit = 30, bool $withReportFlags = false): array
+    public function messages(ChatConversation $conversation, AdminUser $admin, ?int $before, ?int $after, ?int $around, int $limit = 30, bool $withReportFlags = false): array
     {
         $limit = max(10, min(50, $limit));
         $base = fn (): QueryBuilder => DB::table('chat_messages')
             ->where('conversation_id', $conversation->id)
-            ->select(['id', 'sender_id', 'body', 'created_at', 'delivered_at', 'read_at']);
+            ->select(['id', 'sender_id', 'body', 'created_at', 'delivered_at', 'read_at', 'removed_at']);
 
         if ($around !== null) {
             abort_unless(DB::table('chat_messages')->where('conversation_id', $conversation->id)->where('id', $around)->exists(), 404);
@@ -216,11 +221,12 @@ final class ChatMonitoringService
         // In a two-person chat a "reported" flag reveals who reported whom, so it needs reports.review like the moderation panel.
         $reported = $rows->isEmpty() || ! $withReportFlags
             ? []
-            : DB::table('user_report_messages')->whereIn('chat_message_id', $rows->pluck('id'))->pluck('chat_message_id')->flip()->all();
+            : DB::table('user_report_messages as urm')->join('user_reports as ur', 'ur.id', '=', 'urm.user_report_id')
+                ->where('ur.is_sensitive', false)->whereIn('urm.chat_message_id', $rows->pluck('id'))->pluck('urm.chat_message_id')->flip()->all();
         $boy = (int) $conversation->boy_user_id;
 
         return [
-            'data' => $rows->map(fn (object $row): array => $this->messageRow($row, $boy) + ['reported' => isset($reported[$row->id])])->all(),
+            'data' => $rows->map(fn (object $row): array => $this->messageRow($row, $boy, $admin) + ['reported' => isset($reported[$row->id])])->all(),
             'hasOlder' => $hasOlder,
             'hasNewer' => $hasNewer,
         ];
@@ -232,7 +238,7 @@ final class ChatMonitoringService
      *
      * @return array{data: list<array<string, mixed>>, nextBeforeId: int|null, exhausted: bool, searchedBackTo: string|null}
      */
-    public function search(ChatConversation $conversation, string $term, ?int $sender, ?string $from, ?string $to, ?int $beforeId): array
+    public function search(ChatConversation $conversation, AdminUser $admin, string $term, ?int $sender, ?string $from, ?string $to, ?int $beforeId): array
     {
         $scoped = fn (): QueryBuilder => DB::table('chat_messages')
             ->where('conversation_id', $conversation->id)
@@ -245,6 +251,8 @@ final class ChatMonitoringService
         $rows = $scoped()
             ->when($floor !== null, static fn ($query) => $query->where('id', '>=', $floor->id))
             ->whereRaw("body LIKE ? ESCAPE '!'", [LikeSearch::pattern($term)])
+            // Text kept as child safety evidence must not be findable by other admins.
+            ->when(! $this->canReadRetained($admin), static fn ($query) => $query->whereNull('removed_at'))
             ->when($sender !== null, static fn ($query) => $query->where('sender_id', $sender))
             ->when($fromAt !== null, static fn ($query) => $query->where('created_at', '>=', $fromAt))
             ->when($toAt !== null, static fn ($query) => $query->where('created_at', '<=', $toAt))
@@ -315,7 +323,8 @@ final class ChatMonitoringService
     private function applyFilters(Builder $query, array $filters): void
     {
         if (! empty($filters['reported'])) {
-            $query->whereIn('chat_conversations.id', static fn (QueryBuilder $sub) => $sub->select('conversation_id')->from('user_report_messages'));
+            $query->whereIn('chat_conversations.id', static fn (QueryBuilder $sub) => $sub->select('urm.conversation_id')->from('user_report_messages as urm')
+                ->join('user_reports as ur', 'ur.id', '=', 'urm.user_report_id')->where('ur.is_sensitive', false));
         }
         if (! empty($filters['from'])) {
             $query->where('chat_conversations.updated_at', '>=', Carbon::parse((string) $filters['from'])->startOfDay());
@@ -398,6 +407,7 @@ final class ChatMonitoringService
 
         $reports = DB::table('user_report_messages as urm')
             ->join('user_reports as ur', 'ur.id', '=', 'urm.user_report_id')
+            ->where('ur.is_sensitive', false)
             ->whereIn('urm.conversation_id', $ids)
             ->groupBy('urm.conversation_id')
             ->selectRaw("urm.conversation_id, COUNT(DISTINCT urm.user_report_id) as total, COUNT(DISTINCT CASE WHEN ur.status IN ('open', 'under_review') THEN urm.user_report_id END) as open_count")
@@ -418,7 +428,7 @@ final class ChatMonitoringService
             $lastIds = collect($stats)->pluck('last_id')->all();
             $previews = $lastIds === [] ? [] : DB::table('chat_messages')
                 ->whereIn('conversation_id', $ids)->whereIn('id', $lastIds)
-                ->get(['id', 'conversation_id', 'body', 'created_at'])->keyBy('conversation_id')->all();
+                ->get(['id', 'conversation_id', 'body', 'created_at', 'removed_at'])->keyBy('conversation_id')->all();
         }
 
         return ['stats' => $stats, 'reports' => $reports, 'blocks' => $blocks, 'previews' => $previews];
@@ -445,7 +455,7 @@ final class ChatMonitoringService
             'messageCount' => $count,
             'status' => $this->statusOf($count > 0, $hydration['blocks'][$id] ?? []),
             'reports' => ['total' => (int) ($report->total ?? 0), 'open' => (int) ($report->open_count ?? 0)],
-            'preview' => $preview === null ? null : Str::limit((string) $preview->body, 120),
+            'preview' => $preview === null ? null : Str::limit($this->displayBody($preview, $admin), 120),
             'lastMessageAt' => $preview !== null
                 ? Carbon::parse($preview->created_at)->toISOString()
                 : ($count > 0 ? $conversation->updated_at?->toISOString() : null),
@@ -495,15 +505,33 @@ final class ChatMonitoringService
             ->all();
     }
 
+    /**
+     * A removed message (its sender deleted the account) has no text left, unless it is retained as report evidence;
+     * that text is for child safety reviewers only.
+     */
+    private function displayBody(object $row, AdminUser $admin): string
+    {
+        if ($row->removed_at === null) {
+            return (string) $row->body;
+        }
+
+        return (string) $row->body !== '' && $this->canReadRetained($admin) ? (string) $row->body : __('chat.message.removed');
+    }
+
+    private function canReadRetained(AdminUser $admin): bool
+    {
+        return $admin->hasPermission(UserReport::CHILD_SAFETY_PERMISSION);
+    }
+
     /** @return array<string, mixed> */
-    private function messageRow(object $row, int $boyUserId): array
+    private function messageRow(object $row, int $boyUserId, AdminUser $admin): array
     {
         return [
             'id' => (int) $row->id,
             'senderId' => (int) $row->sender_id,
             'side' => (int) $row->sender_id === $boyUserId ? 'boy' : 'girl',
             'type' => 'text',
-            'body' => $row->body,
+            'body' => $this->displayBody($row, $admin),
             'createdAt' => Carbon::parse($row->created_at)->toISOString(),
             'deliveredAt' => $row->delivered_at === null ? null : Carbon::parse($row->delivered_at)->toISOString(),
             'readAt' => $row->read_at === null ? null : Carbon::parse($row->read_at)->toISOString(),

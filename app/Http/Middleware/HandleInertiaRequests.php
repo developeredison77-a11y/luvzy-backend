@@ -82,10 +82,13 @@ final class HandleInertiaRequests extends Middleware
 
                 return [
                     'userReports' => $canReviewReports
-                        ? UserReport::query()->whereIn('status', ['open', 'under_review'])->count()
+                        ? UserReport::query()->where('is_sensitive', false)->whereIn('status', ['open', 'under_review'])->count()
                         : null,
                     'storyReports' => $canReviewReports
-                        ? StoryReport::query()->whereIn('status', ['open', 'under_review'])->count()
+                        ? StoryReport::query()->where('is_sensitive', false)->whereIn('status', ['open', 'under_review'])->count()
+                        : null,
+                    'childSafetyReports' => $permissions->contains(UserReport::CHILD_SAFETY_PERMISSION)
+                        ? UserReport::query()->sensitive()->whereIn('status', ['open', 'under_review'])->count()
                         : null,
                     // New stories wait for an admin; the badge counts the ones still pending.
                     'pendingStories' => $canReviewStories

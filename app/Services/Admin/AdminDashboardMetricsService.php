@@ -26,8 +26,9 @@ final class AdminDashboardMetricsService
         $metrics = [];
 
         if ($admin->hasPermission('reports.review')) {
-            $userReports = UserReport::query();
-            $storyReports = StoryReport::query();
+            // Child safety reports stay out of the general dashboard.
+            $userReports = UserReport::query()->where('is_sensitive', false);
+            $storyReports = StoryReport::query()->where('is_sensitive', false);
 
             $metrics['moderation'] = [
                 'openUserReports' => (clone $userReports)->whereNotIn('status', ['resolved', 'dismissed'])->count(),

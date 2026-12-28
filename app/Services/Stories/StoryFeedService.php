@@ -9,6 +9,7 @@ use App\Models\Story;
 use App\Models\StorySetting;
 use App\Models\User;
 use App\Models\UserInteraction;
+use App\Models\UserProfile;
 use App\Services\Legal\HostTermsService;
 use App\Support\MemberPhoto;
 use Illuminate\Contracts\Pagination\CursorPaginator;
@@ -44,10 +45,7 @@ final class StoryFeedService
             ->where(function ($builder) use ($viewer): void {
                 $builder->where('user_id', $viewer->id)
                     ->orWhereHas('user.profile', function ($profile) use ($viewer): void {
-                        $profile->where('account_type', $viewer->profile->account_type === 'boy' ? 'girl' : 'boy')
-                            // A blank date of birth is allowed (18+ confirmed at registration); a saved one must be 18+.
-                            ->where(fn ($age) => $age->whereNull('date_of_birth')
-                                ->orWhereDate('date_of_birth', '<=', now()->subYears(18)->toDateString()));
+                        UserProfile::whereAgeAllowed($profile->where('account_type', $viewer->profile->account_type === 'boy' ? 'girl' : 'boy'));
                     });
             })
             ->whereNotExists(function ($blocked) use ($viewer): void {
@@ -155,8 +153,7 @@ final class StoryFeedService
                 // A host who has not accepted the current Host Terms is reported offline.
                 'online' => $story->user->presence_status === 'online' && ! $this->authorHostLocked($story, $viewer),
                 'photo' => MemberPhoto::url($story->user),
-                // Whether GET /home/profiles/{id} and "Send interest" accept this member for the viewer (stories also
-                // show girls without a saved birth date, whose profile Explore and the profile page do not open).
+                // Whether GET /home/profiles/{id} and "Send interest" accept this member for the viewer.
                 'can_open' => $this->ownerProfileOpens($story->user),
             ],
             'caption' => $story->caption,

@@ -125,9 +125,9 @@ paginator wrapper as the comments list (`?page=N`):
 (null without an approved photo; the photo route keeps its own access rules). Another member's story, an unknown id, a
 soft-deleted story and a `removed` story answer **404** (same as `DELETE /stories/{id}`); guests get 401. The author's
 own view, members blocked either way with the author, members whose account is not `active` (suspended, deactivated,
-deleted) and members whose saved birth date is under 18 (a blank birth date stays) are left out of `data` and of `total`,
-so `total` can be lower than the `view_count` in the story payload (which counts every view). An author whose own saved
-birth date is under 18 gets 404, as on the comment routes. Pending and rejected stories answer 200 with an empty list.
+deleted) and members without a confirmed adult date of birth are left out of `data` and of `total`,
+so `total` can be lower than the `view_count` in the story payload (which counts every view). An author without a
+confirmed adult date of birth is refused by the member age gate (403). Pending and rejected stories answer 200 with an empty list.
 
 ## Upload limits
 

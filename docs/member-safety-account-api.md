@@ -107,6 +107,18 @@ blocked, or `errors.chat.cannot_message` ("You can't send messages in this chat.
 message that was already stored still returns the original. `POST /chat/conversations/{id}/extensions` is refused the same
 way (403, before any charge) and `messaging.extension` is `null` while blocked.
 
+## Age check (18+)
+
+Every sign-in and account payload carries `user.age_check`: `required` (no confirmed date of birth), `restricted`
+(confirmed, under 18) or `null`. While it is not null, member routes answer 403 `date_of_birth_required` or
+`age_restricted`. Still open: the endpoint below, support, account deletion, terms acceptance, block/unblock/report, the
+member's own profile photo, host earnings/payout/withdrawals, `auth/me`, logout, and the routes that keep an ongoing call
+alive or end it (`calls/{call}` GET, `heartbeat`, `token`, `end`).
+
+`POST /profile/date-of-birth` `{"date_of_birth": "YYYY-MM-DD"}` (10 a minute): 200
+`{"age_check": null, "date_of_birth": "YYYY-MM-DD"}`; 422 field errors for an invalid date, under 18 or 111 and over
+(nothing is stored); 409 `date_of_birth_already_set` (change it in Edit profile).
+
 ## Account closure
 
 ### `POST /account/deletion` — throttle 5 per hour per member

@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'blocked' => 'This mobile number cannot be used to create an account.',
     'form' => [
         'adult_consent' => 'I confirm I am 18 or older and accept the Terms and :privacy.',
         'adult_consent_app' => 'I am 18+ and accept the demo terms.',

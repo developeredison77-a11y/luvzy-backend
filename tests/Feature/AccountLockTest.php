@@ -131,9 +131,7 @@ final class AccountLockTest extends TestCase
                 ->assertJsonPath('message', 'Your account has been deactivated.');
         }
 
-        // Not on the list: closing the account, accepting Host Terms.
-        Auth::forgetGuards();
-        $this->withToken($token)->postJson('/api/mobile/v1/account/deletion', ['confirmation' => 'DELETE'])->assertForbidden()->assertJsonPath('code', 'account_deactivated');
+        // Not on the list: accepting Host Terms. (Deleting the account is: see AccountDeletionTest.)
         Auth::forgetGuards();
         $this->withToken($token)->postJson('/api/mobile/v1/host-terms/acceptance', [])->assertForbidden()->assertJsonPath('code', 'account_deactivated');
 

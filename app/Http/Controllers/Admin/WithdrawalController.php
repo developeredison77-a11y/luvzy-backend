@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Controllers\Admin\Concerns\RefusesDeletedMembers;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\AdminWithdrawalIndexRequest;
 use App\Http\Requests\Admin\UpdatePayoutAccountVerificationRequest;
@@ -32,6 +33,8 @@ use Inertia\Response;
 
 final class WithdrawalController extends Controller
 {
+    use RefusesDeletedMembers;
+
     public function index(AdminWithdrawalIndexRequest $request): Response
     {
         $filters = $request->filters();
@@ -108,7 +111,7 @@ final class WithdrawalController extends Controller
         $admin = $request->user('admin');
         $withdrawal->load(['reviewer:id,name', 'histories.actor:id,name', 'payoutAccount']);
         // A refund or chargeback that paid this host puts her earnings on hold: warn before anyone pays her.
-        $host = $withdrawal->user_id !== null ? User::query()->find($withdrawal->user_id, ['id', 'earnings_held_at', 'earnings_hold_reason']) : null;
+        $host = $withdrawal->user_id !== null ? User::query()->with('profile')->find($withdrawal->user_id, ['id', 'earnings_held_at', 'earnings_hold_reason']) : null;
 
         $referralHolds = null;
         $riskPanel = null;
@@ -161,6 +164,7 @@ final class WithdrawalController extends Controller
                 'hostMessage' => $withdrawal->host_message,
                 'cancelledAt' => $withdrawal->cancelled_at?->toISOString(),
                 'hostCancelledLast30Days' => $withdrawal->user_id !== null ? ($this->cancelledCounts([(int) $withdrawal->user_id])[(int) $withdrawal->user_id] ?? 0) : 0,
+                'hostAgeHold' => $host !== null && ! $host->meetsAgeRule(),
                 'hostEarningsHeldAt' => $host?->earnings_held_at?->toISOString(),
                 'hostEarningsHoldReason' => $host?->earnings_held_at !== null ? $host->earnings_hold_reason : null,
                 'payoutAccount' => $withdrawal->payoutAccount ? [
@@ -219,6 +223,7 @@ final class WithdrawalController extends Controller
     /** Verify (or withdraw the verification of) a host's payout account. Withdrawals are only accepted to verified accounts. */
     public function updatePayoutVerification(UpdatePayoutAccountVerificationRequest $request, User $user, AdminAuditService $audit): RedirectResponse
     {
+        $this->refuseDeleted($user);
         $admin = $request->user('admin');
         $status = $request->string('verification_status')->toString();
         $reason = $request->string('reason')->trim()->toString();
@@ -281,6 +286,7 @@ final class WithdrawalController extends Controller
             $request->boolean('acknowledge_referral_hold'),
             $request->validated('expected_referral_held_minor') === null ? null : (int) $request->validated('expected_referral_held_minor'),
             $request->validated('expected_referral_hold_ids_hash'),
+            $request->boolean('acknowledge_age_hold'),
         );
 
         return back()->with('success', $settled->status === 'completed'

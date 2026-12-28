@@ -8,6 +8,7 @@ use App\Models\HostCallPlan;
 use App\Models\HostCallPlanSelection;
 use App\Models\User;
 use App\Models\UserAgreementAcceptance;
+use App\Models\UserProfile;
 use App\Services\Wallet\MemberWalletService;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Carbon;
@@ -137,7 +138,8 @@ final class DemoMembersSeeder extends Seeder
 
             $interests = self::INTERESTS;
             shuffle($interests);
-            $user->profile()->create([
+            // Demo members state their birth date at sign-up, so it is confirmed like a real registration.
+            $user->profile()->make([
                 'account_type' => $type,
                 'date_of_birth' => Carbon::today()->subYears(random_int(18, 34))->subDays(random_int(0, 364))->toDateString(),
                 'city' => self::CITIES[random_int(0, count(self::CITIES) - 1)],
@@ -145,7 +147,7 @@ final class DemoMembersSeeder extends Seeder
                 'bio' => self::BIOS[random_int(0, count(self::BIOS) - 1)],
                 'interests' => array_slice($interests, 0, random_int(3, 6)),
                 'notifications_enabled' => random_int(0, 1) === 1,
-            ]);
+            ])->confirmBirthDate(UserProfile::DOB_SOURCE_REGISTRATION)->save();
 
             if ($isGirl && $girlPlan !== null) {
                 // Like a real sign-up: every girl earns, on the default plan, which she has not chosen herself yet.

@@ -16,28 +16,33 @@ final class ChatEligibilityTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_members_without_a_saved_birth_date_can_chat_because_they_confirmed_18_plus_at_sign_up(): void
+    public function test_confirmed_adults_chat_and_a_member_without_a_birth_date_is_neither_listed_nor_admitted(): void
     {
-        $girl = $this->member('girl', 'Meera', null);
-        $noBirthDate = $this->member('boy', 'Devid John', null);
+        $girl = $this->member('girl', 'Meera', '1996-01-01');
+        $adult = $this->member('boy', 'Devid John', '1995-01-01');
+        $noBirthDate = $this->member('boy', 'No Date', null);
         Sanctum::actingAs($girl);
 
         $actions = collect($this->getJson('/api/v1/home/explore?per_page=24')->assertOk()->json('data'))->pluck('available_actions', 'name');
         $this->assertContains('chat', $actions['Devid John']);
         $this->assertTrue(collect($this->getJson('/api/v1/home/active-profiles')->assertOk()->json('data'))->pluck('chat_enabled', 'name')['Devid John']);
-        $conversation = (int) $this->postJson('/api/v1/chat/conversations', ['participant' => $noBirthDate->handle()])->assertOk()->json('data.id');
+        $conversation = (int) $this->postJson('/api/v1/chat/conversations', ['participant' => $adult->handle()])->assertOk()->json('data.id');
         // The list shows chats with at least one message.
-        ChatMessage::query()->create(['conversation_id' => $conversation, 'sender_id' => $girl->id, 'recipient_id' => $noBirthDate->id, 'body' => 'Hi', 'idempotency_key' => 'eligibility-seed-0001']);
+        ChatMessage::query()->create(['conversation_id' => $conversation, 'sender_id' => $girl->id, 'recipient_id' => $adult->id, 'body' => 'Hi', 'idempotency_key' => 'eligibility-seed-0001']);
 
-        // A girl who has not saved a birth date is listed for boys too.
-        Sanctum::actingAs($noBirthDate);
+        $this->assertNotContains('No Date', $actions->keys());
+
+        Sanctum::actingAs($adult);
         $this->assertContains('Meera', collect($this->getJson('/api/v1/home/explore?per_page=24')->assertOk()->json('data'))->pluck('name'));
         $this->getJson('/api/v1/chat/conversations')->assertOk()->assertJsonPath('data.0.participant.name', 'Meera');
+
+        Sanctum::actingAs($noBirthDate);
+        $this->getJson('/api/v1/chat/conversations')->assertForbidden()->assertJsonPath('code', 'date_of_birth_required');
     }
 
     public function test_a_saved_birth_date_under_18_still_blocks_chat_and_listing(): void
     {
-        $girl = $this->member('girl', 'Meera', null);
+        $girl = $this->member('girl', 'Meera', '1996-01-01');
         $minor = $this->member('boy', 'Young Boy', now()->subYears(17)->toDateString());
         Sanctum::actingAs($girl);
 
@@ -47,7 +52,7 @@ final class ChatEligibilityTest extends TestCase
 
         Sanctum::actingAs($minor);
         $this->postJson('/api/v1/chat/conversations', ['participant_id' => $girl->id])
-            ->assertForbidden()->assertJsonPath('message', 'Your account cannot use chat right now.');
+            ->assertForbidden()->assertJsonPath('code', 'age_restricted');
     }
 
     protected function setUp(): void

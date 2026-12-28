@@ -1,0 +1,82 @@
+{
+  "title": "Child Safety Standards",
+  "lastUpdated": "28 December 2026",
+  "draft": true,
+  "sections": [
+    {
+      "id": "commitment",
+      "title": "LUVZY has zero tolerance for child sexual abuse and exploitation",
+      "tag": "Our standard",
+      "intro": "These standards apply to LUVZY, its app and its website. LUVZY prohibits child sexual abuse and exploitation (CSAE) in every form. LUVZY is only for adults aged 18 and above, and these standards apply regardless of the age a person claims to be.",
+      "bullets": [
+        "Under 18s must not create accounts or appear in profiles, stories, messages or calls.",
+        "The standards cover every feature, including profiles, chat, live calls, random match, stories and comments."
+      ]
+    },
+    {
+      "id": "prohibited",
+      "title": "What is prohibited",
+      "tag": "Prohibited",
+      "intro": "The following are never allowed on LUVZY, or arranged through it.",
+      "bullets": [
+        "Child sexual abuse material (CSAM): creating, uploading, sharing, requesting, promoting or linking to it.",
+        "Grooming a child, or building contact with a child for sexual purposes.",
+        "Sexualisation of minors in any content, including text, images, video, role-play or comments.",
+        "Sexual solicitation involving minors, including offering, seeking or arranging it.",
+        "Sextortion: threats or blackmail involving sexual images or acts.",
+        "Trafficking or any other sexual exploitation of a child."
+      ]
+    },
+    {
+      "id": "reporting",
+      "title": "How to report a concern",
+      "tag": "Report",
+      "intro": "Use Report in the app from a profile, chat, call, random match, story or comment. The reasons offered depend on where you report.",
+      "bullets": [
+        "Minor involved.",
+        "Suspected child exploitation.",
+        "Child sexual abuse material.",
+        "Grooming or solicitation.",
+        "You can also contact our child safety contact at {{legal.owner.child_safety_contact_email}}.",
+        "Never download, save, screenshot or share suspected child sexual abuse material, not even to report it. Describe where you saw it instead."
+      ],
+      "callout": "If a child is in immediate danger, contact local emergency services or the police first."
+    },
+    {
+      "id": "response",
+      "title": "What LUVZY does",
+      "tag": "Enforcement",
+      "intro": "Child safety reports are handled separately from ordinary reports.",
+      "bullets": [
+        "Restricted review by authorised staff only.",
+        "Removal of violating content.",
+        "Account suspension or a permanent ban.",
+        "Preservation of relevant evidence, without unnecessary copying.",
+        "Escalation to the responsible person within LUVZY."
+      ]
+    },
+    {
+      "id": "authorities",
+      "title": "Reporting to authorities and cooperation",
+      "tag": "Legal",
+      "intro": "LUVZY reports confirmed CSAM to the relevant authorities as required by applicable law.",
+      "bullets": [
+        "In India, this includes the police or the National Cybercrime Reporting Portal (cybercrime.gov.in) under the Protection of Children from Sexual Offences (POCSO) Act.",
+        "Reports are made to the National Center for Missing & Exploited Children (NCMEC) where applicable.",
+        "LUVZY cooperates with Google Play and with law enforcement as the law requires.",
+        "Authority reporting procedure: {{legal.owner.authority_reporting_procedure}}"
+      ],
+      "callout": "[Pending lawyer review: legal reporting duties and evidence retention for each country where LUVZY is offered]"
+    },
+    {
+      "id": "contact",
+      "title": "Point of contact",
+      "tag": "Contact",
+      "intro": "The designated child safety point of contact can answer questions about these standards and our practices.",
+      "bullets": [
+        "Name: {{legal.owner.child_safety_contact_name}}",
+        "Email: {{legal.owner.child_safety_contact_email}}"
+      ]
+    }
+  ]
+}

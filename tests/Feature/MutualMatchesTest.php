@@ -24,14 +24,14 @@ final class MutualMatchesTest extends TestCase
         $this->assertSame(['New interest'], $this->titles($girl));
         $this->assertSame([], $this->titles($boy));
 
-        // She likes him back: it is a match. Both get "You have a new match!" and no plain "New like" is added.
+        // She likes him back: it is a match. Both get "You are both interested" and no plain "New like" is added.
         Sanctum::actingAs($girl);
         $this->putJson("/api/v1/home/interactions/{$boy->id}", ['type' => 'like', 'active' => true])->assertOk();
-        $this->assertSame(['New interest', 'You have a new match!'], $this->titles($girl));
-        $this->assertSame(['You have a new match!'], $this->titles($boy));
+        $this->assertSame(['New interest', 'You are both interested'], $this->titles($girl));
+        $this->assertSame(['You are both interested'], $this->titles($boy));
         $boyMatch = DB::table('user_notifications')->where('user_id', $boy->id)->first();
         $this->assertSame('profile.match', $boyMatch->type);
-        $this->assertSame('You and Meera are now a match. Start a conversation.', $boyMatch->message);
+        $this->assertSame('You and Meera are both interested in each other. Say hello.', $boyMatch->message);
         $this->assertSame(['actor_id' => $girl->id], json_decode($boyMatch->data, true));
 
         // In the inbox the match is in the Matches tab.
@@ -42,7 +42,7 @@ final class MutualMatchesTest extends TestCase
         Sanctum::actingAs($girl);
         $this->putJson("/api/v1/home/interactions/{$boy->id}", ['type' => 'like', 'active' => false])->assertOk();
         $this->putJson("/api/v1/home/interactions/{$boy->id}", ['type' => 'like', 'active' => true])->assertOk();
-        $this->assertSame(['You have a new match!'], $this->titles($boy));
+        $this->assertSame(['You are both interested'], $this->titles($boy));
     }
 
     public function test_matches_list_only_people_who_like_each_other_while_favorites_list_everyone_you_liked(): void

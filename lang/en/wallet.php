@@ -10,7 +10,7 @@ return [
     'balance' => [
         'label' => 'AVAILABLE CALLING BALANCE',
         'note' => 'Purchased coins are for calls only. They cannot be withdrawn.',
-        'note_web' => 'Use coins to make calls and chat with your matches. Coins are for in-app use only and cannot be withdrawn.',
+        'note_web' => 'Use coins to pay for chats and calls with hosts. Coins are for in-app use only and cannot be withdrawn.',
         'your_coin_balance' => 'Your coin balance',
     ],
     'checkout' => [
@@ -94,7 +94,7 @@ return [
     ],
     'page' => [
         'eyebrow' => 'COIN STORE',
-        'subtitle' => 'Top up your LUVZY wallet with coins to make calls and chat with matches.',
+        'subtitle' => 'Top up your LUVZY wallet with coins to pay for chats and calls with hosts.',
         'title' => 'Coin Packages',
     ],
     'purchase' => [

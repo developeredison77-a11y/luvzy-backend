@@ -62,7 +62,7 @@ final class GirlOnlineAlertsTest extends TestCase
                 $boyIds[] = DB::table('users')->insertGetId(['name' => 'Boy '.$number, 'password' => 'x', 'status' => 'active', 'created_at' => $now, 'updated_at' => $now]);
             }
         }
-        DB::table('user_profiles')->insert(array_map(fn (int $id): array => ['user_id' => $id, 'account_type' => 'boy', 'created_at' => $now, 'updated_at' => $now], $boyIds));
+        DB::table('user_profiles')->insert(array_map(fn (int $id): array => ['user_id' => $id, 'account_type' => 'boy', 'date_of_birth' => '1995-01-01', 'date_of_birth_confirmed_at' => $now, 'created_at' => $now, 'updated_at' => $now], $boyIds));
 
         $this->actingAs($girl)->patchJson('/api/v1/home/presence', ['online' => true])->assertOk();
 

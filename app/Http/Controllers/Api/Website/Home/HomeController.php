@@ -6,13 +6,11 @@ namespace App\Http\Controllers\Api\Website\Home;
 
 use App\Events\MemberPresenceChanged;
 use App\Http\Controllers\Controller;
-use App\Http\Requests\Api\Website\Home\CreateCommunityPostRequest;
 use App\Http\Requests\Api\Website\Home\RandomCallModeRequest;
 use App\Http\Requests\Api\Website\Home\UpdateCommunicationSettingsRequest;
 use App\Http\Requests\Api\Website\Home\UpdateInteractionRequest;
 use App\Http\Requests\Api\Website\Home\UpdatePresenceRequest;
 use App\Http\Requests\Api\Website\Home\UpdateProfileRequest;
-use App\Models\CommunityPost;
 use App\Models\Interest;
 use App\Models\Story;
 use App\Models\StoryComment;
@@ -560,16 +558,6 @@ final class HomeController extends Controller
             ->orderByDesc('published_at')->orderByDesc('id')
             ->limit(40)
             ->get();
-        $posts = CommunityPost::query()
-            ->whereHas('user', fn ($query) => $query->where('status', 'active')->where('is_verified', true))
-            ->whereHas('user.profile', fn ($query) => $query
-                ->where(fn ($age) => UserProfile::whereAgeAllowed($age)))
-            ->when(! $viewerEligible, fn ($query) => $query->whereRaw('1 = 0'))
-            ->tap(fn ($query) => $this->excludeBlocked($query, $user, 'community_posts.user_id'))
-            ->with('user.profile')
-            ->latest()
-            ->limit(20)
-            ->get();
         $walletCoins = (int) DB::table('wallet_accounts')
             ->where('user_id', $user->id)
             ->where('asset_type', 'coins')
@@ -590,17 +578,8 @@ final class HomeController extends Controller
             'interested_people' => $receivedInterests->map(fn (User $person): array => $this->profilePayload($person)),
             'following_ids' => $followingIds,
             'stories' => $storyRows->map(fn (Story $story): array => $this->storyPayload($story, $user->id)),
-            'posts' => $posts->map(fn (CommunityPost $post): array => [
-                'id' => $post->id,
-                'body' => $post->body,
-                'created_at' => $post->created_at?->toISOString(),
-                // Community updates are visible to signed-in adults; profile
-                // details remain limited to the owner's eligible matches.
-                'author' => [
-                    'id' => $post->user->id,
-                    'name' => $post->user->name,
-                ],
-            ]),
+            // Community posts were removed; the key stays for installed clients.
+            'posts' => [],
             'wallet_coins' => $walletCoins,
         ]);
     }
@@ -821,8 +800,10 @@ final class HomeController extends Controller
     }
 
     /**
-     * Blocks a member from their profile, where there may be no conversation yet: messages only (`chat`) or everywhere
-     * (`all`). Applies the same target rules as turning `block` on through interaction().
+     * Blocks a member, where there may be no conversation yet: messages only (`chat`) or everywhere (`all`). Any member
+     * of the other role the blocker can open, or has really been in contact with whatever their status now (someone met
+     * on a call or a story must stay blockable). Every id gets the same answer and only the id is echoed back, and no row
+     * is written for anyone else, so neither this answer nor the blocked list reveals whether a member exists.
      */
     public function blockMember(Request $request, UserBlockService $blocks): JsonResponse
     {
@@ -830,19 +811,18 @@ final class HomeController extends Controller
             'user_id' => ['required', 'integer', 'min:1'],
             'scope' => ['required', 'string', 'in:chat,all'],
         ]);
-        $current = $request->user();
-        $target = User::query()->find((int) $data['user_id']);
-        abort_if($target === null || $target->id === $current->id, 404);
-        abort_unless($this->mayBrowseActiveProfiles($current), 403);
-        abort_unless($target->status === 'active', 404);
-        abort_unless($this->isEligibleCounterpart($current, $target), 404);
+        $current = $request->user()->loadMissing('profile');
+        $target = User::query()->with('profile')->find((int) $data['user_id']);
+        $otherRole = ['boy' => 'girl', 'girl' => 'boy'][$current->profile?->account_type] ?? null;
+        if ($target !== null && $target->id !== $current->id && $otherRole !== null && $target->profile?->account_type === $otherRole
+            && ($blocks->couldSee($current, $target, forBlocking: true) || $blocks->hasHadContact((int) $current->id, (int) $target->id))) {
+            $blocks->add((int) $current->id, (int) $target->id, $data['scope'] === 'chat' ? UserBlockService::CHAT : UserBlockService::FULL);
+        }
 
-        $blocks->add((int) $current->id, (int) $target->id, $data['scope'] === 'chat' ? UserBlockService::CHAT : UserBlockService::FULL);
-
-        return response()->json(['blocked' => $data['scope'], 'user_id' => (int) $target->id]);
+        return response()->json(['blocked' => $data['scope'], 'user_id' => (int) $data['user_id']]);
     }
 
-    public function interaction(UpdateInteractionRequest $request, User $target): JsonResponse
+    public function interaction(UpdateInteractionRequest $request, User $target, UserBlockService $blocks): JsonResponse
     {
         $current = $request->user();
         $data = $request->validated();
@@ -853,6 +833,10 @@ final class HomeController extends Controller
             abort_unless($this->mayBrowseActiveProfiles($current), 403);
             abort_unless($target->status === 'active', 404);
             abort_unless($this->isEligibleCounterpart($current, $target), 404);
+            // Blocking follows POST /home/block: only a member the blocker could open or has met, so a block answer
+            // never reveals an account (such as a girl awaiting verification) that every other path hides.
+            abort_if($data['type'] === 'block' && ! $blocks->couldSee($current, $target, forBlocking: true)
+                && ! $blocks->hasHadContact((int) $current->id, (int) $target->id), 404);
             // A member the LUVZY team has not verified (a girl waiting for verification) cannot be liked, followed or
             // sent interest, as on every other path to a member; blocking her stays possible.
             abort_if($data['type'] !== 'block' && ! $target->is_verified, 404);
@@ -869,6 +853,8 @@ final class HomeController extends Controller
             } else {
                 Interest::query()->where('user_id', $current->id)->where('target_user_id', $target->id)->delete();
             }
+        } elseif ($data['active'] && $data['type'] === 'block') {
+            $blocks->add((int) $current->id, (int) $target->id);
         } elseif ($data['active']) {
             $created = DB::table('user_interactions')->insertOrIgnore([
                 'user_id' => $current->id,
@@ -1016,31 +1002,28 @@ final class HomeController extends Controller
     public function updateProfile(UpdateProfileRequest $request): JsonResponse
     {
         $data = $request->validated();
-        $profile = $request->user()->profile()->firstOrCreate([], ['account_type' => null]);
-        $cityName = trim($data['city']);
-        $profile->fill([
-            'date_of_birth' => $data['date_of_birth'],
-            'city' => $cityName,
-            'bio' => isset($data['bio']) ? trim($data['bio']) : null,
-            'occupation' => isset($data['occupation']) ? trim($data['occupation']) : null,
-            'interests' => $data['interests'] ?? $profile->interests,
-        ])->save();
+        DB::transaction(function () use ($request, $data): void {
+            // Same lock as the admin edit, so a date an admin is changing is not overwritten.
+            $user = User::query()->whereKey($request->user()->getKey())->lockForUpdate()->firstOrFail();
+            $profile = $user->profile()->firstOrCreate([], ['account_type' => null]);
+            $profile->fill([
+                'date_of_birth' => $data['date_of_birth'],
+                'city' => trim($data['city']),
+                'bio' => isset($data['bio']) ? trim($data['bio']) : null,
+                'occupation' => isset($data['occupation']) ? trim($data['occupation']) : null,
+                'interests' => $data['interests'] ?? $profile->interests,
+            ]);
+            if ($profile->isDirty('date_of_birth')) {
+                if ($profile->birthDateIsAdminSet()) {
+                    throw ValidationException::withMessages(['date_of_birth' => __('profile.dob.admin_locked')]);
+                }
+                $profile->confirmBirthDate(UserProfile::DOB_SOURCE_MEMBER);
+            }
+            $profile->save();
+            $request->user()->setRelation('profile', $profile);
+        });
 
         return response()->json(['message' => __('profile.edit.updated')]);
-    }
-
-    public function createPost(CreateCommunityPostRequest $request): JsonResponse
-    {
-        abort_unless($this->isDiscoverableProfile($request->user()), 403);
-        $post = $request->user()->communityPosts()->create(['body' => trim($request->validated('body'))]);
-        $post->load('user.profile');
-
-        return response()->json(['data' => [
-            'id' => $post->id,
-            'body' => $post->body,
-            'created_at' => $post->created_at?->toISOString(),
-            'author' => ['id' => $post->user->id, 'name' => $post->user->name],
-        ]], 201);
     }
 
     public function profilePhoto(Request $request, User $user): Response

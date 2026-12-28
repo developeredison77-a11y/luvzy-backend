@@ -1,5 +1,5 @@
 {
-  "lastUpdated": "23 December 2026",
+  "lastUpdated": "28 December 2026",
   "hostTermsVersion": {
     "$config": "legal.host_terms.version"
   },
@@ -11,8 +11,8 @@
       "id": "agreement",
       "title": "Agreement and service operator",
       "paragraphs": [
-        "These Terms of Service (the “Terms”) govern access to and use of LUVZY, a social-connection service for conversation and companionship between adult members, offered through a website, mobile application and related features (the “Service”). By creating an account or using the Service, you agree to these Terms and any policies expressly incorporated by reference, including the Privacy Policy and Community Guidelines.",
-        "LUVZY is operated by [INSERT VERIFIED LEGAL ENTITY / INDIVIDUAL OPERATOR], with its registered business address at [INSERT VERIFIED ADDRESS AND COUNTRY]. “LUVZY”, “we”, “us” and “our” refer to this operator. If you do not agree to the Terms, do not use the Service.",
+        "These Terms of Service (the “Terms”) govern access to and use of LUVZY, a social-connection service for conversation between adult members, offered through a website, mobile application and related features (the “Service”). By creating an account or using the Service, you agree to these Terms and any policies expressly incorporated by reference, including the Privacy Policy and Community Guidelines.",
+        "LUVZY is operated by {{legal.owner.operator_name}}, with its registered business address at {{legal.owner.registered_address}}. “LUVZY”, “we”, “us” and “our” refer to this operator. If you do not agree to the Terms, do not use the Service.",
         "Where applicable law grants you non-waivable consumer or privacy rights, these Terms do not limit those rights. The Service is intended for personal, lawful use rather than professional or commercial use unless we expressly authorize it."
       ]
     },
@@ -92,7 +92,7 @@
       "paragraphs": [
         "LUVZY sells virtual coins (“Coins”) for specified digital features. Before checkout, the Service shows the current price, currency, number of Coins, applicable taxes or fees, and any material usage conditions. Published terms apply to completed purchases; prospective changes do not rewrite them.",
         "Purchased Coins are a limited, personal, revocable licence to use supported LUVZY features. They are not legal tender, a bank deposit, an investment or a stored-value payment account. Unless applicable law requires otherwise, purchased Coins cannot be redeemed or withdrawn as cash, sold or transferred.",
-        "We may make corrections for errors, duplicate credits, chargebacks or proven fraudulent transactions, subject to applicable law and a fair support process. [OWNER INFORMATION REQUIRED: Coin expiry rule, if any]"
+        "We may make corrections for errors, duplicate credits, chargebacks or proven fraudulent transactions, subject to applicable law and a fair support process. [Pending owner and lawyer review: Coin expiry rule, if any]"
       ],
       "table": {
         "headers": [
@@ -146,7 +146,7 @@
       "title": "Host Terms & Conditions",
       "paragraphs": [
         "This section applies in addition to the rest of these Terms if you take part in LUVZY as a host, meaning a member whose account can receive a share of the Coins other members spend on paid chats and calls with you (a “Host”). If this section conflicts with another part of these Terms, this section applies to your hosting.",
-        "Host Terms version 2026-12-22. Before your profile can be verified as a Host, you must accept this version in the Service. We record the version you accepted, the date and time, and the IP address and device or browser details used, as described in the Privacy Policy."
+        "Host Terms version 2026-12-28. Before your profile can be verified as a Host, you must accept this version in the Service. We record the version you accepted, the date and time, and the IP address and device or browser details used, as described in the Privacy Policy."
       ],
       "subsections": [
         {
@@ -229,11 +229,13 @@
           "id": "host-responsibilities",
           "title": "6. Host responsibilities",
           "paragraphs": [
+            "Hosts may provide conversations through the LUVZY platform only. Hosts must not solicit, arrange or accept money, gifts or other compensation in exchange for offline meetings or personal encounters through LUVZY. Violations may result in suspension or permanent account termination. This does not restrict ordinary private relationships between consenting adults.",
             "Keep your profile genuine and accurate, treat members with respect and follow these Terms and the Community Guidelines in every chat and call. You must not:"
           ],
           "bullets": [
             "Pretend to be someone else, use photos of another person or misstate your age.",
-            "Claim romantic feelings, a relationship or an offline meeting that you do not intend, in order to keep a member paying.",
+            "Claim romantic feelings or a relationship you do not have, or promise an offline meeting, in order to keep a member paying.",
+            "Offer compensated romantic or sexual encounters, or use LUVZY to facilitate prohibited offline arrangements.",
             "Ask members for money, gifts, payment details or payments outside LUVZY.",
             "Engage in sexually explicit conduct, or offer or advertise sexual or other illegal services.",
             "Record, screenshot or share a member's call, messages or images without their consent.",
@@ -264,14 +266,14 @@
           "paragraphs": [
             "If you break these Terms or the Community Guidelines, or create a risk to members, LUVZY or the law, we may remove content, limit features, remove verification, place earnings on hold, suspend your account or close it. The action will be proportionate to the seriousness of the breach and any previous breaches.",
             "Where it is safe and lawful, we will tell you the reason. To ask us to review a decision, contact support or the grievance contact listed in these Terms with the details.",
-            "You can stop hosting or close your account at any time, as described in Suspension, termination and account deletion below. Earnings that are eligible for withdrawal remain subject to these Terms, including any hold or review, and records that the law requires us to keep are retained as the Privacy Policy explains."
+            "You can stop hosting or close your account at any time, as described in Suspension, termination and account deletion below. Deleting your account forfeits unspent Coins and unpaid earnings, so withdraw eligible earnings first. Records we keep after deletion are retained as the Privacy Policy explains."
           ]
         },
         {
           "id": "host-updates",
           "title": "10. Changes to these Host Terms",
           "paragraphs": [
-            "When we change these Host Terms, we publish a new version with a new date. If a change materially affects your rights, your obligations or how your earnings are calculated, we will tell you in the Service, and you must accept the new version before you can continue hosting. Until you accept it, you can only accept the new version, view and withdraw earnings you have already earned, contact support, sign out or close your account. If you do not accept, you may stop hosting. Withdraw any eligible earnings before you close your account, because closing it ends your access to the Service; for any balance left after closing, contact support.",
+            "When we change these Host Terms, we publish a new version with a new date. If a change materially affects your rights, your obligations or how your earnings are calculated, we will tell you in the Service, and you must accept the new version before you can continue hosting. Until you accept it, you can only accept the new version, view and withdraw earnings you have already earned, contact support, sign out or close your account. If you do not accept, you may stop hosting. Withdraw any eligible earnings before you close your account, because closing it permanently deletes your account and any unspent Coins and unpaid earnings are forfeited, except where the law requires otherwise.",
             "Corrections and changes that do not affect your rights take effect when published, and the updated date is shown at the top of these Terms."
           ]
         }
@@ -300,7 +302,7 @@
       "id": "offline-safety",
       "title": "Offline meetings and personal safety",
       "paragraphs": [
-        "You are responsible for your choices when communicating or meeting with another user. Protect your home address, financial details, identity documents and other sensitive information. Consider meeting in a public place, arranging your own transport and telling someone you trust about your plans.",
+        "You are responsible for your choices when communicating or meeting with another user. Protect your home address, financial details, identity documents and other sensitive information. Consider meeting in a public place, arranging your own transport and telling someone you trust about your plans. Hosts must not solicit, arrange or accept money, gifts or other compensation in exchange for offline meetings or personal encounters through LUVZY; report any such offer in the app.",
         "LUVZY does not conduct background checks unless we expressly say otherwise, and a profile or platform verification indicator is not a guarantee of identity, character or safety. Use your judgment and stop contact if you feel unsafe."
       ]
     },
@@ -317,9 +319,11 @@
       "id": "suspension-deletion",
       "title": "Suspension, termination and account deletion",
       "paragraphs": [
-        "You can close your account at any time. In the app, use Delete account in My profile. On the website, use the Delete account page at /delete-account. If you cannot sign in, the website page can confirm the request with a one-time code sent by SMS to your registered phone number. Closing your account suspends it and signs you out. You cannot close your account during a call or while a withdrawal is pending.",
+        "You can close your account at any time. In the app, use Delete account in My profile. On the website, use the Delete account page at /delete-account. If you cannot sign in, the website page can confirm the request with a one-time code sent by SMS to your registered phone number. Closing your account deletes it immediately and permanently: you are signed out, there is no grace period, and it cannot be restored. You cannot close your account during a call or while a withdrawal is pending.",
         "We may restrict or end access if we reasonably believe you breached these Terms, created a safety or legal risk, or if we discontinue the Service. Where appropriate and legally permitted, we will explain the reason and available appeal route.",
-        "Closing an account does not automatically erase all records. Financial, payment, withdrawal and safety-report records, and call history, are kept for legal, tax, fraud-prevention and dispute purposes, as the Privacy Policy explains. An administrator can restore a closed account. Unspent Coins are not refunded. Deletion does not reverse completed purchases or remove content another user has already received."
+        "Deletion erases your profile, photos, stories, comments, likes, chat message text (the other member sees “Message removed”), support messages, notifications and registered devices.",
+        "We keep financial and accounting records (Coin purchases, wallet ledger, call billing, gifts, withdrawals and payout references) with personal details minimised, and consent records. For members suspended for violations we also keep safety and moderation records and a hashed phone number for {{legal.retention.moderation_days}} days; such a member cannot register again with the same number for {{legal.retention.reregistration_block_days}} days. Other records are kept where required by law.",
+        "Unspent Coins and unpaid earnings are forfeited and not refunded, except where the law requires otherwise. Deletion does not reverse completed purchases or remove copies another user has already saved outside the Service."
       ]
     },
     {
@@ -327,7 +331,7 @@
       "title": "Our intellectual property",
       "paragraphs": [
         "LUVZY and its licensors own the Service, including its software, design, name, logos and other materials, except for User Content and third-party materials. These Terms grant you a limited, personal, revocable, non-transferable right to use the Service for its intended purpose.",
-        "Do not copy, modify, distribute, sell, reverse engineer or create derivative works from the Service except where applicable law permits or we give written permission. Send copyright or other intellectual-property notices to [INSERT VERIFIED RIGHTS CONTACT AND PROCESS]."
+        "Do not copy, modify, distribute, sell, reverse engineer or create derivative works from the Service except where applicable law permits or we give written permission. Send copyright or other intellectual-property notices to {{legal.owner.support_email}} [Pending lawyer review: notice process]."
       ]
     },
     {
@@ -351,23 +355,23 @@
       "title": "Disclaimers and limits of liability",
       "paragraphs": [
         "To the extent permitted by law, the Service is provided “as available” and without warranties that cannot be excluded. We do not warrant that user-provided information is accurate, that another user is who they claim to be, or that the Service will meet every expectation.",
-        "Nothing in these Terms excludes or limits liability, consumer protections, remedies or warranties that applicable law does not allow us to exclude or limit. Subject to that rule, liability is limited to the extent permitted by applicable law. [OWNER INFORMATION REQUIRED: liability cap or excluded loss wording, if any, after legal review]"
+        "Nothing in these Terms excludes or limits liability, consumer protections, remedies or warranties that applicable law does not allow us to exclude or limit. Subject to that rule, liability is limited to the extent permitted by applicable law. [Pending lawyer review: liability cap or excluded loss wording, if any]"
       ]
     },
     {
       "id": "governing-law",
       "title": "Governing law and disputes",
       "paragraphs": [
-        "These Terms and disputes arising from the Service will be governed by [INSERT VERIFIED GOVERNING LAW AND JURISDICTION], subject to any mandatory consumer protections that apply where you live.",
-        "Before filing a formal claim, you may contact us at [INSERT VERIFIED DISPUTE CONTACT] so we can try to resolve the issue. [INSERT VERIFIED COMPLAINT, MEDIATION, ARBITRATION OR COURT PROCESS]. No term limits a right that cannot legally be waived."
+        "These Terms and disputes arising from the Service will be governed by [Pending lawyer review: governing law and jurisdiction], subject to any mandatory consumer protections that apply where you live.",
+        "Before filing a formal claim, you may contact us at {{legal.owner.support_email}} so we can try to resolve the issue. [Pending lawyer review: complaint, mediation, arbitration or court process]. No term limits a right that cannot legally be waived."
       ]
     },
     {
       "id": "contact",
       "title": "Contact, notices and grievances",
       "paragraphs": [
-        "For support, legal notices or questions about these Terms, contact [INSERT VERIFIED SUPPORT EMAIL AND POSTAL ADDRESS]. Notices are effective when received, unless applicable law provides otherwise.",
-        "For privacy requests, contact [INSERT VERIFIED PRIVACY CONTACT]. For complaints or grievances, contact [INSERT VERIFIED GRIEVANCE OFFICER, EMAIL, POSTAL ADDRESS AND RESPONSE TIMELINE]."
+        "For support, legal notices or questions about these Terms, contact {{legal.owner.support_email}} or by post at {{legal.owner.registered_address}}. Notices are effective when received, unless applicable law provides otherwise.",
+        "For privacy requests, contact {{legal.owner.privacy_email}}. For complaints or grievances, contact the grievance officer, {{legal.owner.grievance_officer_name}}, at {{legal.owner.grievance_officer_email}} or by post at {{legal.owner.registered_address}} [Pending lawyer review: response timeline]."
       ]
     }
   ]

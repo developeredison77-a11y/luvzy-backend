@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Models\User;
-use App\Models\UserProfile;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
 use Illuminate\Testing\TestResponse;
@@ -58,6 +57,8 @@ final class RegistrationDateOfBirthTest extends TestCase
 
         $user = User::query()->where('phone_number', self::PHONE)->firstOrFail();
         self::assertSame($eighteenToday, $user->profile->date_of_birth->toDateString());
+        self::assertSame('registration', $user->profile->date_of_birth_confirmation_source);
+        self::assertNotNull($user->profile->date_of_birth_confirmed_at);
     }
 
     /** @dataProvider surfaces */
@@ -75,15 +76,16 @@ final class RegistrationDateOfBirthTest extends TestCase
     }
 
     /** @dataProvider surfaces */
-    public function test_missing_dob_with_config_off_stores_the_placeholder(string $base): void
+    public function test_missing_dob_with_config_off_stores_none_and_the_member_is_asked(string $base): void
     {
         config(['auth.registration_requires_date_of_birth' => false]);
         [$challengeId, $token] = $this->handoff($base);
 
-        $this->register($base, $challengeId, $token, [])->assertCreated();
+        $this->register($base, $challengeId, $token, [])->assertCreated()->assertJsonPath('user.age_check', 'required');
 
         $user = User::query()->where('phone_number', self::PHONE)->firstOrFail();
-        self::assertSame(UserProfile::defaultSignupBirthDate(), $user->profile->date_of_birth->toDateString());
+        self::assertNull($user->profile->date_of_birth);
+        self::assertNull($user->profile->date_of_birth_confirmed_at);
     }
 
     public function test_config_off_still_rejects_an_underage_dob_when_one_is_sent(): void

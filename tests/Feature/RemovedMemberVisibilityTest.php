@@ -6,7 +6,6 @@ namespace Tests\Feature;
 
 use App\Models\ChatConversation;
 use App\Models\ChatMessage;
-use App\Models\CommunityPost;
 use App\Models\Interest;
 use App\Models\Story;
 use App\Models\User;
@@ -58,7 +57,6 @@ final class RemovedMemberVisibilityTest extends TestCase
 
         // The target expressed interest in the viewer (listed to the viewer as an interested person) and posted to the community.
         Interest::query()->create(['user_id' => $target->id, 'target_user_id' => $viewer->id]);
-        $post = CommunityPost::query()->create(['user_id' => $target->id, 'body' => 'Hello community']);
 
         // Conversations and stories carry their own row ids, so they get dedicated checks below instead of the member-id loop.
         $lists = [
@@ -77,7 +75,6 @@ final class RemovedMemberVisibilityTest extends TestCase
         $home = $this->getJson('/api/v1/home')->assertOk()->json();
         $this->assertContains($target->id, $this->memberIds($home['people']));
         $this->assertContains($target->id, $this->memberIds($home['interested_people']), 'before removal: interested_people');
-        $this->assertContains($post->id, array_column($home['posts'], 'id'), 'before removal: posts');
         $this->assertContains($target->id, array_column(array_column($this->getJson('/api/v1/chat/conversations')->assertOk()->json('data'), 'participant'), 'id'));
         $this->assertContains($story->id, array_column($this->getJson('/api/v1/home/stories')->assertOk()->json('data'), 'id'));
         $this->getJson('/api/v1/home/profiles/'.$target->id)->assertOk();
@@ -96,7 +93,6 @@ final class RemovedMemberVisibilityTest extends TestCase
                 $this->assertNotContains($target->id, $this->memberIds($json[$key] ?? []), "{$uri} [{$key}] still lists the removed member");
             }
         }
-        $this->assertNotContains($post->id, array_column($this->getJson('/api/v1/home')->json('posts'), 'id'), 'posts still lists the removed member');
         $conversations = $this->getJson('/api/v1/chat/conversations')->json('data');
         $this->assertNotContains($target->id, array_column(array_column($conversations, 'participant'), 'id'));
         $this->assertNotContains($story->id, array_column($this->getJson('/api/v1/home/stories')->json('data'), 'id'));

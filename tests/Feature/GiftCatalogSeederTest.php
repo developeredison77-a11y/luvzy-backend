@@ -41,6 +41,25 @@ final class GiftCatalogSeederTest extends TestCase
         $this->assertSame(15, Gift::query()->where('code', 'crown')->value('display_order'));
     }
 
+    public function test_old_launch_names_are_renamed_by_code_and_nothing_else_changes(): void
+    {
+        $this->seed(GiftCatalogSeeder::class);
+        // An existing database seeded before the rename: same codes, old names, admin images and prices.
+        foreach (GiftCatalogSeeder::RENAMED as $code => $old) {
+            Gift::query()->where('code', $code)->update(['name' => $old, 'coin_price' => 999, 'image_path' => "gifts/{$code}.png", 'is_active' => false]);
+        }
+        Gift::query()->where('code', 'heels')->update(['name' => 'Admin choice']);
+        $before = Gift::query()->orderBy('id')->get(['id', 'code', 'coin_price', 'image_path', 'is_active', 'display_order'])->toArray();
+
+        $this->seed(GiftCatalogSeeder::class);
+
+        $this->assertSame('High five', Gift::query()->where('code', 'kiss')->value('name'));
+        $this->assertSame('Trophy', Gift::query()->where('code', 'ring')->value('name'));
+        $this->assertSame('Admin choice', Gift::query()->where('code', 'heels')->value('name'));
+        $this->assertSame($before, Gift::query()->orderBy('id')->get(['id', 'code', 'coin_price', 'image_path', 'is_active', 'display_order'])->toArray());
+        $this->assertSame(16, Gift::query()->count());
+    }
+
     public function test_the_database_seeder_includes_the_catalog(): void
     {
         $this->seed(DatabaseSeeder::class);

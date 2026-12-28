@@ -54,7 +54,7 @@ final class DefaultProfilePhotoTest extends TestCase
     private function member(string $type): User
     {
         $user = User::factory()->create(['status' => 'active', 'is_verified' => true]);
-        $user->profile()->create(['account_type' => $type, 'date_of_birth' => null, 'city' => 'Test City']);
+        $user->profile()->create(['account_type' => $type, 'date_of_birth' => now()->subYears(25)->toDateString(), 'city' => 'Test City']);
 
         return $user;
     }

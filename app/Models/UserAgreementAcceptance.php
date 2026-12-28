@@ -17,6 +17,10 @@ final class UserAgreementAcceptance extends Model
 {
     public const AGREEMENT_HOST_TERMS = 'host_terms';
 
+    public const AGREEMENT_TERMS_OF_SERVICE = 'terms_of_service';
+
+    public const AGREEMENT_COMMUNITY_GUIDELINES = 'community_guidelines';
+
     // Filled only by the service from the authenticated request and config, never from request input.
     protected $fillable = ['user_id', 'agreement', 'version', 'document_sha256', 'accepted_at', 'ip_address', 'user_agent', 'channel', 'locale', 'translation_version'];
 

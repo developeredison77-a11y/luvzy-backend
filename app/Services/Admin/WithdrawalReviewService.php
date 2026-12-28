@@ -33,6 +33,8 @@ final class WithdrawalReviewService
 
     private const NOTIFICATION_KEYS = ['approved' => 'approved', 'rejected' => 'rejected', 'completed' => 'paid', 'failed' => 'failed'];
 
+    private const AGE_HOLD_MESSAGE = "This withdrawal is on hold: the host's date of birth must be confirmed as 18+ (age compliance review).";
+
     public function transition(Request $request, AdminUser $actor, WithdrawalRequest $withdrawal, string $to, string $reason, ?string $hostMessage = null, bool $acknowledgeFundingRisk = false, bool $acknowledgePayoutMismatch = false, ?string $seenFundingFlags = null): WithdrawalRequest
     {
         if ($to === 'approved' && ! $actor->hasPermission('withdrawals.approve')) {
@@ -68,6 +70,7 @@ final class WithdrawalReviewService
                 if ($host === null) {
                     throw ValidationException::withMessages(['status' => 'This host account no longer exists, so the withdrawal cannot be approved. Reject it instead.']);
                 }
+                $this->refuseAgeLocked($host);
                 // A refunded or charged-back payment paid this host: release the hold on her account first.
                 if ($host?->earnings_held_at !== null) {
                     throw ValidationException::withMessages(['status' => 'This host\'s earnings are on hold for a payment review. Release the hold on her account before approving.']);
@@ -196,7 +199,7 @@ final class WithdrawalReviewService
      * can settle, once: the row is locked, the status moves away from `approved`, and the reference is unique, so a second
      * operator cannot record or pay the same request again.
      */
-    public function settle(Request $request, AdminUser $actor, WithdrawalRequest $withdrawal, string $to, string $reason, ?string $settlementReference, ?string $hostMessage = null, bool $acknowledgeEarningsHold = false, ?string $expectedEarningsHeldAt = null, bool $acknowledgeReferralHold = false, ?int $expectedReferralHeldMinor = null, ?string $expectedReferralHoldIdsHash = null): WithdrawalRequest
+    public function settle(Request $request, AdminUser $actor, WithdrawalRequest $withdrawal, string $to, string $reason, ?string $settlementReference, ?string $hostMessage = null, bool $acknowledgeEarningsHold = false, ?string $expectedEarningsHeldAt = null, bool $acknowledgeReferralHold = false, ?int $expectedReferralHeldMinor = null, ?string $expectedReferralHoldIdsHash = null, bool $acknowledgeAgeHold = false): WithdrawalRequest
     {
         if (! $actor->hasPermission('withdrawals.approve')) {
             abort(403);
@@ -216,7 +219,7 @@ final class WithdrawalReviewService
             throw ValidationException::withMessages(['settlement_reference' => 'Enter the bank transfer (UTR) reference of the payout.']);
         }
 
-        $settled = DB::transaction(function () use ($request, $actor, $withdrawal, $to, $reason, $reference, $hostMessage, $acknowledgeEarningsHold, $expectedEarningsHeldAt, $acknowledgeReferralHold, $expectedReferralHeldMinor, $expectedReferralHoldIdsHash): WithdrawalRequest {
+        $settled = DB::transaction(function () use ($request, $actor, $withdrawal, $to, $reason, $reference, $hostMessage, $acknowledgeEarningsHold, $expectedEarningsHeldAt, $acknowledgeReferralHold, $expectedReferralHeldMinor, $expectedReferralHoldIdsHash, $acknowledgeAgeHold): WithdrawalRequest {
             $locked = WithdrawalRequest::query()->lockForUpdate()->findOrFail($withdrawal->getKey());
             if ($locked->status !== 'approved') {
                 throw ValidationException::withMessages(['status' => 'Only an approved withdrawal that has not been settled yet can be marked paid or failed.']);
@@ -224,8 +227,16 @@ final class WithdrawalReviewService
             // A hold may have been applied after approval: paying her anyway needs an explicit, audited confirmation.
             $heldAt = null;
             $holdReason = null;
+            $ageHold = false;
             if ($to === 'completed') {
                 $host = $locked->user_id !== null ? User::query()->lockForUpdate()->find($locked->user_id, ['id', 'earnings_held_at', 'earnings_hold_reason']) : null;
+                // Recording a transfer that was already sent stays possible for an age-locked host, with an audited confirmation.
+                if ($host !== null && $this->isAgeLocked($host)) {
+                    if (! $acknowledgeAgeHold) {
+                        throw ValidationException::withMessages(['acknowledge_age_hold' => 'This host is on an age compliance hold (date of birth not confirmed as 18+). Only if the transfer was already sent, confirm that to record it as paid.']);
+                    }
+                    $ageHold = true;
+                }
                 if ($host?->earnings_held_at !== null) {
                     if (! $acknowledgeEarningsHold) {
                         throw ValidationException::withMessages(['acknowledge_earnings_hold' => "This host's earnings are on hold (refund or chargeback review). Confirm that you reviewed the hold before marking this payout paid."]);
@@ -288,7 +299,7 @@ final class WithdrawalReviewService
                 $locked->getKey(),
                 $reason,
                 $before,
-                ['status' => $to, 'settlement_reference' => $reference] + ($to === 'failed' ? ['host_note' => $hostMessage] : []) + ($heldAt !== null ? ['earnings_hold_acknowledged' => true, 'earnings_held_at' => $heldAt, 'earnings_hold_reason' => $holdReason] : []) + ($to === 'completed' ? ['referral_held_paise' => $referralHold['held'], 'referral_blocking_paise' => $referralHold['blocking']] + ($referralHold['blocking'] > 0 ? ['referral_hold_acknowledged' => true] : []) : []),
+                ['status' => $to, 'settlement_reference' => $reference] + ($to === 'failed' ? ['host_note' => $hostMessage] : []) + ($ageHold ? ['age_hold_acknowledged' => true] : []) + ($heldAt !== null ? ['earnings_hold_acknowledged' => true, 'earnings_held_at' => $heldAt, 'earnings_hold_reason' => $holdReason] : []) + ($to === 'completed' ? ['referral_held_paise' => $referralHold['held'], 'referral_blocking_paise' => $referralHold['blocking']] + ($referralHold['blocking'] > 0 ? ['referral_hold_acknowledged' => true] : []) : []),
             );
 
             return $locked;
@@ -361,6 +372,26 @@ final class WithdrawalReviewService
         }
 
         return $conflicts;
+    }
+
+    /**
+     * No payout to a host who fails the age rule (rejecting or failing the request still returns the money to her
+     * balance). A locking read: it must not open the transaction's consistent snapshot before the wallet locks.
+     *
+     * @throws ValidationException
+     */
+    private function refuseAgeLocked(User $host): void
+    {
+        if ($this->isAgeLocked($host)) {
+            throw ValidationException::withMessages(['status' => self::AGE_HOLD_MESSAGE]);
+        }
+    }
+
+    private function isAgeLocked(User $host): bool
+    {
+        $host->setRelation('profile', $host->profile()->sharedLock()->first());
+
+        return ! $host->meetsAgeRule();
     }
 
     /** @param array{held: int, blocking: int, referral_ids: list<int>} $position */

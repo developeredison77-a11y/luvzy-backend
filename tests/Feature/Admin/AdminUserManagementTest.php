@@ -35,7 +35,7 @@ class AdminUserManagementTest extends TestCase
     {
         $admin = $this->loginAs('operations-admin');
         $target = User::factory()->create(['name' => 'Mira Test', 'email' => 'mira@example.test']);
-        UserProfile::query()->create(['user_id' => $target->id, 'account_type' => 'girl', 'city' => 'Pune']);
+        UserProfile::query()->create(['user_id' => $target->id, 'account_type' => 'girl', 'city' => 'Pune', 'date_of_birth' => null]);
         User::factory()->create(['name' => 'Other Person', 'email' => 'other@example.test']);
 
         $this->get('/admin/hosts?search=Mira&sort=name&direction=asc&per_page=10')

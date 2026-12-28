@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Models\UserProfile;
 use App\Services\HostCallPricingService;
 use App\Services\Legal\HostTermsService;
+use App\Services\Legal\MemberTermsService;
 use App\Services\Notifications\AutomaticNotificationDispatcher;
 use App\Services\Notifications\AutomaticNotificationKeys;
 use App\Services\Wallet\EarningsHoldService;
@@ -62,6 +63,9 @@ final class CallService
 
     /** end_reason of a call an administrator cut from the admin Calls pages. */
     public const END_REASON_ADMIN_ENDED = 'admin_ended';
+
+    /** end_reason of a call cut because one participant blocked the other. */
+    public const END_REASON_BLOCKED = 'blocked';
 
     public function __construct(
         private readonly AgoraTokenService $tokens,
@@ -269,6 +273,11 @@ final class CallService
         return DB::transaction(function () use ($user, $call): CallSession {
             // Staleness is judged on the last-seen times from before this beat, exactly as the sweeper would.
             $locked = $this->applyTimeouts((int) $call->getKey(), countMiss: (int) $call->callee_id !== (int) $user->getKey());
+            // Backstop for a block whose own call-ending step did not run: the pair is never kept connected.
+            if ($locked->isActive() && $this->isBlocked((int) $locked->caller_id, (int) $locked->callee_id)) {
+                $this->finishActive($locked, self::END_REASON_BLOCKED);
+                $this->announceChange($this->participantIds($locked));
+            }
             if ($locked->isActive()) {
                 $column = (int) $locked->caller_id === (int) $user->getKey() ? 'caller_last_seen_at' : 'callee_last_seen_at';
                 $locked->forceFill([$column => now()])->save();
@@ -361,6 +370,31 @@ final class CallService
                         $this->billing->finish($locked, CallSession::STATUS_ENDED, $reason, now(), null);
                     }
                 }, attempts: self::TRANSACTION_ATTEMPTS);
+            });
+    }
+
+    /**
+     * End every ringing or ongoing call between two members, in either direction (one of them blocked the other).
+     * Settles exactly like any other end: ringing calls fail unbilled, ongoing calls bill the started minutes only.
+     */
+    public function endCallsBetween(int $a, int $b, string $reason = self::END_REASON_BLOCKED): void
+    {
+        $ids = [$a, $b];
+        sort($ids);
+
+        CallSession::query()
+            ->whereIn('status', CallSession::ACTIVE_STATUSES)
+            ->where(fn (Builder $query) => $query
+                ->where(fn (Builder $pair) => $pair->where('caller_id', $a)->where('callee_id', $b))
+                ->orWhere(fn (Builder $pair) => $pair->where('caller_id', $b)->where('callee_id', $a)))
+            ->orderBy('id')
+            ->pluck('id')
+            ->each(function (int $id) use ($ids, $reason): void {
+                DB::transaction(function () use ($id, $ids, $reason): void {
+                    User::query()->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get(['id']);
+                    $this->finishActive($this->applyTimeouts($id, null, false), $reason);
+                }, attempts: self::TRANSACTION_ATTEMPTS);
+                $this->announceChange($ids);
             });
     }
 
@@ -524,9 +558,16 @@ final class CallService
     {
         $this->assertEnabled();
         $this->assertParticipant($user, $call);
+        if ($this->isBlocked((int) $call->caller_id, (int) $call->callee_id)) {
+            throw CallException::forbidden(__('errors.calls.connection_unavailable'));
+        }
         // The middleware lets a Host Terms-locked host reach this route for an ongoing call only (a token renewal keeps it alive).
         if ($call->status !== CallSession::STATUS_ONGOING && app(HostTermsService::class)->requiresAcceptance($user)) {
             throw CallException::hostTermsRequired();
+        }
+        // Same for the age lock (member.adult leaves this route open to keep an ongoing call alive).
+        if ($call->status !== CallSession::STATUS_ONGOING && ! $user->loadMissing('profile')->meetsAgeRule()) {
+            throw CallException::forbidden(__('errors.calls.caller_not_eligible'));
         }
         if ($call->is_billable && ! $this->tokens->paidReady()) {
             throw CallException::notConfigured();
@@ -684,7 +725,7 @@ final class CallService
         $ids = $girls->map(fn (User $peer): int => (int) $peer->getKey())->all();
         $callerId = (int) $caller->getKey();
         $blocked = $blockedPeerIds ?? $this->blockedPeerIds($caller, $ids);
-        $locked = app(HostTermsService::class)->lockedAmong($ids);
+        $locked = [...app(HostTermsService::class)->lockedAmong($ids), ...app(MemberTermsService::class)->lockedAmong($ids)];
 
         foreach ($girls as $girl) {
             $id = (int) $girl->getKey();
@@ -954,6 +995,8 @@ final class CallService
         return [
             'match' => [
                 'profile_key' => $key,
+                // For the report and block actions on the match card.
+                'user_id' => (int) $host->getKey(),
                 'name' => $host->name,
                 'age' => $host->displayAge(),
                 'photo' => MemberPhoto::route('api.website.home.random-call-profile-photo', $host, ['profileKey' => $key, 'mode' => $type]),
@@ -1110,6 +1153,9 @@ final class CallService
         // Online, signed in and recently active, exactly as for a direct call.
         app(CalleeReachability::class)->scope($query);
 
+        // One who has not accepted the current Terms and Community Guidelines cannot answer either.
+        app(MemberTermsService::class)->whereAcceptedCurrent($query);
+
         // Every candidate is a girl: one who has not accepted the current Host Terms is locked out of the app, so she is offline.
         return app(HostTermsService::class)->whereAcceptedCurrent($query);
     }
@@ -1226,7 +1272,7 @@ final class CallService
             return CallException::conflict(__('errors.calls.host_offline'));
         }
         // A host locked out until she accepts the current Host Terms cannot answer: she is treated as offline.
-        if (app(HostTermsService::class)->requiresAcceptance($callee)) {
+        if (app(HostTermsService::class)->requiresAcceptance($callee) || app(MemberTermsService::class)->requiresAcceptance($callee)) {
             return CallException::conflict(__('errors.calls.host_offline'));
         }
 
@@ -1490,11 +1536,27 @@ final class CallService
             ->exists();
     }
 
-    private function isBlocked(int $a, int $b): bool
+    /**
+     * A full block in either direction. `$currentRead` (inside a transaction that already read before it locked the
+     * participants, as gifts do) makes MySQL read the latest committed rows instead of the transaction's snapshot.
+     */
+    public function isBlocked(int $a, int $b, bool $currentRead = false): bool
     {
-        return DB::table('user_interactions')->where('type', 'block')->where(fn ($query) => $query
+        $query = DB::table('user_interactions')->where('type', 'block')->where(fn ($query) => $query
             ->where(fn ($pair) => $pair->where('user_id', $a)->where('target_user_id', $b))
-            ->orWhere(fn ($pair) => $pair->where('user_id', $b)->where('target_user_id', $a)))->exists();
+            ->orWhere(fn ($pair) => $pair->where('user_id', $b)->where('target_user_id', $a)));
+
+        return $currentRead ? $query->sharedLock()->first(['user_id']) !== null : $query->exists();
+    }
+
+    /** Ringing fails, ongoing ends; a finished call is left alone. The call row must be locked. */
+    private function finishActive(CallSession $call, string $reason): void
+    {
+        if ($call->status === CallSession::STATUS_RINGING) {
+            $this->billing->finish($call, CallSession::STATUS_FAILED, $reason, now(), null);
+        } elseif ($call->status === CallSession::STATUS_ONGOING) {
+            $this->billing->finish($call, CallSession::STATUS_ENDED, $reason, now(), null);
+        }
     }
 
     private function isEligible(User $user): bool

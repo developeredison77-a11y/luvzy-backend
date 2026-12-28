@@ -41,13 +41,14 @@ final class MemberAccountLock
         'api/broadcasting/auth',
     ];
 
-    /** Route names a deactivated member may still call: the support chat only. */
+    /** Route names a deactivated member may still call: the support chat and deleting her account. */
     private const DEACTIVATED_ROUTES = [
         'api.support.requests.index',
         'api.support.requests.store',
         'api.support.requests.show',
         'api.support.messages.store',
         'api.support.requests.read',
+        'api.account.deletion',
     ];
 
     /** `deactivated`, `unverified` or null. Deactivated wins over unverified. */
@@ -95,7 +96,8 @@ final class MemberAccountLock
     }
 
     /**
-     * May a deactivated member call this route? Support chat, her own account read, sign out and realtime auth. Not her
+     * May a deactivated member call this route? Support chat, account deletion, her own account read, sign out and
+     * realtime auth. Not her
      * own photo: HomeController::profilePhoto refuses a non-active viewer, so allowing the route would change nothing.
      */
     public function allowsDeactivated(Request $request): bool

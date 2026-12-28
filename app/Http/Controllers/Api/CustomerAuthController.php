@@ -14,6 +14,7 @@ use App\Services\Calls\CalleeReachability;
 use App\Services\Calls\CallService;
 use App\Services\Calls\RingDevicePresence;
 use App\Services\Legal\HostTermsService;
+use App\Services\Legal\MemberTermsService;
 use App\Services\Presence\SessionEndPresence;
 use App\Support\MemberPhoto;
 use Illuminate\Http\JsonResponse;
@@ -118,6 +119,8 @@ final class CustomerAuthController extends Controller
             'email' => $user->email,
             'profile_type' => $profile?->account_type,
             'date_of_birth' => $profile?->date_of_birth?->toDateString(),
+            // `required`: confirm your date of birth (POST /profile/date-of-birth); `restricted`: under 18; else null.
+            'age_check' => $user->ageCheck(),
             'city' => $profile?->city,
             'photo' => MemberPhoto::url($user),
             'notifications_enabled' => (bool) $profile?->notifications_enabled,
@@ -127,6 +130,8 @@ final class CustomerAuthController extends Controller
             'verification_status' => $user->verificationStatus(),
             // Hosts only: `required` until she accepts the current Host Terms; null for boys.
             'host_terms' => app(HostTermsService::class)->status($user),
+            // Terms of Service and Community Guidelines: `required` until the member accepts the current versions.
+            'member_terms' => app(MemberTermsService::class)->status($user),
             // Girls only: which of video calls, audio calls and chat she accepts; null for boys.
             'communication' => $user->communicationSettings(),
             // `deactivated` / `unverified` while the member is locked (see MemberAccountLock), else null.

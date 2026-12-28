@@ -10,6 +10,9 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
+// Deleted accounts: finish erasures that did not complete, then end retention periods.
+Schedule::command('accounts:resume-erasures')->everyTenMinutes()->withoutOverlapping()->onOneServer();
+Schedule::command('accounts:purge-deletion-retention')->dailyAt('04:40')->withoutOverlapping()->onOneServer();
 Schedule::command('notifications:dispatch-campaigns')->everyMinute()->withoutOverlapping();
 Schedule::command('sanctum:prune-expired --hours=24')->daily();
 Artisan::command('website-auth:prune-otp-challenges', function (): void {

@@ -1,6 +1,6 @@
 {
   "title": "Community Guidelines",
-  "lastUpdated": "22 December 2026",
+  "lastUpdated": "28 December 2026",
   "sections": [
     {
       "id": "everyone-is-an-adult",
@@ -66,7 +66,7 @@
       "id": "sexual-content",
       "title": "Sexual content and exploitation are prohibited",
       "tag": "Content",
-      "intro": "LUVZY is for respectful conversation and companionship, not pornography, coercion, sexual services, or exploitation. Rules also apply during private video calls and direct messages.",
+      "intro": "LUVZY is for respectful conversation and social connection, not pornography, coercion, sexual services, or exploitation. Rules also apply during private video calls and direct messages.",
       "bullets": [
         "No pornography, explicit sexual acts, unsolicited nudity or obscene sexual displays on profiles, stories, messages or video calls.",
         "No non-consensual intimate images, deepfake sexual images, sexual blackmail, recording or distribution of intimate media without permission.",
@@ -86,7 +86,7 @@
         "Do not share suspicious material with other users. Use the in-app reporting route when available or the official support channel.",
         "LUVZY may remove prohibited content, disable accounts and report suspected exploitation to competent authorities where required by applicable law."
       ],
-      "callout": "If a child is in immediate danger, contact local emergency services or law enforcement. Report suspected child sexual exploitation through the in-app Report option or Help & FAQ. [OWNER INFORMATION REQUIRED: child-safety point of contact, CSAM response process and legal reporting procedure]"
+      "callout": "If a child is in immediate danger, contact local emergency services or law enforcement. Report suspected child sexual exploitation through the in-app Report option or Help & FAQ. Our Child Safety Standards at /child-safety-standards explain what we do. In-app reasons include \"Minor involved\", \"Suspected child exploitation\", \"Child sexual abuse material\" and \"Grooming or solicitation\"; the reasons offered depend on where you report. Child safety contact: {{legal.owner.child_safety_contact_name}}, {{legal.owner.child_safety_contact_email}}."
     },
     {
       "id": "protect-privacy",
@@ -131,7 +131,7 @@
       "intro": "If LUVZY offers digital coins, paid video introductions or eligible earnings, all related interactions must remain transparent, voluntary and free of coercion.",
       "bullets": [
         "No threats, manipulation or guilt-based pressure to buy coins, extend calls, give gifts or request withdrawals.",
-        "Do not promise romance, an offline meeting or exclusive attention in exchange for unauthorized payments.",
+        "Do not offer or promise romance, an offline meeting or exclusive attention in exchange for money, gifts or other compensation.",
         "No attempt to manipulate balances, use stolen payment methods, create fraudulent transactions or exploit payout systems.",
         "Only rely on official in-app prices, eligibility criteria, balances and verified payment or withdrawal flows."
       ],
@@ -170,8 +170,11 @@
         "Consider a public first meeting, a separate travel plan and telling a trusted person where you are going.",
         "Keep personal address, financial information and identity documents private until you choose to share them.",
         "Be alert to requests for secrecy, urgent financial help, coercion or pressure to travel.",
-        "If you feel unsafe, leave the situation when you can and contact local emergency services when appropriate."
-      ]
+        "If you feel unsafe, leave the situation when you can and contact local emergency services when appropriate.",
+        "Hosts may provide conversations through the LUVZY platform only. Hosts must not solicit, arrange or accept money, gifts or other compensation in exchange for offline meetings or personal encounters through LUVZY. Violations may result in suspension or permanent account termination.",
+        "Do not offer compensated romantic or sexual encounters, or use LUVZY to facilitate prohibited offline arrangements. Report such requests with \"Offline meeting or payment request\"."
+      ],
+      "callout": "This does not restrict ordinary private relationships between consenting adults."
     },
     {
       "id": "report-and-block",
@@ -209,7 +212,7 @@
         "Do not create new accounts to evade an active suspension while your case is reviewed.",
         "The availability and scope of an appeal may depend on applicable law, the type of decision and the available review process."
       ],
-      "callout": "[OWNER INFORMATION REQUIRED: appeal route, verified safety contact details and response timeline]"
+      "callout": "To appeal or raise a safety concern, contact {{legal.owner.support_email}}. [Pending lawyer review: appeal route and response timeline]"
     },
     {
       "id": "updates-and-contact",
@@ -220,7 +223,7 @@
         "Read the Terms of Service for legal terms, coins, payments and eligibility conditions.",
         "Read the Privacy Policy for data handling, retention and account-deletion information.",
         "Use Help & FAQ for account assistance, reports or questions about these standards.",
-        "[OWNER INFORMATION REQUIRED: the operator’s verified safety and child-safety contact information]"
+        "Safety contact: {{legal.owner.support_email}}. Child safety contact: {{legal.owner.child_safety_contact_name}}, {{legal.owner.child_safety_contact_email}}."
       ]
     }
   ]

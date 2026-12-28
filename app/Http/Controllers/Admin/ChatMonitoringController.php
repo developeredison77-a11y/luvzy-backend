@@ -91,7 +91,7 @@ final class ChatMonitoringController extends Controller
         $after = $request->filled('after_id') ? $request->integer('after_id') : null;
         $around = $request->filled('around') ? $request->integer('around') : null;
 
-        $payload = $this->monitoring->messages($conversation, $before, $after, $around, $request->filled('limit') ? $request->integer('limit') : 30, $admin->hasPermission('reports.review'));
+        $payload = $this->monitoring->messages($conversation, $admin, $before, $after, $around, $request->filled('limit') ? $request->integer('limit') : 30, $admin->hasPermission('reports.review'));
 
         if (Cache::add('chatmon:audit:'.$admin->getKey().':'.$conversation->getKey().':view', 1, self::AUDIT_DEDUP_SECONDS)) {
             $mode = $around !== null ? 'around' : ($after !== null ? 'after' : ($before !== null ? 'before' : 'latest'));
@@ -109,7 +109,7 @@ final class ChatMonitoringController extends Controller
         $from = $request->filled('from') ? $request->string('from')->toString() : null;
         $to = $request->filled('to') ? $request->string('to')->toString() : null;
 
-        $payload = $this->monitoring->search($conversation, $term, $sender, $from, $to, $request->filled('before_id') ? $request->integer('before_id') : null);
+        $payload = $this->monitoring->search($conversation, $admin, $term, $sender, $from, $to, $request->filled('before_id') ? $request->integer('before_id') : null);
 
         if (Cache::add('chatmon:audit:'.$admin->getKey().':'.$conversation->getKey().':search', 1, self::AUDIT_DEDUP_SECONDS)) {
             $this->audit->record($request, 'conversations.messages_searched', 'succeeded', $admin, ChatConversation::class, $conversation->getKey(), null, null, [

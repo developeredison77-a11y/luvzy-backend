@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Services\Admin;
 
 use App\Models\AdminUser;
+use App\Models\StoryReport;
 use App\Models\UserReport;
 use App\Models\UserReportStatusHistory;
 use App\Services\Notifications\MemberNotificationService;
@@ -33,6 +34,14 @@ final class UserReportReviewService
             }
 
             $locked->forceFill(['status' => $status])->save();
+            // A sensitive story report is reviewed here only: its story report follows, which starts and ends the
+            // protection of the story.
+            if ($locked->is_sensitive && $locked->source === UserReport::SOURCE_STORY && $locked->source_reference_id !== null) {
+                StoryReport::query()
+                    ->where('story_id', $locked->source_reference_id)
+                    ->where('reporter_user_id', $locked->reporter_user_id)
+                    ->update(['status' => $status]);
+            }
             UserReportStatusHistory::query()->create([
                 'user_report_id' => $locked->getKey(),
                 'admin_user_id' => $actor->getKey(),
@@ -41,14 +50,15 @@ final class UserReportReviewService
                 'reason' => $reason,
             ]);
 
+            // Child safety: ids and statuses only in the audit log (its readers are a wider group), under its own prefix.
             app(AdminAuditService::class)->record(
                 $request,
-                'reports.status_changed',
+                $locked->is_sensitive ? 'child_safety.status_changed' : 'reports.status_changed',
                 'succeeded',
                 $actor,
                 UserReport::class,
                 $locked->getKey(),
-                $reason,
+                $locked->is_sensitive ? null : $reason,
                 ['status' => $before],
                 ['status' => $status],
             );

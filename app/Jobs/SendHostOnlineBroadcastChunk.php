@@ -9,6 +9,7 @@ use App\Models\NotificationDelivery;
 use App\Models\NotificationTemplate;
 use App\Models\User;
 use App\Models\UserNotification;
+use App\Models\UserProfile;
 use App\Services\Calls\CalleeReachability;
 use App\Services\Notifications\AutomaticNotificationKeys;
 use App\Services\Notifications\AutomaticNotificationPolicy;
@@ -67,8 +68,8 @@ final class SendHostOnlineBroadcastChunk implements ShouldQueue
     public function handle(AutomaticNotificationPolicy $policy, NotificationTemplateRenderer $renderer, CalleeReachability $reachability): void
     {
         $host = User::query()->find($this->hostId);
-        // She may have gone offline, been suspended or unverified since the admin clicked: nothing is sent then.
-        if ($host === null || ! $reachability->isReachable($host)) {
+        // She may have gone offline, been suspended, unverified or age-locked since the admin clicked: nothing is sent then.
+        if ($host === null || ! $reachability->isReachable($host) || ! $host->meetsAgeRule()) {
             return;
         }
         if (! $policy->decideBulk(AutomaticNotificationKeys::HOST_ONLINE_BROADCAST, 'boy')->allowed) {
@@ -116,7 +117,7 @@ final class SendHostOnlineBroadcastChunk implements ShouldQueue
             ->where('p.notifications_enabled', true)
             ->where('p.promotional_notifications_enabled', true)
             ->where('users.id', '>', $this->afterId)
-            ->where(fn ($age) => $age->whereNull('p.date_of_birth')->orWhereDate('p.date_of_birth', '<=', now()->subYears(18)->toDateString()))
+            ->where(fn ($age) => UserProfile::whereAgeAllowed($age, 'p.date_of_birth'))
             ->whereNotExists(fn ($block) => $block->from('user_interactions')
                 ->where('type', 'block')
                 ->where(fn ($pair) => $pair

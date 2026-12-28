@@ -1,5 +1,6 @@
 import AdminConfirmDialog from '@/components/admin/AdminConfirmDialog';
 import AdminLayout from '@/components/admin/AdminLayout';
+import { categoryLabel } from '@/components/admin/reportCategories';
 import { AdminDetailPage } from '@/components/admin/AdminDetailPage';
 import { Head, Link, useForm } from '@inertiajs/react';
 import { FileWarning } from 'lucide-react';
@@ -16,7 +17,7 @@ export default function ReportShow({ report, filters, can }: Props) {
     const submit = (event: FormEvent<HTMLFormElement>) => { event.preventDefault(); setConfirming(true); };
     const sendDecision = () => form.patch(`/admin/reports/${report.id}/status`, { preserveScroll: true, onSuccess: () => { setConfirming(false); form.reset('reason'); }, onError: () => setConfirming(false) });
 
-    return <AdminLayout><Head title={`Report #${report.id}`} /><AdminDetailPage backHref={`/admin/reports${returnQuery ? `?${returnQuery}` : ''}`} backLabel="Back to reports" eyebrow={`User report · #${report.id}`} title={report.category.replace('_', ' ')} description={`Submitted ${date(report.createdAt)}`} actions={<span className={`rounded-full px-3 py-1.5 text-xs font-semibold capitalize ${report.priority === 'urgent' || report.priority === 'high' ? 'bg-amber-50 text-amber-800' : 'bg-slate-100 text-slate-600'}`}>{report.priority} priority</span>}>
+    return <AdminLayout><Head title={`Report #${report.id}`} /><AdminDetailPage backHref={`/admin/reports${returnQuery ? `?${returnQuery}` : ''}`} backLabel="Back to reports" eyebrow={`User report · #${report.id}`} title={categoryLabel(report.category)} description={`Submitted ${date(report.createdAt)}`} actions={<span className={`rounded-full px-3 py-1.5 text-xs font-semibold capitalize ${report.priority === 'urgent' || report.priority === 'high' ? 'bg-amber-50 text-amber-800' : 'bg-slate-100 text-slate-600'}`}>{report.priority} priority</span>}>
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1.3fr)_minmax(300px,.7fr)]">
             <section className="admin-detail-section"><div className="admin-detail-section__header"><div><h2 className="admin-detail-section__title">Report overview</h2><p className="admin-detail-section__description">Reported account details and the explanation submitted with the report.</p></div></div><div className="admin-detail-section__body">
                 <div className="mt-6 grid gap-3 border-t border-slate-100 pt-5 sm:grid-cols-2"><div><p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Reported user</p><p className="mt-1.5 text-sm font-medium text-slate-700">{report.reportedUserName ? can.viewUsers && report.reportedUserId ? <Link href={`/admin/users/${report.reportedUserId}`} className="text-violet-700 underline-offset-4 hover:underline">{report.reportedUserName}</Link> : report.reportedUserName : report.reportedUserId ? `User #${report.reportedUserId}` : 'Account unavailable'}</p></div><div><p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Current status</p><p className="mt-1.5 text-sm capitalize text-slate-700">{report.status.replace('_', ' ')}</p></div></div>

@@ -38,7 +38,7 @@ paths:
         - Account
       operationId: api_account_deletion
       summary: 'Account deletion'
-      description: 'Handled by `AccountController@requestDeletion`. Website twin: `/api/v1/account/deletion`.'
+      description: 'Handled by `AccountController@requestDeletion`. Website twin: `/api/v1/account/deletion`. Deletion is immediate and permanent; the response carries `data.erasure: "scheduled"`.'
       x-route-name: mobile.api.account.deletion
       x-rate-limit:
         - api
@@ -388,6 +388,9 @@ paths:
                 adult_consent:
                   type: boolean
                   description: 'Must be accepted (true)'
+                terms_accepted:
+                  type: boolean
+                  description: 'Send true when the member ticked the Terms of Service and Community Guidelines; recorded at sign-up. 403 `registration_blocked` when the number may not register.'
                 notifications_enabled:
                   type: boolean
                 referral_code:
@@ -1256,7 +1259,7 @@ paths:
         - Chat
       operationId: api_chat_conversations_index
       summary: 'Chat conversations index'
-      description: 'Handled by `ChatController@index`. Website twin: `/api/v1/chat/conversations`.'
+      description: 'Handled by `ChatController@index`. Website twin: `/api/v1/chat/conversations`. A conversation whose other member deleted the account stays readable: `participant.deleted` is true and `participant.handle` and `participant.photo` are null. A removed message has `removed: true` and `body` "".'
       x-route-name: mobile.api.chat.conversations.index
       x-rate-limit:
         - chat-read
@@ -1278,7 +1281,7 @@ paths:
         - Chat
       operationId: api_chat_conversations_open
       summary: 'Chat conversations open'
-      description: 'Handled by `ChatController@open`. Website twin: `/api/v1/chat/conversations`.'
+      description: 'Handled by `ChatController@open`. Website twin: `/api/v1/chat/conversations`. A conversation whose other member deleted the account stays readable: `participant.deleted` is true and `participant.handle` and `participant.photo` are null.'
       x-route-name: mobile.api.chat.conversations.open
       x-rate-limit:
         - api
@@ -1309,7 +1312,7 @@ paths:
         - Chat
       operationId: api_chat_conversations_show
       summary: 'Chat conversations show'
-      description: 'Handled by `ChatController@show`. Website twin: `/api/v1/chat/conversations/{conversation}`.'
+      description: 'Handled by `ChatController@show`. Website twin: `/api/v1/chat/conversations/{conversation}`. A conversation whose other member deleted the account stays readable: `participant.deleted` is true and `participant.handle` and `participant.photo` are null. A removed message has `removed: true` and `body` "".'
       x-route-name: mobile.api.chat.conversations.show
       x-rate-limit:
         - chat-read
@@ -1449,7 +1452,7 @@ paths:
         - Chat
       operationId: api_chat_messages_index
       summary: 'Chat messages index'
-      description: 'Handled by `ChatController@messages`. Website twin: `/api/v1/chat/conversations/{conversation}/messages`.'
+      description: 'Handled by `ChatController@messages`. Website twin: `/api/v1/chat/conversations/{conversation}/messages`. A removed message has `removed: true` and `body` "".'
       x-route-name: mobile.api.chat.messages.index
       x-rate-limit:
         - chat-read
@@ -2084,41 +2087,6 @@ paths:
       x-rate-limit:
         - api
       responses:
-        '200':
-          $ref: '#/components/responses/Json'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '422':
-          $ref: '#/components/responses/ValidationError'
-        '429':
-          $ref: '#/components/responses/TooManyRequests'
-      externalDocs:
-        description: 'Payload details'
-        url: ../stories-api.md
-  /home/posts:
-    post:
-      tags:
-        - Home
-      operationId: api_website_home_posts_store
-      summary: 'Home posts store'
-      description: 'Handled by `HomeController@createPost`. Website twin: `/api/v1/home/posts`.'
-      x-route-name: mobile.api.website.home.posts.store
-      x-rate-limit:
-        - api
-      requestBody:
-        required: false
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: true
-      responses:
-        '201':
-          $ref: '#/components/responses/Json'
         '200':
           $ref: '#/components/responses/Json'
         '401':
@@ -2911,12 +2879,31 @@ paths:
             type: integer
             minimum: 1
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
               type: object
-              additionalProperties: true
+              required:
+                - category
+              properties:
+                category:
+                  type: string
+                  enum:
+                    - inappropriate_media
+                    - nudity
+                    - harassment
+                    - spam
+                    - fake_or_misleading
+                    - other
+                    - minor_involved
+                    - child_exploitation
+                    - csam
+                    - serious_safety
+                description:
+                  type: string
+                  nullable: true
+                  maxLength: 1000
       responses:
         '200':
           $ref: '#/components/responses/Json'
@@ -3442,6 +3429,47 @@ paths:
       externalDocs:
         description: 'Payload details'
         url: ../host-earnings-api.md
+  /legal/acceptance:
+    post:
+      tags:
+        - Legal
+      operationId: api_legal_acceptance_store
+      summary: 'Legal acceptance store'
+      description: 'Handled by `MemberTermsController@accept`. Website twin: `/api/v1/legal/acceptance`. Returns `{member_terms: {status: accepted|required, terms_of_service: {current_version, accepted_version}, community_guidelines: {current_version, accepted_version}}}`; the sign-in and account payloads carry the same `member_terms`. 422 `terms_outdated` (with `member_terms`) when a version is not current.'
+      x-route-name: mobile.api.legal.acceptance.store
+      x-rate-limit:
+        - '10,1,member-terms-accept'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - terms_of_service_version
+                - community_guidelines_version
+              properties:
+                terms_of_service_version:
+                  type: string
+                  maxLength: 40
+                  description: 'Current version from `member_terms.terms_of_service.current_version`; otherwise 422 `terms_outdated`'
+                community_guidelines_version:
+                  type: string
+                  maxLength: 40
+                  description: 'Current version from `member_terms.community_guidelines.current_version`; otherwise 422 `terms_outdated`'
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
   /notification-preferences:
     get:
       tags:
@@ -3635,6 +3663,48 @@ paths:
       externalDocs:
         description: 'Payload details'
         url: ../notifications-and-customer-auth.md
+  /profile/date-of-birth:
+    post:
+      tags:
+        - Profile
+      operationId: api_profile_date_of_birth_store
+      summary: 'Profile date of birth store'
+      description: 'Handled by `DateOfBirthController@store`. Website twin: `/api/v1/profile/date-of-birth`. For a member whose sign-in or account payload has `age_check: "required"`. 200 `{age_check, date_of_birth}`; 409 `date_of_birth_already_set` (change it in Edit profile) or `date_of_birth_under_review` (an administrator changed the date and has not confirmed it yet; show the message, the member cannot submit another). Until then member routes answer 403 `date_of_birth_required`, and 403 `age_restricted` for a confirmed age under 18.'
+      x-route-name: mobile.api.profile.date-of-birth.store
+      x-rate-limit:
+        - '10,1,dob-confirm'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - date_of_birth
+              properties:
+                date_of_birth:
+                  type: string
+                  format: date
+                  description: '18 to 110 years old'
+      responses:
+        '200':
+          $ref: '#/components/responses/Json'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: date_of_birth_already_set
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
   '/push/calls/{call}/decline/{user}':
     post:
       tags:
@@ -3807,12 +3877,76 @@ paths:
         - api
         - '10,60,safety-reports'
       requestBody:
-        required: false
+        required: true
         content:
           application/json:
             schema:
               type: object
-              additionalProperties: true
+              required:
+                - user_id
+                - category
+              properties:
+                user_id:
+                  type: integer
+                  description: 'The reported member'
+                category:
+                  type: string
+                  enum:
+                    - spam
+                    - harassment
+                    - impersonation
+                    - inappropriate_content
+                    - other
+                    - minor_involved
+                    - child_exploitation
+                    - csam
+                    - grooming_solicitation
+                    - serious_safety
+                    - offline_meeting_solicitation
+                source:
+                  type: string
+                  nullable: true
+                  enum:
+                    - profile
+                    - chat
+                    - call
+                    - random_match
+                    - story
+                    - story_comment
+                  description: 'Where the report was made'
+                call_id:
+                  type: integer
+                  minimum: 1
+                  nullable: true
+                  description: 'A call between the two members'
+                story_comment_id:
+                  type: integer
+                  minimum: 1
+                  nullable: true
+                  description: 'A comment by the reported member on a story the reporter can see'
+                details:
+                  type: string
+                  nullable: true
+                  maxLength: 1000
+                block:
+                  type: boolean
+                block_scope:
+                  type: string
+                  nullable: true
+                  enum:
+                    - chat
+                    - all
+                conversation_id:
+                  type: integer
+                  nullable: true
+                  description: 'Required with message_ids'
+                message_ids:
+                  type: array
+                  nullable: true
+                  maxItems: 20
+                  items:
+                    type: integer
+                    minimum: 1
       responses:
         '200':
           $ref: '#/components/responses/Json'
@@ -4604,7 +4738,7 @@ components:
           type: string
         code:
           type: string
-          description: 'e.g. verification_pending, host_terms_required'
+          description: 'e.g. verification_pending, host_terms_required, terms_acceptance_required, registration_blocked, date_of_birth_required, age_restricted'
         toast:
           $ref: '#/components/schemas/Toast'
     ValidationError:
@@ -4705,7 +4839,7 @@ components:
           schema:
             $ref: '#/components/schemas/Error'
     Forbidden:
-      description: 'Not allowed: inactive account, ownership/eligibility rule, `verification_pending` or `host_terms_required`'
+      description: 'Not allowed: inactive account, ownership/eligibility rule, `verification_pending`, `host_terms_required` or `terms_acceptance_required` (with `member_terms`; accept at POST /legal/acceptance), `date_of_birth_required` (POST /profile/date-of-birth) or `age_restricted`'
       content:
         application/json:
           schema:

@@ -14,6 +14,8 @@ final class DeploymentSecurityCheckTest extends TestCase
     {
         config([
             'app.debug' => false,
+            'legal.member_terms.enforce' => true,
+            'auth.registration_requires_date_of_birth' => true,
             'app.url' => 'https://www.luvzy.example',
             'app.trusted_proxies' => ['10.0.0.0/8', '2001:db8::/32'],
             'app.trusted_proxies_allow_all' => false,
@@ -52,6 +54,8 @@ final class DeploymentSecurityCheckTest extends TestCase
     {
         $cases = [
             'APP_DEBUG must be false' => ['app.debug' => true],
+            'LEGAL_MEMBER_TERMS_ENFORCE must be true' => ['legal.member_terms.enforce' => false],
+            'REGISTRATION_REQUIRES_DOB must be true' => ['auth.registration_requires_date_of_birth' => false],
             'TRUSTED_PROXIES contains a wildcard' => ['app.trusted_proxies' => ['*']],
             'wildcard or /0 entry (0.0.0.0/0)' => ['app.trusted_proxies' => ['0.0.0.0/0']],
             'invalid IP or CIDR (10.0.0.0/40)' => ['app.trusted_proxies' => ['10.0.0.0/40']],

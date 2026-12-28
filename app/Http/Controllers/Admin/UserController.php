@@ -8,9 +8,11 @@ use App\Events\AdminUsersUpdated;
 use App\Events\MemberPageUpdated;
 use App\Events\MemberSessionEnded;
 use App\Exceptions\Admin\StaleMemberEditException;
+use App\Http\Controllers\Admin\Concerns\RefusesDeletedMembers;
 use App\Http\Controllers\Controller;
 use App\Http\Middleware\RequireRecentAdminMfa;
 use App\Http\Requests\Admin\AdminUserIndexRequest;
+use App\Http\Requests\Admin\ConfirmUserDateOfBirthRequest;
 use App\Http\Requests\Admin\ExportUsersRequest;
 use App\Http\Requests\Admin\ReorderUsersRequest;
 use App\Http\Requests\Admin\UpdateUserCoinSpendingRequest;
@@ -56,6 +58,8 @@ use Throwable;
 
 final class UserController extends Controller
 {
+    use RefusesDeletedMembers;
+
     public function index(AdminUserIndexRequest $request): Response
     {
         return $this->renderList($request, 'users');
@@ -163,6 +167,7 @@ final class UserController extends Controller
                 // The Hosts list counts girl accounts only; an account with no profile record has no type, so it is not a host.
                 'newUsers' => self::applyScope(User::query(), $mode)->whereBetween('created_at', [$from, $to])->count(),
                 'suspendedUsers' => (clone $summaryQuery)->where('users.status', 'suspended')->count('users.id'),
+                'deletedUsers' => (clone $summaryQuery)->where('users.status', User::STATUS_DELETED)->count('users.id'),
                 'profilesMissing' => $mode === 'hosts' ? 0 : self::applyScope(User::query(), $mode)->whereDoesntHave('profile')->count(),
             ];
 
@@ -411,8 +416,10 @@ final class UserController extends Controller
     public function show(AdminUserIndexRequest $request, User $user, AdminUserDetailsService $details): Response
     {
         $admin = Auth::guard('admin')->user();
-        $user->load(['profile:id,user_id,account_type,date_of_birth,city,occupation,bio,interests,notifications_enabled', 'hostCallPlan']);
+        $user->load(['profile:id,user_id,account_type,date_of_birth,date_of_birth_confirmed_at,date_of_birth_confirmed_by,date_of_birth_confirmation_source,city,occupation,bio,interests,notifications_enabled', 'hostCallPlan']);
         $statusHistory = $details->statusHistory((int) $user->getKey());
+        // A deleted account is read-only: no management action is offered.
+        $live = ! $user->isDeleted();
 
         return Inertia::render('Admin/Users/Show', [
             'user' => [
@@ -437,15 +444,17 @@ final class UserController extends Controller
             'ratingList' => fn () => $this->hostRatingList($user, $admin),
             'filters' => $request->filters(),
             'can' => [
-                'suspend' => $admin?->hasPermission('users.suspend') ?? false,
-                'managePresence' => $admin?->hasPermission('users.update') ?? false,
-                'manageVerification' => $admin?->hasPermission('users.update') ?? false,
-                'manageNotifications' => $admin?->hasPermission('users.update') ?? false,
-                'manageExploreVisibility' => $admin?->hasPermission('users.update') ?? false,
-                'manageEarningsHold' => $admin?->hasPermission('withdrawals.approve') ?? false,
-                'manageCoinSpending' => $admin?->hasPermission('wallets.adjust') ?? false,
-                'reviewProfileImages' => $admin?->hasPermission('users.profile.moderate') ?? false,
-                'edit' => ($admin?->hasPermission('users.update') ?? false)
+                'suspend' => $live && $admin?->hasPermission('users.suspend') ?? false,
+                'managePresence' => $live && $admin?->hasPermission('users.update') ?? false,
+                'manageVerification' => $live && $admin?->hasPermission('users.update') ?? false,
+                'manageNotifications' => $live && $admin?->hasPermission('users.update') ?? false,
+                'manageExploreVisibility' => $live && $admin?->hasPermission('users.update') ?? false,
+                'manageEarningsHold' => $live && $admin?->hasPermission('withdrawals.approve') ?? false,
+                'confirmDateOfBirth' => $live && ($admin?->hasPermission('users.update') ?? false)
+                    && ($admin?->hasPermission('users.profile.view') ?? false),
+                'manageCoinSpending' => $live && $admin?->hasPermission('wallets.adjust') ?? false,
+                'reviewProfileImages' => $live && $admin?->hasPermission('users.profile.moderate') ?? false,
+                'edit' => $live && ($admin?->hasPermission('users.update') ?? false)
                     && ($admin?->hasPermission('users.profile.view') ?? false),
             ],
         ]);
@@ -453,6 +462,7 @@ final class UserController extends Controller
 
     public function edit(AdminUserIndexRequest $request, User $user): Response
     {
+        $this->refuseDeleted($user);
         $user->load(['profile:id,user_id,account_type,date_of_birth,city,occupation,bio', 'hostCallPlan']);
         $plans = HostCallPlan::query()
             ->where(function ($query) use ($user): void {
@@ -518,6 +528,7 @@ final class UserController extends Controller
 
     public function update(UpdateUserRequest $request, User $user, UserProfileUpdateService $service): \Symfony\Component\HttpFoundation\Response
     {
+        $this->refuseDeleted($user);
         $validated = $request->validated();
         $expected = is_array($validated['expected'] ?? null) ? $validated['expected'] : [];
         // The phone number is the member's login: moving it needs a fresh MFA check (the same step-up as wallet adjustments).
@@ -658,6 +669,7 @@ final class UserController extends Controller
 
     public function updatePresence(UpdateUserPresenceRequest $request, User $user, UserPresenceService $service): RedirectResponse
     {
+        $this->refuseDeleted($user);
         $validated = $request->validated();
         $service->update(
             $request,
@@ -672,6 +684,7 @@ final class UserController extends Controller
 
     public function updateVerification(UpdateUserVerificationRequest $request, User $user, AdminAuditService $audit): RedirectResponse
     {
+        $this->refuseDeleted($user);
         $validated = $request->validated();
         $next = (bool) $validated['is_verified'];
 
@@ -754,6 +767,7 @@ final class UserController extends Controller
     /** Turns a member's in-app notifications switch (Settings) on or off; their Settings page updates live. */
     public function updateNotifications(UpdateUserNotificationsRequest $request, User $user, AdminAuditService $audit): RedirectResponse
     {
+        $this->refuseDeleted($user);
         $validated = $request->validated();
         $next = (bool) $validated['notifications_enabled'];
 
@@ -777,6 +791,7 @@ final class UserController extends Controller
     /** Pause or resume a member's coin spending (chat packs, Spotlight, calls); paused automatically by a chargeback. */
     public function updateCoinSpending(UpdateUserCoinSpendingRequest $request, User $user, AdminAuditService $audit): RedirectResponse
     {
+        $this->refuseDeleted($user);
         $validated = $request->validated();
         $pause = (bool) $validated['coin_spending_paused'];
 
@@ -800,9 +815,20 @@ final class UserController extends Controller
         return back()->with('success', $pause ? 'Coin spending paused and recorded.' : 'Coin spending resumed and recorded.');
     }
 
+    /** Confirms the date of birth saved for a member (an admin edit leaves it unconfirmed). */
+    public function confirmDateOfBirth(ConfirmUserDateOfBirthRequest $request, User $user, UserProfileUpdateService $service): RedirectResponse
+    {
+        $this->refuseDeleted($user);
+        $validated = $request->validated();
+        $service->confirmDateOfBirth($request, $request->user('admin'), $user, $validated['date_of_birth'], $validated['reason']);
+
+        return back()->with('success', 'Date of birth confirmed and recorded.');
+    }
+
     /** Hold or release a host's earnings (withdrawals pause while held); placed automatically after refunds/chargebacks. */
     public function updateEarningsHold(UpdateUserEarningsHoldRequest $request, User $user, AdminAuditService $audit): RedirectResponse
     {
+        $this->refuseDeleted($user);
         $validated = $request->validated();
         $hold = (bool) $validated['earnings_held'];
 
@@ -827,6 +853,7 @@ final class UserController extends Controller
     /** Lists or hides a member in Explore, Home's Active list and random calls; open lists update live. */
     public function updateExploreVisibility(UpdateUserExploreVisibilityRequest $request, User $user, AdminAuditService $audit): RedirectResponse
     {
+        $this->refuseDeleted($user);
         $validated = $request->validated();
         $next = (bool) $validated['explore_visible'];
 

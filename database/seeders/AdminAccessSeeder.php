@@ -26,6 +26,7 @@ class AdminAccessSeeder extends Seeder
             'stories.moderate' => ['Moderate stories', 'stories'],
             'reports.review' => ['Review reports', 'moderation'],
             'reports.evidence.view' => ['View report evidence', 'moderation'],
+            'reports.child_safety.review' => ['Review and escalate child safety reports', 'moderation'],
             'conversations.view' => ['View conversation metadata', 'conversations'],
             'conversations.evidence.view' => ['Access restricted conversation evidence', 'conversations'],
             'calls.view' => ['View calls', 'calls'],

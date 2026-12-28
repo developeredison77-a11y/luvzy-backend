@@ -8,6 +8,8 @@ use App\Http\Middleware\EnforceClientAccess;
 use App\Http\Middleware\EnsureActiveMember;
 use App\Http\Middleware\EnsureAdminMfa;
 use App\Http\Middleware\EnsureAdminSessionIsCurrent;
+use App\Http\Middleware\EnsureAdultMember;
+use App\Http\Middleware\EnsureMemberTermsAccepted;
 use App\Http\Middleware\EnsurePrivateHostFinancialResponses;
 use App\Http\Middleware\EnsureVerifiedMember;
 use App\Http\Middleware\HandleInertiaRequests;
@@ -90,6 +92,8 @@ return Application::configure(basePath: dirname(__DIR__))
             'admin.mfa.recent' => RequireRecentAdminMfa::class,
             'member.active' => EnsureActiveMember::class,
             'member.verified' => EnsureVerifiedMember::class,
+            'member.terms' => EnsureMemberTermsAccepted::class,
+            'member.adult' => EnsureAdultMember::class,
             'member.page-updates' => BroadcastMemberPageUpdates::class,
             'member.last-seen' => TouchMemberLastSeen::class,
             'calls.app-only' => RequireAppClientForCalls::class,

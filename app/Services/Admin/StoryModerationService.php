@@ -73,6 +73,10 @@ final class StoryModerationService
     {
         return DB::transaction(function () use ($request, $actor, $story, $reason): Story {
             $locked = Story::query()->lockForUpdate()->findOrFail($story->getKey());
+            if (app(StoryPurger::class)->mustBeRetained($locked)) {
+                // Neutral wording: the hold must not reveal to other moderators why the story is kept.
+                throw ValidationException::withMessages(['reason' => 'This story is being retained and cannot be permanently deleted. Hide it instead.']);
+            }
             app(StoryPageUpdates::class)->storyChanged($locked);
             app(AdminAuditService::class)->record(
                 $request,
@@ -88,7 +92,7 @@ final class StoryModerationService
                     'user_id' => $locked->user_id,
                     'media_type' => $locked->media_type,
                     'caption' => $locked->caption,
-                    'reports' => $locked->reports()->count(),
+                    'reports' => $locked->reports()->where('is_sensitive', false)->count(),
                     'hidden' => $locked->isHidden(),
                     'created_at' => $locked->created_at?->toIso8601String(),
                 ],
@@ -204,7 +208,8 @@ final class StoryModerationService
 
             return $locked;
         });
-        if ($status === 'removed' && $updated->media_path !== null) {
+        // Removing hides the story; the file of evidence stays.
+        if ($status === 'removed' && $updated->media_path !== null && ! app(StoryPurger::class)->mustBeRetained($updated)) {
             $disk = Storage::disk('local');
             if ($disk->delete($updated->media_path) || ! $disk->exists($updated->media_path)) {
                 $updated->forceFill(['media_path' => null])->save();

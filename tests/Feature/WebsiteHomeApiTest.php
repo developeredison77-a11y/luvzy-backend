@@ -46,11 +46,7 @@ final class WebsiteHomeApiTest extends TestCase
             ->assertJsonPath('people.0.id', $eligible->id)
             ->assertJsonPath('liked_ids.0', $eligible->id)
             ->assertJsonPath('interested_people.0.id', $eligible->id)
-            ->assertJsonPath('posts.0.body', 'Persisted community update')
-            ->assertJsonPath('posts.0.author.id', $eligible->id)
-            ->assertJsonMissingPath('posts.0.author.age')
-            ->assertJsonMissingPath('posts.0.author.city')
-            ->assertJsonMissingPath('posts.0.author.bio')
+            ->assertJsonPath('posts', [])
             ->assertJsonMissing(['id' => $minor->id])
             ->assertJsonMissing(['id' => $sameType->id])
             ->assertJsonMissing(['id' => $suspended->id]);
@@ -83,8 +79,8 @@ final class WebsiteHomeApiTest extends TestCase
 
         $incomplete = $this->member('boy');
         $incomplete->profile->forceFill(['date_of_birth' => null, 'city' => null])->save();
-        $this->actingAs($incomplete)->getJson("/api/v1/home/profiles/{$target->id}")->assertOk()
-            ->assertJsonPath('data.id', $target->id);
+        $this->actingAs($incomplete)->getJson("/api/v1/home/profiles/{$target->id}")->assertForbidden()
+            ->assertJsonPath('code', 'date_of_birth_required');
     }
 
     public function test_explore_returns_verified_adult_counterpart_profiles_for_each_viewer_role(): void
@@ -92,7 +88,9 @@ final class WebsiteHomeApiTest extends TestCase
         $girlViewer = $this->member('girl');
         $girlViewer->profile->forceFill(['city' => null])->save();
         $verifiedBoy = $this->member('boy');
-        $verifiedBoy->profile->forceFill(['date_of_birth' => null, 'city' => null])->save();
+        $verifiedBoy->profile->forceFill(['city' => null])->save();
+        $undatedBoy = $this->member('boy');
+        $undatedBoy->profile->forceFill(['date_of_birth' => null])->save();
         $unverifiedBoy = $this->member('boy');
         $unverifiedBoy->profile->forceFill(['date_of_birth' => null, 'city' => null])->save();
         $unverifiedBoy->forceFill(['is_verified' => false])->save();
@@ -106,13 +104,14 @@ final class WebsiteHomeApiTest extends TestCase
             ->assertJsonPath('data.0.role', 'boy')
             ->assertJsonPath('data.0.verified', true)
             ->assertJsonMissing(['id' => $unverifiedBoy->id])
-            ->assertJsonMissing(['id' => $sameRoleGirl->id]);
+            ->assertJsonMissing(['id' => $sameRoleGirl->id])
+            ->assertJsonMissing(['id' => $undatedBoy->id]);
         $girlViewer->profile->forceFill(['city' => 'Pune'])->save();
         $this->actingAs($girlViewer)->getJson("/api/v1/home/profiles/{$unverifiedBoy->id}")->assertNotFound();
         $this->get("/api/v1/home/profiles/{$unverifiedBoy->id}/photo")->assertNotFound();
 
         $boyViewer = $this->member('boy');
-        $boyViewer->profile->forceFill(['date_of_birth' => null, 'city' => null])->save();
+        $boyViewer->profile->forceFill(['city' => null])->save();
         $verifiedGirl = $this->member('girl');
         $verifiedGirl->profile->forceFill(['city' => null])->save();
         $unverifiedGirl = $this->member('girl');
@@ -267,33 +266,6 @@ final class WebsiteHomeApiTest extends TestCase
         $this->assertDatabaseCount('user_interactions', 0);
     }
 
-    public function test_posts_are_validated_and_persisted_to_the_authenticated_author(): void
-    {
-        $viewer = $this->member('girl');
-
-        $this->actingAs($viewer)->postJson('/api/v1/home/posts', ['body' => '   '])->assertUnprocessable()->assertJsonValidationErrors('body');
-        $this->postJson('/api/v1/home/posts', ['body' => str_repeat('x', 241)])->assertUnprocessable()->assertJsonValidationErrors('body');
-        $this->postJson('/api/v1/home/posts', ['body' => '  A real update  '])->assertCreated()
-            ->assertJsonPath('data.body', 'A real update')
-            ->assertJsonPath('data.author.id', $viewer->id)
-            ->assertJsonMissingPath('data.author.city');
-        $this->assertDatabaseHas('community_posts', ['user_id' => $viewer->id, 'body' => 'A real update']);
-    }
-
-    public function test_community_post_author_payload_does_not_disclose_profile_details(): void
-    {
-        $viewer = $this->member('boy');
-        $sameRoleAuthor = $this->member('boy');
-        CommunityPost::query()->create(['user_id' => $sameRoleAuthor->id, 'body' => 'Community update']);
-
-        $response = $this->actingAs($viewer)->getJson('/api/v1/home')->assertOk();
-
-        $this->assertSame([
-            'id' => $sameRoleAuthor->id,
-            'name' => $sameRoleAuthor->name,
-        ], $response->json('posts.0.author'));
-    }
-
     public function test_profile_completion_requires_an_adult_birth_date_and_persists_submitted_details(): void
     {
         $viewer = $this->member('girl', null);
@@ -342,21 +314,12 @@ final class WebsiteHomeApiTest extends TestCase
         $incomplete->profile->forceFill(['date_of_birth' => null, 'city' => null])->save();
         $underage = $this->member('boy', now()->subYears(17)->toDateString());
 
-        foreach ([$incomplete, $underage] as $viewer) {
-            $this->actingAs($viewer)->getJson('/api/v1/home')->assertOk()
-                ->assertJsonPath('profile_complete', false)
-                ->assertJsonCount(0, 'people')
-                ->assertJsonCount(0, 'stories')
-                ->assertJsonCount(0, 'posts');
-            $this->get(route('api.website.home.story-media', ['story' => $story->id]))->assertNotFound();
-            $this->get(route('api.website.home.profile-photo', ['user' => $target->id]))
-                ->assertStatus($viewer->is($incomplete) ? 200 : 403);
-            $this->postJson('/api/v1/home/posts', ['body' => 'Not eligible'])->assertForbidden();
-            // Stories accept a blank date of birth and city (18+ confirmed at sign-up); a saved under-18 date is refused.
-            $this->post('/api/v1/home/stories', ['media' => UploadedFile::fake()->image('blocked.png')], ['Accept' => 'application/json'])
-                ->assertStatus($viewer->is($incomplete) ? 201 : 403);
-            $this->putJson("/api/v1/home/interactions/{$target->id}", ['type' => 'like', 'active' => true])
-                ->assertStatus($viewer->is($incomplete) ? 200 : 403);
+        foreach ([[$incomplete, 'date_of_birth_required'], [$underage, 'age_restricted']] as [$viewer, $code]) {
+            $this->actingAs($viewer)->getJson('/api/v1/home')->assertForbidden()->assertJsonPath('code', $code);
+            $this->get(route('api.website.home.story-media', ['story' => $story->id]))->assertForbidden();
+            $this->get(route('api.website.home.profile-photo', ['user' => $target->id]))->assertForbidden();
+            $this->post('/api/v1/home/stories', ['media' => UploadedFile::fake()->image('blocked.png')], ['Accept' => 'application/json'])->assertForbidden();
+            $this->putJson("/api/v1/home/interactions/{$target->id}", ['type' => 'like', 'active' => true])->assertForbidden();
             $this->patchJson('/api/v1/home/presence', ['online' => true])->assertForbidden();
         }
     }

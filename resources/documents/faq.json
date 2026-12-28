@@ -87,7 +87,7 @@
       "id": "faq-06",
       "category": "account",
       "question": "How do I delete my account?",
-      "answer": "While signed in, open Delete account from your profile or go to /delete-account and confirm by typing DELETE. This closes your account and signs you out; you can’t close it during a call or while a withdrawal is pending. Deleting an account is different from logging out or hiding a profile. See the Privacy Policy for data handling and retention details.",
+      "answer": "While signed in, open Delete account from your profile or go to /delete-account and confirm by typing DELETE. Deletion is immediate and permanent: your profile, photo, stories and the text of messages you sent are erased, you are signed out, and the account cannot be restored. Unused coins are forfeited. Payment, wallet and withdrawal records, safety reports and moderation records are kept for a limited period or as the law requires; a number banned for violations may be unable to register again during that period. You can’t delete your account during a call or while a withdrawal is pending. Deleting an account is different from logging out or hiding a profile. See the Privacy Policy for data handling and retention details.",
       "links": [
         "privacy-policy"
       ]
@@ -288,13 +288,13 @@
       "id": "faq-38",
       "category": "safety",
       "question": "How do I request a copy or deletion of my data?",
-      "answer": "Use available privacy controls or the contact process described in /privacy-policy. To close your account, sign in and use /delete-account. Some records may be retained where required by law or for valid disputes."
+      "answer": "Use available privacy controls or the contact process described in /privacy-policy. To delete your account, sign in and use /delete-account. Deletion is immediate and permanent; you can’t delete during a call or while a withdrawal is pending. Some records, such as payment and safety records, may be retained where required by law or for valid disputes."
     },
     {
       "id": "faq-39",
       "category": "safety",
       "question": "How can I stay safe if I meet someone in person?",
-      "answer": "Meet in a public place, let a trusted person know your plan, arrange independent transport, protect financial details and leave if you feel uncomfortable. LUVZY cannot verify every person or guarantee an offline meeting."
+      "answer": "Meet in a public place, let a trusted person know your plan, arrange independent transport, protect financial details and leave if you feel uncomfortable. LUVZY cannot verify every person or guarantee an offline meeting. Hosts must not solicit, arrange or accept money, gifts or other compensation in exchange for offline meetings or personal encounters through LUVZY; report any such offer in the app."
     },
     {
       "id": "faq-40",

@@ -6,6 +6,7 @@ namespace App\Http\Requests\Api\App\Auth;
 
 use App\Http\Requests\Api\Concerns\ValidatesAdultBirthDate;
 use App\Http\Requests\Api\Concerns\ValidatesIndianPhoneNumber;
+use App\Rules\SafeMemberText;
 use Illuminate\Foundation\Http\FormRequest;
 
 final class RegisterCustomerRequest extends FormRequest
@@ -26,12 +27,14 @@ final class RegisterCustomerRequest extends FormRequest
             'phone' => $this->indianPhoneNumberRules(),
             'challenge_id' => ['required', 'uuid'],
             'registration_token' => ['required', 'string', 'regex:/^\d{10}[A-Za-z0-9]{16}$/'],
-            'name' => ['required', 'string', 'min:2', 'max:120', 'regex:/^\pL[\pL\pM .\'-]*$/u'],
+            'name' => ['required', 'string', 'min:2', 'max:120', 'regex:/^\pL[\pL\pM .\'-]*$/u', new SafeMemberText],
             'city' => ['required', 'string', 'min:2', 'max:120', 'regex:/\pL/u', 'not_regex:/[\p{Cc}\p{Cf}]/u'],
             'account_type' => ['required', 'in:boy,girl'],
             'notifications_enabled' => ['sometimes', 'boolean'],
             'date_of_birth' => $this->registrationBirthDateRules(),
             'adult_consent' => ['accepted'],
+            // Terms of Service and Community Guidelines: recorded at sign-up only when the member ticked them.
+            'terms_accepted' => ['sometimes', 'boolean', 'accepted'],
             // Loose on purpose: a badly formed code gets the same generic error as an unknown one.
             'referral_code' => ['sometimes', 'nullable', 'string', 'max:32'],
         ];

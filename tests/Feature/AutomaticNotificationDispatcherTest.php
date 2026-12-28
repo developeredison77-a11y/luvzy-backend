@@ -49,7 +49,7 @@ final class AutomaticNotificationDispatcherTest extends TestCase
 
         $row = UserNotification::query()->where('user_id', $girl->id)->firstOrFail();
         $this->assertSame('Missed call', $row->title);
-        $this->assertSame('You missed a call. Someone wants to connect.', $row->message);
+        $this->assertSame('You missed a call. Someone tried to reach you.', $row->message);
         $this->assertSame('call.missed', $row->type);
         $this->assertSame('missed_call', $row->template_key);
         $this->assertSame('call:4:missed', $row->dedupe_key);

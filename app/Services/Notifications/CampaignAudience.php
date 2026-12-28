@@ -7,6 +7,7 @@ namespace App\Services\Notifications;
 use App\Models\NotificationCampaign;
 use App\Models\NotificationTemplate;
 use App\Models\User;
+use App\Models\UserProfile;
 use Illuminate\Database\Eloquent\Builder;
 
 /**
@@ -92,7 +93,7 @@ final class CampaignAudience
     }
 
     /**
-     * Active accounts in the audience. With `$optedInOnly` the members who switched in-app notifications off (and, for a
+     * Active accounts in the audience; a promotional purpose also leaves out members who fail the age rule. With `$optedInOnly` the members who switched in-app notifications off (and, for a
      * promotional purpose, offers off) are left out: that is the count of members who can actually receive it.
      *
      * @param  array<string, mixed>  $spec  a normalized spec (see normalize())
@@ -121,6 +122,9 @@ final class CampaignAudience
         } elseif (($filters['activity'] ?? null) === 'inactive') {
             $query->where(fn ($inactive) => $inactive->whereNull('users.last_seen_at')->orWhere('users.last_seen_at', '<', $cutoff));
         }
+        if ($purpose !== NotificationTemplate::PURPOSE_TRANSACTIONAL) {
+            $query->whereHas('profile', fn ($profile) => UserProfile::whereAgeAllowed($profile));
+        }
         if ($optedInOnly) {
             $query->whereHas('profile', function ($profile) use ($purpose): void {
                 $profile->where('notifications_enabled', true)
@@ -133,6 +137,6 @@ final class CampaignAudience
 
     public function forCampaign(NotificationCampaign $campaign): Builder
     {
-        return $this->query(self::specOf($campaign));
+        return $this->query(self::specOf($campaign), purpose: (string) $campaign->purpose);
     }
 }

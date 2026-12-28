@@ -15,9 +15,11 @@ use App\Models\Story;
 use App\Models\StoryComment;
 use App\Models\StorySetting;
 use App\Models\StoryStatusHistory;
+use App\Models\UserReport;
 use App\Services\Admin\AdminAuditService;
 use App\Services\Admin\StoryModerationService;
 use App\Services\Stories\StoryPageUpdates;
+use App\Services\Stories\StoryPurger;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -39,7 +41,9 @@ final class StoryController extends Controller
         $newQuery = static fn () => $onlyDeleted ? Story::onlyTrashed() : Story::query();
         $query = $newQuery()
             ->with(['user:id,name', 'latestHideHistory'])
-            ->withCount(['reports', 'reactions', 'comments', 'views'])
+            ->withExists(['reports as under_safety_review' => fn ($reports) => $reports->openSensitive()])
+            // Child safety reports are only counted in their own restricted queue.
+            ->withCount(['reports' => fn ($reports) => $reports->where('is_sensitive', false), 'reactions', 'comments', 'views'])
             ->when($filters['search'] ?? null, function ($builder, string $search): void {
                 $term = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $search);
                 $builder->where(function ($nested) use ($search, $term): void {
@@ -80,7 +84,8 @@ final class StoryController extends Controller
         $stories = $storiesQuery->orderBy('id', $direction)
             ->paginate((int) ($filters['per_page'] ?? 10))
             ->withQueryString()
-            ->through(fn (Story $story): array => $this->row($story));
+            ->through(fn (Story $story): array => $this->row($story, (bool) $story->under_safety_review
+                && $request->user('admin')->hasPermission(UserReport::CHILD_SAFETY_PERMISSION) !== true));
 
         return Inertia::render('Admin/Stories/Index', [
             'stories' => $stories,
@@ -98,8 +103,9 @@ final class StoryController extends Controller
 
     public function show(AdminStoryIndexRequest $request, Story $story): Response
     {
+        $this->refuseRestricted($request, $story);
         $story->load(['user:id,name', 'latestHideHistory', 'approver:id,name', 'hiddenByAdmin:id,name', 'deletedByAdmin:id,name', 'statusHistories' => fn ($query) => $query->with('actor:id,name')->limit(30)]);
-        $story->loadCount(['reports', 'reactions', 'comments', 'views']);
+        $story->loadCount(['reports' => fn ($reports) => $reports->where('is_sensitive', false), 'reactions', 'comments', 'views']);
         $admin = $request->user('admin');
 
         return Inertia::render('Admin/Stories/Show', [
@@ -145,6 +151,7 @@ final class StoryController extends Controller
     public function media(Request $request, Story $story): BinaryFileResponse
     {
         abort_unless($request->user('admin')?->hasPermission('stories.view'), 403);
+        $this->refuseRestricted($request, $story);
         abort_unless($story->media_path !== null && Storage::disk('local')->exists($story->media_path), 404);
 
         return response()->file(Storage::disk('local')->path($story->media_path), [
@@ -169,6 +176,9 @@ final class StoryController extends Controller
     public function updateVisibility(UpdateStoryVisibilityRequest $request, Story $story, StoryModerationService $service): RedirectResponse
     {
         $hidden = $request->boolean('hidden');
+        if (! $hidden) {
+            $this->refuseRestricted($request, $story);
+        }
         $service->setVisibility($request, $request->user('admin'), $story, $hidden, $request->string('reason')->trim()->toString());
 
         return back()->with('success', $hidden ? 'Story hidden from members.' : 'Story is visible to members again.');
@@ -203,6 +213,16 @@ final class StoryController extends Controller
         return back()->with('success', 'Comment and its replies were removed.');
     }
 
+    /** A story with an unresolved child safety report is only for child safety reviewers. */
+    private function refuseRestricted(Request $request, Story $story): void
+    {
+        abort_if(
+            app(StoryPurger::class)->isUnderSafetyReview($story)
+                && $request->user('admin')?->hasPermission(UserReport::CHILD_SAFETY_PERMISSION) !== true,
+            404,
+        );
+    }
+
     /** History rows without an administrator were written by the system or by the story owner. */
     private function systemActorLabel(StoryStatusHistory $history): string
     {
@@ -225,7 +245,8 @@ final class StoryController extends Controller
         return $hide !== null && $hide->admin_user_id === null;
     }
 
-    private function row(Story $story): array
+    /** @param  bool  $restricted  under child safety review and hidden from this admin: reads like any hidden story. */
+    private function row(Story $story, bool $restricted = false): array
     {
         $status = $story->status;
         if (in_array($status, ['approved', 'active'], true) && $story->expires_at?->isPast()) {
@@ -239,21 +260,21 @@ final class StoryController extends Controller
             'userId' => $story->user_id,
             'userName' => $story->user?->name,
             'mediaUrl' => route('admin.stories.media', ['story' => $story->id]),
-            'mediaAvailable' => $story->media_path !== null,
+            'mediaAvailable' => ! $restricted && $story->media_path !== null,
             'mediaType' => $story->media_type,
             'mediaSizeBytes' => $story->media_size_bytes,
-            'caption' => $story->caption,
+            'caption' => $restricted ? null : $story->caption,
             'status' => $status,
             'hidden' => $story->hidden_at !== null,
             'hiddenAt' => $story->hidden_at?->toISOString(),
-            'hiddenReason' => $story->hidden_at !== null ? $story->hidden_reason : null,
-            'hiddenBySystem' => $this->hiddenBySystem($story),
+            'hiddenReason' => ! $restricted && $story->hidden_at !== null ? $story->hidden_reason : null,
+            'hiddenBySystem' => ! $restricted && $this->hiddenBySystem($story),
             'deleted' => $story->trashed(),
             'deletedAt' => $story->deleted_at?->toISOString(),
             'createdAt' => $story->created_at?->toISOString(),
             'publishedAt' => $story->published_at?->toISOString(),
             'expiresAt' => $story->expires_at?->toISOString(),
-            'reportsCount' => (int) ($story->reports_count ?? $story->reports()->count()),
+            'reportsCount' => (int) ($story->reports_count ?? $story->reports()->where('is_sensitive', false)->count()),
             'viewsCount' => (int) ($story->views_count ?? $story->views()->count()),
             'reactionsCount' => (int) ($story->reactions_count ?? $story->reactions()->count()),
             'commentsCount' => (int) ($story->comments_count ?? $story->comments()->count()),

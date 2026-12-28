@@ -147,7 +147,7 @@ return [
         'guidelines_respect_body' => 'Consent is ongoing. Accept a no, a declined call or a block.',
         'guidelines_respect_title' => 'Respect every boundary',
         'guidelines_standards_count' => ':count community standards',
-        'guidelines_standards_kicker' => 'Simple expectations that make meeting someone new feel better for everyone.',
+        'guidelines_standards_kicker' => 'Simple expectations that make talking with someone new feel better for everyone.',
         'guidelines_standards_title' => 'A few things we live by.',
         'guidelines_step_report_body' => 'Use available in-app controls and the right category.',
         'guidelines_step_report_title' => 'Report or block',
@@ -193,10 +193,10 @@ return [
         'terms_costs_title' => 'Know what costs',
         'terms_draft_body' => 'The Host Terms and Referral Policy set out hosting, earnings, withdrawal and referral rules.',
         'terms_draft_title' => 'Last updated 22 December 2026.',
-        'terms_eyebrow' => 'The rules behind real connections',
-        'terms_kind_body' => 'Respect boundaries, consent, and the privacy of people you meet.',
+        'terms_eyebrow' => 'The rules behind respectful conversations',
+        'terms_kind_body' => 'Respect boundaries, consent, and the privacy of people you talk to.',
         'terms_kind_title' => 'Be kind & genuine',
-        'terms_lead' => 'Conversation and companionship start with:br clarity and care. These terms explain how:br LUVZY works, what you can expect, and:br how we keep our community respectful.',
+        'terms_lead' => 'Conversation and social connection start with:br clarity and care. These terms explain how:br LUVZY works, what you can expect, and:br how we keep our community respectful.',
         'terms_meta_title' => 'Terms of service',
         'terms_nav_aria' => 'Terms sections',
         'terms_need_hand' => 'Need a hand?',
@@ -293,7 +293,7 @@ return [
                 'question' => 'How do account roles work?',
             ],
             'service' => [
-                'answer' => 'Yes. LUVZY is a social-connection service for conversation and companionship between adult members. Profiles, chats, calls and stories connect you with real members. Be respectful and share only what feels comfortable.',
+                'answer' => 'Yes. LUVZY is a social-connection service for conversation between adult members. Profiles, chats, calls and stories connect you with real members. Be respectful and share only what feels comfortable.',
                 'question' => 'What is LUVZY?',
             ],
         ],
@@ -383,7 +383,7 @@ return [
         ],
         'faq_12' => [
             'question' => 'How can I start a conversation?',
-            'answer' => 'Open the messaging feature when it is enabled for your account and choose a permitted connection. Interest, match or other access rules may apply before messaging is available.',
+            'answer' => 'Open the messaging feature when it is enabled for your account and choose a permitted connection. Interest, connection or other access rules may apply before messaging is available.',
         ],
         'faq_13' => [
             'question' => 'Why can’t I send a message?',
@@ -491,7 +491,7 @@ return [
         ],
         'faq_39' => [
             'question' => 'How can I stay safe if I meet someone in person?',
-            'answer' => 'Meet in a public place, let a trusted person know your plan, arrange independent transport, protect financial details and leave if you feel uncomfortable. LUVZY cannot verify every person or guarantee an offline meeting.',
+            'answer' => 'Meet in a public place, let a trusted person know your plan, arrange independent transport, protect financial details and leave if you feel uncomfortable. LUVZY cannot verify every person or guarantee an offline meeting. Hosts must not solicit, arrange or accept money, gifts or other compensation in exchange for offline meetings or personal encounters through LUVZY; report any such offer in the app.',
         ],
         'faq_40' => [
             'question' => 'The site or app is slow. What should I try?',

@@ -5,6 +5,7 @@
 //   php docs/api/generate-mobile-openapi.php /tmp/mobile-routes.json > docs/api/mobile-v1.openapi.yaml
 // Auth request bodies and shared schemas are declared below; other payloads are documented in the linked domain docs.
 require 'vendor/autoload.php';
+use App\Support\Safety\ReportCategories;
 use Symfony\Component\Yaml\Yaml;
 
 $routes = json_decode(file_get_contents($argv[1]), true);
@@ -12,7 +13,11 @@ $docs = ['auth' => 'notifications-and-customer-auth.md', 'calls' => 'payments-an
 $bodies = [
     'auth/otp/request' => ['phone'],
     'auth/otp/verify' => ['phone', 'challenge_id', 'otp'],
-    'auth/register' => ['phone', 'challenge_id', 'registration_token', 'name', 'city', 'account_type', 'adult_consent', 'notifications_enabled?', 'referral_code?'],
+    'auth/register' => ['phone', 'challenge_id', 'registration_token', 'name', 'city', 'account_type', 'adult_consent', 'terms_accepted?', 'notifications_enabled?', 'referral_code?'],
+    'legal/acceptance' => ['terms_of_service_version', 'community_guidelines_version'],
+    'profile/date-of-birth' => ['date_of_birth'],
+    'safety/reports' => ['user_id', 'category', 'source?', 'call_id?', 'story_comment_id?', 'details?', 'block?', 'block_scope?', 'conversation_id?', 'message_ids?'],
+    'home/stories/{story}/reports' => ['story_category', 'description?'],
     'auth/phone/link/request' => ['email', 'password', 'phone'],
     'auth/phone/link/verify' => ['phone', 'challenge_id', 'otp'],
     'wallet/play/orders' => ['package_id', 'idempotency_key'],
@@ -20,6 +25,19 @@ $bodies = [
     'devices' => ['fid', 'platform', 'app_version?', 'notifications_permission?', 'incoming_call_channel?', 'full_screen_intent?'],
 ];
 $props = [
+    'user_id' => ['type' => 'integer', 'description' => 'The reported member'],
+    'date_of_birth' => ['type' => 'string', 'format' => 'date', 'description' => '18 to 110 years old'],
+    'category' => ['type' => 'string', 'enum' => ReportCategories::memberCategories()],
+    'story_category' => ['type' => 'string', 'enum' => ReportCategories::storyCategories()],
+    'source' => ['type' => 'string', 'nullable' => true, 'enum' => ['profile', 'chat', 'call', 'random_match', 'story', 'story_comment'], 'description' => 'Where the report was made'],
+    'call_id' => ['type' => 'integer', 'minimum' => 1, 'nullable' => true, 'description' => 'A call between the two members'],
+    'story_comment_id' => ['type' => 'integer', 'minimum' => 1, 'nullable' => true, 'description' => 'A comment by the reported member on a story the reporter can see'],
+    'details' => ['type' => 'string', 'nullable' => true, 'maxLength' => 1000],
+    'description' => ['type' => 'string', 'nullable' => true, 'maxLength' => 1000],
+    'block' => ['type' => 'boolean'],
+    'block_scope' => ['type' => 'string', 'nullable' => true, 'enum' => ['chat', 'all']],
+    'conversation_id' => ['type' => 'integer', 'nullable' => true, 'description' => 'Required with message_ids'],
+    'message_ids' => ['type' => 'array', 'nullable' => true, 'maxItems' => 20, 'items' => ['type' => 'integer', 'minimum' => 1]],
     'phone' => ['type' => 'string', 'description' => 'Indian mobile number in E.164 form', 'example' => '+919876543210'],
     'challenge_id' => ['type' => 'string', 'format' => 'uuid'],
     'otp' => ['type' => 'string', 'pattern' => '^\d{6}$'],
@@ -29,6 +47,9 @@ $props = [
     'account_type' => ['type' => 'string', 'enum' => ['boy', 'girl']],
     'adult_consent' => ['type' => 'boolean', 'description' => 'Must be accepted (true)'],
     'notifications_enabled' => ['type' => 'boolean'],
+    'terms_accepted' => ['type' => 'boolean', 'description' => 'Send true when the member ticked the Terms of Service and Community Guidelines; recorded at sign-up. 403 `registration_blocked` when the number may not register.'],
+    'terms_of_service_version' => ['type' => 'string', 'maxLength' => 40, 'description' => 'Current version from `member_terms.terms_of_service.current_version`; otherwise 422 `terms_outdated`'],
+    'community_guidelines_version' => ['type' => 'string', 'maxLength' => 40, 'description' => 'Current version from `member_terms.community_guidelines.current_version`; otherwise 422 `terms_outdated`'],
     'referral_code' => ['type' => 'string', 'maxLength' => 32, 'description' => 'Optional referral code; send only for boy accounts. Any problem with it returns a generic 422 on this field.'],
     'email' => ['type' => 'string', 'format' => 'email', 'maxLength' => 255],
     'password' => ['type' => 'string', 'maxLength' => 255, 'format' => 'password'],
@@ -82,6 +103,21 @@ foreach ($routes as $r) {
         if ($rel === 'home/stories/{story}/viewers') {
             $op['description'] .= ' Owner only (404 for others). Lists viewers newest first, 20 per page; the author, blocked members and members whose account is not active or who are under 18 are excluded.';
         }
+        if (in_array($rel, ['chat/conversations', 'chat/conversations/{conversation}'], true)) {
+            $op['description'] .= ' A conversation whose other member deleted the account stays readable: `participant.deleted` is true and `participant.handle` and `participant.photo` are null.';
+        }
+        if ($verb === 'GET' && in_array($rel, ['chat/conversations', 'chat/conversations/{conversation}', 'chat/conversations/{conversation}/messages'], true)) {
+            $op['description'] .= ' A removed message has `removed: true` and `body` "".';
+        }
+        if ($rel === 'account/deletion') {
+            $op['description'] .= ' Deletion is immediate and permanent; the response carries `data.erasure: "scheduled"`.';
+        }
+        if ($rel === 'legal/acceptance') {
+            $op['description'] .= ' Returns `{member_terms: {status: accepted|required, terms_of_service: {current_version, accepted_version}, community_guidelines: {current_version, accepted_version}}}`; the sign-in and account payloads carry the same `member_terms`. 422 `terms_outdated` (with `member_terms`) when a version is not current.';
+        }
+        if ($rel === 'profile/date-of-birth') {
+            $op['description'] .= ' For a member whose sign-in or account payload has `age_check: "required"`. 200 `{age_check, date_of_birth}`; 409 `date_of_birth_already_set` (change it in Edit profile) or `date_of_birth_under_review` (an administrator changed the date and has not confirmed it yet; show the message, the member cannot submit another). Until then member routes answer 403 `date_of_birth_required`, and 403 `age_restricted` for a confirmed age under 18.';
+        }
         if ($throttles) {
             $op['x-rate-limit'] = $throttles;
         }
@@ -103,6 +139,11 @@ foreach ($routes as $r) {
                     $req[] = $f;
                 }
             }
+            // The story report field is also called `category`, with its own list.
+            if (isset($pp['story_category'])) {
+                $pp = ['category' => $pp['story_category']] + array_diff_key($pp, ['story_category' => true]);
+                $req = array_map(fn ($f) => $f === 'story_category' ? 'category' : $f, $req);
+            }
             $op['requestBody'] = ['required' => true, 'content' => ['application/json' => ['schema' => ['type' => 'object', 'required' => $req, 'properties' => $pp]]]];
         } elseif (in_array($verb, ['POST', 'PUT', 'PATCH'], true)) {
             $op['requestBody'] = ['required' => false, 'content' => ['application/json' => ['schema' => ['type' => 'object', 'additionalProperties' => true]]]];
@@ -114,13 +155,16 @@ foreach ($routes as $r) {
             $rel === 'auth/phone/link/verify' => ['200' => ['description' => 'Phone linked and signed in', 'content' => ['application/json' => ['schema' => ['$ref' => '#/components/schemas/AuthSession']]]]],
             str_ends_with($rel, '/photo') || str_ends_with($rel, '/media') => ['200' => ['description' => 'Binary media (image or video)', 'content' => ['image/*' => ['schema' => ['type' => 'string', 'format' => 'binary']], 'video/*' => ['schema' => ['type' => 'string', 'format' => 'binary']]]]],
             $verb === 'POST' && $rel === 'wallet/play/purchases' => ['200' => ['$ref' => '#/components/responses/Json'], '202' => ['$ref' => '#/components/responses/Json']],
-            $verb === 'POST' && in_array($rel, ['calls', 'support/requests', 'home/stories', 'home/posts', 'host/withdrawals', 'spotlight/bookings', 'wallet/orders', 'wallet/demo-purchases', 'wallet/play/orders'], true) => ['201' => ['$ref' => '#/components/responses/Json'], '200' => ['$ref' => '#/components/responses/Json']],
+            $verb === 'POST' && in_array($rel, ['calls', 'support/requests', 'home/stories', 'host/withdrawals', 'spotlight/bookings', 'wallet/orders', 'wallet/demo-purchases', 'wallet/play/orders'], true) => ['201' => ['$ref' => '#/components/responses/Json'], '200' => ['$ref' => '#/components/responses/Json']],
             default => ['200' => ['$ref' => '#/components/responses/Json']],
         };
         $errs = ['422' => ['$ref' => '#/components/responses/ValidationError'], '429' => ['$ref' => '#/components/responses/TooManyRequests']];
         if ($rel === 'home/presence' && $verb === 'PATCH') {
             $op['description'] .= ' A girl going online without a phone that can ring gets 409 `{message, code: "ring_device_required", reason: no_device|notifications_denied|call_alerts_blocked}` and nothing changes. A girl in an ongoing call cannot change her status either way: 409 `{message, code: "presence_locked_in_call", online}` (`online` = her current status) and nothing changes until the call ends; a ringing call does not lock, and going offline still stops the ring. Boys are unaffected. `GET /home` returns `profile.call_readiness: {ready, reason}` for girls (null for boys).';
             $errs = ['409' => ['description' => 'ring_device_required: this girl has no phone that can ring; presence_locked_in_call: she is in an ongoing call', 'content' => ['application/json' => ['schema' => ['$ref' => '#/components/schemas/Error']]]]] + $errs;
+        }
+        if ($rel === 'profile/date-of-birth') {
+            $errs = ['409' => ['description' => 'date_of_birth_already_set', 'content' => ['application/json' => ['schema' => ['$ref' => '#/components/schemas/Error']]]]] + $errs;
         }
         if ($rel === 'wallet/play/orders' && $verb === 'POST') {
             $op['description'] .= ' Android app only (iOS and the website get 403 `play_billing_disabled`). 409 `order_expired`: the replayed key expired, was credited or already has a purchase token. 429 `payments_paused` (with `Retry-After`).';
@@ -151,7 +195,7 @@ $spec = [
     'components' => [
         'securitySchemes' => ['bearerAuth' => ['type' => 'http', 'scheme' => 'bearer', 'description' => 'Sanctum personal access token']],
         'schemas' => [
-            'Error' => ['type' => 'object', 'required' => ['message'], 'properties' => ['message' => ['type' => 'string'], 'code' => ['type' => 'string', 'description' => 'e.g. verification_pending, host_terms_required'], 'toast' => ['$ref' => '#/components/schemas/Toast']]],
+            'Error' => ['type' => 'object', 'required' => ['message'], 'properties' => ['message' => ['type' => 'string'], 'code' => ['type' => 'string', 'description' => 'e.g. verification_pending, host_terms_required, terms_acceptance_required, registration_blocked, date_of_birth_required, age_restricted'], 'toast' => ['$ref' => '#/components/schemas/Toast']]],
             'ValidationError' => ['type' => 'object', 'required' => ['message', 'errors'], 'properties' => ['message' => ['type' => 'string'], 'errors' => ['type' => 'object', 'additionalProperties' => ['type' => 'array', 'items' => ['type' => 'string']]]]],
             'Toast' => ['type' => 'object', 'properties' => ['type' => ['type' => 'string', 'enum' => ['success', 'warning']], 'title' => ['type' => 'string'], 'message' => ['type' => 'string', 'nullable' => true]]],
             'OtpChallenge' => ['type' => 'object', 'required' => ['challenge_id', 'message'], 'properties' => ['challenge_id' => ['type' => 'string', 'format' => 'uuid'], 'message' => ['type' => 'string']]],
@@ -162,7 +206,7 @@ $spec = [
             'Json' => ['description' => 'Success', 'content' => ['application/json' => ['schema' => ['type' => 'object', 'additionalProperties' => true]]]],
             'Error' => $jsonErr('Error', 'Error'),
             'Unauthenticated' => $jsonErr('Missing, invalid or revoked token', 'Error'),
-            'Forbidden' => $jsonErr('Not allowed: inactive account, ownership/eligibility rule, `verification_pending` or `host_terms_required`', 'Error'),
+            'Forbidden' => $jsonErr('Not allowed: inactive account, ownership/eligibility rule, `verification_pending`, `host_terms_required` or `terms_acceptance_required` (with `member_terms`; accept at POST /legal/acceptance), `date_of_birth_required` (POST /profile/date-of-birth) or `age_restricted`', 'Error'),
             'NotFound' => $jsonErr('Not found (generic body; never reveals which model was probed)', 'Error'),
             'ValidationError' => $jsonErr('Validation failed', 'ValidationError'),
             'TooManyRequests' => $jsonErr('Rate limited; honour Retry-After', 'Error'),

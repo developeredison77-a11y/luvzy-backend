@@ -460,7 +460,7 @@ final class QaAdversarialTest extends TestCase
         $other = $member->createToken('qa-other')->plainTextToken;
 
         $this->withToken($token)->postJson('/api/v1/account/deletion', ['confirmation' => 'DELETE', 'reason' => '<b>moving</b> on'])->assertOk();
-        $this->assertSame('suspended', $member->fresh()->status);
+        $this->assertSame('deleted', $member->fresh()->status);
         $this->assertSame(0, $member->tokens()->count());
         $this->assertStringNotContainsString('<', (string) DB::table('user_status_histories')->where('user_id', $member->id)->value('reason'));
 

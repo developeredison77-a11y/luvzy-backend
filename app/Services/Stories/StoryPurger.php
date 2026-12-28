@@ -15,6 +15,7 @@ use Throwable;
  * Views, reactions and comments (with replies) go with the row through their cascading foreign keys.
  *
  * A reported or hidden story is protected: it is kept for administrator review until an administrator deletes it.
+ * A story under legal hold, or with an unresolved child safety report, is never deleted, not even with $evenIfProtected.
  */
 final class StoryPurger
 {
@@ -23,8 +24,25 @@ final class StoryPurger
         return StoryReport::query()->where('story_id', $story->getKey())->exists();
     }
 
+    public function isOnLegalHold(Story $story): bool
+    {
+        return StoryReport::query()->where('story_id', $story->getKey())->where('legal_hold', true)->exists();
+    }
+
+    /** An unresolved child safety report: protection ends when a reviewer resolves or dismisses it. */
+    public function isUnderSafetyReview(Story $story): bool
+    {
+        return StoryReport::query()->openSensitive()->where('story_id', $story->getKey())->exists();
+    }
+
+    /** Evidence: neither the story nor its media may be deleted. */
+    public function mustBeRetained(Story $story): bool
+    {
+        return $this->isOnLegalHold($story) || $this->isUnderSafetyReview($story);
+    }
+
     /**
-     * Deletes the story unless it is protected (reported or hidden) and $evenIfProtected is false. The row is locked and
+     * Deletes the story unless it must be retained, or protected (reported or hidden) and $evenIfProtected is false. The row is locked and
      * the check repeated inside the transaction, so a report committed meanwhile is never lost. Returns whether it deleted.
      */
     public function purge(Story $story, bool $evenIfProtected = false): bool
@@ -36,7 +54,7 @@ final class StoryPurger
             if ($locked === null) {
                 return [];
             }
-            if (! $evenIfProtected && ($locked->hidden_at !== null || $this->isReported($locked))) {
+            if ($this->mustBeRetained($locked) || (! $evenIfProtected && ($locked->hidden_at !== null || $this->isReported($locked)))) {
                 return null;
             }
             $reportIds = DB::table('story_reports')->where('story_id', $id)->pluck('id');

@@ -39,7 +39,6 @@ final class AccountLockCoverageTest extends TestCase
         ['GET', '/chat/unread-count', []],
         ['GET', '/home/stories', []],
         ['GET', '/home/stories/mine', []],
-        ['POST', '/account/deletion', ['confirmation' => 'DELETE']],
         ['POST', '/host-terms/acceptance', []],
     ];
 

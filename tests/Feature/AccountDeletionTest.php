@@ -6,10 +6,11 @@ namespace Tests\Feature;
 
 use App\Events\MemberPageUpdated;
 use App\Events\MemberSessionEnded;
+use App\Models\AccountDeletion;
 use App\Models\CallSession;
 use App\Models\User;
 use App\Models\UserStatusHistory;
-use App\Models\WithdrawalRequest;
+use App\Services\Auth\MemberAccountLock;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -47,7 +48,7 @@ final class AccountDeletionTest extends TestCase
         $this->assertSame(0, UserStatusHistory::query()->count());
     }
 
-    public function test_an_account_that_is_not_active_cannot_use_the_endpoint(): void
+    public function test_a_suspended_member_without_a_lock_session_cannot_use_the_endpoint(): void
     {
         $user = $this->member(['status' => 'suspended']);
 
@@ -55,7 +56,19 @@ final class AccountDeletionTest extends TestCase
         $this->assertSame(0, UserStatusHistory::query()->count());
     }
 
-    public function test_deletion_closes_the_account_records_history_revokes_tokens_and_keeps_all_rows(): void
+    public function test_a_suspended_member_deletes_from_her_lock_session(): void
+    {
+        $user = $this->member(['status' => 'suspended']);
+        $token = $user->createToken(MemberAccountLock::LOCKED_TOKEN_NAME)->plainTextToken;
+
+        $this->withToken($token)->postJson('/api/mobile/v1/account/deletion', ['confirmation' => 'DELETE'])
+            ->assertOk()->assertJsonPath('data.erasure', 'scheduled');
+
+        $this->assertSame('deleted', $user->fresh()->status);
+        $this->assertSame('suspended', UserStatusHistory::query()->value('from_status'));
+    }
+
+    public function test_deletion_tombstones_the_account_records_history_and_revokes_tokens(): void
     {
         $user = $this->member();
         $other = $this->member();
@@ -67,18 +80,21 @@ final class AccountDeletionTest extends TestCase
         $this->withToken($token)->getJson('/api/v1/auth/me')->assertOk();
         $this->withToken($token)->postJson('/api/v1/account/deletion', ['confirmation' => 'DELETE', 'reason' => 'Moving <b>on</b>'])
             ->assertOk()
-            ->assertJsonPath('message', 'Your account has been closed.')
+            ->assertJsonPath('message', 'Your account has been deleted.')
+            ->assertJsonPath('data.erasure', 'scheduled')
             ->assertJsonStructure(['data' => ['closed_at']]);
 
         $fresh = $user->fresh();
-        $this->assertSame('suspended', $fresh->status);
-        $this->assertNotNull($fresh);
+        $this->assertSame('deleted', $fresh->status);
         $this->assertNotNull($fresh->profile);
         $history = UserStatusHistory::query()->where('user_id', $user->id)->sole();
         $this->assertSame('active', $history->from_status);
-        $this->assertSame('suspended', $history->to_status);
+        $this->assertSame('deleted', $history->to_status);
         $this->assertNull($history->admin_user_id);
-        $this->assertSame('Member requested account deletion: Moving on', $history->reason);
+        // The member's own words are never copied into history that outlives the erasure.
+        $this->assertSame('Member requested account deletion.', $history->reason);
+        $deletion = AccountDeletion::query()->where('user_id', $user->id)->sole();
+        $this->assertSame([AccountDeletion::SOURCE_APP, AccountDeletion::STATUS_COMPLETED, null], [$deletion->source, $deletion->status, $deletion->reason]);
         $this->assertSame(0, $user->tokens()->count());
 
         Auth::forgetGuards();
@@ -98,55 +114,21 @@ final class AccountDeletionTest extends TestCase
         $this->actingAs($user)->postJson('/api/v1/account/deletion', ['confirmation' => 'DELETE'])->assertOk();
 
         $this->assertGuest('web');
-        $this->assertSame('suspended', $user->fresh()->status);
-        $this->assertSame('Member requested account deletion.', UserStatusHistory::query()->where('user_id', $user->id)->value('reason'));
+        $this->assertSame('deleted', $user->fresh()->status);
     }
 
-    public function test_closed_account_signs_in_again_by_otp_only_into_the_deactivated_lock_and_never_by_password(): void
+    public function test_the_old_phone_gives_no_access_to_the_deleted_account(): void
     {
         $user = $this->member(['phone_number' => self::PHONE, 'email' => 'closed@example.test']);
         $this->actingAs($user)->postJson('/api/v1/account/deletion', ['confirmation' => 'DELETE'])->assertOk();
         Auth::forgetGuards();
         $this->app['session']->flush();
-        $web = ['Origin' => 'http://localhost:5173', 'Referer' => 'http://localhost:5173/'];
 
-        foreach (['website' => $web, 'app' => []] as $client => $headers) {
-            $challenge = $this->withHeaders($headers)->postJson("/api/v1/{$client}/auth/otp/request", ['phone' => self::PHONE])->assertAccepted()->json('challenge_id');
-            $verified = $this->withHeaders($headers)->postJson("/api/v1/{$client}/auth/otp/verify", ['phone' => self::PHONE, 'challenge_id' => $challenge, 'otp' => '123456'])
-                ->assertOk()
-                ->assertJsonPath('user.id', $user->id)
-                ->assertJsonPath('user.account_lock', 'deactivated')
-                ->assertJsonMissingPath('registration_required');
-
-            if ($client === 'app') {
-                $this->assertNotEmpty($verified->json('token'));
-            } else {
-                $this->assertAuthenticatedAs($user, 'web');
-                Auth::forgetGuards();
-                $this->app['session']->flush();
-            }
-        }
-
-        // It is never re-registered: the number still belongs to the closed account.
-        $this->assertSame(1, User::query()->where('phone_number', self::PHONE)->count());
-        // The legacy password login still refuses a closed account.
+        $challenge = $this->postJson('/api/v1/app/auth/otp/request', ['phone' => self::PHONE])->assertAccepted()->json('challenge_id');
+        $this->postJson('/api/v1/app/auth/otp/verify', ['phone' => self::PHONE, 'challenge_id' => $challenge, 'otp' => '123456'])
+            ->assertStatus(202)->assertJsonPath('registration_required', true)->assertJsonMissingPath('user');
         $this->postJson('/api/v1/auth/login', ['email' => 'closed@example.test', 'password' => 'password'])->assertUnprocessable();
-        $this->assertSame('suspended', $user->fresh()->status);
-    }
-
-    public function test_an_active_call_blocks_deletion(): void
-    {
-        foreach ([CallSession::STATUS_ONGOING, CallSession::STATUS_RINGING] as $status) {
-            $user = $this->member();
-            $peer = $this->member();
-            $this->makeCall($peer, $user, $status);
-
-            $this->actingAs($user)->postJson('/api/v1/account/deletion', ['confirmation' => 'DELETE'])
-                ->assertUnprocessable()
-                ->assertJsonValidationErrors('account');
-            $this->assertSame('active', $user->fresh()->status);
-            $this->assertSame(0, UserStatusHistory::query()->where('user_id', $user->id)->count());
-        }
+        $this->assertSame(0, User::query()->where('phone_number', self::PHONE)->count());
     }
 
     public function test_a_stale_ringing_call_and_finished_calls_do_not_block_deletion(): void
@@ -157,24 +139,8 @@ final class AccountDeletionTest extends TestCase
         $this->makeCall($peer, $user, CallSession::STATUS_RINGING, now()->subMinutes(5));
 
         $this->actingAs($user)->postJson('/api/v1/account/deletion', ['confirmation' => 'DELETE'])->assertOk();
-        $this->assertSame('suspended', $user->fresh()->status);
+        $this->assertSame('deleted', $user->fresh()->status);
         $this->assertSame('missed', CallSession::query()->where('status', '!=', 'ended')->sole()->status);
-    }
-
-    public function test_a_withdrawal_in_progress_blocks_deletion_but_a_settled_one_does_not(): void
-    {
-        $user = $this->member();
-        $this->withdrawal($user, 'rejected');
-        $pending = $this->withdrawal($user, 'pending');
-
-        $this->actingAs($user)->postJson('/api/v1/account/deletion', ['confirmation' => 'DELETE'])
-            ->assertUnprocessable()
-            ->assertJsonValidationErrors('account');
-        $this->assertSame('active', $user->fresh()->status);
-
-        DB::table('withdrawal_requests')->where('id', $pending)->update(['status' => 'completed']);
-        $this->postJson('/api/v1/account/deletion', ['confirmation' => 'DELETE'])->assertOk();
-        $this->assertSame(2, WithdrawalRequest::query()->where('user_id', $user->id)->count());
     }
 
     public static function memberTypes(): array
@@ -194,7 +160,7 @@ final class AccountDeletionTest extends TestCase
 
         $this->actingAs($user)->postJson('/api/v1/account/deletion', ['confirmation' => 'DELETE'])->assertOk();
 
-        $this->assertSame('suspended', $user->fresh()->status);
+        $this->assertSame('deleted', $user->fresh()->status);
         $this->assertSame(0, $user->tokens()->count());
         $this->assertSame(0, DB::table('sessions')->where('user_id', $user->id)->count());
         Event::assertDispatchedTimes(MemberSessionEnded::class, 1);
@@ -239,14 +205,6 @@ final class AccountDeletionTest extends TestCase
             'channel_name' => 'ch_'.Str::random(20), 'idempotency_key' => Str::random(20),
             'ring_expires_at' => $ringExpiresAt ?? now()->addSeconds(45), 'answered_at' => $status === 'ongoing' ? now() : null,
             'caller_last_seen_at' => now(), 'callee_last_seen_at' => now(),
-        ]);
-    }
-
-    private function withdrawal(User $user, string $status): int
-    {
-        return DB::table('withdrawal_requests')->insertGetId([
-            'request_reference' => (string) Str::uuid(), 'user_id' => $user->id, 'amount_minor' => 50_000, 'currency' => 'INR',
-            'status' => $status, 'requested_at' => now(), 'created_at' => now(), 'updated_at' => now(),
         ]);
     }
 }

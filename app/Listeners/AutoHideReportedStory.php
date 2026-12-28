@@ -62,16 +62,28 @@ final class AutoHideReportedStory
             }
 
             $reason = "Hidden automatically after reports from {$reporters} different members. An administrator should review it.";
-            $story->forceFill(['hidden_at' => now('UTC'), 'hidden_by' => null, 'hidden_reason' => $reason])->save();
+            $this->hide($story, $reason);
+        });
+    }
+
+    /** Hides the story from members as the system. A story already hidden or removed is left as it is. */
+    public function hide(Story $story, string $reason): void
+    {
+        DB::transaction(function () use ($story, $reason): void {
+            $locked = Story::query()->lockForUpdate()->find($story->getKey());
+            if ($locked === null || $locked->hidden_at !== null || $locked->status === 'removed') {
+                return;
+            }
+            $locked->forceFill(['hidden_at' => now('UTC'), 'hidden_by' => null, 'hidden_reason' => $reason])->save();
             StoryStatusHistory::query()->create([
-                'story_id' => $story->getKey(),
+                'story_id' => $locked->getKey(),
                 'admin_user_id' => null,
-                'from_status' => $story->status,
+                'from_status' => $locked->status,
                 'to_status' => self::HISTORY_TO_STATUS,
                 'reason' => $reason,
             ]);
             // Open member pages drop the story right away (sent after the transaction commits).
-            app(StoryPageUpdates::class)->storyChanged($story);
+            app(StoryPageUpdates::class)->storyChanged($locked);
         });
     }
 }

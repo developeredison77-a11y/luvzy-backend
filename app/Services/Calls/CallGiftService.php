@@ -89,6 +89,9 @@ final class CallGiftService
             if ((int) $locked->callee_id !== (int) $host->getKey()) {
                 return CallException::giftRequestOnlyHost();
             }
+            if ($this->blockedPair($locked)) {
+                return CallException::forbidden(__('errors.calls.connection_unavailable'));
+            }
             if (! $this->giftsAllowed($locked)) {
                 return CallException::giftUnavailable();
             }
@@ -186,10 +189,14 @@ final class CallGiftService
             if ((int) $locked->caller_id !== (int) $sender->getKey()) {
                 return CallException::giftOnlyCaller();
             }
+            // After the replay answer above: a gift already charged is still returned; no new one is taken.
+            if ($this->blockedPair($locked)) {
+                return CallException::forbidden(__('errors.calls.connection_unavailable'));
+            }
             if (! $this->giftsAllowed($locked)) {
                 return CallException::giftUnavailable();
             }
-            // A host who has not accepted the current Host Terms takes no NEW gift. The call itself is left alone (an
+            // A host who has not accepted the current Host Terms, or fails the age rule, takes no NEW gift. The call is left alone (an
             // ongoing call is never cut); the caller sees the same answer as for a call that takes no gifts.
             if ($this->hostLocked($locked)) {
                 return CallException::giftUnavailable();
@@ -366,12 +373,17 @@ final class CallGiftService
             && $call->coin_value_micro_inr !== null;
     }
 
-    /** The call's host has not accepted the current Host Terms (no new gift reaches her until she does). */
+    private function blockedPair(CallSession $call): bool
+    {
+        return $this->calls->isBlocked((int) $call->caller_id, (int) $call->callee_id, currentRead: true);
+    }
+
+    /** The call's host has not accepted the current Host Terms or fails the age rule (no new gift reaches her until then). */
     private function hostLocked(CallSession $call): bool
     {
         $callee = User::query()->find($call->callee_id);
 
-        return $callee !== null && app(HostTermsService::class)->requiresAcceptance($callee);
+        return $callee !== null && (app(HostTermsService::class)->requiresAcceptance($callee) || ! $callee->meetsAgeRule());
     }
 
     /** Write every pending request of the call whose time is up as expired (judged to the microsecond, in PHP). */

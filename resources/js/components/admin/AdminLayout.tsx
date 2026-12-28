@@ -1,6 +1,7 @@
 import { Link, router, usePage } from '@inertiajs/react';
 import { BanknoteArrowDown, Bell, BellRing, Camera, ChevronDown, ClipboardList, Coins, FileWarning, LayoutDashboard, LayoutGrid, KeyRound, LogOut, Menu, Moon, Search, Settings, Shield, ShieldAlert, UserRound, Users, WalletCards, type LucideIcon, X, BadgeDollarSign, ChartLine, Sparkles, PhoneCall, ReceiptText, Mail, Webhook, Gift, Zap, MessagesSquare, MessageCircle, UserPlus, Smartphone } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import ChildSafetyAlerts from '@/components/admin/ChildSafetyAlerts';
 import FlashToast from '@/components/admin/FlashToast';
 import type { SharedPageProps } from '@/types/admin';
 
@@ -36,6 +37,7 @@ const navigationGroups: NavigationGroup[] = [
     { label: 'Trust & Safety', Icon: ShieldAlert, collapsible: true, items: [
         { label: 'User Reports', href: '/admin/reports', Icon: FileWarning, permission: 'reports.review', badge: 'userReports' },
         { label: 'Story Reports', href: '/admin/story-reports', Icon: FileWarning, permission: 'reports.review', badge: 'storyReports' },
+        { label: 'Child Safety Reports', href: '/admin/child-safety-reports', Icon: ShieldAlert, permission: 'reports.child_safety.review', badge: 'childSafetyReports' },
         { label: 'Contact Requests', href: '/admin/contact-requests', Icon: Mail, permission: 'support.manage', badge: 'supportChats' },
     ] },
     { label: 'Communication', Icon: MessagesSquare, collapsible: true, items: [
@@ -415,6 +417,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                     </div>
                 </header>
                 <FlashToast message={flash.error || flash.success} type={flash.error ? 'error' : 'success'} trigger={page} />
+                {auth.admin?.permissions.includes('reports.child_safety.review') && <ChildSafetyAlerts />}
                 <main id="main-content" className="mx-auto min-h-0 w-full max-w-[1680px] flex-1 overflow-y-auto overscroll-contain px-4 py-6 sm:px-7 sm:py-8">{children}</main>
             </div>
         </div>

@@ -212,6 +212,8 @@ return [
     'safety' => [
         'report_category' => 'Choose a reason for your report.',
         'report_self' => 'You cannot report yourself.',
+        'report_call' => 'That call is not between you and the member you are reporting.',
+        'report_comment' => 'That comment cannot be reported for this member.',
         'report_conversation' => 'That conversation is not between you and the member you are reporting.',
         'report_messages' => 'Only messages sent by the reported member in that conversation can be attached.',
     ],

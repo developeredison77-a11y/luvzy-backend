@@ -1,10 +1,10 @@
 {
   "meta": {
     "app": "LUVZY",
-    "lastUpdated": "22 December 2026",
-    "operator": "[INSERT LEGAL ENTITY / INDIVIDUAL OPERATOR NAME]",
-    "privacyEmail": "[INSERT VERIFIED EMAIL ADDRESS]",
-    "address": "[INSERT BUSINESS ADDRESS AND COUNTRY]",
+    "lastUpdated": "28 December 2026",
+    "operator": "{{legal.owner.operator_name}}",
+    "privacyEmail": "{{legal.owner.privacy_email}}",
+    "address": "{{legal.owner.registered_address}}",
     "draft": true
   },
   "sections": [
@@ -12,8 +12,8 @@
       "id": "who-we-are",
       "title": "Who we are",
       "paragraphs": [
-        "LUVZY (the “Service”) is a social-connection service for conversation and companionship between adult members, available through its website and mobile application. This Privacy Policy explains how the organisation operating LUVZY collects, uses, discloses, retains, and protects personal information when you use the Service.",
-        "The organisation responsible for your personal data is [INSERT LEGAL ENTITY / INDIVIDUAL OPERATOR NAME], located at [INSERT BUSINESS ADDRESS AND COUNTRY]."
+        "LUVZY (the “Service”) is a social-connection service for conversation between adult members, available through its website and mobile application. This Privacy Policy explains how the organisation operating LUVZY collects, uses, discloses, retains, and protects personal information when you use the Service.",
+        "The organisation responsible for your personal data is {{legal.owner.operator_name}}, located at {{legal.owner.registered_address}}."
       ]
     },
     {
@@ -152,7 +152,7 @@
       "id": "cookies",
       "title": "Cookies, analytics and communications",
       "paragraphs": [
-        "Our website uses necessary cookies or similar storage for sessions and security, and it keeps a copy of the legal documents in your browser so they can be shown offline. [OWNER INFORMATION REQUIRED: whether any analytics or advertising tools are used, and their consent options]",
+        "Our website uses necessary cookies or similar storage for sessions and security, and it keeps a copy of the legal documents in your browser so they can be shown offline. [Pending owner and lawyer review: whether any analytics or advertising tools are used, and their consent options]",
         "We send essential account and service messages. Promotional messages are sent only where a separate preference allows, and you can opt out of them where offered."
       ]
     },
@@ -196,7 +196,7 @@
         "rows": [
           [
             "Account and profile",
-            "Kept while the account exists. A closed account is suspended, not erased (see Account deletion below)."
+            "Kept while the account exists and erased when you delete the account (see Account deletion below)."
           ],
           [
             "Notifications",
@@ -220,19 +220,19 @@
           ],
           [
             "Purchases, Coin ledger, earnings, withdrawals and payout records",
-            "Kept for tax, accounting, fraud-prevention and other legal requirements. [OWNER INFORMATION REQUIRED: retention periods]"
+            "Kept for tax, accounting, fraud-prevention and other legal requirements. [Pending lawyer review: retention periods]"
           ],
           [
             "Safety reports, support requests and moderation records",
-            "Kept as long as needed for safety review, dispute resolution or legal duties. [OWNER INFORMATION REQUIRED: retention periods]"
+            "Kept as long as needed for safety review and dispute resolution while the account exists. After deletion, records about members suspended for violations, with a hashed phone number, are kept for {{legal.retention.moderation_days}} days, or longer where required by law."
           ],
           [
             "Fraud-prevention signals and payout fingerprints",
-            "[OWNER INFORMATION REQUIRED: retention period]"
+            "[Pending lawyer review: retention period]"
           ],
           [
             "Agreement acceptance records",
-            "For as long as the agreement applies to you and afterwards as long as needed to evidence it, resolve disputes or meet legal duties. [OWNER INFORMATION REQUIRED: retention period]"
+            "For as long as the agreement applies to you and afterwards as long as needed to evidence it, resolve disputes or meet legal duties. [Pending lawyer review: retention period]"
           ]
         ]
       }
@@ -242,8 +242,10 @@
       "title": "Account deletion and data removal",
       "paragraphs": [
         "You can close your account in the app (Delete account in My profile) or on the website at /delete-account. If you cannot sign in, the website page can confirm the request with a one-time code sent by SMS to your registered phone number.",
-        "Closing an account suspends it and signs you out. Closing does not by itself erase your records. Financial and payment records, withdrawal records, call history and safety reports are kept for legal, tax, fraud-prevention and dispute purposes. An administrator can restore a closed account. You cannot close your account during a call or while a withdrawal is pending.",
-        "Closing an account is different from logging out or hiding a profile. Unspent Coins are not refunded. [OWNER INFORMATION REQUIRED: whether personal data is erased or de-identified after closing, and after what period]"
+        "Deleting your account takes effect immediately: you are signed out, there is no grace period, and the account cannot be restored. Your profile, photos, stories, comments, likes, chat message text (the other member sees “Message removed”), support messages, notifications and registered devices are permanently erased.",
+        "We keep financial and accounting records (Coin purchases, wallet ledger, call billing, gifts, withdrawals and payout references) with personal details minimised, and consent records. For members suspended for violations we also keep safety and moderation records and a hashed phone number for {{legal.retention.moderation_days}} days; such a member cannot register again with the same number for {{legal.retention.reregistration_block_days}} days. Other records are kept where required by law.",
+        "Deletion is refused during an active call or while a withdrawal is pending.",
+        "Deleting an account is different from logging out or hiding a profile. Unspent Coins and unpaid earnings are forfeited, except where the law requires otherwise."
       ]
     },
     {
@@ -274,7 +276,7 @@
       "id": "transfers",
       "title": "International processing",
       "paragraphs": [
-        "LUVZY and its service providers may process information in countries other than the one where you live, depending on the hosting, messaging, video calling, payment and support providers used. Where personal data is transferred internationally, we will use safeguards and restrictions required by applicable law. [OWNER INFORMATION REQUIRED: server locations and provider regions]"
+        "LUVZY and its service providers may process information in countries other than the one where you live, depending on the hosting, messaging, video calling, payment and support providers used. Where personal data is transferred internationally, we will use safeguards and restrictions required by applicable law. Server locations and provider regions: {{legal.owner.server_regions}}."
       ]
     },
     {
@@ -289,7 +291,7 @@
       "title": "Contact and grievances",
       "paragraphs": [
         "For questions about this policy, privacy requests, grievances, safety concerns or account deletion, contact the operator of LUVZY using the details below.",
-        "Privacy contact email: [INSERT VERIFIED EMAIL ADDRESS]. Privacy/grievance contact name or role: [INSERT CONTACT OR RESPONSIBLE ROLE]. Registered business address: [INSERT ADDRESS]."
+        "Privacy contact email: {{legal.owner.privacy_email}}. Grievance officer: {{legal.owner.grievance_officer_name}}, {{legal.owner.grievance_officer_email}}. Registered business address: {{legal.owner.registered_address}}."
       ]
     }
   ]

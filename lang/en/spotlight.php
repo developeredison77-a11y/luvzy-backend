@@ -10,7 +10,7 @@ return [
     'benefit_badge' => 'Featured profile badge',
     'benefit_coins' => 'Pay with Luvzy Coins',
     'benefit_dates' => 'Choose your promotion dates',
-    'benefit_placement' => 'Exclusive featured placement',
+    'benefit_placement' => 'Featured placement on each booked day',
     'benefit_visibility' => 'Increased profile visibility',
     'bio_missing' => 'Your profile introduction will appear here.',
     'book_eyebrow' => 'BOOK YOUR DATES',

@@ -22,7 +22,9 @@ final class StoryReportController extends Controller
         $filters = $request->filters();
         $from = Carbon::parse($filters['from'] ?? now()->subDays(13)->toDateString())->startOfDay();
         $to = Carbon::parse($filters['to'] ?? now()->toDateString())->endOfDay();
+        // Child safety reports are never part of the ordinary queue.
         $query = StoryReport::query()
+            ->where('is_sensitive', false)
             ->select(['id', 'story_id', 'category', 'status', 'priority', 'created_at'])
             ->when($filters['search'] ?? null, function ($builder, string $search): void {
                 $builder->where(static function ($nested) use ($search): void {
@@ -58,9 +60,9 @@ final class StoryReportController extends Controller
             'matchingReports' => (clone $query)->count('id'),
             'openReports' => (clone $query)->where('status', 'open')->count('id'),
             'urgentReports' => (clone $query)->whereIn('priority', ['high', 'urgent'])->whereNotIn('status', ['resolved', 'dismissed'])->count('id'),
-            'resolvedInRange' => StoryReportStatusHistory::query()->where('to_status', 'resolved')->whereBetween('created_at', [$from, $to])->count(),
+            'resolvedInRange' => StoryReportStatusHistory::query()->where('to_status', 'resolved')->whereHas('report', fn ($report) => $report->where('is_sensitive', false))->whereBetween('created_at', [$from, $to])->count(),
         ];
-        $trendCounts = StoryReport::query()->selectRaw('DATE(created_at) as day, COUNT(*) as total')
+        $trendCounts = StoryReport::query()->where('is_sensitive', false)->selectRaw('DATE(created_at) as day, COUNT(*) as total')
             ->whereBetween('created_at', [$from, $to])->groupBy('day')->pluck('total', 'day');
         $trend = [];
         for ($date = $from->copy()->startOfDay(); $date->lte($to->copy()->startOfDay()); $date->addDay()) {
@@ -80,11 +82,14 @@ final class StoryReportController extends Controller
 
     public function show(AdminStoryReportIndexRequest $request, StoryReport $report): Response
     {
+        abort_if($report->is_sensitive, 404);
+
         return $this->renderReport($report, $request->filters());
     }
 
     public function updateStatus(UpdateStoryReportRequest $request, StoryReport $report, StoryReportReviewService $service): RedirectResponse
     {
+        abort_if($report->is_sensitive, 404);
         $service->transition(
             $request,
             $request->user('admin'),

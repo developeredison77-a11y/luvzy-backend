@@ -7,7 +7,6 @@ namespace Tests\Feature;
 use App\Events\StoryReported;
 use App\Models\AdminRole;
 use App\Models\AdminUser;
-use App\Models\CommunityPost;
 use App\Models\Interest;
 use App\Models\Story;
 use App\Models\StoryReport;
@@ -304,7 +303,6 @@ final class QaStoriesRound2Test extends TestCase
             $girl->forceFill(['presence_status' => 'online', 'last_seen_at' => now(), 'profile_image_path' => 'user-profile-images/x.jpg', 'video_call_enabled' => true, 'audio_call_enabled' => true])->save();
             UserInteraction::query()->create(['user_id' => $viewer->id, 'target_user_id' => $girl->id, 'type' => 'like']);
             Interest::query()->create(['user_id' => $girl->id, 'target_user_id' => $viewer->id]);
-            CommunityPost::query()->create(['user_id' => $girl->id, 'body' => 'post by '.$girl->id]);
         }
         $this->asMember($viewer);
 
@@ -312,7 +310,6 @@ final class QaStoriesRound2Test extends TestCase
         $home = $this->getJson('/api/v1/home')->assertOk();
         $this->assertEqualsCanonicalizing([$blocked->id, $other->id], collect($home->json('people'))->pluck('id')->all());
         $this->assertEqualsCanonicalizing([$blocked->id, $other->id], collect($home->json('interested_people'))->pluck('id')->all());
-        $this->assertEqualsCanonicalizing([$blocked->id, $other->id], collect($home->json('posts'))->pluck('author.id')->all());
 
         UserInteraction::query()->create([
             'user_id' => ($viewerBlocks ? $viewer : $blocked)->id,
@@ -326,7 +323,6 @@ final class QaStoriesRound2Test extends TestCase
         $this->assertSame(1, $home->json('people_count'), "people_count ({$label})");
         $this->assertSame([$other->id], collect($home->json('interested_people'))->pluck('id')->all(), "interested_people ({$label})");
         $this->assertSame(1, $home->json('interest_count'), "interest_count ({$label})");
-        $this->assertSame([$other->id], collect($home->json('posts'))->pluck('author.id')->all(), "posts ({$label})");
 
         $active = collect($this->getJson('/api/v1/home/active-profiles')->assertOk()->json('data'));
         $this->assertCount(1, $active, "active-profiles ({$label})");

@@ -92,28 +92,29 @@ final class WebsiteAccountDeletionOtpTest extends TestCase
         $challengeId = $this->requestOtp(self::PHONE)->json('challenge_id');
         $this->confirm($challengeId, $this->sentCode(), ['reason' => 'Moving <b>on</b>'])
             ->assertOk()
+            ->assertJsonPath('erasure', 'scheduled')
             ->assertJsonStructure(['message', 'closed_at']);
 
-        $this->assertSame('suspended', $user->fresh()->status);
+        $this->assertSame('deleted', $user->fresh()->status);
         $this->assertSame(0, $user->tokens()->count());
         $history = UserStatusHistory::query()->where('user_id', $user->id)->sole();
-        $this->assertSame('Member requested account deletion: Moving on', $history->reason);
+        $this->assertSame('Member requested account deletion.', $history->reason);
         $this->assertNull($history->admin_user_id);
-        $this->assertNotNull(WebsiteLoginOtpChallenge::query()->findOrFail($challengeId)->consumed_at);
+        // The phone's challenges are erased with the account.
+        $this->assertNull(WebsiteLoginOtpChallenge::query()->find($challengeId));
 
         // The code works once: a second confirmation is refused.
         $this->confirm($challengeId, $this->sentCode())->assertUnprocessable()->assertJsonValidationErrors('otp');
     }
 
-    public function test_an_already_closed_account_answers_already_closed(): void
+    public function test_a_suspended_account_can_be_deleted(): void
     {
         $user = $this->member(['status' => 'suspended']);
 
         $challengeId = $this->requestOtp(self::PHONE)->assertOk()->json('challenge_id');
-        $this->confirm($challengeId, $this->sentCode())->assertOk()->assertJsonPath('already_closed', true);
+        $this->confirm($challengeId, $this->sentCode())->assertOk()->assertJsonPath('erasure', 'scheduled');
 
-        $this->assertSame('suspended', $user->fresh()->status);
-        $this->assertSame(0, UserStatusHistory::query()->count());
+        $this->assertSame('deleted', $user->fresh()->status);
     }
 
     public function test_wrong_codes_count_toward_the_attempt_limit_and_then_the_right_code_is_refused(): void
@@ -188,7 +189,7 @@ final class WebsiteAccountDeletionOtpTest extends TestCase
 
         DB::table('call_sessions')->update(['status' => 'ended', 'ended_at' => now()]);
         $this->confirm($challengeId, $code)->assertOk()->assertJsonStructure(['closed_at']);
-        $this->assertSame('suspended', $user->fresh()->status);
+        $this->assertSame('deleted', $user->fresh()->status);
     }
 
     public function test_a_pending_withdrawal_blocks_closing(): void
@@ -254,7 +255,7 @@ final class WebsiteAccountDeletionOtpTest extends TestCase
         $user = $this->member();
         $challengeId = $this->requestOtp(self::PHONE)->assertOk()->json('challenge_id');
         $code = $this->sentCode();
-        $this->suspendWhenTheCallsAreSettled($user);
+        $this->deleteWhenTheCallsAreSettled($user);
 
         $this->confirm($challengeId, $code)
             ->assertOk()
@@ -266,7 +267,7 @@ final class WebsiteAccountDeletionOtpTest extends TestCase
     public function test_the_in_app_deletion_keeps_its_403_when_the_account_was_closed_meanwhile(): void
     {
         $user = $this->member();
-        $this->suspendWhenTheCallsAreSettled($user);
+        $this->deleteWhenTheCallsAreSettled($user);
 
         $this->actingAs($user)->postJson('/api/v1/account/deletion', ['confirmation' => 'DELETE'])->assertForbidden();
         $this->assertSame(0, UserStatusHistory::query()->count());
@@ -274,20 +275,20 @@ final class WebsiteAccountDeletionOtpTest extends TestCase
 
     public function test_the_service_throws_account_already_closed_for_an_account_that_is_not_active(): void
     {
-        $user = $this->member(['status' => 'suspended']);
+        $user = $this->member(['status' => 'deleted']);
 
         $this->expectException(AccountAlreadyClosed::class);
         app(AccountDeletionService::class)->close($user, '', 'website');
     }
 
     /** Another closing commits between the caller's status check and the row lock: the first read of call_sessions is the hook. */
-    private function suspendWhenTheCallsAreSettled(User $user): void
+    private function deleteWhenTheCallsAreSettled(User $user): void
     {
         $done = false;
         DB::listen(function ($query) use ($user, &$done): void {
             if (! $done && str_contains($query->sql, 'call_sessions')) {
                 $done = true;
-                DB::table('users')->where('id', $user->id)->update(['status' => 'suspended']);
+                DB::table('users')->where('id', $user->id)->update(['status' => 'deleted']);
             }
         });
     }

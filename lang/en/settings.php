@@ -181,7 +181,7 @@ return [
     ],
     'in_app' => [
         'off' => 'Off: you will not get any notifications.',
-        'on' => 'Receive messages, matches, calls and updates.',
+        'on' => 'Receive messages, connections, calls and updates.',
         'title' => 'In-app notifications',
     ],
     'info' => [

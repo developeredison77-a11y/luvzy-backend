@@ -9,7 +9,6 @@ use Illuminate\Contracts\Database\Query\Builder as QueryBuilder;
 use Illuminate\Database\Eloquent\Attributes\ObservedBy;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Support\Carbon;
 
 #[ObservedBy(UserProfileAdminSyncObserver::class)]
 final class UserProfile extends Model
@@ -17,11 +16,76 @@ final class UserProfile extends Model
     /** City saved for a member who has none (nothing detected or given), so they can still be listed and use Spotlight. */
     public const DEFAULT_CITY = 'Kochi';
 
+    /** Who vouched for the birth date (`date_of_birth_confirmation_source`). */
+    public const DOB_SOURCE_MEMBER = 'member';
+
+    public const DOB_SOURCE_REGISTRATION = 'registration';
+
+    public const DOB_SOURCE_BACKFILL = 'backfill';
+
+    public const DOB_SOURCE_ADMIN = 'admin';
+
+    /** Changed by an admin and not yet confirmed: the member cannot override it. */
+    public const DOB_SOURCE_ADMIN_EDIT = 'admin_edit';
+
+    /** Set by the two methods below, so the saving hook keeps the confirmation they wrote. */
+    private bool $birthDateStatusStated = false;
+
     protected $fillable = ['user_id', 'account_type', 'date_of_birth', 'city', 'occupation', 'bio', 'interests', 'notifications_enabled', 'offline_alerts_enabled', 'signup_latitude', 'signup_longitude', 'signup_location_accuracy_m'];
 
     protected function casts(): array
     {
-        return ['date_of_birth' => 'date', 'interests' => 'array', 'notifications_enabled' => 'boolean', 'offline_alerts_enabled' => 'boolean', 'signup_latitude' => 'encrypted', 'signup_longitude' => 'encrypted', 'signup_location_accuracy_m' => 'encrypted'];
+        return ['date_of_birth' => 'date', 'date_of_birth_confirmed_at' => 'datetime', 'interests' => 'array', 'notifications_enabled' => 'boolean', 'offline_alerts_enabled' => 'boolean', 'signup_latitude' => 'encrypted', 'signup_longitude' => 'encrypted', 'signup_location_accuracy_m' => 'encrypted'];
+    }
+
+    protected static function booted(): void
+    {
+        // A change of the birth date is unconfirmed unless the writer says who vouched for it; clearing it removes
+        // everything.
+        self::saving(static function (self $profile): void {
+            if ($profile->isDirty('date_of_birth') && (! $profile->birthDateStatusStated || $profile->date_of_birth === null)) {
+                $profile->forceFill(['date_of_birth_confirmed_at' => null, 'date_of_birth_confirmed_by' => null, 'date_of_birth_confirmation_source' => null]);
+            }
+            $profile->birthDateStatusStated = false;
+        });
+    }
+
+    /** Marks the birth date being saved (or already saved) as confirmed. The caller saves. */
+    public function confirmBirthDate(string $source, ?int $adminId = null): self
+    {
+        $this->birthDateStatusStated = true;
+
+        return $this->forceFill(['date_of_birth_confirmed_at' => now(), 'date_of_birth_confirmed_by' => $adminId, 'date_of_birth_confirmation_source' => $source]);
+    }
+
+    /** An admin changed the date: unconfirmed until an admin confirms it. The caller saves. */
+    public function holdBirthDateForReview(): self
+    {
+        $this->birthDateStatusStated = true;
+
+        return $this->forceFill(['date_of_birth_confirmed_at' => null, 'date_of_birth_confirmed_by' => null, 'date_of_birth_confirmation_source' => self::DOB_SOURCE_ADMIN_EDIT]);
+    }
+
+    /** True when the date was set or confirmed by an admin, so the member cannot change it. */
+    public function birthDateIsAdminSet(): bool
+    {
+        return in_array($this->date_of_birth_confirmation_source, [self::DOB_SOURCE_ADMIN, self::DOB_SOURCE_ADMIN_EDIT], true);
+    }
+
+    /** No birth date, or one the member never gave (the old sign-up placeholder): the member has to be asked. */
+    public function needsBirthDate(): bool
+    {
+        return $this->date_of_birth === null || $this->date_of_birth_confirmed_at === null;
+    }
+
+    /**
+     * Latest birth date that is 18 today in India time, the same date sign-up validation uses (ValidatesAdultBirthDate),
+     * not the UTC date: a member who signs up between 00:00 and 05:30 IST with the earliest allowed birth date must not
+     * be hidden until 05:30.
+     */
+    public static function adultCutoff(): string
+    {
+        return now('Asia/Kolkata')->startOfDay()->subYearsNoOverflow(18)->toDateString();
     }
 
     /** Trims Unicode whitespace; null when nothing is left. */
@@ -36,26 +100,14 @@ final class UserProfile extends Model
     }
 
     /**
-     * Birth date saved for a new phone sign-up (which does not ask for one; the member confirms 18+ instead):
-     * 1 January of the year 18 years before the sign-up date, e.g. a sign-up on 21 Nov 2026 gets 2008-01-01.
-     * That is always at least 18 years ago. The member can change it in Edit profile.
-     */
-    public static function defaultSignupBirthDate(?\DateTimeInterface $signedUpAt = null): string
-    {
-        return Carbon::instance($signedUpAt ?? now())->subYears(18)->startOfYear()->toDateString();
-    }
-
-    /**
-     * The site's age rule as a query condition. Every member confirms they are 18 or older when they register,
-     * so no saved birth date is fine; only a saved birth date showing under 18 is excluded.
+     * The site's age rule as a query condition: a confirmed birth date showing 18 or older. A missing or unconfirmed
+     * birth date is excluded.
      */
     public static function whereAgeAllowed(QueryBuilder $query, string $column = 'date_of_birth'): QueryBuilder
     {
-        // The cutoff is today in India time, the same date sign-up validation uses (ValidatesAdultBirthDate), not the UTC date:
-        // a member who signs up between 00:00 and 05:30 IST with the earliest allowed birth date must not be hidden until 05:30.
-        $cutoff = now('Asia/Kolkata')->startOfDay()->subYearsNoOverflow(18)->toDateString();
+        $cutoff = self::adultCutoff();
 
-        return $query->where(fn ($age) => $age->whereNull($column)->orWhereDate($column, '<=', $cutoff));
+        return $query->where(fn ($age) => $age->whereNotNull($column.'_confirmed_at')->whereNotNull($column)->whereDate($column, '<=', $cutoff));
     }
 
     public function user(): BelongsTo

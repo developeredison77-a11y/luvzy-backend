@@ -4,17 +4,20 @@ declare(strict_types=1);
 
 namespace App\Services\Auth;
 
+use App\Models\AccountReregistrationBlock;
 use App\Models\HostCallPlan;
 use App\Models\HostCallPlanSelection;
 use App\Models\Referral;
 use App\Models\User;
 use App\Models\UserProfile;
 use App\Models\UserRiskSignal;
+use App\Services\Legal\MemberTermsService;
 use App\Services\Referrals\ReferralAttributionService;
 use App\Services\Referrals\ReferralCodeAttemptLimiter;
 use App\Services\Referrals\ReferralCodeRejected;
 use App\Services\Referrals\UserRiskSignalRecorder;
 use App\Services\Wallet\MemberWalletService;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -29,26 +32,23 @@ final class CustomerRegistrationService
         private readonly ReferralAttributionService $referrals,
         private readonly ReferralCodeAttemptLimiter $referralLimiter,
         private readonly UserRiskSignalRecorder $signals,
+        private readonly MemberTermsService $memberTerms,
     ) {}
 
     /** `$client` is where the member signed up: `web` or `app` (null = the website). */
     public function register(array $data, ?string $client = null): User
     {
-        $user = DB::transaction(function () use ($data): User {
+        $user = DB::transaction(function () use ($data, $client): User {
             $user = User::query()->create([
                 'name' => trim($data['name']),
                 'email' => mb_strtolower($data['email']),
                 'password' => $data['password'],
             ]);
             $user->forceFill($this->registrationDefaults($data['account_type']))->save();
-            $user->profile()->create([
-                'account_type' => $data['account_type'],
-                'date_of_birth' => $data['date_of_birth'],
-                'city' => UserProfile::normalizeCity($data['city'] ?? null) ?? UserProfile::DEFAULT_CITY,
-                'notifications_enabled' => (bool) ($data['notifications_enabled'] ?? true),
-            ]);
+            $this->createProfile($user, $data);
             $this->assignInitialGirlPlan($user, $data['account_type']);
             $this->wallets->coinWallet($user);
+            $this->recordTerms($user, $data, $client === 'app' ? 'app' : 'website');
 
             return $user;
         });
@@ -78,6 +78,10 @@ final class CustomerRegistrationService
             if ($failure !== null) {
                 return null;
             }
+            // Checked only once the phone is proven, so nobody can probe which numbers are blocked.
+            if (AccountReregistrationBlock::blocksPhone($data['phone'])) {
+                throw new HttpResponseException(response()->json(['message' => __('registration.blocked'), 'code' => 'registration_blocked'], 403));
+            }
 
             $user = User::query()->create([
                 'name' => trim($data['name']),
@@ -89,15 +93,10 @@ final class CustomerRegistrationService
                 'phone_number' => $data['phone'],
                 'phone_verified_at' => now(),
             ])->save();
-            $user->profile()->create([
-                'account_type' => $data['account_type'],
-                // Owner decision MOB-07: sign-up sends date_of_birth (18+ validated in the request); the placeholder only applies when REGISTRATION_REQUIRES_DOB is off.
-                'date_of_birth' => $data['date_of_birth'] ?? UserProfile::defaultSignupBirthDate(),
-                'city' => UserProfile::normalizeCity($data['city'] ?? null) ?? UserProfile::DEFAULT_CITY,
-                'notifications_enabled' => (bool) ($data['notifications_enabled'] ?? true),
-            ]);
+            $this->createProfile($user, $data);
             $this->assignInitialGirlPlan($user, $data['account_type']);
             $this->wallets->coinWallet($user);
+            $this->recordTerms($user, $data, $client === 'website' ? 'website' : 'app');
 
             if ($wantsReferral) {
                 $this->referrals->attachAtRegistration($user, $data['account_type'], $referralCode, $context ?? new RegistrationContext(null, $data['challenge_id']), $client === 'website' ? Referral::SOURCE_WEBSITE : Referral::SOURCE_APP);
@@ -137,6 +136,30 @@ final class CustomerRegistrationService
         $this->defaultPhotos->assign($user, $data['account_type']);
 
         return $user;
+    }
+
+    private function createProfile(User $user, array $data): void
+    {
+        $profile = $user->profile()->make([
+            'account_type' => $data['account_type'],
+            // Owner decision MOB-07: sign-up sends date_of_birth (18+ validated in the request). Never invented: with
+            // REGISTRATION_REQUIRES_DOB off and none sent it stays empty and the member is asked (member.adult).
+            'date_of_birth' => $data['date_of_birth'] ?? null,
+            'city' => UserProfile::normalizeCity($data['city'] ?? null) ?? UserProfile::DEFAULT_CITY,
+            'notifications_enabled' => (bool) ($data['notifications_enabled'] ?? true),
+        ]);
+        if ($profile->date_of_birth !== null) {
+            $profile->confirmBirthDate(UserProfile::DOB_SOURCE_REGISTRATION);
+        }
+        $profile->save();
+    }
+
+    /** Only an explicit tick is recorded; a sign-up without it is prompted later. */
+    private function recordTerms(User $user, array $data, string $channel): void
+    {
+        if (filter_var($data['terms_accepted'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+            $this->memberTerms->record($user, request(), $channel);
+        }
     }
 
     private function referralError(string $key, int $status): ValidationException

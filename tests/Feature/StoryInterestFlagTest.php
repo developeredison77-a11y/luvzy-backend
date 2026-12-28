@@ -53,7 +53,7 @@ final class StoryInterestFlagTest extends TestCase
 
     public function test_story_owner_can_open_follows_the_profile_page_rules(): void
     {
-        // Sign-up's 18+ confirmation is enough: no saved birth date opens; a saved birth date under 18 does not.
+        // Only a confirmed adult birth date opens; a girl with none is not listed at all.
         $girlWithBirthDate = $this->member('girl');
         $girlWithoutBirthDate = $this->member('girl');
         $girlWithoutBirthDate->profile->update(['date_of_birth' => null]);
@@ -66,14 +66,14 @@ final class StoryInterestFlagTest extends TestCase
 
         $stories = collect($this->asMember($viewer)->getJson('/api/v1/home/stories')->assertOk()->json('data'))->keyBy('user_id');
         $this->assertTrue($stories[$girlWithBirthDate->id]['author']['can_open']);
-        $this->assertTrue($stories[$girlWithoutBirthDate->id]['author']['can_open']);
+        $this->assertArrayNotHasKey($girlWithoutBirthDate->id, $stories->all());
         if (isset($stories[$unverifiedGirl->id])) {
             $this->assertFalse($stories[$unverifiedGirl->id]['author']['can_open']);
         }
         // The flag matches what the profile page and the interest action really answer.
         $this->getJson("/api/v1/home/profiles/{$girlWithBirthDate->id}")->assertOk();
-        $this->getJson("/api/v1/home/profiles/{$girlWithoutBirthDate->id}")->assertOk();
-        $this->putJson("/api/v1/home/interactions/{$girlWithoutBirthDate->id}", ['type' => 'interest', 'active' => true])->assertOk();
+        $this->getJson("/api/v1/home/profiles/{$girlWithoutBirthDate->id}")->assertNotFound();
+        $this->putJson("/api/v1/home/interactions/{$girlWithoutBirthDate->id}", ['type' => 'interest', 'active' => true])->assertNotFound();
         $this->getJson("/api/v1/home/profiles/{$unverifiedGirl->id}")->assertNotFound();
     }
 

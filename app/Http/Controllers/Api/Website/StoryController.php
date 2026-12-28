@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\Website;
 
+use App\Events\AdminChildSafetyReportReceived;
 use App\Events\StoryCommented;
 use App\Events\StoryReacted;
 use App\Events\StoryReplied;
@@ -15,6 +16,7 @@ use App\Http\Requests\Api\Website\Home\StoryFeedRequest;
 use App\Http\Requests\Api\Website\Home\StoryReportRequest;
 use App\Http\Requests\Api\Website\Home\UpdateStoryReactionRequest;
 use App\Http\Requests\Api\Website\Home\UploadStoryRequest;
+use App\Listeners\AutoHideReportedStory;
 use App\Models\Story;
 use App\Models\StoryComment;
 use App\Models\StoryReport;
@@ -23,6 +25,7 @@ use App\Models\StoryStatusHistory;
 use App\Models\StoryView;
 use App\Models\User;
 use App\Models\UserProfile;
+use App\Models\UserReport;
 use App\Services\Media\MediaMetadataStripper;
 use App\Services\Stories\StoryAccessService;
 use App\Services\Stories\StoryFeedService;
@@ -30,10 +33,12 @@ use App\Services\Stories\StoryMediaInspector;
 use App\Services\Stories\StoryPurger;
 use App\Services\Stories\StoryUploadLimits;
 use App\Support\MemberPhoto;
+use App\Support\Safety\ReportCategories;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -234,14 +239,14 @@ final class StoryController extends Controller
         abort_if($story->status === 'removed', 404);
         // Same age rule as the comment endpoints (StoryAccessService::mayView): an author whose saved birth date is under 18 gets the same 404.
         $request->user()->loadMissing('profile');
-        abort_unless($access->isAdultOrBirthDateBlank($request->user()), 404);
+        abort_unless($request->user()->meetsAgeRule(), 404);
 
         $views = StoryView::query()
             ->where('story_views.story_id', $story->id)
             ->where('story_views.user_id', '!=', $story->user_id)
             // Inner join + status check: a suspended, deactivated or deleted account (or a missing user row) is not listed.
             ->join('users', 'users.id', '=', 'story_views.user_id')->where('users.status', 'active')
-            // Under-18 viewers are left out (blank birth date or no profile row stays), by the site's shared age rule.
+            // Only confirmed adult viewers are listed, by the site's shared age rule.
             ->leftJoin('user_profiles', 'user_profiles.user_id', '=', 'story_views.user_id')
             ->tap(fn ($query) => UserProfile::whereAgeAllowed($query->getQuery(), 'user_profiles.date_of_birth'))
             ->tap(fn ($query) => $access->excludeBlocked($query, $request->user(), 'story_views.user_id'))
@@ -400,30 +405,67 @@ final class StoryController extends Controller
 
     public function report(StoryReportRequest $request, Story $story, StoryAccessService $access): JsonResponse
     {
+        $key = hash('sha256', $story->id.':'.$request->user()->id);
+        // Answered before the visibility check: a sensitive report hides the story, and a retry must not turn into a 404.
+        if (StoryReport::query()->where('dedupe_key', $key)->exists()) {
+            return response()->json(['message' => __('stories.api.already_reported'), 'duplicate' => true]);
+        }
         abort_unless($access->mayView($request->user(), $story, false), 404);
         abort_if($story->user_id === $request->user()->id, 422, __('errors.stories.report_own_story'));
-        $key = hash('sha256', $story->id.':'.$request->user()->id);
-        $existing = StoryReport::query()->where('dedupe_key', $key)->first();
-        if ($existing) {
-            return response()->json(['message' => __('stories.api.already_reported'), 'duplicate' => true]);
-        }
 
-        $created = DB::table('story_reports')->insertOrIgnore([
-            'story_id' => $story->id,
-            'reporter_user_id' => $request->user()->id,
-            'category' => $request->validated('category'),
-            'description' => $request->validated('description'),
-            'status' => 'open',
-            'priority' => 'normal',
-            'dedupe_key' => $key,
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
-        if ($created === 0) {
+        $category = $request->validated('category');
+        $sensitive = ReportCategories::isSensitive($category);
+        $reporterId = (int) $request->user()->id;
+
+        [$report, $safetyReport] = DB::transaction(function () use ($request, $story, $key, $category, $sensitive, $reporterId): array {
+            if ($sensitive) {
+                // Ascending id order, as every other two-member write.
+                User::query()->whereKey([$reporterId, $story->user_id])->orderBy('id')->lockForUpdate()->get(['id']);
+            }
+            $created = DB::table('story_reports')->insertOrIgnore([
+                'story_id' => $story->id,
+                'reporter_user_id' => $reporterId,
+                'category' => $category,
+                'description' => $request->validated('description'),
+                'status' => 'open',
+                'priority' => ReportCategories::priorityFor($category),
+                'is_sensitive' => $sensitive,
+                'dedupe_key' => $key,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+            if ($created === 0) {
+                return [null, null];
+            }
+            if ($sensitive) {
+                // One child safety report is enough: members stop seeing the story until a reviewer decides.
+                app(AutoHideReportedStory::class)->hide($story, 'Hidden automatically pending review.');
+            }
+
+            return [
+                StoryReport::query()->where('dedupe_key', $key)->firstOrFail(),
+                // Child safety reports are reviewed in the restricted queue, which works on member reports.
+                $sensitive ? UserReport::query()->create([
+                    'reporter_user_id' => $reporterId,
+                    'reported_user_id' => $story->user_id,
+                    'category' => $category,
+                    'description' => $request->validated('description'),
+                    'status' => 'open',
+                    'priority' => ReportCategories::priorityFor($category),
+                    'is_sensitive' => true,
+                    'source' => UserReport::SOURCE_STORY,
+                    'source_reference_id' => $story->id,
+                ]) : null,
+            ];
+        });
+        if ($report === null) {
             return response()->json(['message' => __('stories.api.already_reported'), 'duplicate' => true]);
         }
-        $report = StoryReport::query()->where('dedupe_key', $key)->firstOrFail();
         event(new StoryReported($story, $report));
+        if ($safetyReport !== null) {
+            Log::info('Member report received.', ['report_id' => $safetyReport->id]);
+            AdminChildSafetyReportReceived::announce($safetyReport);
+        }
 
         return response()->json(['message' => __('stories.api.reported'), 'duplicate' => false], 201);
     }

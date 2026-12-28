@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Controllers\Admin\Concerns\RefusesDeletedMembers;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\ReviewProfileImageRequest;
 use App\Models\User;
@@ -17,6 +18,8 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 final class ProfileImageReviewController extends Controller
 {
+    use RefusesDeletedMembers;
+
     public function index(Request $request): Response
     {
         $submissions = User::query()
@@ -49,6 +52,7 @@ final class ProfileImageReviewController extends Controller
 
     public function update(ReviewProfileImageRequest $request, User $user, ProfileImageReviewService $review): RedirectResponse
     {
+        $this->refuseDeleted($user);
         $review->decide(
             $request,
             $request->user('admin'),

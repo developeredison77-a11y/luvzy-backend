@@ -14,10 +14,8 @@ use Illuminate\Support\Facades\Auth;
 final class AccountController extends Controller
 {
     /**
-     * Close the member's account. Nothing is deleted: the account moves to the existing `suspended`
-     * status, financial and call history stay intact, and an administrator can restore it from the Users page.
-     * Legacy password sign-in refuses a non-active member. OTP sign-in still succeeds, but reaches only the
-     * Deactivated Account page (a lock session, see MemberAccountLock) where she can contact support.
+     * Delete the member's account: immediate and permanent. Personal data is erased right after (see
+     * AccountDeletionService); financial records are kept. A suspended member can delete too.
      */
     public function requestDeletion(RequestAccountDeletionRequest $request, AccountDeletionService $deletion): JsonResponse
     {
@@ -38,7 +36,7 @@ final class AccountController extends Controller
 
         return response()->json([
             'message' => __('safety.delete_account.closed'),
-            'data' => ['closed_at' => now()->toISOString()],
+            'data' => ['closed_at' => now()->toISOString(), 'erasure' => 'scheduled'],
         ]);
     }
 }

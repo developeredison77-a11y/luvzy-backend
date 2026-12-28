@@ -99,7 +99,7 @@ final class SpotlightBookingTest extends TestCase
 
         $minor = $this->member('boy', now('UTC')->subYears(17)->toDateString());
         $this->wallet($minor, 500);
-        $this->actingAs($minor)->postJson('/api/v1/spotlight/bookings', ['dates' => [now('UTC')->addDays(9)->toDateString()], 'idempotency_key' => 'minor-spotlight-request-0001'])->assertUnprocessable()->assertJsonValidationErrors('profile');
+        $this->actingAs($minor)->postJson('/api/v1/spotlight/bookings', ['dates' => [now('UTC')->addDays(9)->toDateString()], 'idempotency_key' => 'minor-spotlight-request-0001'])->assertForbidden()->assertJsonPath('code', 'age_restricted');
 
         $unverified = $this->member('girl');
         $unverified->forceFill(['is_verified' => false])->save();

@@ -10,7 +10,7 @@ final class RequestAccountDeletionRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user()?->status === 'active';
+        return in_array($this->user()?->status, ['active', 'suspended'], true);
     }
 
     public function rules(): array

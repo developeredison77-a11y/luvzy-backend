@@ -24,12 +24,12 @@ final class CoinPackageSeederTest extends TestCase
             'midnight-package', 'irresistible-package', 'wildfire-pack', 'desire-package', 'desire-ultra-pack', 'wildfire-ultimate-package',
         ], $packages->pluck('code')->all());
         $this->assertSame([
-            'Spark Package', 'Spark plus', 'Temptation Package', 'Connection Package', 'Obsession Package', 'Red Hot Package',
-            'Midnight Package', 'Irresistible Package', 'Wildfire Pack', 'Desire Package', 'Desire ultra pack', 'Wildfire Ultimate Package',
+            'Spark Package', 'Spark plus', 'Basic Pack', 'Connection Package', 'Plus Pack', 'Value Pack',
+            'Popular Pack', 'Super Pack', 'Mega Pack', 'Premium Pack', 'Premium Ultra Pack', 'Ultimate Pack',
         ], $packages->pluck('name')->all());
         $this->assertSame([900, 9900, 14900, 19900, 29900, 49900, 89900, 179900, 449900, 799900, 2399900, 3999900], $packages->pluck('price_minor')->all());
         $this->assertSame([99, 200, 300, 400, 600, 1000, 2000, 4000, 10000, 20000, 60000, 100000], $packages->pluck('coin_amount')->all());
-        $this->assertSame(['Welcome offer', null, null, null, null, 'Hot', 'Popular', null, 'Best value', null, null, null], $packages->pluck('promotional_label')->all());
+        $this->assertSame(['Welcome offer', null, null, null, null, 'Trending', 'Popular', null, 'Best value', null, null, null], $packages->pluck('promotional_label')->all());
         $this->assertSame(['spark-package'], $packages->where('is_first_purchase_only', true)->pluck('code')->values()->all());
         $this->assertTrue($packages->every(fn (CoinPackage $package): bool => $package->is_active && $package->currency_code === 'INR'
             && $package->bonus_coins === 0 && $package->available_from === null && $package->available_until === null));
@@ -48,6 +48,29 @@ final class CoinPackageSeederTest extends TestCase
         $this->assertSame(12345, $midnight->price_minor);
         $this->assertFalse($midnight->is_active);
         $this->assertTrue($midnight->is_first_purchase_only);
+    }
+
+    public function test_old_launch_names_are_renamed_by_code_and_nothing_else_changes(): void
+    {
+        $this->seed(CoinPackageSeeder::class);
+        foreach (CoinPackageSeeder::RENAMED as $code => $old) {
+            CoinPackage::query()->where('code', $code)->update(['name' => $old]);
+        }
+        CoinPackage::query()->where('code', 'red-hot-package')->update(['promotional_label' => 'Hot', 'price_minor' => 12345, 'coin_amount' => 777, 'is_active' => false]);
+        CoinPackage::query()->where('code', 'desire-package')->update(['name' => 'Admin choice']);
+        $columns = ['id', 'code', 'coin_amount', 'bonus_coins', 'price_minor', 'currency_code', 'is_active', 'promotional_label', 'is_first_purchase_only', 'display_order'];
+        $before = CoinPackage::query()->orderBy('id')->get($columns)->toArray();
+
+        $this->seed(CoinPackageSeeder::class);
+
+        $this->assertSame('Basic Pack', CoinPackage::query()->where('code', 'temptation-package')->value('name'));
+        $this->assertSame('Value Pack', CoinPackage::query()->where('code', 'red-hot-package')->value('name'));
+        $this->assertSame('Ultimate Pack', CoinPackage::query()->where('code', 'wildfire-ultimate-package')->value('name'));
+        $this->assertSame('Admin choice', CoinPackage::query()->where('code', 'desire-package')->value('name'));
+        // Badge, price, coins, active flag, order and ids are untouched.
+        $this->assertSame($before, CoinPackage::query()->orderBy('id')->get($columns)->toArray());
+        $this->assertSame(12, CoinPackage::query()->count());
+        $this->assertSame([], array_values(array_intersect(CoinPackage::query()->pluck('name')->all(), CoinPackageSeeder::RENAMED)));
     }
 
     public function test_catalog_is_price_ordered_with_welcome_first_and_a_rerun_is_identical(): void

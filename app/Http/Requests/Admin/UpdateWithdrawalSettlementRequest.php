@@ -30,6 +30,8 @@ final class UpdateWithdrawalSettlementRequest extends FormRequest
             'reason' => ['required', 'string', 'max:1000'],
             // Optional note shown to the host; only a failed payout can carry one.
             'host_message' => ['exclude_unless:status,failed', 'nullable', 'string', 'max:500'],
+            // Required in practice only while the host is age-locked; the service enforces it under lock.
+            'acknowledge_age_hold' => ['exclude_unless:status,completed', 'nullable', 'boolean'],
             // Required in practice only while the host's earnings are on hold; the service enforces it under lock.
             'acknowledge_earnings_hold' => ['exclude_unless:status,completed', 'nullable', 'boolean'],
             // Referral-held earnings: the amount (paise) the admin saw; the service enforces both under lock.

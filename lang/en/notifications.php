@@ -34,7 +34,7 @@ return [
         'all' => 'You are all caught up. New likes, messages, calls and updates will show here.',
         'calls' => 'No call notifications yet. Missed calls show here.',
         'chats' => 'No chat notifications yet. New messages show here.',
-        'matches' => 'No match notifications yet. Likes, interests and who comes online show here.',
+        'matches' => 'No connection notifications yet. Likes, interests and who comes online show here.',
         'system' => 'No account updates yet. Wallet, story and LUVZY announcements show here.',
     ],
     'error' => [
@@ -69,11 +69,11 @@ return [
         'title' => 'New like',
     ],
     'match' => [
-        'message' => 'You and :name are now a match. Start a conversation.',
-        'title' => 'You have a new match!',
+        'message' => 'You and :name are both interested in each other. Say hello.',
+        'title' => 'You are both interested',
     ],
     'member_online' => [
-        'message' => 'She just came online. Say hello or start a call.',
+        'message' => 'Open the profile to chat or start a call.',
         'title' => ':name is online now',
     ],
     'page' => [
@@ -83,7 +83,7 @@ return [
         'more_aria' => 'More notification options',
         'new_badge' => 'New',
         'options_aria' => 'Notification options',
-        'promo_text' => 'Get match, message, call and account updates instantly.',
+        'promo_text' => 'Get connection, message, call and account updates instantly.',
         'promo_title' => 'Stay in the loop',
         'refresh' => 'Refresh',
         'settings_hint' => 'Customize what you want to receive.',

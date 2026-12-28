@@ -108,14 +108,13 @@ final class StoryInstantPublishAndAdminVisibilityTest extends TestCase
 
     public function test_member_with_a_saved_birth_date_under_18_cannot_use_stories_and_their_stories_stay_hidden(): void
     {
-        $message = 'Stories are only available to members aged 18 or over.';
         $minor = User::factory()->create(['status' => 'active', 'is_verified' => true]);
         $minor->profile()->create(['account_type' => 'boy', 'date_of_birth' => now()->subYears(17)->toDateString()]);
 
-        $this->asMember($minor)->getJson('/api/v1/home/stories/settings')->assertOk()->assertJsonPath('eligible', false);
-        $this->asMember($minor)->getJson('/api/v1/home/stories')->assertForbidden()->assertJsonPath('message', $message);
+        $this->asMember($minor)->getJson('/api/v1/home/stories/settings')->assertForbidden()->assertJsonPath('code', 'age_restricted');
+        $this->asMember($minor)->getJson('/api/v1/home/stories')->assertForbidden()->assertJsonPath('code', 'age_restricted');
         $this->asMember($minor)->post('/api/v1/home/stories', ['media' => UploadedFile::fake()->image('moment.jpg')], self::JSON)
-            ->assertForbidden()->assertJsonPath('message', $message);
+            ->assertForbidden()->assertJsonPath('code', 'age_restricted');
         $this->assertSame(0, Story::query()->count());
 
         // A story saved before the birth date was set under 18 is no longer shown to anyone else.
@@ -129,12 +128,12 @@ final class StoryInstantPublishAndAdminVisibilityTest extends TestCase
         $this->asMember($viewer)->getJson('/api/v1/home/stories')->assertOk()->assertJsonMissing(['id' => $story]);
         $this->asMember($viewer)->postJson("/api/v1/home/stories/{$story}/view")->assertNotFound();
 
-        // The under-18 owner keeps their own story but cannot read or answer adults' comments on it.
+        // The under-18 owner is locked out, their own story included.
         $owner = $owner->fresh();
-        $this->asMember($owner)->getJson('/api/v1/home/stories/mine')->assertOk()->assertJsonFragment(['id' => $story]);
-        $this->asMember($owner)->getJson("/api/v1/home/stories/{$story}/comments")->assertNotFound();
-        $this->asMember($owner)->postJson("/api/v1/home/stories/{$story}/comments/{$comment}/replies", ['body' => 'Hi'])->assertNotFound();
-        $this->asMember($owner)->postJson("/api/v1/home/stories/{$story}/comments", ['body' => 'Hi'])->assertNotFound();
+        $this->asMember($owner)->getJson('/api/v1/home/stories/mine')->assertForbidden()->assertJsonPath('code', 'age_restricted');
+        $this->asMember($owner)->getJson("/api/v1/home/stories/{$story}/comments")->assertForbidden();
+        $this->asMember($owner)->postJson("/api/v1/home/stories/{$story}/comments/{$comment}/replies", ['body' => 'Hi'])->assertForbidden();
+        $this->asMember($owner)->postJson("/api/v1/home/stories/{$story}/comments", ['body' => 'Hi'])->assertForbidden();
         $this->assertSame(1, StoryComment::query()->where('story_id', $story)->count());
     }
 
@@ -619,8 +618,7 @@ final class StoryInstantPublishAndAdminVisibilityTest extends TestCase
         $this->getJson('/api/v1/home/profiles/'.$eligible->id)->assertOk();
         $this->getJson('/api/v1/home/profiles/'.$noCity->id)->assertNotFound();
 
-        // Girl viewer: a boy without a usable city cannot be opened. A missing birth date is allowed
-        // because adulthood was confirmed at registration.
+        // Girl viewer: a boy without a usable city cannot be opened. A boy with no birth date is not listed.
         $girlViewer = $this->member('girl');
         $okBoy = $this->member('boy');
         $cityless = $this->member('boy');
@@ -630,19 +628,18 @@ final class StoryInstantPublishAndAdminVisibilityTest extends TestCase
         foreach ([$okBoy, $cityless, $noDob] as $boy) {
             Interest::query()->create(['user_id' => $girlViewer->id, 'target_user_id' => $boy->id]);
         }
-        $listed = collect($this->asMember($girlViewer)->getJson('/api/v1/home/favorites')->assertOk()->assertJsonCount(3, 'data')->json('data'))
+        $listed = collect($this->asMember($girlViewer)->getJson('/api/v1/home/favorites')->assertOk()->assertJsonCount(2, 'data')->json('data'))
             ->keyBy('name');
         $this->assertSame($okBoy->id, $listed[$okBoy->name]['id']);
         $this->assertNull($listed[$cityless->name]['id']);
-        $this->assertSame($noDob->id, $listed[$noDob->name]['id']);
-        $this->assertSame([true, false, true], [$listed[$okBoy->name]['can_open'], $listed[$cityless->name]['can_open'], $listed[$noDob->name]['can_open']]);
+        $this->assertSame([true, false], [$listed[$okBoy->name]['can_open'], $listed[$cityless->name]['can_open']]);
         $this->getJson('/api/v1/home/profiles/'.$okBoy->id)->assertOk();
 
         // A viewer's city is optional. Missing it does not hide otherwise eligible favorites.
         $girlViewer->profile->forceFill(['city' => null])->save();
-        $unopenable = $this->asMember($girlViewer)->getJson('/api/v1/home/favorites')->assertOk()->assertJsonCount(3, 'data')->json('data');
-        $this->assertSame([$okBoy->id, null, $noDob->id], collect($unopenable)->pluck('id')->all());
-        $this->assertSame([true, false, true], collect($unopenable)->pluck('can_open')->all());
+        $unopenable = $this->asMember($girlViewer)->getJson('/api/v1/home/favorites')->assertOk()->assertJsonCount(2, 'data')->json('data');
+        $this->assertSame([$okBoy->id, null], collect($unopenable)->pluck('id')->all());
+        $this->assertSame([true, false], collect($unopenable)->pluck('can_open')->all());
     }
 
     public function test_favorites_query_count_does_not_grow_with_the_number_of_paid_host_favorites(): void

@@ -15,6 +15,7 @@ use App\Models\UserNotification;
 use App\Models\UserProfile;
 use App\Models\WalletAccount;
 use App\Models\WalletLedgerEntry;
+use App\Services\Account\AccountErasureService;
 use App\Services\Calls\CalleeReachability;
 use App\Services\Legal\HostTermsService;
 use App\Services\Notifications\AutomaticNotificationDispatcher;
@@ -24,8 +25,8 @@ use App\Services\Wallet\EarningsHoldService;
 use App\Services\Wallet\HostEarningsCreditService;
 use App\Services\Wallet\MemberWalletService;
 use App\Services\Wallet\RevenueShareCalculator;
-use App\Support\ChatContactDetailsGuard;
 use App\Support\MemberPhoto;
+use App\Support\UgcTextGuard;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Builder;
@@ -64,10 +65,20 @@ final class ChatMessagingService
             ->where(fn ($pair) => $pair->where('boy_user_id', $viewer->id)->orWhere('girl_user_id', $viewer->id))
             // Only chats with at least one message (either side): opening a chat without writing must not list it.
             ->whereHas('messages')
-            ->whereHas('boy', fn ($user) => $user->where('status', 'active')->where('is_verified', true)->where('chat_enabled', true))
-            ->whereHas('girl', fn ($user) => $user->where('status', 'active')->where('is_verified', true))
-            ->whereHas('boy.profile', fn ($profile) => UserProfile::whereAgeAllowed($profile->where('account_type', 'boy')))
-            ->whereHas('girl.profile', fn ($profile) => UserProfile::whereAgeAllowed($profile->where('account_type', 'girl')))
+            // Both members available, or the other one deleted her account: that thread stays, read-only.
+            ->where(function (Builder $pair) use ($viewer): void {
+                $boy = fn (Builder $query) => $query
+                    ->whereHas('boy', fn ($user) => $user->where('status', 'active')->where('is_verified', true)->where('chat_enabled', true))
+                    ->whereHas('boy.profile', fn ($profile) => UserProfile::whereAgeAllowed($profile->where('account_type', 'boy')));
+                $girl = fn (Builder $query) => $query
+                    ->whereHas('girl', fn ($user) => $user->where('status', 'active')->where('is_verified', true))
+                    ->whereHas('girl.profile', fn ($profile) => UserProfile::whereAgeAllowed($profile->where('account_type', 'girl')));
+                $deleted = fn ($user) => $user->where('status', User::STATUS_DELETED);
+
+                $pair->where(fn (Builder $both) => $both->where($boy)->where($girl))
+                    ->orWhere(fn (Builder $mine) => $mine->where('boy_user_id', $viewer->id)->where($boy)->whereHas('girl', $deleted))
+                    ->orWhere(fn (Builder $mine) => $mine->where('girl_user_id', $viewer->id)->where($girl)->whereHas('boy', $deleted));
+            })
             ->whereNotExists(function ($blocked): void {
                 $blocked->selectRaw('1')->from('user_interactions as chat_blocks')
                     ->where('chat_blocks.type', 'block')
@@ -171,7 +182,7 @@ final class ChatMessagingService
 
     public function details(ChatConversation $conversation, User $viewer): array
     {
-        $conversation = $this->authorizedConversation($conversation, $viewer);
+        $conversation = $this->authorizedConversation($conversation, $viewer, reading: true);
         $this->markDelivered($viewer, (int) $conversation->id);
         $conversation->loadMissing(['boy.profile', 'girl.profile', 'boy.hostCallPlan', 'girl.hostCallPlan', 'latestMessage']);
         $conversation->load('allowanceGrants');
@@ -189,7 +200,7 @@ final class ChatMessagingService
 
     public function messages(ChatConversation $conversation, User $viewer, ?int $afterId, ?int $beforeId, int $limit = 50): array
     {
-        $conversation = $this->authorizedConversation($conversation, $viewer);
+        $conversation = $this->authorizedConversation($conversation, $viewer, reading: true);
         $this->markDelivered($viewer, (int) $conversation->id);
         $query = $conversation->messages();
         if ($afterId !== null) {
@@ -251,8 +262,9 @@ final class ChatMessagingService
                 $this->assertChatOn($sender, $chatGirl);
                 $this->assertNoChatBlock($sender, (int) $recipient->id);
 
-                if (ChatContactDetailsGuard::containsContactDetails($body)) {
-                    throw ValidationException::withMessages(['body' => __('errors.chat.contact_details_blocked')]);
+                $violation = UgcTextGuard::violation($body);
+                if ($violation !== null) {
+                    throw ValidationException::withMessages(['body' => __($violation === UgcTextGuard::CONTACT_DETAILS ? 'errors.chat.contact_details_blocked' : $violation)]);
                 }
 
                 if ($this->role($sender) === 'boy' && $this->role($recipient) === 'girl') {
@@ -423,7 +435,7 @@ final class ChatMessagingService
 
     public function markRead(ChatConversation $conversation, User $viewer, ?int $throughId): int
     {
-        $conversation = $this->authorizedConversation($conversation, $viewer);
+        $conversation = $this->authorizedConversation($conversation, $viewer, reading: true);
         $query = $conversation->messages()->where('recipient_id', $viewer->id)->whereNull('read_at');
         if ($throughId !== null) {
             $query->where('id', '<=', $throughId);
@@ -754,10 +766,17 @@ final class ChatMessagingService
             $readThroughId = $readMessage?->id;
             $readThroughAt = $readMessage?->read_at?->toISOString();
         }
+        // The other member deleted her account: nothing can be sent, bought or called.
+        $deleted = $other->isDeleted();
+        if ($deleted) {
+            $packLeft = 0;
+            $remaining = 0;
+            $hasNextCharge = false;
+        }
         $chatBlock = ($chatBlocks ?? $this->chatBlockStates($viewer, [(int) $other->id]))[(int) $other->id] ?? ['by_me' => false, 'by_them' => false];
         $blockedState = $chatBlock['by_me'] ? 'by_me' : ($chatBlock['by_them'] ? 'by_them' : null);
-        $chatOff = $girl->chat_enabled ? null : ($viewer->is($girl) ? 'by_me' : 'by_them');
-        $extension = $isBoy && $remaining === 0 && $openPack === null && $planIsActive && $blockedState === null && $chatOff === null ? [
+        $chatOff = $deleted || $girl->chat_enabled ? null : ($viewer->is($girl) ? 'by_me' : 'by_them');
+        $extension = ! $deleted && $isBoy && $remaining === 0 && $openPack === null && $planIsActive && $blockedState === null && $chatOff === null ? [
             'messages' => (int) $currentPlan->chat_message_limit,
             'coins' => (int) $currentPlan->chat_coins_per_package,
             'plan_name' => $currentPlan->name,
@@ -766,7 +785,9 @@ final class ChatMessagingService
 
         return [
             'id' => $conversation->id,
-            'participant' => $this->participantPayload($other, $this->presencePayload($conversation, $other, $blockedState !== null, $lockedHosts)),
+            'participant' => $deleted
+                ? $this->deletedParticipantPayload($other)
+                : $this->participantPayload($other, $this->presencePayload($conversation, $other, $blockedState !== null, $lockedHosts)),
             'latest_message' => $conversation->latestMessage ? $this->messagePayload($conversation->latestMessage, $viewer) : null,
             'unread_count' => (int) ($conversation->unread_count ?? $conversation->messages()->where('recipient_id', $viewer->id)->whereNull('read_at')->count()),
             'updated_at' => $conversation->updated_at?->toISOString(),
@@ -775,15 +796,15 @@ final class ChatMessagingService
             // My messages up to this id have reached the other member (two grey ticks).
             'delivered_through_id' => $deliveredThroughId === null ? null : (int) $deliveredThroughId,
             'messaging' => [
-                'can_send' => $blockedState === null && $chatOff === null,
+                'can_send' => ! $deleted && $blockedState === null && $chatOff === null,
                 'blocked' => $blockedState,
                 // Girl switched chat off: past messages stay readable, nobody can send.
                 'chat_off' => $chatOff,
                 // Only my own side: whether I blocked messages from this member (a full block removes the conversation).
                 'block_scope' => $chatBlock['by_me'] ? 'chat' : null,
                 'unlimited' => ! $isBoy,
-                'remaining' => $isBoy ? $remaining : null,
-                'limit_reached' => $isBoy && $remaining === 0,
+                'remaining' => $isBoy && ! $deleted ? $remaining : null,
+                'limit_reached' => ! $deleted && $isBoy && $remaining === 0,
                 'warning_threshold' => (int) ($setting?->chat_low_message_warning_threshold ?? 3),
                 'extension' => $extension,
                 // Pay-on-completion: messages he can send before the pack's last one, which is the one that is charged.
@@ -791,7 +812,7 @@ final class ChatMessagingService
                 'next_charge_coins' => $hasNextCharge ? $packPrice : null,
                 'can_afford_next_charge' => $hasNextCharge ? $canPayNext : null,
                 // What one package costs now (the price send() charges), so a client can show it before the first send.
-                'package' => $isBoy && $planIsActive && $chatOff === null ? [
+                'package' => ! $deleted && $isBoy && $planIsActive && $chatOff === null ? [
                     'messages' => (int) $currentPlan->chat_message_limit,
                     'coins' => $this->revenue->price($currentPlan, RevenueShareCalculator::CHAT),
                 ] : null,
@@ -819,6 +840,7 @@ final class ChatMessagingService
 
         return [
             'id' => $user->id,
+            'deleted' => false,
             'handle' => $user->handle(),
             'name' => $user->name,
             'role' => $this->role($user),
@@ -833,12 +855,32 @@ final class ChatMessagingService
         ];
     }
 
+    private function deletedParticipantPayload(User $user): array
+    {
+        return [
+            'id' => $user->id,
+            'deleted' => true,
+            'handle' => null,
+            'name' => AccountErasureService::DELETED_NAME,
+            'role' => $this->role($user),
+            'online' => false,
+            'last_seen_at' => null,
+            'age' => null,
+            'photo' => null,
+            'audio_call_enabled' => false,
+            'video_call_enabled' => false,
+            'audio_coins_per_minute' => 0,
+            'video_coins_per_minute' => 0,
+        ];
+    }
+
     private function messagePayload(ChatMessage $message, User $viewer): array
     {
         return [
             'id' => $message->id,
             'sender_id' => $message->sender_id,
-            'body' => $message->body,
+            'body' => $message->isRemoved() ? '' : $message->body,
+            'removed' => $message->isRemoved(),
             'mine' => $message->sender_id === $viewer->id,
             'read_at' => $message->read_at?->toISOString(),
             'delivered_at' => $message->delivered_at?->toISOString(),
@@ -892,13 +934,22 @@ final class ChatMessagingService
         }
     }
 
-    private function authorizedConversation(ChatConversation $conversation, User $viewer): ChatConversation
+    /** @param  bool  $reading  a thread whose other member deleted her account can still be read, never written to */
+    private function authorizedConversation(ChatConversation $conversation, User $viewer, bool $reading = false): ChatConversation
     {
         $this->assertParticipant($conversation, $viewer);
 
         $boy = User::query()->with('profile')->findOrFail($conversation->boy_user_id);
         $girl = User::query()->with('profile')->findOrFail($conversation->girl_user_id);
-        $this->assertEligiblePair($viewer->is($boy) ? $boy : $girl, $viewer->is($boy) ? $girl : $boy);
+        $mine = $viewer->is($boy) ? $boy : $girl;
+        $other = $viewer->is($boy) ? $girl : $boy;
+        if ($reading && $other->isDeleted()) {
+            if (! $mine->canReadChat()) {
+                throw new AccessDeniedHttpException(__('errors.chat.account_cannot_chat'));
+            }
+        } else {
+            $this->assertEligiblePair($mine, $other);
+        }
         // Callers go on to read both members and their profiles; hand them over instead of loading them again.
         $conversation->setRelation('boy', $boy)->setRelation('girl', $girl);
 

@@ -41,6 +41,12 @@ final class CheckDeploymentSecurity extends Command
         $this->checkRuntimeSettings($production);
         $this->checkGooglePlayBilling();
 
+        if (! (bool) config('legal.member_terms.enforce', true)) {
+            $this->report($production, 'LEGAL_MEMBER_TERMS_ENFORCE must be true in production (members could post and call without accepting the current Terms and Community Guidelines)');
+        }
+        if (! (bool) config('auth.registration_requires_date_of_birth', true)) {
+            $this->report($production, 'REGISTRATION_REQUIRES_DOB must be true in production (sign-up would skip the 18+ date-of-birth check)');
+        }
         if (config('session.secure') !== true) {
             $this->report($production, 'SESSION_SECURE_COOKIE must be true in production');
         }

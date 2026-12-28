@@ -39,6 +39,9 @@ return [
         'unavailable_title' => 'Messages unavailable',
         'unread' => ':count unread',
     ],
+    'message' => [
+        'removed' => 'Message removed',
+    ],
     'page' => [
         'back_aria' => 'Back to conversations',
         'back_explore' => 'Back to Explore',

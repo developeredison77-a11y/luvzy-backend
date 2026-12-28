@@ -35,13 +35,13 @@ return [
     ],
     'delete_account' => [
         'action' => 'Delete account',
-        'body' => 'Your account will be closed and you will be signed out. Some records, such as your wallet history, are kept. You cannot close it while a call is in progress or a withdrawal is pending.',
-        'closed' => 'Your account has been closed.',
+        'body' => 'Your account and personal data are deleted right away and cannot be restored. Some records, such as payment and safety records, are kept. You cannot delete it while a call is in progress or a withdrawal is pending.',
+        'closed' => 'Your account has been deleted.',
         'confirm_label' => 'Type :word to confirm',
         'deleting' => 'Deleting…',
         'reason_hint' => 'Why are you leaving?',
         'title' => 'Delete your account?',
-        'website_already_closed' => 'This account is already closed.',
+        'website_already_closed' => 'This account is already deleted.',
         'website_code_sent' => 'If this number has an account, we sent a code.',
     ],
     'dialog' => [

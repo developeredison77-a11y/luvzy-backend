@@ -22,6 +22,8 @@
         <env name="APP_URL" value="http://localhost"/>
         <env name="FCM_ENABLED" value="false"/>
         <env name="CALLS_REQUIRE_RING_DEVICE" value="false"/>
+        <!-- Member terms gate off so other tests need no acceptance rows; the gate tests switch it on. -->
+        <env name="LEGAL_MEMBER_TERMS_ENFORCE" value="false"/>
         <env name="FCM_PUBLIC_BASE_URL" value=""/>
         <env name="FIREBASE_PROJECT_ID" value=""/>
         <env name="FIREBASE_CREDENTIALS" value=""/>

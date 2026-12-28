@@ -427,19 +427,6 @@ final class StoryHardeningTest extends TestCase
         $this->getJson('/api/v1/home/explore')->assertOk()->assertJsonCount(1, 'data');
     }
 
-    public function test_community_posts_of_blocked_members_are_hidden(): void
-    {
-        $viewer = $this->member('boy');
-        $friend = $this->member('girl');
-        $blocked = $this->member('girl');
-        $friend->communityPosts()->create(['body' => 'visible post']);
-        $blocked->communityPosts()->create(['body' => 'blocked post']);
-        UserInteraction::query()->create(['user_id' => $blocked->id, 'target_user_id' => $viewer->id, 'type' => 'block']);
-
-        $this->asMember($viewer)->getJson('/api/v1/home')->assertOk()
-            ->assertJsonCount(1, 'posts')->assertJsonPath('posts.0.body', 'visible post');
-    }
-
     /** @return array<string, array{bool}> */
     public static function blockDirections(): array
     {

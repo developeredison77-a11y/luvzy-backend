@@ -22,9 +22,8 @@ final class StoryAccessService
     public const NOT_ELIGIBLE_MESSAGE = 'Stories are only available to members aged 18 or over.';
 
     /**
-     * Same age rule as Active Profiles and favorites: registration records the member's 18+ confirmation and leaves the
-     * date of birth blank, so a blank date of birth is allowed; only a saved date of birth under 18 is refused. A city
-     * is not needed for stories.
+     * Same age rule as Active Profiles and favorites (User::meetsAgeRule): a confirmed adult birth date. A city is not
+     * needed for stories.
      */
     public function mayDiscover(User $viewer): bool
     {
@@ -32,22 +31,15 @@ final class StoryAccessService
 
         return $viewer->status === 'active'
             && in_array($viewer->profile?->account_type, ['boy', 'girl'], true)
-            && $this->isAdultOrBirthDateBlank($viewer);
+            && $viewer->meetsAgeRule();
     }
 
-    /** Refuses a member who may not use stories (a saved date of birth under 18, or not an active member) with a 403 and the `stories_age_restricted` code. */
+    /** Refuses a member who may not use stories (no confirmed adult date of birth, or not an active member) with a 403 and the `stories_age_restricted` code. */
     public function assertMayDiscover(User $viewer): void
     {
         if (! $this->mayDiscover($viewer)) {
             throw new StoryAgeRestrictedException;
         }
-    }
-
-    public function isAdultOrBirthDateBlank(User $user): bool
-    {
-        $dob = $user->profile?->date_of_birth;
-
-        return $dob === null || $dob->age >= 18;
     }
 
     public function mayView(User $viewer, Story $story, bool $allowOwnerPending = true): bool
@@ -66,7 +58,7 @@ final class StoryAccessService
             // comments, replies, report) also follow the age rule, so an under-18 owner cannot reach adults through them.
             return $allowOwnerPending
                 ? $story->status !== 'removed'
-                : $this->isPublic($story) && $this->isAdultOrBirthDateBlank($owner);
+                : $this->isPublic($story) && $owner->meetsAgeRule();
         }
 
         if (! $this->mayDiscover($viewer) || ! $this->isPublic($story) || $this->isBlockedEitherWay($viewer, $owner)) {
@@ -76,7 +68,7 @@ final class StoryAccessService
         $viewerType = $viewer->profile?->account_type;
         $ownerType = $owner->profile?->account_type;
 
-        return $this->isAdultOrBirthDateBlank($owner)
+        return $owner->meetsAgeRule()
             && $owner->is_verified
             && $ownerType === ($viewerType === 'boy' ? 'girl' : 'boy')
             && (! $owner->is_paid_host || $owner->hostCallPlan()->exists());

@@ -11,6 +11,7 @@ use App\Http\Controllers\Admin\AppSettingsController;
 use App\Http\Controllers\Admin\AutomaticNotificationController;
 use App\Http\Controllers\Admin\CallSessionController;
 use App\Http\Controllers\Admin\ChatMonitoringController;
+use App\Http\Controllers\Admin\ChildSafetyReportController;
 use App\Http\Controllers\Admin\CoinPackageController;
 use App\Http\Controllers\Admin\CoinPurchaseController;
 use App\Http\Controllers\Admin\CoinRevenueController;
@@ -159,11 +160,22 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
         Route::patch('/users/{user}/notifications', [UserController::class, 'updateNotifications'])->whereNumber('user')->middleware('admin.permission:users.update')->name('users.notifications');
         Route::patch('/users/{user}/coin-spending', [UserController::class, 'updateCoinSpending'])->whereNumber('user')->middleware(['admin.permission:wallets.adjust', 'admin.mfa.recent'])->name('users.coin-spending');
         Route::patch('/users/{user}/earnings-hold', [UserController::class, 'updateEarningsHold'])->whereNumber('user')->middleware(['admin.permission:withdrawals.approve', 'admin.mfa.recent'])->name('users.earnings-hold');
+        Route::patch('/users/{user}/date-of-birth-confirmation', [UserController::class, 'confirmDateOfBirth'])->whereNumber('user')->middleware(['admin.permission:users.update', 'admin.permission:users.profile.view', 'admin.mfa.recent'])->name('users.date-of-birth-confirmation');
         Route::patch('/users/{user}/explore-visibility', [UserController::class, 'updateExploreVisibility'])->whereNumber('user')->middleware('admin.permission:users.update')->name('users.explore-visibility');
         Route::middleware('admin.permission:reports.review')->group(function (): void {
             Route::get('/reports', [UserReportController::class, 'index'])->name('reports.index');
             Route::get('/reports/{report}', [UserReportController::class, 'show'])->whereNumber('report')->name('reports.show');
             Route::patch('/reports/{report}/status', [UserReportController::class, 'updateStatus'])->whereNumber('report')->name('reports.status');
+        });
+        // Restricted child safety queue: its own permission, and a recent MFA check to open or change a report.
+        Route::middleware(['admin.permission:reports.child_safety.review', 'admin.no-store'])->prefix('child-safety-reports')->name('child-safety-reports.')->group(function (): void {
+            Route::get('/', [ChildSafetyReportController::class, 'index'])->name('index');
+            Route::middleware('admin.mfa.recent')->group(function (): void {
+                Route::get('/{report}', [ChildSafetyReportController::class, 'show'])->whereNumber('report')->name('show');
+                Route::patch('/{report}/status', [ChildSafetyReportController::class, 'updateStatus'])->whereNumber('report')->middleware('throttle:30,1')->name('status');
+                Route::patch('/{report}/escalation', [ChildSafetyReportController::class, 'escalate'])->whereNumber('report')->middleware('throttle:30,1')->name('escalation');
+                Route::patch('/{report}/legal-hold', [ChildSafetyReportController::class, 'legalHold'])->whereNumber('report')->middleware('throttle:30,1')->name('legal-hold');
+            });
         });
         Route::middleware('admin.permission:support.manage')->prefix('contact-requests')->name('contact-requests.')->group(function (): void {
             Route::get('/', [ContactRequestController::class, 'index'])->name('index');

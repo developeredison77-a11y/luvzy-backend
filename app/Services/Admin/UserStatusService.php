@@ -23,6 +23,9 @@ final class UserStatusService
             $locked->loadMissing('profile');
             $before = $locked->status;
 
+            if ($locked->isDeleted()) {
+                throw ValidationException::withMessages(['status' => 'This account was deleted and cannot be restored.']);
+            }
             if ($before === $status) {
                 throw ValidationException::withMessages(['status' => 'The account already has this status.']);
             }

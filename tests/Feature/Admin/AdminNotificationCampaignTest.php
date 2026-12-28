@@ -292,6 +292,16 @@ final class AdminNotificationCampaignTest extends TestCase
         $this->getJson('/admin/notification-campaigns/recipient-count?audience_type=everyone')->assertStatus(422);
     }
 
+    public function test_a_transactional_recipient_count_targets_age_locked_members_too(): void
+    {
+        $this->loginAs('super-admin');
+        $locked = $this->member('boy');
+        $locked->profile()->first()->update(['date_of_birth' => null]);
+
+        $this->assertSame(['count' => 1, 'targeted' => 1], $this->getJson('/admin/notification-campaigns/recipient-count?audience_type=all&purpose=transactional')->assertOk()->json());
+        $this->assertSame(['count' => 0, 'targeted' => 0], $this->getJson('/admin/notification-campaigns/recipient-count?audience_type=all')->assertOk()->json());
+    }
+
     public function test_preview_renders_the_boy_and_girl_variants_for_a_selected_member_or_a_sample(): void
     {
         Storage::fake('public');

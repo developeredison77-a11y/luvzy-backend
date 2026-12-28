@@ -2,8 +2,14 @@
 
 return [
     'account' => [
-        'close_in_call' => 'You have a call in progress. End the call before closing your account.',
-        'close_withdrawal_pending' => 'You have a withdrawal request in progress. Wait until it is completed or rejected before closing your account.',
+        'close_in_call' => 'You have a call in progress. End the call before deleting your account.',
+        'close_withdrawal_pending' => 'You have a withdrawal request in progress. Wait until it is completed or rejected before deleting your account.',
+    ],
+    'age_check' => [
+        'required' => 'Confirm your date of birth to continue using LUVZY.',
+        'restricted' => 'LUVZY is only for people aged 18 and over.',
+        'already_set' => 'Your date of birth is already saved. You can change it in Edit profile.',
+        'withdrawal_on_hold' => 'Withdrawals are on hold while our team reviews your account. Your recorded earnings are kept. Contact support to start the review.',
     ],
     'auth' => [
         'account_deactivated' => 'Your account has been deactivated.',

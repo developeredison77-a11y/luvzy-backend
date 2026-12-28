@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Controllers\Admin\Concerns\RefusesDeletedMembers;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\UpdateAutomaticNotificationRequest;
 use App\Models\AdminUser;
@@ -32,6 +33,8 @@ use Inertia\Response;
  */
 final class AutomaticNotificationController extends Controller
 {
+    use RefusesDeletedMembers;
+
     /** Types only a girl can receive: calls go from a boy to a girl. */
     private const GIRLS_ONLY = [AutomaticNotificationKeys::INCOMING_CALL, AutomaticNotificationKeys::MISSED_CALL, AutomaticNotificationKeys::HOST_OFFLINE_ALERT, AutomaticNotificationKeys::HOST_AUTO_OFFLINE];
 
@@ -210,6 +213,7 @@ final class AutomaticNotificationController extends Controller
     {
         $admin = $request->user('admin');
         abort_unless($admin instanceof AdminUser, 403);
+        $this->refuseDeleted($user);
         $key = (string) $request->validated('template_key');
         abort_if(AutomaticNotificationKeys::isEssential($key), 422, self::ESSENTIAL_MESSAGE);
         $enabled = $request->validated('enabled');
@@ -238,6 +242,7 @@ final class AutomaticNotificationController extends Controller
     {
         $admin = $request->user('admin');
         abort_unless($admin instanceof AdminUser, 403);
+        $this->refuseDeleted($user);
         $reason = (string) $request->validated('reason');
 
         DB::transaction(function () use ($request, $audit, $admin, $user, $reason): void {

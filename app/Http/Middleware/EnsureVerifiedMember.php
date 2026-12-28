@@ -48,6 +48,9 @@ final class EnsureVerifiedMember
         'api.support.requests.read',
         'api.account.deletion',
         'api.host-terms.accept',
+        'api.legal.acceptance.store',
+        // Age check (member.adult): a waiting or locked girl must be able to confirm her birth date.
+        'api.profile.date-of-birth.store',
     ];
 
     /**

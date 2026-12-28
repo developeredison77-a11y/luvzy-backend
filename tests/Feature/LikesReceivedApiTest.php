@@ -61,7 +61,7 @@ final class LikesReceivedApiTest extends TestCase
     {
         $viewer = $this->member('boy');
         $visible = $this->member('girl', [], ['name' => 'Visible Girl']);
-        // Members confirm 18+ when they register, so no saved birth date is fine; a saved date under 18 is not.
+        // Only a confirmed adult birth date counts.
         $noBirthDate = $this->member('girl', ['date_of_birth' => null], ['name' => 'No Birth Date Girl']);
         $hidden = [
             $this->member('boy', [], ['name' => 'Same Type Boy']),
@@ -80,24 +80,24 @@ final class LikesReceivedApiTest extends TestCase
 
         $names = $this->asMember($viewer)->getJson('/api/v1/home/likes-received')
             ->assertOk()
-            ->assertJsonPath('meta.total', 2)
+            ->assertJsonPath('meta.total', 1)
             ->json('data.*.name');
-        sort($names);
-        $this->assertSame(['No Birth Date Girl', 'Visible Girl'], $names);
+        $this->assertSame(['Visible Girl'], $names);
     }
 
-    public function test_girls_see_boys_who_liked_them_including_boys_without_a_birth_date(): void
+    public function test_girls_see_only_confirmed_adult_boys_who_liked_them(): void
     {
         $viewer = $this->member('girl');
         $boy = $this->member('boy', ['date_of_birth' => null, 'city' => null], ['name' => 'Blank Birth Date Boy']);
         $minorBoy = $this->member('boy', ['date_of_birth' => now()->subYears(16)->toDateString()], ['name' => 'Minor Boy']);
+        $this->like($this->member('boy', [], ['name' => 'Adult Boy']), $viewer, now());
         $this->like($boy, $viewer, now());
         $this->like($minorBoy, $viewer, now());
 
         $this->asMember($viewer)->getJson('/api/v1/home/likes-received')
             ->assertOk()
             ->assertJsonPath('meta.total', 1)
-            ->assertJsonPath('data.0.name', 'Blank Birth Date Boy');
+            ->assertJsonPath('data.0.name', 'Adult Boy');
     }
 
     public function test_paginates_and_searches_by_name_or_city(): void

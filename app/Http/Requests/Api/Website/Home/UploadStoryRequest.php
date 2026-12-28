@@ -6,6 +6,7 @@ namespace App\Http\Requests\Api\Website\Home;
 
 use App\Models\StorySetting;
 use App\Rules\MaxImageDimensions;
+use App\Rules\SafeMemberText;
 use App\Services\Stories\StoryUploadLimits;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\UploadedFile;
@@ -31,7 +32,7 @@ final class UploadStoryRequest extends FormRequest
 
         return [
             'media' => ['bail', ...$presence, 'file', 'mimetypes:'.implode(',', [...$limits->imageMimeTypes(), ...$limits->videoMimeTypes()]), 'max:'.$maxKb],
-            'caption' => ['nullable', 'string', 'max:240'],
+            'caption' => ['nullable', 'string', 'max:240', new SafeMemberText],
         ];
     }
 

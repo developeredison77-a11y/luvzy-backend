@@ -4,13 +4,45 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 final class StoryReport extends Model
 {
-    protected $fillable = ['story_id', 'reporter_user_id', 'category', 'description', 'status', 'priority', 'assigned_admin_user_id', 'dedupe_key'];
+    protected $fillable = ['story_id', 'reporter_user_id', 'category', 'description', 'status', 'priority', 'assigned_admin_user_id', 'dedupe_key', 'is_sensitive', 'legal_hold'];
+
+    protected $attributes = ['is_sensitive' => false, 'legal_hold' => false];
+
+    protected function casts(): array
+    {
+        return ['is_sensitive' => 'boolean', 'legal_hold' => 'boolean'];
+    }
+
+    /**
+     * Unresolved child safety reports.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeOpenSensitive(Builder $query): void
+    {
+        $query->whereIn($query->qualifyColumn('status'), ['open', 'under_review'])
+            ->where($query->qualifyColumn('is_sensitive'), true);
+    }
+
+    /**
+     * Unresolved child safety or urgent reports.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeOpenSevere(Builder $query): void
+    {
+        $query->whereIn($query->qualifyColumn('status'), ['open', 'under_review'])
+            ->where(fn (Builder $severe) => $severe
+                ->where($query->qualifyColumn('is_sensitive'), true)
+                ->orWhere($query->qualifyColumn('priority'), 'urgent'));
+    }
 
     public function story(): BelongsTo
     {

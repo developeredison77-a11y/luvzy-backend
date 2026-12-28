@@ -115,20 +115,20 @@ final class StoryViewersApiTest extends TestCase
             ->assertJsonPath('data.data.0.viewer.id', $active->id);
     }
 
-    public function test_an_author_under_18_is_refused_and_a_blank_birth_date_is_allowed(): void
+    public function test_an_author_under_18_or_without_a_birth_date_is_refused(): void
     {
         $owner = $this->member('girl');
         $story = $this->story($owner);
         $this->recordView($story, $this->member('boy'), now());
 
         $owner->profile()->update(['date_of_birth' => now()->subYears(17)->toDateString()]);
-        $this->asMember($owner->fresh())->getJson("/api/v1/home/stories/{$story->id}/viewers")->assertNotFound();
+        $this->asMember($owner->fresh())->getJson("/api/v1/home/stories/{$story->id}/viewers")->assertForbidden()->assertJsonPath('code', 'age_restricted');
 
         $owner->profile()->update(['date_of_birth' => null]);
-        $this->asMember($owner->fresh())->getJson("/api/v1/home/stories/{$story->id}/viewers")->assertOk()->assertJsonPath('data.total', 1);
+        $this->asMember($owner->fresh())->getJson("/api/v1/home/stories/{$story->id}/viewers")->assertForbidden()->assertJsonPath('code', 'date_of_birth_required');
     }
 
-    public function test_viewers_under_18_are_excluded_but_a_blank_birth_date_stays(): void
+    public function test_viewers_under_18_or_without_a_birth_date_are_excluded(): void
     {
         $owner = $this->member('girl');
         $story = $this->story($owner);
@@ -141,8 +141,8 @@ final class StoryViewersApiTest extends TestCase
 
         $response = $this->asMember($owner)->getJson("/api/v1/home/stories/{$story->id}/viewers")->assertOk();
 
-        $response->assertJsonPath('data.total', 2)->assertJsonCount(2, 'data.data');
-        $this->assertEqualsCanonicalizing([$adult->id, $blank->id], array_column(array_column($response->json('data.data'), 'viewer'), 'id'));
+        $response->assertJsonPath('data.total', 1)->assertJsonCount(1, 'data.data');
+        $this->assertSame([$adult->id], array_column(array_column($response->json('data.data'), 'viewer'), 'id'));
     }
 
     public function test_comment_and_reply_authors_carry_a_photo_url_or_null_without_a_query_per_comment(): void

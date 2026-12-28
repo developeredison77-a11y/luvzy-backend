@@ -6,6 +6,7 @@ namespace App\Services\Notifications;
 
 use App\Events\MemberPageUpdated;
 use App\Models\User;
+use App\Models\UserProfile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Broadcast;
 use Illuminate\Support\Facades\DB;
@@ -68,8 +69,7 @@ final class GirlOnlineAlerts
                 ->where('user_profiles.account_type', 'boy')
                 // Boys who switched in-app notifications off in Settings get nothing.
                 ->where('user_profiles.notifications_enabled', true)
-                ->where(fn ($age) => $age->whereNull('user_profiles.date_of_birth')
-                    ->orWhereDate('user_profiles.date_of_birth', '<=', now()->subYears(18)->toDateString()))
+                ->where(fn ($age) => UserProfile::whereAgeAllowed($age, 'user_profiles.date_of_birth'))
                 ->whereNotExists(fn ($block) => $block->from('user_interactions')
                     ->where('type', 'block')
                     ->where(fn ($pair) => $pair

@@ -44,6 +44,7 @@ final class CustomerNotificationIntegrationTest extends TestCase
         $user->forceFill(['is_verified' => true])->save();
         UserFactory::recordHostTermsAcceptance($user);
         $other = User::factory()->create();
+        $other->profile()->create(['account_type' => 'boy']);
 
         $this->actingAs($user)->getJson('/api/v1/notifications')->assertOk()->assertJsonPath('meta.unread_count', 0);
         $this->actingAs($other)->getJson('/api/v1/notifications')->assertOk()->assertJsonPath('data', []);

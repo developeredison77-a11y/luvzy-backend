@@ -37,7 +37,7 @@ final class WebsiteAccountDeletionController extends Controller
         $data = $request->validated();
         $user = $otp->verifyDeletionOtp($data['phone'], $data['challenge_id'], $data['otp']);
 
-        if ($user->status !== 'active') {
+        if (! in_array($user->status, AccountDeletionService::DELETABLE_STATUSES, true)) {
             return response()->json(['already_closed' => true, 'message' => __('safety.delete_account.website_already_closed')]);
         }
 
@@ -55,6 +55,7 @@ final class WebsiteAccountDeletionController extends Controller
         return response()->json([
             'message' => __('safety.delete_account.closed'),
             'closed_at' => now()->toISOString(),
+            'erasure' => 'scheduled',
         ]);
     }
 }

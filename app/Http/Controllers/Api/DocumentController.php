@@ -21,6 +21,10 @@ final class DocumentController extends Controller
                 'version' => (string) config('legal.host_terms.version'),
                 'sha256' => (string) config('legal.host_terms.sha256'),
             ] : null,
+            'member_terms' => in_array($document, LegalDocumentService::MEMBER_TERMS_DOCUMENTS, true) ? [
+                'version' => (string) config('legal.member_terms.'.str_replace('-', '_', $document)),
+                'sha256' => $documents->memberTermsHash($document),
+            ] : null,
         ]]);
         $response->headers->set('Content-Language', 'en');
 

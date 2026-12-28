@@ -10,10 +10,10 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 
 type Recent<T> = T[];
 type Details = {
-    account: { orderNumber: number; presenceStatus: string; lastSeenAt: string | null; presenceStale: boolean; callReadiness?: { ready: boolean; reason: 'no_device' | 'notifications_denied' | 'call_alerts_blocked' | null } | null; presenceHistory: { from: string | null; to: string; source: string; admin: string | null; createdAt: string | null }[]; presenceHistoryHasMore?: boolean; isVerified: boolean; hostTerms?: { status: 'accepted' | 'required'; currentVersion: string; acceptedVersion: string | null; acceptedAt: string | null } | null; exploreVisible: boolean; earningsHeldAt?: string | null; earningsHoldReason?: string | null; earningsHoldDisputes?: { purchaseId: number; payerUserId: number; status: string; amountMinor: number; disputedAt: string | null }[]; coinSpendingPausedAt?: string | null; coinSpendingPauseReason?: string | null; notificationsEnabled: boolean; updatedAt: string | null; lastActiveAt: string | null; signInMethod: string };
+    account: { deletion: { status: string; source: string; requestedAt: string | null; erasedAt: string | null; retainUntil: string | null; violation: boolean; lastErrorCode: string | null } | null; orderNumber: number; presenceStatus: string; lastSeenAt: string | null; presenceStale: boolean; callReadiness?: { ready: boolean; reason: 'no_device' | 'notifications_denied' | 'call_alerts_blocked' | null } | null; presenceHistory: { from: string | null; to: string; source: string; admin: string | null; createdAt: string | null }[]; presenceHistoryHasMore?: boolean; isVerified: boolean; hostTerms?: { status: 'accepted' | 'required'; currentVersion: string; acceptedVersion: string | null; acceptedAt: string | null } | null; exploreVisible: boolean; earningsHeldAt?: string | null; earningsHoldReason?: string | null; earningsHoldDisputes?: { purchaseId: number; payerUserId: number; status: string; amountMinor: number; disputedAt: string | null }[]; coinSpendingPausedAt?: string | null; coinSpendingPauseReason?: string | null; notificationsEnabled: boolean; updatedAt: string | null; lastActiveAt: string | null; signInMethod: string };
     contactDetails: { phoneNumber: string | null; phoneVerifiedAt: string | null; email: string | null; emailVerifiedAt: string | null } | null;
     profileDetails: {
-        dateOfBirth: string | null; age: number | null; bio: string | null; interests: string[]; notificationsEnabled: boolean;
+        dateOfBirth: string | null; dateOfBirthConfirmedAt?: string | null; dateOfBirthConfirmedBy?: number | null; dateOfBirthSource?: 'member' | 'registration' | 'backfill' | 'admin' | 'admin_edit' | null; age: number | null; bio: string | null; interests: string[]; notificationsEnabled: boolean;
         photo: { status: string | null; hasPendingPhoto: boolean; submittedAt: string | null; reviewedAt: string | null; reason: string | null };
     } | null;
     communication: {
@@ -53,7 +53,7 @@ type Props = {
     /** Every star rating this host received; null for members who are not hosts or without calls.view. */
     ratingList: RatingList | null;
     filters: Record<string, string>;
-    can: { suspend: boolean; managePresence: boolean; manageVerification: boolean; manageNotifications: boolean; manageExploreVisibility: boolean; manageEarningsHold?: boolean; manageCoinSpending?: boolean; reviewProfileImages?: boolean; edit: boolean };
+    can: { suspend: boolean; managePresence: boolean; manageVerification: boolean; manageNotifications: boolean; manageExploreVisibility: boolean; manageEarningsHold?: boolean; confirmDateOfBirth?: boolean; manageCoinSpending?: boolean; reviewProfileImages?: boolean; edit: boolean };
 };
 
 const formatDate = (value: string | null) => value ? new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)) : '—';
@@ -209,7 +209,7 @@ function Restricted({ permission }: { permission: string }) {
     return <p className="flex items-center gap-2 rounded-xl border border-slate-100 bg-slate-50 px-3 py-2.5 text-xs text-slate-500"><ShieldCheck className="size-4 shrink-0 text-slate-400" />Requires the `{permission}` permission.</p>;
 }
 
-type ChangeKind = 'account' | 'presence' | 'verification' | 'notifications' | 'explore' | 'earningsHold' | 'coinSpending';
+type ChangeKind = 'account' | 'presence' | 'verification' | 'notifications' | 'explore' | 'earningsHold' | 'coinSpending' | 'dateOfBirth';
 type Change = { kind: ChangeKind; next: string };
 
 /** Wording for the reason dialog, the confirmation and its button, per kind of change. */
@@ -268,6 +268,16 @@ function describeChange(change: Change, user: Props['user'], currentPresence: st
             tone: holding ? 'danger' as const : 'primary' as const,
         };
     }
+    if (change.kind === 'dateOfBirth') {
+        return {
+            heading: 'Confirm this date of birth?',
+            help: 'Give a reason of 5 to 500 characters, for example the document you checked. Your name, the time and the reason are recorded in the admin audit log.',
+            title: `Confirm ${user.name}’s date of birth?`,
+            body: <>You confirm that {formatDay(change.next)} is this member’s date of birth. If it shows under 18, the account is restricted and any ringing or ongoing call is ended.</>,
+            confirm: 'Confirm date of birth',
+            tone: 'warning' as const,
+        };
+    }
     if (change.kind === 'explore') {
         const visible = change.next === 'true';
         return {
@@ -294,8 +304,10 @@ function describeChange(change: Change, user: Props['user'], currentPresence: st
     };
 }
 
-const changeUrl: Record<ChangeKind, string> = { account: 'status', presence: 'presence', verification: 'verification', notifications: 'notifications', explore: 'explore-visibility', earningsHold: 'earnings-hold', coinSpending: 'coin-spending' };
-const changeField: Record<ChangeKind, string> = { account: 'status', presence: 'presence', verification: 'is_verified', notifications: 'notifications_enabled', explore: 'explore_visible', earningsHold: 'earnings_held', coinSpending: 'coin_spending_paused' };
+const birthDateSourceLabels: Record<string, string> = { member: 'by the member', registration: 'at sign-up', backfill: 'saved before confirmation was required', admin: 'by admin' };
+
+const changeUrl: Record<ChangeKind, string> = { account: 'status', presence: 'presence', verification: 'verification', notifications: 'notifications', explore: 'explore-visibility', earningsHold: 'earnings-hold', coinSpending: 'coin-spending', dateOfBirth: 'date-of-birth-confirmation' };
+const changeField: Record<ChangeKind, string> = { account: 'status', presence: 'presence', verification: 'is_verified', notifications: 'notifications_enabled', explore: 'explore_visible', earningsHold: 'earnings_held', coinSpending: 'coin_spending_paused', dateOfBirth: 'date_of_birth' };
 
 export default function UserShow({ user, details, ratingList, filters, can }: Props) {
     const dialog = useRef<HTMLDialogElement>(null);
@@ -341,7 +353,7 @@ export default function UserShow({ user, details, ratingList, filters, can }: Pr
     const cancelConfirm = () => { reopenReasonDialog(); setConfirming(false); };
     const sendChange = () => {
         if (!change) return;
-        const payload = { [changeField[change.kind]]: change.kind === 'account' || change.kind === 'presence' ? change.next : change.next === 'true' };
+        const payload = { [changeField[change.kind]]: change.kind === 'account' || change.kind === 'presence' || change.kind === 'dateOfBirth' ? change.next : change.next === 'true' };
         form.transform((data) => ({ ...payload, reason: data.reason }));
         form.patch(`/admin/users/${user.id}/${changeUrl[change.kind]}`, {
             preserveScroll: true,
@@ -384,6 +396,11 @@ export default function UserShow({ user, details, ratingList, filters, can }: Pr
                     {account.earningsHeldAt && <span className="mt-1 block text-xs font-normal text-rose-600">Held {formatDate(account.earningsHeldAt)}{account.earningsHoldReason ? ` · ${account.earningsHoldReason}` : ''}</span>}
                     {account.earningsHeldAt && Boolean(account.earningsHoldDisputes?.length) && <span role="note" className="mt-2 block rounded-lg border border-amber-200 bg-amber-50 p-2 text-xs font-normal text-amber-900"><strong>Open chargebacks on people who paid this host.</strong> Releasing the hold records this list in the audit log.<ul className="mt-1 list-disc pl-4">{account.earningsHoldDisputes?.map((dispute) => <li key={dispute.purchaseId}>Purchase #{dispute.purchaseId} by user #{dispute.payerUserId} · {(dispute.amountMinor / 100).toLocaleString('en-IN', { style: 'currency', currency: 'INR' })} · {dispute.status.replace(/_/g, ' ')}</li>)}</ul></span>}</AdminDetailField>}
                 <AdminDetailField label="Sign-in method">{account.signInMethod}</AdminDetailField>
+                {account.deletion && <>
+                    <AdminDetailField label="Deletion requested">{formatDate(account.deletion.requestedAt)} <span className="text-xs font-normal text-slate-400">· {account.deletion.source}</span></AdminDetailField>
+                    <AdminDetailField label="Data erasure"><span className="capitalize">{account.deletion.status}</span>{account.deletion.erasedAt && <span className="block text-xs font-normal text-slate-400">{formatDate(account.deletion.erasedAt)}</span>}{account.deletion.lastErrorCode && <span className="block text-xs font-normal text-rose-600">{account.deletion.lastErrorCode}</span>}</AdminDetailField>
+                    <AdminDetailField label="Records kept until">{formatDate(account.deletion.retainUntil)}{account.deletion.violation && <span className="block text-xs font-normal text-rose-600">Suspended for violations: number blocked from registering</span>}</AdminDetailField>
+                </>}
                 <AdminDetailField label="Website listing position">{account.orderNumber || '—'}</AdminDetailField>
                 <AdminDetailField label="Registered">{formatDate(user.createdAt)}</AdminDetailField>
                 <AdminDetailField label="Last active">{account.lastActiveAt ? formatDate(account.lastActiveAt) : 'No recorded activity'}</AdminDetailField>
@@ -405,7 +422,11 @@ export default function UserShow({ user, details, ratingList, filters, can }: Pr
             {user.profile && profile ? <>
                 <Fields>
                     <AdminDetailField label="Account type"><span className="capitalize">{user.profile.accountType ?? 'Not set'}</span></AdminDetailField>
-                    <AdminDetailField label="Date of birth">{profile.dateOfBirth ? `${formatDay(profile.dateOfBirth)} · ${profile.age} years` : 'Not provided'}</AdminDetailField>
+                    <AdminDetailField label="Date of birth">{profile.dateOfBirth ? `${formatDay(profile.dateOfBirth)} · ${profile.age} years` : 'Not provided'}
+                        {profile.dateOfBirth && <span role="status" className={`mt-1 block text-xs font-normal ${profile.dateOfBirthConfirmedAt ? 'text-slate-400' : 'text-amber-700'}`}>{profile.dateOfBirthConfirmedAt
+                            ? `Confirmed ${formatDate(profile.dateOfBirthConfirmedAt)} · ${birthDateSourceLabels[profile.dateOfBirthSource ?? ''] ?? 'source not recorded'}${profile.dateOfBirthConfirmedBy ? ` #${profile.dateOfBirthConfirmedBy}` : ''}`
+                            : profile.dateOfBirthSource === 'admin_edit' ? 'Changed by an administrator · waiting for confirmation' : 'Not confirmed by the member'}</span>}
+                        {can.confirmDateOfBirth && profile.dateOfBirth && !profile.dateOfBirthConfirmedAt && <button type="button" onClick={() => openChange({ kind: 'dateOfBirth', next: profile.dateOfBirth ?? '' })} className={`${manageButton} mt-2 border-violet-200 bg-violet-50 text-violet-800 hover:bg-violet-100`}>Confirm date of birth</button>}</AdminDetailField>
                     <AdminDetailField label="City">{user.profile.city || 'Not provided'}</AdminDetailField>
                     <AdminDetailField label="Occupation">{user.profile.occupation || 'Not provided'}</AdminDetailField>
                     <AdminDetailField label="Notifications"><YesNo value={profile.notificationsEnabled} /></AdminDetailField>
@@ -561,7 +582,7 @@ export default function UserShow({ user, details, ratingList, filters, can }: Pr
 
     <dialog ref={dialog} aria-labelledby="user-status-dialog-title" onClose={() => { setReasonOpen(false); form.clearErrors(); }} className="admin-dialog">
         <form noValidate onSubmit={submit} className="admin-dialog__content"><p className="text-xs font-bold uppercase tracking-wider text-violet-700">Confirm account change</p><h2 id="user-status-dialog-title" aria-describedby={decisionError ? 'user-status-error' : undefined} className="mt-2 text-xl font-semibold text-[#24134b]">{wording?.heading}</h2>{decisionError && <p id="user-status-error" role="alert" className="text-xs text-rose-700">{decisionError}</p>}<p className="mt-2 text-sm leading-6 text-slate-500">{wording?.help}</p>
-            <label htmlFor="reason" className="mb-2 mt-5 block text-sm font-semibold text-slate-700">Reason <span className="text-rose-600">*</span></label><textarea id="reason" maxLength={1000} rows={4} aria-invalid={Boolean(form.errors.reason)} value={form.data.reason} onChange={(event) => form.setData('reason', event.target.value)} className="w-full resize-y rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-100" placeholder="Describe the operational reason (10–1000 characters)." />{form.errors.reason && <p role="alert" className="text-xs text-rose-700">{form.errors.reason}</p>}
+            <label htmlFor="reason" className="mb-2 mt-5 block text-sm font-semibold text-slate-700">Reason <span className="text-rose-600">*</span></label><textarea id="reason" maxLength={change?.kind === 'dateOfBirth' ? 500 : 1000} rows={4} aria-invalid={Boolean(form.errors.reason)} value={form.data.reason} onChange={(event) => form.setData('reason', event.target.value)} className="w-full resize-y rounded-xl border border-slate-200 px-3 py-2.5 text-sm outline-none focus:border-violet-400 focus:ring-4 focus:ring-violet-100" placeholder={change?.kind === 'dateOfBirth' ? 'What did you check? (5–500 characters)' : 'Describe the operational reason (10–1000 characters).'} />{form.errors.reason && <p role="alert" className="text-xs text-rose-700">{form.errors.reason}</p>}
             <div className="admin-dialog__actions mt-5"><button type="button" onClick={() => dialog.current?.close()} className="h-10 rounded-xl border border-slate-200 px-4 text-sm font-semibold text-slate-600">Cancel</button><button type="submit" disabled={form.processing} className="h-10 rounded-xl bg-[#6c4dff] px-4 text-sm font-semibold text-white disabled:opacity-60">{form.processing ? 'Saving…' : 'Confirm'}</button></div>
         </form>
     </dialog>

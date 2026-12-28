@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Admin;
 
+use App\Http\Controllers\Admin\Concerns\RefusesDeletedMembers;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\AdjustWalletRequest;
 use App\Http\Requests\Admin\AdminWalletIndexRequest;
@@ -17,6 +18,8 @@ use Inertia\Response;
 
 final class WalletController extends Controller
 {
+    use RefusesDeletedMembers;
+
     public function index(AdminWalletIndexRequest $request): Response
     {
         $filters = $request->filters();
@@ -127,6 +130,7 @@ final class WalletController extends Controller
 
     public function adjust(AdjustWalletRequest $request, WalletAccount $wallet, WalletLedgerService $ledger): RedirectResponse
     {
+        $this->refuseDeleted($wallet->user);
         $ledger->adjust(
             $request,
             $request->user('admin'),

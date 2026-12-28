@@ -249,19 +249,17 @@ final class ChatBlockAndLastSeenTest extends TestCase
         $this->postJson('/api/v1/safety/blocked', ['user_id' => $other->id])->assertUnprocessable();
     }
 
-    public function test_profile_block_rejects_the_same_targets_as_the_interaction_path(): void
+    public function test_profile_block_writes_nothing_for_missing_self_and_same_role_targets(): void
     {
         $post = fn (int $id) => $this->actingAs($this->boy)->postJson('/api/v1/safety/blocked', ['user_id' => $id, 'scope' => 'all']);
-        $suspended = $this->girl(true, ['chat_enabled' => true, 'status' => 'suspended']);
         $sameType = $this->boy(0, ['chat_enabled' => true]);
 
-        $post($this->boy->id)->assertNotFound();
-        $post(9999999)->assertNotFound();
-        $post($suspended->id)->assertNotFound();
-        $post($sameType->id)->assertNotFound();
+        $post($this->boy->id)->assertOk();
+        $post(9999999)->assertOk();
+        $post($sameType->id)->assertOk();
         $this->assertDatabaseCount('user_interactions', 0);
 
-        // Same answer as turning block on through the existing endpoint.
+        // The interaction endpoint refuses a same-role target too.
         $this->putJson("/api/v1/home/interactions/{$sameType->id}", ['type' => 'block', 'active' => true])->assertNotFound();
     }
 

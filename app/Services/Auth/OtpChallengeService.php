@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Services\Auth;
 
+use App\Models\AccountReregistrationBlock;
 use App\Models\User;
 use App\Models\WebsiteLoginOtpChallenge;
 use App\Services\Sms\SmsSendLogRecorder;
@@ -11,6 +12,7 @@ use App\Support\Auth\ClientIp;
 use App\Support\Auth\PhoneNumber;
 use App\Support\DevHost;
 use Carbon\CarbonImmutable;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -227,6 +229,7 @@ final class OtpChallengeService
             return (string) Str::uuid();
         }
 
+        // A blocked number is refused only at verify, after the caller has proved they hold it.
         return $this->createAndSendChallenge($phone, $client.'_link', (int) $user->getKey());
     }
 
@@ -547,7 +550,8 @@ final class OtpChallengeService
     public function verifyLoginOtp(string $phone, string $challengeId, string $code, string $client): OtpLoginVerification
     {
         $this->beginVerification($phone);
-        $verification = DB::transaction(function () use ($phone, $challengeId, $code, $client): ?OtpLoginVerification {
+        $blocked = false;
+        $verification = DB::transaction(function () use ($phone, $challengeId, $code, $client, &$blocked): ?OtpLoginVerification {
             $challenge = WebsiteLoginOtpChallenge::query()
                 ->whereKey($challengeId)
                 ->where('phone_hash', PhoneNumber::fingerprint($phone))
@@ -580,6 +584,13 @@ final class OtpChallengeService
             }
 
             $user = User::query()->where('phone_number', $phone)->lockForUpdate()->first();
+            // Told before the sign-up form. An existing account with this number signs in as usual.
+            if (! $user && AccountReregistrationBlock::blocksPhone($phone)) {
+                $challenge->forceFill(['consumed_at' => now()])->save();
+                $blocked = true;
+
+                return null;
+            }
             if (! $user) {
                 $registrationToken = str_pad((string) random_int(0, 9_999_999_999), 10, '0', STR_PAD_LEFT).Str::random(16);
                 $challenge->forceFill([
@@ -601,6 +612,9 @@ final class OtpChallengeService
             return new OtpLoginVerification($user);
         });
 
+        if ($blocked) {
+            throw $this->registrationBlocked();
+        }
         if (! $verification) {
             throw ValidationException::withMessages(['otp' => __('errors.auth.otp_invalid')]);
         }
@@ -616,7 +630,8 @@ final class OtpChallengeService
     private function verifyChallenge(string $phone, string $challengeId, string $code, string $purpose): User
     {
         $this->beginVerification($phone);
-        $user = DB::transaction(function () use ($phone, $challengeId, $code, $purpose): ?User {
+        $blocked = false;
+        $user = DB::transaction(function () use ($phone, $challengeId, $code, $purpose, &$blocked): ?User {
             $challenge = WebsiteLoginOtpChallenge::query()
                 ->whereKey($challengeId)
                 ->where('phone_hash', PhoneNumber::fingerprint($phone))
@@ -645,6 +660,14 @@ final class OtpChallengeService
                 return null;
             }
 
+            // Linking must not attach a number that may not register again.
+            if (str_ends_with($purpose, '_link') && AccountReregistrationBlock::blocksPhone($phone)) {
+                $challenge->forceFill(['consumed_at' => now()])->save();
+                $blocked = true;
+
+                return null;
+            }
+
             if (str_ends_with($purpose, '_link')) {
                 $user->forceFill(['phone_number' => $phone, 'phone_verified_at' => now()])->save();
             } elseif (! $user->phone_verified_at) {
@@ -656,11 +679,19 @@ final class OtpChallengeService
             return $user;
         });
 
+        if ($blocked) {
+            throw $this->registrationBlocked();
+        }
         if (! $user) {
             throw ValidationException::withMessages(['otp' => __('errors.auth.otp_invalid')]);
         }
 
         return $user;
+    }
+
+    private function registrationBlocked(): HttpResponseException
+    {
+        return new HttpResponseException(response()->json(['message' => __('registration.blocked'), 'code' => 'registration_blocked'], 403));
     }
 
     private function codeHash(string $challengeId, string $code): string

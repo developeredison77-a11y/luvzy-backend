@@ -458,7 +458,7 @@ final class CallApiTest extends TestCase
         $this->assertSame($girl->id, $notification->user_id);
         $this->assertNull($notification->campaign_run_id);
         $this->assertSame('Missed call', $notification->title);
-        $this->assertSame('You missed a call. Someone wants to connect.', $notification->message);
+        $this->assertSame('You missed a call. Someone tried to reach you.', $notification->message);
 
         $this->getJson('/api/v1/notifications')->assertOk()->assertJsonPath('data.0.title', 'Missed call')->assertJsonPath('meta.unread_count', 1);
     }

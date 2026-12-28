@@ -10,6 +10,7 @@ export type SharedPageProps = {
     navigationCounts: {
         userReports: number | null;
         storyReports: number | null;
+        childSafetyReports: number | null;
         pendingStories: number | null;
         pendingHostVerifications: number | null;
         profileImageReviews: number | null;

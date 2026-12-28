@@ -102,8 +102,8 @@ final class HostPresenceAlerts
         if ($host === null || $host->profile?->account_type !== 'girl') {
             return self::NOT_A_HOST;
         }
-        if (! $this->reachability->isReachable($host)) {
-            return self::NOT_ONLINE; // Offline, suspended or unverified: boys could not call her.
+        if (! $this->reachability->isReachable($host) || ! $host->meetsAgeRule()) {
+            return self::NOT_ONLINE; // Offline, suspended, unverified or age-locked: boys must not be sent to her.
         }
         if (! $this->policy->decideBulk(AutomaticNotificationKeys::HOST_ONLINE_BROADCAST, 'boy')->allowed) {
             return self::DENIED;
