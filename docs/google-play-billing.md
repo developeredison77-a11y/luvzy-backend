@@ -1,6 +1,6 @@
 # Google Play Billing (coin packs and India user choice billing) — operator and developer guide
 
-Status: **uncommitted work, not yet verified on a real device or a real Google Play Console purchase.** The backend
+Status: **work not yet verified on a real device or a real Google Play Console purchase.** The backend
 and app code is written; the automated tests cover fakes and SQLite only. Do not enable `GOOGLE_PLAY_BILLING_ENABLED`
 in production, and do not publish an Android release built from this work, until the checks in sections 13 and 16
 are done and the owner has approved them.
@@ -34,7 +34,7 @@ Owner decisions that the code implements (binding):
 | Coins per pack, coin value and host earnings do not change. | Unchanged code paths. |
 | The welcome pack is also a Play product. The server allows the first purchase only. | `CoinPurchaseService::createPlayOrder()` uses the same first-purchase eligibility as Razorpay orders. |
 | Referral: verified Play purchases count toward the ₹500 threshold (verified paid amount, INR). Refunds and voids reverse them. | `ReferralQualification::compute()` (section 8). |
-| Test purchases: the **production server refuses every Play test (license-tester) purchase**, whatever the account, purchase method or `GOOGLE_PLAY_ACCEPT_TEST_PURCHASES` says (owner decision after review round 1, replaces Q1). Local, staging and testing keep accepting them as `mode = test`. | `GooglePlayPurchaseService::process()` (allowlist `local`, `testing`, `staging`; production and any unknown `APP_ENV` refuse); section 7. |
+| Test purchases: the **production server refuses every Play test (license-tester) purchase**, whatever the account, purchase method or `GOOGLE_PLAY_ACCEPT_TEST_PURCHASES` says (owner decision after review round 1, replaces Q1). Local, staging and testing keep accepting them as `mode = test`. Live purchases: only production (and the automated `testing` environment) accepts them; staging, local and any unknown `APP_ENV` accept license-tester purchases only. | `GooglePlayPurchaseService::process()` (test allowlist `local`, `testing`, `staging`; live allowlist `production`, `testing`); section 7. |
 | Q2: the production app is Play-only until the owner approves Razorpay live keys. The user choice path needs both the app flag and the server flag (section 15). | `LUVZY_USER_CHOICE_BILLING` and `payments.play_billing.alternative_billing`. |
 | Append-only money: never modify or delete coin transactions, payment records or ledger entries. No destructive migrations. | The migration only adds columns; refunds and voids go through `RefundSettlementService`. |
 
@@ -165,6 +165,7 @@ Quota guard: Google is called only for a member who has a `google_play` order th
 | 422 | `purchase_cancelled` | Google reports the purchase cancelled. The order is marked failed. | Show message. |
 | 422 | `quantity_unsupported` | Quantity other than 1. | No retry. |
 | 422 | `test_purchase_refused` | License-tester purchase on production or any environment outside `local`, `testing` and `staging` (always), or on those while `GOOGLE_PLAY_ACCEPT_TEST_PURCHASES=false`. Nothing is credited or consumed; Google refunds an unacknowledged purchase. A row that already carried a token is expired so reconcile stops fetching it. | No retry. |
+| 422 | `live_purchase_refused` | A live (non license-tester) purchase on staging, local or any environment other than `production` and `testing`. Checked after the identity, product, token and quantity checks, before any purchase state (a pending or cancelled one is refused too). Nothing is attached to an untouched row, credited or consumed; Google refunds an unacknowledged purchase. A row that already carried a token is expired so reconcile stops fetching it. | No retry. |
 | 422 | `order_closed` | The order is closed: a repeat welcome pack (the member already has another credited purchase, also when two welcome orders race: the first to credit wins, the other is refused under the wallet lock), an order row older than 3 days that never had this token attached, or an untouched order whose package was switched off, deleted or changed (coins, price or currency differ from the order snapshot: promo hoarding guard). Nothing is credited or consumed; Google refunds an unacknowledged purchase. A row that already carried a token is expired (never a credited row), so reconcile stops fetching it and raises no `play_grant_delayed` alert. Raises a deduplicated `play_order_closed` alert. | No retry. Start a new order. |
 | 502 | `play_unavailable` | Google unreachable, an order total could not be read, or Google answered 401, 403 or another non-definitive error (a credentials or permission problem raises one `play_api_auth` operator alert). Nothing is credited. | Retry later. |
 
@@ -243,7 +244,7 @@ credit in progress, or pending at Google), `paid` (credited), `failed` (cancelle
   retries every 5 minutes. A consume failure is logged with the purchase id and exception class only.
 - **Why this order:** consuming first and then failing to credit would take the member's payment with no coins. Crediting
   first means the worst case is an unconsumed purchase that is retried.
-- **Token attached before the order read:** after the identity, product, quantity, test and closed-order checks, a PURCHASED
+- **Token attached before the order read:** after the identity, product, quantity, test, live and closed-order checks, a PURCHASED
   purchase gets its token, hash and `processing` status (also for a young `expired` row) before the Orders call. If Orders
   fails, reconcile retries it and `play_grant_delayed` can fire.
 - **Closed and stale rows:** a repeat welcome pack, a row created more than 3 days ago that never had this token attached, or
@@ -261,9 +262,16 @@ credit in progress, or pending at Google), `paid` (credited), `failed` (cancelle
 - **Undecryptable token:** if the stored token cannot be decrypted (rotated `APP_KEY`), reconcile treats the row as
   having nothing to verify and reports a mismatch.
 
-## 7. Test purchases policy
+## 7. Test and live purchases policy
 
-- Google license-tester purchases carry `testPurchaseContext.fopType = TEST`.
+- Google license-tester purchases carry `testPurchaseContext.fopType = TEST`. The server reads it from its own `productsv2`
+  call with the service account, so the app cannot forge it. License testers are authorised in Play Console under License
+  testing. A purchase without this value is live.
+- **Live purchases are accepted only in `production` and in the automated test environment (`testing`).** Staging, local and any
+  unknown `APP_ENV` refuse them with 422 `live_purchase_refused`, in both the verify and the reconcile path, before anything is
+  credited, consumed or acknowledged, so Google refunds the purchase. `GOOGLE_PLAY_ACCEPT_TEST_PURCHASES=false` on staging
+  therefore refuses every Play purchase there. A real server must never run with `APP_ENV=testing`;
+  `security:check-deployment` reports it when billing is enabled.
 - **Production always refuses them** (owner decision after review round 1). The server uses an allowlist:
   `app()->environment(['local', 'testing', 'staging']) && GOOGLE_PLAY_ACCEPT_TEST_PURCHASES`, in both the verify and the reconcile
   path. Production and any unknown or misspelled `APP_ENV` (for example `prod`) therefore refuse (fail closed). A refusal is
@@ -385,7 +393,7 @@ Names and defaults only. Never put key contents or secret values in this guide, 
 | `GOOGLE_PLAY_ALTERNATIVE_BILLING_ENROLLED` | Owner confirms user choice billing enrolment in Play Console. Gates the Razorpay option and external transaction reporting. | `false` | `true` only after enrolment |
 | `GOOGLE_PLAY_API_BASE_URL` | Developer API base URL. Override only for tests. Must start with `https://` while billing is on (deploy check). | `https://androidpublisher.googleapis.com/androidpublisher/v3` | default |
 | `GOOGLE_PLAY_TIMEOUT` | Seconds per Developer API call. | `15` | default |
-| `GOOGLE_PLAY_ACCEPT_TEST_PURCHASES` | Accept license-tester purchases outside production (section 7). Production ignores it and always refuses. | `true` | ignored (always refused) |
+| `GOOGLE_PLAY_ACCEPT_TEST_PURCHASES` | Accept license-tester purchases outside production (section 7). Production ignores it and always refuses. Staging and local refuse live purchases whatever it says, so `false` there refuses every Play purchase. | `true` | ignored (always refused) |
 | `GOOGLE_PLAY_VOIDED_LOOKBACK_DAYS` | How far back the void sweep looks. | `30` | `30` |
 | `GOOGLE_PLAY_REPORT_MAX_ATTEMPTS` | Retryable failures before an external transaction is marked failed. | `20` | `20` |
 | `GOOGLE_PLAY_EXTERNAL_TX_ADMIN_AREA_FALLBACK` | Indian state from Google's fixed list, sent as `administrativeArea`. LUVZY stores only the city, so there is no per-member value. Empty blocks reporting. | empty | owner decision, section 16 (`<STATE_FROM_GOOGLE_LIST>`) |
@@ -401,7 +409,7 @@ and `RAZORPAY_IOS_ENABLED` (both must be `true` for Razorpay on app requests), p
 4. Set the `GOOGLE_PLAY_*` values in the server `.env` (section 13). Put the service account file outside `public/`.
 5. Run the deploy check: `php artisan security:check-deployment`. Add `--assume-production` on a staging host. The Play part
    checks only when billing is on: package name set, `GOOGLE_PLAY_API_BASE_URL` starts with `https://`, service account path set,
-   file exists and is readable, and not inside `public/` or `storage/app/public`. It does not check enrolment or the fallback area.
+   file exists and is readable, and not inside `public/` or `storage/app/public`; `APP_ENV` is `local`, `staging` or `production` (`testing` is reported because it accepts live purchases). It does not check enrolment or the fallback area.
 6. Clear and rebuild caches: `php artisan config:cache`.
 7. Restart workers: `php artisan queue:restart`.
 8. Turn billing on: `GOOGLE_PLAY_BILLING_ENABLED=true`, then `config:cache` and `queue:restart` again.
@@ -441,7 +449,7 @@ Do these in Play Console. Confirm current menu names in Google's documentation; 
 - [ ] Set each price equal to the website `coin_packages` price for the first release (GST-inclusive). The owner changes
       prices in Play Console later; the server reads the amount from Google's order total.
 - [ ] Mark the welcome pack as a product too (first purchase only is enforced by the server).
-- [ ] Add license testers (test accounts) for pre-release testing. Test purchases are accepted on local and staging only; production refuses them (section 7).
+- [ ] Add license testers (test accounts) for pre-release testing. Local and staging accept only these test purchases and refuse live ones; production refuses test purchases (section 7).
 - [ ] Create a service account for the Developer API, link it to the app, and grant it the permissions the Developer API
       needs for the calls this code makes: `productsv2`, `orders`, `products.consume`, `voidedpurchases` and
       `externaltransactions` (confirm the permission names in Google's documentation). Store the JSON key outside `public/`.

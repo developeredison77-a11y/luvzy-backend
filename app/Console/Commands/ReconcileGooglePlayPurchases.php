@@ -50,7 +50,7 @@ final class ReconcileGooglePlayPurchases extends Command
                 $fresh = $result['purchase'] ?? $row;
                 if ($fresh !== null && $fresh->isCredited()) {
                     $credited++;
-                } elseif (in_array($result['outcome'], ['order_closed', 'test_purchase_refused'], true)) {
+                } elseif (in_array($result['outcome'], ['order_closed', 'test_purchase_refused', 'live_purchase_refused'], true)) {
                     // Refused for good (the row was expired): nothing is delayed, so no play_grant_delayed alert.
                 } elseif ($row->created_at !== null && $row->created_at->lte(now()->subHour()) && $this->flagDelayed($row)) {
                     $alerted++;

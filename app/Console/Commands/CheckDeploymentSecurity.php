@@ -208,10 +208,14 @@ final class CheckDeploymentSecurity extends Command
         }
 
         $unsafe = [];
-        // Test purchases are accepted only on local, testing and staging; the flag is irrelevant in production. An unknown or
-        // misspelled APP_ENV is a deployment mistake (every other environment-dependent safeguard would misjudge it too).
+        // Test purchases are accepted only on local, testing and staging; the flag is irrelevant in production. Live purchases are
+        // accepted only in production and testing. An unknown or misspelled APP_ENV is a deployment mistake (every other
+        // environment-dependent safeguard would misjudge it too).
         if (! app()->environment(['local', 'testing', 'staging', 'production'])) {
             $unsafe[] = 'APP_ENV must be local, testing, staging or production when Google Play billing is enabled (found an unknown value)';
+        }
+        if (app()->environment('testing')) {
+            $unsafe[] = 'APP_ENV must not be testing on a server when Google Play billing is enabled (testing accepts live purchases for the automated tests only)';
         }
         if (trim((string) config('services.google_play.package_name', '')) === '') {
             $unsafe[] = 'GOOGLE_PLAY_PACKAGE_NAME must be set when Google Play billing is enabled';

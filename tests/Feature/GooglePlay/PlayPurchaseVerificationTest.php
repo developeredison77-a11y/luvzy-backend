@@ -585,6 +585,83 @@ final class PlayPurchaseVerificationTest extends TestCase
         $this->assertSame('test_purchase_refused', $this->service()->verify($user, self::TOKEN, 'coins_starter_pack')['outcome']);
     }
 
+    public function test_outside_production_and_testing_a_live_purchase_is_refused_before_any_effect(): void
+    {
+        foreach (['staging', 'local', 'development'] as $env) {
+            foreach (['PURCHASED', 'PENDING'] as $state) {
+                $this->resetOrders();
+                $this->app['env'] = $env;
+                [$user, $row] = $this->scenario(['purchaseStateContext' => ['purchaseState' => $state]]);
+                $this->google->order = FakeGooglePlay::orderTotal('99');
+                $logs = [];
+                Log::listen(function (MessageLogged $log) use (&$logs): void {
+                    $logs[] = $log->message.json_encode($log->context);
+                });
+
+                $result = $this->service()->verify($user, self::TOKEN, 'coins_starter_pack');
+
+                $this->assertSame('live_purchase_refused', $result['outcome'], $env.' '.$state);
+                $this->assertFalse($result['consumed']);
+                $row->refresh();
+                $this->assertSame(CoinPurchase::CREATED, $row->status);
+                $this->assertNull($row->play_purchase_token_hash);
+                $this->assertNull($row->mode);
+                $this->assertStringContainsString('play_live_refused', implode("\n", $logs));
+                $this->assertStringNotContainsString(self::TOKEN, implode("\n", $logs));
+            }
+        }
+        $this->assertSame(0, WalletLedgerEntry::query()->count());
+        $this->assertSame(0, $this->google->orderCalls);
+        $this->assertSame(0, $this->google->consumeCalls);
+    }
+
+    public function test_on_staging_a_refused_live_row_that_carries_a_token_is_expired(): void
+    {
+        [$user, $row] = $this->scenario();
+        $row->forceFill(['status' => CoinPurchase::PROCESSING, 'play_purchase_token' => self::TOKEN, 'play_purchase_token_hash' => hash('sha256', self::TOKEN)])->save();
+        $this->google->order = FakeGooglePlay::orderTotal('99');
+        $this->app['env'] = 'staging';
+
+        $this->assertSame('live_purchase_refused', $this->service()->verify($user, self::TOKEN, 'coins_starter_pack')['outcome']);
+
+        $this->assertSame(CoinPurchase::EXPIRED, $row->fresh()->status);
+        $this->assertSame(0, WalletLedgerEntry::query()->count());
+        $this->assertSame(0, $this->google->consumeCalls);
+    }
+
+    public function test_on_staging_reconcile_refuses_a_live_row_without_a_delayed_alert(): void
+    {
+        [, $row] = $this->scenario();
+        $row->forceFill(['status' => CoinPurchase::PROCESSING, 'play_purchase_token' => self::TOKEN, 'play_purchase_token_hash' => hash('sha256', self::TOKEN), 'created_at' => now()->subHours(2)])->save();
+        $this->google->order = FakeGooglePlay::orderTotal('99');
+        $this->app['env'] = 'staging';
+
+        $this->assertSame('live_purchase_refused', $this->service()->reconcile($row)['outcome']);
+
+        $row->forceFill(['status' => CoinPurchase::PROCESSING])->save();
+        $this->runReconcile();
+
+        $this->assertSame(CoinPurchase::EXPIRED, $row->fresh()->status);
+        $this->assertSame(0, WalletLedgerEntry::query()->count());
+        $this->assertSame(0, $this->google->orderCalls);
+        $this->assertSame(0, $this->google->consumeCalls);
+        $this->assertSame(0, PaymentAlert::query()->where('rule', 'play_grant_delayed')->count());
+    }
+
+    public function test_on_staging_identity_and_token_checks_still_run_before_the_live_refusal(): void
+    {
+        $this->app['env'] = 'staging';
+        [$user] = $this->scenario(['obfuscatedExternalAccountId' => 'wrong']);
+        $this->assertSame('mismatch', $this->service()->verify($user, self::TOKEN, 'coins_starter_pack')['outcome']);
+
+        $this->resetOrders();
+        [$user, $row] = $this->scenario();
+        $other = $this->playRow($this->member(), $this->package());
+        $other->forceFill(['play_purchase_token_hash' => hash('sha256', self::TOKEN)])->save();
+        $this->assertSame('mismatch', $this->service()->verify($user, self::TOKEN, 'coins_starter_pack')['outcome']);
+        $this->assertSame(CoinPurchase::CREATED, $row->fresh()->status);
+    }
+
     public function test_an_untouched_order_for_a_deactivated_or_deleted_package_is_closed(): void
     {
         [$user, $row] = $this->scenario();

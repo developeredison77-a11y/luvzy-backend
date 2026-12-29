@@ -137,6 +137,7 @@ return [
         'play_purchase_mismatch' => 'This Google Play purchase does not match your account or order.',
         'play_quantity_unsupported' => 'Only one pack per purchase is supported.',
         'play_test_purchase_refused' => 'Test purchases are not accepted.',
+        'play_live_purchase_refused' => 'This test server accepts only Google Play test purchases. No coins were added, and Google Play refunds an unacknowledged purchase automatically.',
         'play_unavailable' => 'We could not reach Google Play. Please try again shortly.',
         'platform_unavailable' => 'Coin purchases are not available on this platform yet.',
         'purchaser_missing' => 'The purchasing account no longer exists.',

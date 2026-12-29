@@ -20,12 +20,16 @@ use Throwable;
  * and only then consumes the purchase at Google. Order of work: Google read (no DB lock) -> identity/product checks ->
  * short locked transaction attaching the token -> credit -> consume. A purchase token is never logged or put in an exception.
  *
- * Outcomes: credited, pending, cancelled, mismatch, quantity_unsupported, test_purchase_refused, order_closed, unavailable.
+ * Outcomes: credited, pending, cancelled, mismatch, quantity_unsupported, test_purchase_refused, live_purchase_refused,
+ * order_closed, unavailable.
  */
 final class GooglePlayPurchaseService
 {
     /** The only APP_ENV values that may accept Play test (license tester) purchases. Everything else, production included, refuses them. */
     private const TEST_PURCHASE_ENVIRONMENTS = ['local', 'testing', 'staging'];
+
+    /** The only APP_ENV values that may accept live (real money) purchases; 'testing' is the automated tests. Everything else refuses them. */
+    private const LIVE_PURCHASE_ENVIRONMENTS = ['production', 'testing'];
 
     public function __construct(
         private readonly GooglePlayClient $client,
@@ -184,6 +188,15 @@ final class GooglePlayPurchaseService
         $isTest = ($data['testPurchaseContext']['fopType'] ?? null) === 'TEST';
         if ($isTest && ! (app()->environment(self::TEST_PURCHASE_ENVIRONMENTS) && (bool) config('services.google_play.accept_test_purchases', true))) {
             return $this->refuseClosing($row, 'test_purchase_refused', $user);
+        }
+        // 5b. Live purchases: a staging, local or unknown APP_ENV takes license-tester purchases only. Refused before anything is
+        // attached, credited or consumed, so Google refunds the unacknowledged purchase.
+        if (! $isTest && ! app()->environment(self::LIVE_PURCHASE_ENVIRONMENTS)) {
+            PaymentSecurityLog::warning('A live Google Play purchase was refused outside production.', [
+                'user_id' => (int) $user->getKey(), 'purchase_id' => $row->getKey(), 'rule' => 'play_live_refused',
+            ]);
+
+            return $this->refuseClosing($row, 'live_purchase_refused', $user);
         }
         $mode = $isTest ? 'test' : 'live';
 
@@ -361,7 +374,7 @@ final class GooglePlayPurchaseService
     }
 
     /**
-     * A refusal for good (order_closed, test_purchase_refused). A row that already carries a token is expired under lock, so the
+     * A refusal for good (order_closed, test_purchase_refused, live_purchase_refused). A row that already carries a token is expired under lock, so the
      * reconcile command stops fetching it; an uncredited row without a token is left as it is. A credited row is never touched.
      *
      * @return array{purchase: ?CoinPurchase, outcome: string, consumed: bool}

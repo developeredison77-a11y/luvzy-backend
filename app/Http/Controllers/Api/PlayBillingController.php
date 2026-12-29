@@ -31,6 +31,7 @@ final class PlayBillingController extends Controller
         'mismatch' => 'purchase_mismatch',
         'quantity_unsupported' => 'quantity_unsupported',
         'test_purchase_refused' => 'test_purchase_refused',
+        'live_purchase_refused' => 'live_purchase_refused',
         'order_closed' => 'order_closed',
     ];
 

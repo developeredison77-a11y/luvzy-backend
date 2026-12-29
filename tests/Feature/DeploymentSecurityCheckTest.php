@@ -288,6 +288,28 @@ final class DeploymentSecurityCheckTest extends TestCase
         }
     }
 
+    public function test_google_play_billing_on_a_testing_app_env_fails_and_staging_passes(): void
+    {
+        $this->goodProduction();
+        $file = $this->fakeServiceAccountFile(sys_get_temp_dir());
+        try {
+            $this->playConfig($file);
+            // Passing environments first: the command instance keeps earlier problems within one test application.
+            foreach (['staging', 'production'] as $env) {
+                $this->app['env'] = $env;
+                $this->artisan('security:check-deployment', ['--assume-production' => true])
+                    ->doesntExpectOutputToContain('APP_ENV must not be testing')
+                    ->assertExitCode(0);
+            }
+            $this->app['env'] = 'testing';
+            $this->artisan('security:check-deployment', ['--assume-production' => true])
+                ->expectsOutputToContain('APP_ENV must not be testing on a server when Google Play billing is enabled')
+                ->assertExitCode(1);
+        } finally {
+            @unlink($file);
+        }
+    }
+
     public function test_google_play_billing_enabled_with_a_non_https_base_url_fails(): void
     {
         $this->goodProduction();
@@ -371,6 +393,8 @@ final class DeploymentSecurityCheckTest extends TestCase
     /** @param array<string, mixed> $override */
     private function playConfig(string $path, array $override = []): void
     {
+        // A server with billing on never runs as `testing` (the check reports that).
+        $this->app['env'] = 'production';
         config(['services.google_play' => array_merge([
             'billing_enabled' => true,
             'package_name' => 'in.luvzy.app',

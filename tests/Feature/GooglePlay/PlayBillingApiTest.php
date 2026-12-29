@@ -234,6 +234,24 @@ final class PlayBillingApiTest extends TestCase
         $this->assertSame(0, WalletLedgerEntry::query()->count());
     }
 
+    public function test_verify_a_live_purchase_on_staging_is_422_and_credits_nothing(): void
+    {
+        [$user, $token] = $this->app_member();
+        $row = $this->startedOrder($user, $token);
+        $this->google->product = FakeGooglePlay::purchase($user, $row);
+        $this->google->order = FakeGooglePlay::orderTotal('99');
+        $this->app['env'] = 'staging';
+
+        $response = $this->verify($token, self::TOKEN)->assertStatus(422)
+            ->assertJsonPath('reason', 'live_purchase_refused')
+            ->assertJsonPath('message', __('errors.payments.play_live_purchase_refused'))
+            ->assertJsonPath('order.id', $row->id);
+
+        $this->assertStringNotContainsString(self::TOKEN, (string) $response->getContent());
+        $this->assertSame(0, WalletLedgerEntry::query()->count());
+        $this->assertSame(0, $this->google->consumeCalls);
+    }
+
     public function test_verify_another_members_purchase_is_a_mismatch_without_an_order(): void
     {
         [$owner, $ownerToken] = $this->app_member();
