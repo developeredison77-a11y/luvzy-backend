@@ -1,7 +1,7 @@
 {
   "meta": {
     "app": "LUVZY",
-    "lastUpdated": "28 December 2026",
+    "lastUpdated": "29 December 2026",
     "operator": "{{legal.owner.operator_name}}",
     "privacyEmail": "{{legal.owner.privacy_email}}",
     "address": "{{legal.owner.registered_address}}",
@@ -52,7 +52,7 @@
           [
             "Coins, payments and earnings",
             "Coin balance and ledger, purchase references, payment status, refunds and chargebacks, host earnings, withdrawal requests and status, and payout bank details (stored encrypted and shown masked, with only the last four digits of the account number visible).",
-            "Manage in-app balances, purchases, eligible payouts, support, financial records and fraud prevention. Card details are entered with our payment provider (Razorpay) and are not held in LUVZY's own records."
+            "Manage in-app balances, purchases, eligible payouts, support, financial records and fraud prevention. Purchases in the Android app are paid through Google Play's billing system, and purchases on the website through our payment provider (Razorpay). Card and other payment-method details are entered with them and are not held in LUVZY's own records."
           ],
           [
             "Device and usage",
@@ -84,7 +84,7 @@
       "bullets": [
         "Directly from you, such as registration details, your profile, uploaded media, messages, and support requests.",
         "Automatically from your use of the website or app, including device diagnostics, login events, call connection details and push-notification registration.",
-        "From service providers that process data for us, such as our payment provider (Razorpay), video calling provider (Agora) and push-notification provider (Firebase Cloud Messaging)."
+        "From service providers that process data for us, such as Google Play (purchase confirmations for in-app purchases), our payment provider (Razorpay), our SMS delivery provider (one-time sign-in codes), video calling provider (Agora) and push-notification provider (Firebase Cloud Messaging)."
       ]
     },
     {
@@ -131,7 +131,7 @@
       "id": "payments",
       "title": "Coins, purchases and withdrawals",
       "paragraphs": [
-        "If you purchase Coins or request a withdrawal, we process the amount, transaction reference, Coin ledger, status, and customer-support details needed to complete or investigate the transaction. Our payment provider (Razorpay) processes payment details under its own privacy notice.",
+        "If you purchase Coins or request a withdrawal, we process the amount, transaction reference, Coin ledger, status, and customer-support details needed to complete or investigate the transaction. Google Play (for purchases in the Android app) and our payment provider Razorpay (for purchases on the website) process payment details under their own privacy notices.",
         "For withdrawals, we process your verified payout bank details (stored encrypted, shown masked) and the records of each request. Our payment and payout partners may also collect information they need to pay you, and their own privacy notices may apply."
       ]
     },
@@ -161,7 +161,7 @@
       "title": "When we share information",
       "bullets": [
         "With other members, only as needed for the profile, messaging, profile browsing, calling and sharing features you use.",
-        "With service providers that process data for us, to perform their services: Agora (live audio and video for calls), Firebase Cloud Messaging (push notifications), Razorpay (payments and payouts), and hosting, database, messaging and support providers.",
+        "With service providers that process data for us, to perform their services: Agora (live audio and video for calls), Firebase Cloud Messaging (push notifications), Google Play (in-app purchases), Razorpay (payments and payouts), an SMS delivery provider (one-time sign-in codes), and hosting, database, messaging and support providers.",
         "With authorities or advisers if required by applicable law, legal process, or to respond to a valid safety or security concern.",
         "In a lawful business transaction such as a merger or acquisition, subject to applicable notices and protections.",
         "With a third party when you specifically direct us or provide an appropriate permission."
@@ -228,11 +228,11 @@
           ],
           [
             "Fraud-prevention signals and payout fingerprints",
-            "[Pending lawyer review: retention period]"
+            "Kept while the account exists and erased when you delete the account. If the account was suspended for violations, or a serious safety report about it was open, when it was deleted, they are kept for {{legal.retention.moderation_days}} days after deletion, or longer where a legal hold or an unresolved safety review applies. [Pending lawyer review: retention period]"
           ],
           [
             "Agreement acceptance records",
-            "For as long as the agreement applies to you and afterwards as long as needed to evidence it, resolve disputes or meet legal duties. [Pending lawyer review: retention period]"
+            "For as long as the agreement applies to you and afterwards as long as needed to evidence it, resolve disputes or meet legal duties. When you delete your account, the IP address and device or browser details are removed from these records. [Pending lawyer review: retention period]"
           ]
         ]
       }
@@ -242,7 +242,7 @@
       "title": "Account deletion and data removal",
       "paragraphs": [
         "You can close your account in the app (Delete account in My profile) or on the website at /delete-account. If you cannot sign in, the website page can confirm the request with a one-time code sent by SMS to your registered phone number.",
-        "Deleting your account takes effect immediately: you are signed out, there is no grace period, and the account cannot be restored. Your profile, photos, stories, comments, likes, chat message text (the other member sees “Message removed”), support messages, notifications and registered devices are permanently erased.",
+        "Deleting your account takes effect immediately: you are signed out, there is no grace period, and the account cannot be restored. Your profile, photos, stories, comments, likes, chat message text (the other member sees “Message removed”), support messages, notifications and registered devices are permanently erased by an automatic process that starts when you confirm. If a serious safety report about your conduct is still open, the text of your messages in the chats with the reporting members is hidden by that process (shown as “Message removed”) and kept for that review until the retention period ends.",
         "We keep financial and accounting records (Coin purchases, wallet ledger, call billing, gifts, withdrawals and payout references) with personal details minimised, and consent records. For members suspended for violations we also keep safety and moderation records and a hashed phone number for {{legal.retention.moderation_days}} days; such a member cannot register again with the same number for {{legal.retention.reregistration_block_days}} days. Other records are kept where required by law.",
         "Deletion is refused during an active call or while a withdrawal is pending.",
         "Deleting an account is different from logging out or hiding a profile. Unspent Coins and unpaid earnings are forfeited, except where the law requires otherwise."

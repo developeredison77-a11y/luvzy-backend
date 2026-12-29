@@ -285,7 +285,7 @@ return [
                 'question' => 'Can I send messages to another user?',
             ],
             'payments' => [
-                'answer' => 'Coin purchases are processed by Razorpay. Hosts can request withdrawals of their earnings once a payout account is verified.',
+                'answer' => 'Coins bought in the Android app are paid through Google Play\'s billing system. Coins bought on the website, where that option is offered, are paid through Razorpay. Hosts can request withdrawals of their earnings once a payout account is verified.',
                 'question' => 'Are payments or withdrawals processed?',
             ],
             'roles' => [
@@ -359,7 +359,7 @@ return [
         ],
         'faq_06' => [
             'question' => 'How do I delete my account?',
-            'answer' => 'While signed in, open Delete account from your profile or go to /delete-account and confirm by typing DELETE. This closes your account and signs you out; you can’t close it during a call or while a withdrawal is pending. Deleting an account is different from logging out or hiding a profile. See the Privacy Policy for data handling and retention details.',
+            'answer' => 'While signed in, open Delete account from your profile or go to /delete-account and confirm by typing DELETE. If you cannot sign in, the /delete-account page can confirm the request with a one-time code sent by SMS to your registered phone number. Deletion is immediate and permanent: your profile, photo, stories and the text of messages you sent are erased, you are signed out, and the account cannot be restored. Unused coins are forfeited. Payment, wallet and withdrawal records, safety reports and moderation records are kept for a limited period or as the law requires; a number banned for violations may be unable to register again during that period. You can’t delete your account during a call or while a withdrawal is pending. Deleting an account is different from logging out or hiding a profile. See the Privacy Policy for data handling and retention details.',
         ],
         'faq_07' => [
             'question' => 'How do I explore profiles on LUVZY?',
@@ -442,8 +442,8 @@ return [
             'answer' => 'Purchased Coins are intended for supported in-app features and are not the same as earnings. Transfers, cash redemption and withdrawals are not available unless a specific feature and its terms explicitly allow them.',
         ],
         'faq_27' => [
-            'question' => 'Can I request a refund for a Coin purchase?',
-            'answer' => 'Refund eligibility depends on the payment method, app-store rules, the disclosed purchase terms and applicable law. Contact support with the order reference or use the purchase platform’s refund process.',
+            'question' => 'Can I get a refund for coins?',
+            'answer' => 'No. Coin purchases by members are final and non-refundable, except where a refund is required by applicable law or the rules of Google Play or the payment provider. For purchases made in the Android app through Google Play, refund requests are handled under Google Play\'s refund policies. If you see a failed credit, a duplicate charge or an unrecognised charge, contact support with the order reference. Refunds and bank or card disputes (chargebacks) reverse the Coins bought with that payment, and may hold related host earnings for review.',
         ],
         'faq_28' => [
             'question' => 'Can Coin prices or call rates change?',
@@ -487,11 +487,11 @@ return [
         ],
         'faq_38' => [
             'question' => 'How do I request a copy or deletion of my data?',
-            'answer' => 'Use available privacy controls or the contact process described in /privacy-policy. To close your account, sign in and use /delete-account. Some records may be retained where required by law or for valid disputes.',
+            'answer' => 'Use available privacy controls or the contact process described in /privacy-policy. To delete your account, use Delete account in the app or /delete-account on the website; if you cannot sign in, the website page can confirm the request with a one-time code sent by SMS. Deletion is immediate and permanent; you can’t delete during a call or while a withdrawal is pending. Some records, such as payment and safety records, may be retained where required by law or for valid disputes.',
         ],
         'faq_39' => [
-            'question' => 'How can I stay safe if I meet someone in person?',
-            'answer' => 'Meet in a public place, let a trusted person know your plan, arrange independent transport, protect financial details and leave if you feel uncomfortable. LUVZY cannot verify every person or guarantee an offline meeting. Hosts must not solicit, arrange or accept money, gifts or other compensation in exchange for offline meetings or personal encounters through LUVZY; report any such offer in the app.',
+            'question' => 'How can I stay safe when talking to people on LUVZY?',
+            'answer' => 'Keep your conversations on LUVZY, protect your address, financial details and identity documents, and never send money to someone you know only from LUVZY. Be cautious of requests for secrecy, urgent help or personal details. If you feel unsafe, stop the conversation and block and report the member. LUVZY cannot verify everything a person says. Hosts must not solicit, arrange or accept money, gifts or other compensation in exchange for offline meetings or personal encounters through LUVZY; report any such offer in the app.',
         ],
         'faq_40' => [
             'question' => 'The site or app is slow. What should I try?',

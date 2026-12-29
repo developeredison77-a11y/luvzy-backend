@@ -1,7 +1,7 @@
 {
     "lastUpdated": "28 December 2026",
-    "hostTermsVersion": "2026-12-28",
-    "hostTermsSha256": "f7d46e6edb42b32e571010f9bcde187f42add7a16bec69ff7b3dfdafac3851c4",
+    "hostTermsVersion": "2026-12-29",
+    "hostTermsSha256": "9182895a007943dded20326a6812c716eebf7ed9420c858c35ad0869d61c4012",
     "sections": [
         {
             "id": "agreement",
@@ -88,7 +88,9 @@
             "paragraphs": [
                 "LUVZY sells virtual coins (“Coins”) for specified digital features. Before checkout, the Service shows the current price, currency, number of Coins, applicable taxes or fees, and any material usage conditions. Published terms apply to completed purchases; prospective changes do not rewrite them.",
                 "Purchased Coins are a limited, personal, revocable licence to use supported LUVZY features. They are not legal tender, a bank deposit, an investment or a stored-value payment account. Unless applicable law requires otherwise, purchased Coins cannot be redeemed or withdrawn as cash, sold or transferred.",
-                "We may make corrections for errors, duplicate credits, chargebacks or proven fraudulent transactions, subject to applicable law and a fair support process. [Pending owner and lawyer review: Coin expiry rule, if any]"
+                "We may make corrections for errors, duplicate credits, chargebacks or proven fraudulent transactions, subject to applicable law and a fair support process. Purchased Coins do not expire while your account remains open. [Pending lawyer approval: Coin expiry wording]",
+                "Spotlight: eligible members can book Spotlight with Coins to feature their profile to other members on the dates they choose. The Coin price, the dates and their availability are shown before you confirm a booking. A confirmed booking is final; LUVZY may cancel a booking and return its Coins before its first featured date. Some members are featured without charge, chosen by the LUVZY team.",
+                "Gifts: during a paid call, a member can send virtual gifts bought with Coins at the price shown in the gift catalogue. A gift is a digital item with no cash value, and the Coins spent on it are not returned. A minimum Coin balance must remain after a gift, and the number of gifts in one call is limited. Hosts may earn a share of the Coins spent on gifts sent to them."
             ],
             "table": {
                 "headers": [
@@ -110,7 +112,7 @@
                     ],
                     [
                         "Refund requests",
-                        "Coin purchases by members are final and non-refundable, except where required by applicable law or the rules of the payment network or app store. See Billing, refunds and chargebacks below."
+                        "Coin purchases by members are final and non-refundable, except where required by applicable law or the rules of Google Play or the payment provider. See Billing, refunds and chargebacks below."
                     ]
                 ]
             }
@@ -141,8 +143,8 @@
             "id": "host-terms",
             "title": "Host Terms & Conditions",
             "paragraphs": [
-                "This section applies in addition to the rest of these Terms if you take part in LUVZY as a host, meaning a member whose account can receive a share of the Coins other members spend on paid chats and calls with you (a “Host”). If this section conflicts with another part of these Terms, this section applies to your hosting.",
-                "Host Terms version 2026-12-28. Before your profile can be verified as a Host, you must accept this version in the Service. We record the version you accepted, the date and time, and the IP address and device or browser details used, as described in the Privacy Policy."
+                "This section applies in addition to the rest of these Terms if you take part in LUVZY as a host, meaning a member whose account can receive a share of the Coins other members spend on paid chats and calls with you, and on gifts sent to you during calls (a “Host”). If this section conflicts with another part of these Terms, this section applies to your hosting.",
+                "Host Terms version 2026-12-29. Before your profile can be verified as a Host, you must accept this version in the Service. We record the version you accepted, the date and time, and the IP address and device or browser details used, as described in the Privacy Policy."
             ],
             "subsections": [
                 {
@@ -167,7 +169,8 @@
                     "paragraphs": [
                         "Members buy Coins and spend them on chats and calls with Hosts. Each Host has a plan that sets the prices members pay: a number of Coins for each pack of chat messages, and a number of Coins per minute for audio and video calls. You send messages to members free of charge. A chat pack has 20 messages. The member's first 19 messages in a pack are not charged. The pack price is debited when the 20th message of the pack is sent, and that message is not sent if the member does not have enough Coins for the pack.",
                         "Calls are prepaid by the member per started minute: the first minute is charged when the call is answered, and each further minute is charged as it starts. A call ends automatically when the member's Coins run out. You can change your plan in the Service, but not more often than the interval shown there (currently once every 7 days).",
-                        "Some plans are available only after a Host has withdrawn a set lifetime total of earnings. At the date of this version, the Standard plan requires ₹20,000 and the Premium plan requires ₹50,000. If a Host no longer meets a plan's requirement, LUVZY moves the Host to a plan she is eligible for."
+                        "During a paid call, the member can send you virtual gifts from the gift catalogue, paid in Coins at the price shown. You can also ask for a gift in the Service; the member is free to accept or decline, and an unanswered request expires. The member must keep a minimum Coin balance after a gift, and the number of gifts in one call is limited.",
+                        "Some plans are available only after a Host has withdrawn a set lifetime total of earnings. At the date of this version, the Standard plan requires ₹20,000 and the Premium plan requires ₹50,000. If a Host no longer meets a plan's requirement, LUVZY moves the Host to a plan that the Host is eligible for."
                     ],
                     "table": {
                         "headers": [
@@ -206,7 +209,7 @@
                     "id": "host-earnings",
                     "title": "4. Host earnings, withdrawals and deductions",
                     "paragraphs": [
-                        "Your earnings are the Host share (commission) of your plan applied to the rupee value of the Coins charged for your chats and calls. The rupee value of a Coin is set by LUVZY. At the date of this version, one Coin is valued at ₹0.20 and every plan pays a 30% Host share; LUVZY keeps the remaining 70%. Amounts are rounded to the nearest paisa. Example: a one-minute video call on the Friendly plan is 40 Coins × ₹0.20 = ₹8.00, of which your share is ₹2.40.",
+                        "Your earnings are the Host share (commission) of your plan applied to the rupee value of the Coins charged for your chats and calls and for gifts sent to you during calls. For a call and the gifts sent during it, the Host share and the Coin value are those that applied when the call was placed. The rupee value of a Coin is set by LUVZY. At the date of this version, one Coin is valued at ₹0.20 and every plan pays a 30% Host share; LUVZY keeps the remaining 70%. Amounts are rounded to the nearest paisa. Example: a one-minute video call on the Friendly plan is 40 Coins × ₹0.20 = ₹8.00, of which your share is ₹2.40.",
                         "The plan prices, the Coin value and the Host share may change. Changes apply only to charges made after they take effect, never to earnings already credited, and the current figures are shown in the Service.",
                         "Earnings are recorded in your earnings wallet, separately from purchased Coins, and cannot be spent as Coins. To request a withdrawal, your account must be verified, your balance must reach the minimum withdrawal amount shown on your Earnings page, you must add a bank account and our team must verify it, and your earnings must not be paused for a review. Withdrawal requests are reviewed by our team, and approved amounts are paid by bank transfer to that account. While a request is pending you can cancel it, and the reserved amount returns to your balance. If a request is rejected or fails, our team may send you a message explaining why.",
                         "Withdrawals may be subject to taxes or statutory deductions (such as tax deducted at source) where the law requires them. LUVZY does not charge a fee for withdrawals. You are responsible for declaring your own income as the law requires.",
@@ -232,7 +235,7 @@
                         "Pretend to be someone else, use photos of another person or misstate your age.",
                         "Claim romantic feelings or a relationship you do not have, or promise an offline meeting, in order to keep a member paying.",
                         "Offer compensated romantic or sexual encounters, or use LUVZY to facilitate prohibited offline arrangements.",
-                        "Ask members for money, gifts, payment details or payments outside LUVZY.",
+                        "Ask members for money, gifts, payment details or payments outside LUVZY. Asking for a gift with the gift request in the Service during a call is allowed.",
                         "Engage in sexually explicit conduct, or offer or advertise sexual or other illegal services.",
                         "Record, screenshot or share a member's call, messages or images without their consent.",
                         "Use bots, scripts, other people or an agency to run your account or conversations.",
@@ -279,9 +282,9 @@
             "id": "billing-refunds",
             "title": "Billing, refunds and chargebacks",
             "paragraphs": [
-                "Payments are processed by a payment provider (currently Razorpay). Its checkout, billing and refund terms may also apply. Review the price, the Coins you receive and the payment method shown before confirming a purchase.",
-                "Coin purchases are non-refundable. Payments made by members to LUVZY, including Coin purchases, are final once the Coins are credited, and a member cannot request a refund of them, except where a refund is required by applicable law or by the rules of the payment network or app store. This does not limit mandatory consumer rights or a bank’s or card issuer’s dispute and chargeback process.",
-                "If a payment is refunded through the payment provider, or charged back or disputed with a bank, card issuer or payment provider, we investigate it. We reverse the Coins bought with that payment (including any Coins already spent), may hold or recover host earnings that trace to it as the Host Terms describe, and may restrict the account while the dispute is open or if the dispute is found to be without basis.",
+                "Coins bought in the LUVZY Android app are paid through Google Play's billing system, and Google Play's terms and refund policies also apply to those purchases. Coins bought on the LUVZY website, where that option is offered, are paid through our payment provider (Razorpay), whose checkout, billing and refund terms also apply. Review the price, the Coins you receive and the payment method shown before confirming a purchase.",
+                "Coin purchases are non-refundable. Payments made by members to LUVZY, including Coin purchases, are final once the Coins are credited, and a member cannot request a refund of them, except where a refund is required by applicable law or by the rules of Google Play or the payment provider. Refund requests for purchases made through Google Play are handled under Google Play's refund policies. This does not limit mandatory consumer rights or a bank’s or card issuer’s dispute and chargeback process.",
+                "If a payment is refunded through Google Play or the payment provider, or charged back or disputed with a bank, card issuer or payment provider, we investigate it. We reverse the Coins bought with that payment (including any Coins already spent), may hold or recover host earnings that trace to it as the Host Terms describe, and may restrict the account while the dispute is open or if the dispute is found to be without basis.",
                 "Contact us through Help & FAQ in the Service promptly about an unrecognized charge. We may suspend paid features or investigate a transaction where a payment is reversed, disputed or appears unauthorized, while following applicable law and provider rules."
             ]
         },
@@ -296,9 +299,9 @@
         },
         {
             "id": "offline-safety",
-            "title": "Offline meetings and personal safety",
+            "title": "Online safety",
             "paragraphs": [
-                "You are responsible for your choices when communicating or meeting with another user. Protect your home address, financial details, identity documents and other sensitive information. Consider meeting in a public place, arranging your own transport and telling someone you trust about your plans. Hosts must not solicit, arrange or accept money, gifts or other compensation in exchange for offline meetings or personal encounters through LUVZY; report any such offer in the app.",
+                "LUVZY is an online communication service. You are responsible for your choices when communicating with another user. Protect your home address, financial details, identity documents and other sensitive information, and be cautious of anyone who asks for money, secrecy or personal details, or pressures you to continue the conversation outside LUVZY. Hosts must not solicit, arrange or accept money, gifts or other compensation in exchange for offline meetings or personal encounters through LUVZY; report any such offer in the app.",
                 "LUVZY does not conduct background checks unless we expressly say otherwise, and a profile or platform verification indicator is not a guarantee of identity, character or safety. Use your judgment and stop contact if you feel unsafe."
             ]
         },
@@ -317,7 +320,7 @@
             "paragraphs": [
                 "You can close your account at any time. In the app, use Delete account in My profile. On the website, use the Delete account page at /delete-account. If you cannot sign in, the website page can confirm the request with a one-time code sent by SMS to your registered phone number. Closing your account deletes it immediately and permanently: you are signed out, there is no grace period, and it cannot be restored. You cannot close your account during a call or while a withdrawal is pending.",
                 "We may restrict or end access if we reasonably believe you breached these Terms, created a safety or legal risk, or if we discontinue the Service. Where appropriate and legally permitted, we will explain the reason and available appeal route.",
-                "Deletion erases your profile, photos, stories, comments, likes, chat message text (the other member sees “Message removed”), support messages, notifications and registered devices.",
+                "Deletion erases your profile, photos, stories, comments, likes, chat message text (the other member sees “Message removed”), support messages, notifications and registered devices. The erasure is done by an automatic process that starts when you confirm. If a serious safety report about your conduct is still open, the text of your messages in the chats with the reporting members is hidden by that process (shown as “Message removed”) and kept for that review until the retention period below ends.",
                 "We keep financial and accounting records (Coin purchases, wallet ledger, call billing, gifts, withdrawals and payout references) with personal details minimised, and consent records. For members suspended for violations we also keep safety and moderation records and a hashed phone number for 180 days; such a member cannot register again with the same number for 180 days. Other records are kept where required by law.",
                 "Unspent Coins and unpaid earnings are forfeited and not refunded, except where the law requires otherwise. Deletion does not reverse completed purchases or remove copies another user has already saved outside the Service."
             ]
@@ -334,7 +337,7 @@
             "id": "third-parties",
             "title": "Third-party services and app stores",
             "paragraphs": [
-                "The Service relies on third-party services, including app stores, payment providers (Razorpay), video calling (Agora), push notifications (Firebase Cloud Messaging) and device platforms. Those services are governed by their own terms and privacy notices. LUVZY does not control third-party services and is not responsible for their availability or practices, subject to rights that cannot be excluded by law.",
+                "The Service relies on third-party services, including app stores and Google Play's billing system, payment providers (Razorpay), video calling (Agora), one-time sign-in codes by SMS (an SMS delivery provider), push notifications (Firebase Cloud Messaging) and device platforms. Those services are governed by their own terms and privacy notices. LUVZY does not control third-party services and is not responsible for their availability or practices, subject to rights that cannot be excluded by law.",
                 "If you download LUVZY through an app store, the applicable store terms may give that store and its affiliates rights as third-party beneficiaries of the relevant app-store provisions. Where an app store requires specific terms, they apply in addition to these Terms."
             ]
         },

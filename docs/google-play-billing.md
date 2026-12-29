@@ -1,5 +1,11 @@
 # Google Play Billing (coin packs and India user choice billing) — operator and developer guide
 
+> **Launch decision (owner, 2026-12-29):** the Android app sells coins through Google Play Billing only. No alternative
+> billing: release builds ignore `LUVZY_USER_CHOICE_BILLING` and `tool/build_android_release.sh` refuses it (section 15).
+> The user choice parts of this guide (A1, Q2, section 3.2, the enrolment step) describe code kept for debug and
+> profile builds only. Live Razorpay keys alone never turn them on in a release build: that needs a new owner decision
+> and a code change.
+
 Status: **work not yet verified on a real device or a real Google Play Console purchase.** The backend
 and app code is written; the automated tests cover fakes and SQLite only. Do not enable `GOOGLE_PLAY_BILLING_ENABLED`
 in production, and do not publish an Android release built from this work, until the checks in sections 13 and 16
@@ -29,13 +35,13 @@ Owner decisions that the code implements (binding):
 
 | Decision | Where it is enforced |
 | --- | --- |
-| A1: Play Billing and Razorpay side by side in India. Razorpay stays in **test** mode until the owner approves live keys. Razorpay test-mode orders are never reported to Google. | `ExternalTransactionReporter::shouldReport()` (live rows only); `CoinPurchaseService::settleWithOutcome()` sets `play_report_status = test_mode` for test rows. |
+| A1 (superseded 2026-12-29: not in release builds): Play Billing and Razorpay side by side in India. Razorpay stays in **test** mode until the owner approves live keys. Razorpay test-mode orders are never reported to Google. | `ExternalTransactionReporter::shouldReport()` (live rows only); `CoinPurchaseService::settleWithOutcome()` sets `play_report_status = test_mode` for test rows. |
 | Play prices start equal to the website `coin_packages` prices. The owner changes them in Play Console later. Prices are GST-inclusive (18%). | Operator checklist, section 14. The server reads the price from Google's order total, not from the Play Console. |
 | Coins per pack, coin value and host earnings do not change. | Unchanged code paths. |
 | The welcome pack is also a Play product. The server allows the first purchase only. | `CoinPurchaseService::createPlayOrder()` uses the same first-purchase eligibility as Razorpay orders. |
 | Referral: verified Play purchases count toward the ₹500 threshold (verified paid amount, INR). Refunds and voids reverse them. | `ReferralQualification::compute()` (section 8). |
 | Test purchases: the **production server refuses every Play test (license-tester) purchase**, whatever the account, purchase method or `GOOGLE_PLAY_ACCEPT_TEST_PURCHASES` says (owner decision after review round 1, replaces Q1). Local, staging and testing keep accepting them as `mode = test`. Live purchases: only production (and the automated `testing` environment) accepts them; staging, local and any unknown `APP_ENV` accept license-tester purchases only. | `GooglePlayPurchaseService::process()` (test allowlist `local`, `testing`, `staging`; live allowlist `production`, `testing`); section 7. |
-| Q2: the production app is Play-only until the owner approves Razorpay live keys. The user choice path needs both the app flag and the server flag (section 15). | `LUVZY_USER_CHOICE_BILLING` and `payments.play_billing.alternative_billing`. |
+| Q2 (superseded 2026-12-29: Play-only, no alternative billing in release builds): the production app is Play-only until the owner approves Razorpay live keys. The user choice path needs both the app flag and the server flag (section 15). | `LUVZY_USER_CHOICE_BILLING` and `payments.play_billing.alternative_billing`. |
 | Append-only money: never modify or delete coin transactions, payment records or ledger entries. No destructive migrations. | The migration only adds columns; refunds and voids go through `RefundSettlementService`. |
 
 ## 2. Components
@@ -95,7 +101,7 @@ them later. A cancelled purchase returns `422 purchase_cancelled`.
 
 ### 3.2 User choice path (Razorpay inside the app, India)
 
-1. The app connects with the user choice dialog enabled (only when `LUVZY_USER_CHOICE_BILLING=true` in the app build).
+1. The app connects with the user choice dialog enabled (only when `LUVZY_USER_CHOICE_BILLING=true` in a debug or profile app build; release builds never offer this path, see section 15).
 2. The member picks LUVZY's billing. Google returns an external transaction token to the app.
 3. The app calls the existing `POST /wallet/orders` with `external_transaction_token`. The row keeps the token
    encrypted (`play_external_transaction_token`).
@@ -423,9 +429,10 @@ tokens cannot be read.
 ## 15. App flag
 
 - `LUVZY_USER_CHOICE_BILLING` (app build, read in `lib/core/config/app_env.dart`) is `true` only for the literal value
-  `true`. It is read in release builds too. It switches on the user choice dialog and Razorpay next to Play.
-- The release script `tool/build_android_release.sh` accepts an empty value, `true` or `false` for this key, and refuses
-  anything else.
+  `true`, and only outside release builds (debug and profile): release builds ignore it (launch decision 2026-12-29: Google Play Billing only, no
+  alternative billing). It switches on the user choice dialog and Razorpay next to Play.
+- The release script `tool/build_android_release.sh` accepts only an empty value or `false` for this key, and stops the
+  build with an error for anything else, `true` included.
 - The server must also return `payments.play_billing.alternative_billing = true`. Both must be on for the Razorpay option
   to appear.
 - Play is for the Android app only: an iOS request (`X-Client-Platform: ios`) gets `enabled = false` and 403 on the Play routes.
@@ -453,7 +460,7 @@ Do these in Play Console. Confirm current menu names in Google's documentation; 
 - [ ] Create a service account for the Developer API, link it to the app, and grant it the permissions the Developer API
       needs for the calls this code makes: `productsv2`, `orders`, `products.consume`, `voidedpurchases` and
       `externaltransactions` (confirm the permission names in Google's documentation). Store the JSON key outside `public/`.
-- [ ] Enrol in **user choice billing** for India (alternative billing, Monetization settings). Google must approve it. Until then
+- [ ] (Not for launch: Play Billing only, decision 2026-12-29.) Enrol in **user choice billing** for India (alternative billing, Monetization settings). Google must approve it. Until then
       keep `GOOGLE_PLAY_ALTERNATIVE_BILLING_ENROLLED=false`.
 - [ ] Complete the India alternative billing terms and reporting obligations the owner accepts (reporting within 24 hours).
 - [ ] Record the package name in `GOOGLE_PLAY_PACKAGE_NAME`.

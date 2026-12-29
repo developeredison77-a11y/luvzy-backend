@@ -30,7 +30,7 @@ final class HostTermsAcceptanceTest extends TestCase
     use CallFixtures;
     use RefreshDatabase;
 
-    private const VERSION = '2026-12-28';
+    private const VERSION = '2026-12-29';
 
     private const LOCKED_MESSAGE = 'Please accept the current Host Terms & Conditions to continue.';
 

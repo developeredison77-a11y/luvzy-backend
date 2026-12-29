@@ -17,13 +17,13 @@
  */
 return [
     'host_terms' => [
-        'version' => '2026-12-28',
-        'sha256' => 'f7d46e6edb42b32e571010f9bcde187f42add7a16bec69ff7b3dfdafac3851c4',
+        'version' => '2026-12-29',
+        'sha256' => '9182895a007943dded20326a6812c716eebf7ed9420c858c35ad0869d61c4012',
     ],
     'member_terms' => [
         'enforce' => (bool) env('LEGAL_MEMBER_TERMS_ENFORCE', true),
-        'terms_of_service' => '2026-12-28',
-        'community_guidelines' => '2026-12-28',
+        'terms_of_service' => '2026-12-29',
+        'community_guidelines' => '2026-12-29',
     ],
     'retention' => [
         'moderation_days' => (int) env('LEGAL_RETENTION_MODERATION_DAYS', 180),
