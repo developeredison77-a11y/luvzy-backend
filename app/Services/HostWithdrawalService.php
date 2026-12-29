@@ -16,6 +16,7 @@ use App\Services\Fraud\PayoutAccountFingerprintService;
 use App\Services\Referrals\ReferralEarningsHoldService;
 use App\Services\Wallet\CallEarningsReceivableService;
 use App\Services\Wallet\EarningsMaturationService;
+use App\Services\Wallet\WithdrawalFee;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Carbon;
@@ -23,6 +24,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use InvalidArgumentException;
 
 final class HostWithdrawalService
 {
@@ -55,7 +57,15 @@ final class HostWithdrawalService
             array_filter($checks, static fn (array $check): bool => ! $check['passed']),
         ));
 
+        $rates = app(WithdrawalFee::class)->ratesFor($host);
+
         return [
+            'withdrawal_fee' => [
+                'service_fee_basis_points' => $rates['bps'],
+                'service_fee_percent' => sprintf('%d.%02d', intdiv($rates['bps'], 100), $rates['bps'] % 100),
+                'handling_charge' => app(HostEarningsService::class)->balanceRupees($rates['handling']),
+                'rounding' => 'half_up_paise',
+            ],
             'is_eligible' => $blocking === [],
             'minimum_withdrawal' => app(HostEarningsService::class)->balanceRupees($minimum),
             'withdrawable_balance' => app(HostEarningsService::class)->balanceRupees($balance),
@@ -74,15 +84,17 @@ final class HostWithdrawalService
         ];
     }
 
-    public function create(User $host, string $amount, int $payoutAccountId, string $idempotencyKey): WithdrawalRequest
+    /** The expected fee values are what the client showed her; a mismatch with the current rates refuses the request. */
+    public function create(User $host, string $amount, int $payoutAccountId, string $idempotencyKey, ?int $expectedFeeBps = null, ?string $expectedHandlingCharge = null): WithdrawalRequest
     {
         $amountPaise = $this->toPaise($amount);
+        $expectedHandlingPaise = $expectedHandlingCharge === null ? null : $this->toPaise($expectedHandlingCharge);
 
         // Outside the transaction, engine lock order: bring pending-dispute holds of this host up to date first.
         app(ReferralEarningsHoldService::class)->refreshPendingForHost((int) $host->getKey());
 
         try {
-            return DB::transaction(function () use ($host, $amountPaise, $payoutAccountId, $idempotencyKey): WithdrawalRequest {
+            return DB::transaction(function () use ($host, $amountPaise, $payoutAccountId, $idempotencyKey, $expectedFeeBps, $expectedHandlingPaise): WithdrawalRequest {
                 $lockedHost = User::query()->lockForUpdate()->findOrFail($host->getKey());
                 // Plain read on purpose. The host lock is this transaction's first statement and locking reads do not
                 // create the REPEATABLE READ read view, so this first consistent read sees same-host duplicates committed
@@ -122,6 +134,20 @@ final class HostWithdrawalService
                     throw ValidationException::withMessages(['amount' => __('errors.withdrawals.exceeds_balance')]);
                 }
 
+                // Snapshot of the fee at creation; it is never recalculated. The full (gross) amount is what gets reserved.
+                $rates = app(WithdrawalFee::class)->ratesFor($host);
+                if (($expectedFeeBps !== null && $expectedFeeBps !== $rates['bps']) || ($expectedHandlingPaise !== null && $expectedHandlingPaise !== $rates['handling'])) {
+                    throw ValidationException::withMessages(['amount' => __('errors.withdrawals.fee_changed')]);
+                }
+                try {
+                    $quote = WithdrawalFee::quote($amountPaise, $rates['bps'], $rates['handling']);
+                } catch (InvalidArgumentException) {
+                    $quote = null;
+                }
+                if ($quote === null || $quote['net'] < 1) {
+                    throw ValidationException::withMessages(['amount' => __('errors.withdrawals.below_minimum')]);
+                }
+
                 $reference = (string) Str::uuid();
                 $withdrawal = new WithdrawalRequest;
                 $now = now();
@@ -129,6 +155,10 @@ final class HostWithdrawalService
                     'request_reference' => $reference,
                     'user_id' => $host->getKey(),
                     'amount_minor' => $amountPaise,
+                    'service_fee_bps' => $quote['bps'],
+                    'service_fee_minor' => $quote['fee'],
+                    'handling_charge_minor' => $quote['handling'],
+                    'net_payable_minor' => $quote['net'],
                     'currency' => 'INR',
                     'status' => 'pending',
                     'requested_at' => $now,
@@ -174,6 +204,14 @@ final class HostWithdrawalService
                     'from_status' => null,
                     'to_status' => 'pending',
                     'reason' => 'Host withdrawal requested; amount reserved for administrative review.',
+                    // The fee snapshot as it was at creation, in the append-only trail.
+                    'metadata' => [
+                        'gross_minor' => $quote['gross'],
+                        'service_fee_bps' => $quote['bps'],
+                        'service_fee_minor' => $quote['fee'],
+                        'handling_charge_minor' => $quote['handling'],
+                        'net_payable_minor' => $quote['net'],
+                    ],
                 ]);
 
                 return $withdrawal->load('payoutDetails');

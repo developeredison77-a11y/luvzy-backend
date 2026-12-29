@@ -455,7 +455,7 @@ try {
             $withdrawal = WithdrawalRequest::query()->findOrFail((int) $payload['withdrawal_id']);
             $admin = AdminUser::query()->findOrFail((int) $payload['admin_id']);
             $attempt();
-            app(WithdrawalReviewService::class)->settle(Request::create('/admin/withdrawals/x', 'PATCH'), $admin, $withdrawal, (string) $payload['to'], (string) $payload['reason'], isset($payload['reference']) ? (string) $payload['reference'] : null);
+            app(WithdrawalReviewService::class)->settle(Request::create('/admin/withdrawals/x', 'PATCH'), $admin, $withdrawal, (string) $payload['to'], (string) $payload['reason'], isset($payload['reference']) ? (string) $payload['reference'] : null, paymentProofId: isset($payload['proof_id']) ? (int) $payload['proof_id'] : null);
             echo 'ok';
             break;
         case 'admin-adjust':

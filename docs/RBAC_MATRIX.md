@@ -24,7 +24,7 @@ This is an initial proposal, not an approved production policy. Roles must be co
 | `wallets.adjust` | ✓ | — | Optional dual control | — | — | — |
 | `withdrawals.review` | ✓ | — | ✓ | — | — | Aggregate |
 | `withdrawals.approve` | ✓ | — | ✓ | — | — | — |
-| `withdrawals.execute` | Separate grant/policy | — | Separate executor | — | — | — |
+| `withdrawals.execute` | ✓ | — | ✓ | — | — | — |
 | `settings.update` | ✓ | — | Financial settings only by separately approved grant | — | Moderation thresholds only by grant | — |
 | `notifications.templates.manage` | ✓ | — | — | — | — | — |
 | `admins.manage` | ✓ | — | — | — | — | — |
@@ -34,6 +34,8 @@ This is an initial proposal, not an approved production policy. Roles must be co
 Before production: approve role names, permission semantics, subject scoping, emergency access, dual-control requirements, and periodic access review. Admins must not grant themselves privileges. Evidence access must capture case/purpose and actor in a protected audit trail.
 
 Current implementation note: seeded role templates are configurable data. Administrator role assignment is available to `admins.manage` holders; grants cannot exceed the actor's own permission set, self-role changes are rejected, and only a Super Admin can assign the Super Admin role. The last active Super Admin cannot be downgraded. Super Admins can edit role permission grants with a mandatory reason; the Super Admin role must retain `admins.manage` and `dashboard.view`. Finance and moderation audit lists are separately scoped by the actor's domain permissions. User-report identity and evidence and story-report evidence are omitted from GET responses and can be retrieved only with their separate permission and a case-specific purpose; each access is audited. The CLI is the only account provisioner.
+
+Withdrawal permissions (current implementation): `withdrawals.review` opens `/admin/withdrawals`. `withdrawals.approve` approves or rejects (`PATCH .../status`), shows bank details (`.../payout-details`), verifies payout accounts and manages earnings holds. `withdrawals.execute` records the payout: mark paid or failed (`PATCH /admin/withdrawals/{withdrawal}/settlement`), upload a payment proof (`POST .../payment-proofs`) and view or download proofs (`GET .../payment-proofs/{proof}` and `/download`); these also need `withdrawals.review` and a recent MFA check. Seeded role templates give `execute` to Super Admin and Finance Manager; custom roles must be granted it.
 
 Chat Monitoring permissions (current implementation): `conversations.view` opens the Chat Monitoring list and conversation detail with metadata only (participants, status, timestamps, filters, stats). It is seeded to Super Admin, Operations, Customer Support and Content Moderator. `conversations.evidence.view` (seeded to Super Admin only) additionally unlocks message previews, message pages, per-conversation search and report snapshots, and only with a recent MFA confirmation (10 minutes). Report lists and the per-message reported flag need `reports.review`; block direction needs it too. Reporter and reported user ids need `reports.identities.view`, which is documented but not seeded, so it is hidden from everyone until a role is granted it. Message views and searches are audited. The module is read-only.
 

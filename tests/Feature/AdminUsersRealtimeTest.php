@@ -44,7 +44,7 @@ final class AdminUsersRealtimeTest extends TestCase
 
     private const ADMIN_PASSWORD = 'correct-horse-battery-staple';
 
-    private const HOST_TERMS_VERSION = '2026-12-29';
+    private const HOST_TERMS_VERSION = '2026-12-30';
 
     private int $keys = 0;
 

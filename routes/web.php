@@ -216,7 +216,12 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
             Route::get('/withdrawals/{withdrawal}', [WithdrawalController::class, 'show'])->whereNumber('withdrawal')->name('withdrawals.show');
             Route::get('/withdrawals/{withdrawal}/payout-details', [WithdrawalController::class, 'payoutDetails'])->whereNumber('withdrawal')->middleware(['admin.permission:withdrawals.approve', 'admin.mfa.recent', 'admin.no-store'])->name('withdrawals.payout-details');
             Route::patch('/withdrawals/{withdrawal}/status', [WithdrawalController::class, 'updateStatus'])->whereNumber('withdrawal')->middleware('admin.mfa.recent')->name('withdrawals.status');
-            Route::patch('/withdrawals/{withdrawal}/settlement', [WithdrawalController::class, 'updateSettlement'])->whereNumber('withdrawal')->middleware(['admin.permission:withdrawals.approve', 'admin.mfa.recent'])->name('withdrawals.settlement');
+            Route::patch('/withdrawals/{withdrawal}/settlement', [WithdrawalController::class, 'updateSettlement'])->whereNumber('withdrawal')->middleware(['admin.permission:withdrawals.execute', 'admin.mfa.recent'])->name('withdrawals.settlement');
+            Route::middleware(['admin.permission:withdrawals.execute', 'admin.mfa.recent'])->prefix('withdrawals/{withdrawal}/payment-proofs')->name('withdrawals.payment-proofs.')->whereNumber(['withdrawal', 'proof'])->group(function (): void {
+                Route::post('/', [WithdrawalController::class, 'storePaymentProof'])->middleware('throttle:10,1')->name('store');
+                Route::get('/{proof}', [WithdrawalController::class, 'showPaymentProof'])->middleware('admin.no-store')->name('show');
+                Route::get('/{proof}/download', [WithdrawalController::class, 'downloadPaymentProof'])->middleware('admin.no-store')->name('download');
+            });
             Route::patch('/users/{user}/payout-account/verification', [WithdrawalController::class, 'updatePayoutVerification'])->whereNumber('user')->middleware(['admin.permission:withdrawals.approve', 'admin.mfa.recent'])->name('users.payout-account.verification');
         });
         Route::middleware('admin.permission:payments.view')->prefix('payments')->name('payments.')->group(function (): void {

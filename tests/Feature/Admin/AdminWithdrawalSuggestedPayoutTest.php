@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
+use Tests\Feature\Concerns\WithdrawalProofFixtures;
 use Tests\Support\PayoutAccountFixture;
 use Tests\TestCase;
 
@@ -24,6 +25,7 @@ use Tests\TestCase;
 final class AdminWithdrawalSuggestedPayoutTest extends TestCase
 {
     use RefreshDatabase;
+    use WithdrawalProofFixtures;
 
     protected function setUp(): void
     {
@@ -132,7 +134,7 @@ final class AdminWithdrawalSuggestedPayoutTest extends TestCase
         $withdrawal = $this->withdrawal();
         DB::table('withdrawal_requests')->where('id', $withdrawal->id)->update(['status' => 'approved', 'reviewed_at' => now()->subDays(44), 'requested_at' => now()->subDays(45)]);
 
-        $this->patch('/admin/withdrawals/'.$withdrawal->id.'/settlement', ['status' => 'completed', 'settlement_reference' => 'UTRLATE0001', 'reason' => 'Transferred through the bank portal.'])->assertRedirect()->assertSessionHasNoErrors();
+        $this->patch('/admin/withdrawals/'.$withdrawal->id.'/settlement', ['status' => 'completed', 'payment_proof_id' => $this->paymentProof($withdrawal)->id, 'settlement_reference' => 'UTRLATE0001', 'reason' => 'Transferred through the bank portal.'])->assertRedirect()->assertSessionHasNoErrors();
         $this->assertSame('completed', $withdrawal->fresh()->status);
     }
 

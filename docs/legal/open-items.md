@@ -59,6 +59,16 @@ section, so every host must accept the new version before hosting again (HostTer
 
 Lawyer approval is needed for this text too.
 
+### Host Terms version 2026-12-30: withdrawal service fee
+
+Withdrawal service fee (5%): Host Terms 2026-12-30 draft clause pending lawyer/CA review; GST treatment unconfirmed;
+activation pending owner approval.
+
+The version moved from 2026-12-29 to 2026-12-30 and `sha256` was recomputed. The clause is in "4. Host earnings,
+withdrawals and deductions" and replaces the sentence that said there is no withdrawal fee. Every host must accept the
+new version. The fee stays off (`WITHDRAWAL_SERVICE_FEE_ENABLED=false`); when approved, set
+`WITHDRAWAL_SERVICE_FEE_TERMS_VERSION=2026-12-30`.
+
 ## 4. Changes made on 2026-12-29 (member terms version 2026-12-29)
 
 `legal.member_terms.terms_of_service` and `community_guidelines` moved from 2026-12-28 to 2026-12-29, so members accept

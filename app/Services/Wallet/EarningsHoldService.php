@@ -173,7 +173,7 @@ final class EarningsHoldService
             return;
         }
         $paidOut = DB::table('withdrawal_requests')->whereIn('user_id', $hostIds)->where('status', 'completed')->where('completed_at', '>=', $paidAt)
-            ->selectRaw('user_id, SUM(amount_minor) as paise')->groupBy('user_id')->pluck('paise', 'user_id');
+            ->selectRaw('user_id, SUM(COALESCE(net_payable_minor, amount_minor)) as paise')->groupBy('user_id')->pluck('paise', 'user_id');
         foreach ($paidOut as $hostId => $paise) {
             $exists = PaymentAlert::query()->where('rule', self::RULE_REVERSAL_AFTER_PAYOUT)->where('user_id', $hostId)->where('coin_purchase_id', $purchase->getKey())->exists();
             if ($exists || (int) $paise <= 0) {

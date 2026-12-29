@@ -18,6 +18,7 @@ use App\Services\Wallet\HostEarningsCreditService;
 use Illuminate\Http\Request;
 use Tests\Feature\Concerns\FinancialMySqlHarness;
 use Tests\Feature\Concerns\FinancialMySqlLedger;
+use Tests\Feature\Concerns\WithdrawalProofFixtures;
 use Tests\TestCase;
 
 /**
@@ -28,6 +29,7 @@ final class FinancialMySqlAdminMoneyRaceTest extends TestCase
 {
     use FinancialMySqlHarness;
     use FinancialMySqlLedger;
+    use WithdrawalProofFixtures;
 
     protected function setUp(): void
     {
@@ -77,7 +79,7 @@ final class FinancialMySqlAdminMoneyRaceTest extends TestCase
         $auditBefore = $this->auditCount($withdrawal);
 
         $results = $this->race([
-            ['withdraw-settle', ['withdrawal_id' => $withdrawal->id, 'admin_id' => $first->id, 'to' => 'completed', 'reason' => 'Paid', 'reference' => $reference]],
+            ['withdraw-settle', ['withdrawal_id' => $withdrawal->id, 'admin_id' => $first->id, 'to' => 'completed', 'reason' => 'Paid', 'reference' => $reference, 'proof_id' => $this->paymentProof($withdrawal)->id]],
             ['withdraw-settle', ['withdrawal_id' => $withdrawal->id, 'admin_id' => $second->id, 'to' => 'failed', 'reason' => 'Bounced']],
         ]);
 
@@ -94,6 +96,30 @@ final class FinancialMySqlAdminMoneyRaceTest extends TestCase
         // Completed: the reserved 50000 paise stay paid out. Failed: the reservation went back exactly once.
         $this->assertSame($completedWon ? 10000 : 60000, $this->walletBalance($walletId));
         $this->assertSame(1, WalletLedgerEntry::query()->where('wallet_account_id', $walletId)->where('reference_type', 'withdrawal_reservation')->count());
+    }
+
+    public function test_two_concurrent_paid_settlements_record_one_payment(): void
+    {
+        [$withdrawal, $walletId] = $this->approvedWithdrawal();
+        $first = $this->admin('finance-manager');
+        $second = $this->admin('finance-manager');
+        $proofId = $this->paymentProof($withdrawal)->id;
+        $references = ['UTR'.strtoupper(bin2hex(random_bytes(6))), 'UTR'.strtoupper(bin2hex(random_bytes(6)))];
+        $auditBefore = $this->auditCount($withdrawal);
+
+        $results = $this->raceHoldingRowLock('withdrawal_requests', $withdrawal->id, [
+            ['withdraw-settle', ['withdrawal_id' => $withdrawal->id, 'admin_id' => $first->id, 'to' => 'completed', 'reason' => 'Paid', 'reference' => $references[0], 'proof_id' => $proofId]],
+            ['withdraw-settle', ['withdrawal_id' => $withdrawal->id, 'admin_id' => $second->id, 'to' => 'completed', 'reason' => 'Paid', 'reference' => $references[1], 'proof_id' => $proofId]],
+        ]);
+
+        $this->assertSame(1, count(array_keys($results, 'ok', true)), json_encode($results));
+        $this->assertSame(1, count(array_keys($results, 'validation:status', true)), json_encode($results));
+        $fresh = $withdrawal->fresh();
+        $this->assertSame('completed', $fresh->status);
+        $this->assertSame($references[$results[0] === 'ok' ? 0 : 1], $fresh->settlement_reference);
+        $this->assertSame($proofId, $fresh->payment_proof_id);
+        $this->assertSame($auditBefore + 1, $this->auditCount($withdrawal));
+        $this->assertSame(10000, $this->walletBalance($walletId));
     }
 
     // ---- 10. admin coin debit vs a member spend, and admin idempotency ------------------------------------------------------

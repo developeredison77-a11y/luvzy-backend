@@ -199,9 +199,9 @@ final class WithdrawalReviewService
      * can settle, once: the row is locked, the status moves away from `approved`, and the reference is unique, so a second
      * operator cannot record or pay the same request again.
      */
-    public function settle(Request $request, AdminUser $actor, WithdrawalRequest $withdrawal, string $to, string $reason, ?string $settlementReference, ?string $hostMessage = null, bool $acknowledgeEarningsHold = false, ?string $expectedEarningsHeldAt = null, bool $acknowledgeReferralHold = false, ?int $expectedReferralHeldMinor = null, ?string $expectedReferralHoldIdsHash = null, bool $acknowledgeAgeHold = false): WithdrawalRequest
+    public function settle(Request $request, AdminUser $actor, WithdrawalRequest $withdrawal, string $to, string $reason, ?string $settlementReference, ?string $hostMessage = null, bool $acknowledgeEarningsHold = false, ?string $expectedEarningsHeldAt = null, bool $acknowledgeReferralHold = false, ?int $expectedReferralHeldMinor = null, ?string $expectedReferralHoldIdsHash = null, bool $acknowledgeAgeHold = false, ?int $paymentProofId = null): WithdrawalRequest
     {
-        if (! $actor->hasPermission('withdrawals.approve')) {
+        if (! $actor->hasPermission('withdrawals.execute')) {
             abort(403);
         }
         if (! in_array($to, ['completed', 'failed'], true)) {
@@ -219,10 +219,14 @@ final class WithdrawalReviewService
             throw ValidationException::withMessages(['settlement_reference' => 'Enter the bank transfer (UTR) reference of the payout.']);
         }
 
-        $settled = DB::transaction(function () use ($request, $actor, $withdrawal, $to, $reason, $reference, $hostMessage, $acknowledgeEarningsHold, $expectedEarningsHeldAt, $acknowledgeReferralHold, $expectedReferralHeldMinor, $expectedReferralHoldIdsHash, $acknowledgeAgeHold): WithdrawalRequest {
+        $settled = DB::transaction(function () use ($request, $actor, $withdrawal, $to, $reason, $reference, $hostMessage, $acknowledgeEarningsHold, $expectedEarningsHeldAt, $acknowledgeReferralHold, $expectedReferralHeldMinor, $expectedReferralHoldIdsHash, $acknowledgeAgeHold, $paymentProofId): WithdrawalRequest {
             $locked = WithdrawalRequest::query()->lockForUpdate()->findOrFail($withdrawal->getKey());
             if ($locked->status !== 'approved') {
                 throw ValidationException::withMessages(['status' => 'Only an approved withdrawal that has not been settled yet can be marked paid or failed.']);
+            }
+            // Paid needs evidence: one of the proofs uploaded to this very request. Proofs are append-only.
+            if ($to === 'completed' && ($paymentProofId === null || ! $locked->paymentProofs()->whereKey($paymentProofId)->exists())) {
+                throw ValidationException::withMessages(['payment_proof_id' => 'Upload the payment proof before marking this payout paid.']);
             }
             // A hold may have been applied after approval: paying her anyway needs an explicit, audited confirmation.
             $heldAt = null;
@@ -274,7 +278,7 @@ final class WithdrawalReviewService
                     'settlement_reference' => $reference,
                     'completed_at' => $to === 'completed' ? now() : null,
                     'host_message' => $to === 'failed' ? $hostMessage : null,
-                ])->save();
+                ] + ($to === 'completed' ? ['payment_proof_id' => $paymentProofId] : []))->save();
             } catch (UniqueConstraintViolationException) {
                 // Another request recorded the same reference between the check above and this save.
                 throw ValidationException::withMessages(['settlement_reference' => 'This payout reference is already recorded on another withdrawal.']);
@@ -299,7 +303,7 @@ final class WithdrawalReviewService
                 $locked->getKey(),
                 $reason,
                 $before,
-                ['status' => $to, 'settlement_reference' => $reference] + ($to === 'failed' ? ['host_note' => $hostMessage] : []) + ($ageHold ? ['age_hold_acknowledged' => true] : []) + ($heldAt !== null ? ['earnings_hold_acknowledged' => true, 'earnings_held_at' => $heldAt, 'earnings_hold_reason' => $holdReason] : []) + ($to === 'completed' ? ['referral_held_paise' => $referralHold['held'], 'referral_blocking_paise' => $referralHold['blocking']] + ($referralHold['blocking'] > 0 ? ['referral_hold_acknowledged' => true] : []) : []),
+                ['status' => $to, 'settlement_reference' => $reference] + ($to === 'completed' ? ['payment_proof_id' => $paymentProofId, 'net_payable_minor' => $locked->netPayableMinor(), 'service_fee_minor' => $locked->serviceFeeMinor()] : []) + ($to === 'failed' ? ['host_note' => $hostMessage] : []) + ($ageHold ? ['age_hold_acknowledged' => true] : []) + ($heldAt !== null ? ['earnings_hold_acknowledged' => true, 'earnings_held_at' => $heldAt, 'earnings_hold_reason' => $holdReason] : []) + ($to === 'completed' ? ['referral_held_paise' => $referralHold['held'], 'referral_blocking_paise' => $referralHold['blocking']] + ($referralHold['blocking'] > 0 ? ['referral_hold_acknowledged' => true] : []) : []),
             );
 
             return $locked;
@@ -434,7 +438,9 @@ final class WithdrawalReviewService
             return;
         }
 
-        $amount = $withdrawal->currency.' '.intdiv($withdrawal->amount_minor, 100).'.'.str_pad((string) ($withdrawal->amount_minor % 100), 2, '0', STR_PAD_LEFT);
+        // A paid notification names what was transferred (net of any fee); the other outcomes name the requested amount.
+        $paise = $status === 'completed' ? $withdrawal->netPayableMinor() : $withdrawal->amount_minor;
+        $amount = $withdrawal->currency.' '.intdiv($paise, 100).'.'.str_pad((string) ($paise % 100), 2, '0', STR_PAD_LEFT);
 
         try {
             app(AutomaticNotificationDispatcher::class)->send(

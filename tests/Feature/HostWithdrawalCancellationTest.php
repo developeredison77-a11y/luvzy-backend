@@ -18,11 +18,13 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
+use Tests\Feature\Concerns\WithdrawalProofFixtures;
 use Tests\TestCase;
 
 final class HostWithdrawalCancellationTest extends TestCase
 {
     use RefreshDatabase;
+    use WithdrawalProofFixtures;
 
     private const NOT_CANCELLABLE = 'This withdrawal request can no longer be cancelled.';
 
@@ -159,7 +161,7 @@ final class HostWithdrawalCancellationTest extends TestCase
 
         $this->patch('/admin/withdrawals/'.$withdrawal->id.'/status', ['status' => 'approved', 'reason' => 'Approve anyway.'])->assertSessionHasErrors('status');
         $this->patch('/admin/withdrawals/'.$withdrawal->id.'/status', ['status' => 'rejected', 'reason' => 'Reject anyway.'])->assertSessionHasErrors('status');
-        $this->patch('/admin/withdrawals/'.$withdrawal->id.'/settlement', ['status' => 'completed', 'settlement_reference' => 'UTR000111222', 'reason' => 'Pay anyway.'])->assertSessionHasErrors('status');
+        $this->patch('/admin/withdrawals/'.$withdrawal->id.'/settlement', ['status' => 'completed', 'payment_proof_id' => $this->paymentProof($withdrawal)->id, 'settlement_reference' => 'UTR000111222', 'reason' => 'Pay anyway.'])->assertSessionHasErrors('status');
         $this->patch('/admin/withdrawals/'.$withdrawal->id.'/settlement', ['status' => 'failed', 'reason' => 'Fail anyway.'])->assertSessionHasErrors('status');
 
         $this->assertSame('cancelled', $withdrawal->fresh()->status);
@@ -252,7 +254,7 @@ final class HostWithdrawalCancellationTest extends TestCase
         $paid = $this->requestWithdrawal($host, $payout, 'summary-00000001');
         $this->loginFinanceManager();
         $this->patch('/admin/withdrawals/'.$paid->id.'/status', ['status' => 'approved', 'reason' => 'Approved.'])->assertRedirect();
-        $this->patch('/admin/withdrawals/'.$paid->id.'/settlement', ['status' => 'completed', 'settlement_reference' => 'UTR555666777', 'reason' => 'Paid.'])->assertRedirect();
+        $this->patch('/admin/withdrawals/'.$paid->id.'/settlement', ['status' => 'completed', 'payment_proof_id' => $this->paymentProof($paid)->id, 'settlement_reference' => 'UTR555666777', 'reason' => 'Paid.'])->assertRedirect();
         $open = $this->requestWithdrawal($host, $payout, 'summary-00000002');
 
         $this->actingAs($host)->getJson('/api/v1/host/earnings/overview')->assertOk()

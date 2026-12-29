@@ -17,6 +17,7 @@ use Database\Seeders\AdminAccessSeeder;
 use Database\Seeders\CoinRevenueSettingsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Tests\Feature\Concerns\WithdrawalProofFixtures;
 use Tests\Feature\Referrals\Concerns\ReferralHoldFixtures;
 use Tests\TestCase;
 
@@ -25,6 +26,7 @@ final class ReferralEarningHoldWithdrawalTest extends TestCase
 {
     use ReferralHoldFixtures;
     use RefreshDatabase;
+    use WithdrawalProofFixtures;
 
     private HostPayoutAccount $payout;
 
@@ -124,6 +126,7 @@ final class ReferralEarningHoldWithdrawalTest extends TestCase
         $this->makeHold($host, 45_000);
         $this->loginAs('finance-manager');
         $paid = ['status' => 'completed', 'settlement_reference' => 'UTRREF0001', 'reason' => 'Transferred through the bank portal.'];
+        $paid['payment_proof_id'] = $this->paymentProof($withdrawal)->id;
 
         $this->patch('/admin/withdrawals/'.$withdrawal->id.'/settlement', $paid)->assertSessionHasErrors('acknowledge_referral_hold');
         $this->patch('/admin/withdrawals/'.$withdrawal->id.'/settlement', $paid + ['acknowledge_referral_hold' => true, 'expected_referral_held_minor' => 30_000])->assertSessionHasErrors('acknowledge_referral_hold');
@@ -148,7 +151,7 @@ final class ReferralEarningHoldWithdrawalTest extends TestCase
         $this->makeHold($host, 30_000);
         $this->loginAs('finance-manager');
 
-        $this->patch('/admin/withdrawals/'.$withdrawal->id.'/settlement', ['status' => 'completed', 'settlement_reference' => 'UTRREF0005', 'reason' => 'Transferred through the bank portal.'])
+        $this->patch('/admin/withdrawals/'.$withdrawal->id.'/settlement', ['status' => 'completed', 'payment_proof_id' => $this->paymentProof($withdrawal)->id, 'settlement_reference' => 'UTRREF0005', 'reason' => 'Transferred through the bank portal.'])
             ->assertRedirect()->assertSessionHasNoErrors();
 
         $this->assertSame('completed', $withdrawal->fresh()->status);

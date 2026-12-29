@@ -26,6 +26,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use ReflectionProperty;
+use Tests\Feature\Concerns\WithdrawalProofFixtures;
 use Tests\Feature\Referrals\Concerns\ReferralHoldFixtures;
 use Tests\TestCase;
 
@@ -34,6 +35,7 @@ final class AdminWithdrawalFraudRound4Test extends TestCase
 {
     use ReferralHoldFixtures;
     use RefreshDatabase;
+    use WithdrawalProofFixtures;
 
     private const REASON = 'Eligibility reviewed against current approved evidence.';
 
@@ -365,6 +367,7 @@ final class AdminWithdrawalFraudRound4Test extends TestCase
         // The page the admin opened showed no holds; the confirmation carries that.
         $paid = ['status' => 'completed', 'settlement_reference' => 'UTRREF0401', 'reason' => 'Transferred through the bank portal.', 'acknowledge_referral_hold' => true,
             'expected_referral_held_minor' => 0, 'expected_referral_hold_ids_hash' => hash('sha256', '')];
+        $paid['payment_proof_id'] = $this->paymentProof($withdrawal)->id;
         $this->patch('/admin/withdrawals/'.$withdrawal->id.'/settlement', $paid)->assertSessionHasErrors('acknowledge_referral_hold');
         $this->assertSame('approved', $withdrawal->fresh()->status);
         $this->assertSame(9_000, (int) ReferralEarningHold::query()->where('status', 'active')->sum('held_paise'));

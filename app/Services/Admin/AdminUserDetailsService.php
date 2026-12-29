@@ -8,6 +8,7 @@ use App\Models\AccountDeletion;
 use App\Models\AdminUser;
 use App\Models\CallSession;
 use App\Models\CoinPurchase;
+use App\Models\HostPayoutAccount;
 use App\Models\User;
 use App\Models\UserReport;
 use App\Services\Calls\CalleeReachability;
@@ -390,10 +391,11 @@ final class AdminUserDetailsService
     {
         $totals = DB::table('withdrawal_requests')->where('user_id', $id)->selectRaw(
             'COUNT(*) as total, COUNT(CASE WHEN status IN ('.implode(', ', array_fill(0, count(HostWithdrawalService::RESERVED_STATUSES), '?')).') THEN 1 END) as pending_count, '
-            .'SUM(CASE WHEN completed_at IS NOT NULL THEN amount_minor END) as paid_minor',
+            .'SUM(CASE WHEN completed_at IS NOT NULL THEN COALESCE(net_payable_minor, amount_minor) END) as paid_minor',
             [...HostWithdrawalService::RESERVED_STATUSES],
         )->first();
-        $account = DB::table('host_payout_accounts')->where('user_id', $id)->orderByDesc('id')->first(['bank_name', 'account_number_last4', 'verification_status']);
+        // Through the model: bank_name is stored encrypted.
+        $account = HostPayoutAccount::query()->where('user_id', $id)->orderByDesc('id')->first(['id', 'bank_name', 'account_number_last4', 'verification_status']);
 
         return [
             'count' => (int) $totals->total,

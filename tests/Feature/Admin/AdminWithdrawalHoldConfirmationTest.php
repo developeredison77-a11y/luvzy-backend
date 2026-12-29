@@ -38,6 +38,7 @@ final class AdminWithdrawalHoldConfirmationTest extends TestCase
         $heldAt = $this->hold($host);
         $this->loginAs('finance-manager');
         $paid = ['status' => 'completed', 'settlement_reference' => 'UTRHOLD0001', 'reason' => 'Transferred through the bank portal.'];
+        $paid['payment_proof_id'] = $this->paymentProof($withdrawal)->id;
 
         $this->patch('/admin/withdrawals/'.$withdrawal->id.'/settlement', $paid)->assertSessionHasErrors('acknowledge_earnings_hold');
         $this->patch('/admin/withdrawals/'.$withdrawal->id.'/settlement', $paid + ['acknowledge_earnings_hold' => false])->assertSessionHasErrors('acknowledge_earnings_hold');
@@ -69,6 +70,7 @@ final class AdminWithdrawalHoldConfirmationTest extends TestCase
         $seenHold = $this->hold($host);
         $this->loginAs('finance-manager');
         $paid = ['status' => 'completed', 'settlement_reference' => 'UTRHOLD0004', 'reason' => 'Transferred through the bank portal.', 'acknowledge_earnings_hold' => true];
+        $paid['payment_proof_id'] = $this->paymentProof($withdrawal)->id;
 
         // No hold time sent with the confirmation: refused.
         $this->patch('/admin/withdrawals/'.$withdrawal->id.'/settlement', $paid)->assertSessionHasErrors('acknowledge_earnings_hold');
@@ -94,7 +96,7 @@ final class AdminWithdrawalHoldConfirmationTest extends TestCase
         [, $withdrawal] = $this->approvedWithdrawal('hold-confirm-0000002');
         $this->loginAs('finance-manager');
 
-        $this->patch('/admin/withdrawals/'.$withdrawal->id.'/settlement', ['status' => 'completed', 'settlement_reference' => 'UTRFREE0001', 'reason' => 'Transferred through the bank portal.'])
+        $this->patch('/admin/withdrawals/'.$withdrawal->id.'/settlement', ['status' => 'completed', 'payment_proof_id' => $this->paymentProof($withdrawal)->id, 'settlement_reference' => 'UTRFREE0001', 'reason' => 'Transferred through the bank portal.'])
             ->assertRedirect()->assertSessionHasNoErrors();
 
         $this->assertSame('completed', $withdrawal->fresh()->status);

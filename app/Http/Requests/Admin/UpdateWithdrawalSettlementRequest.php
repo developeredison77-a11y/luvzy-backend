@@ -10,7 +10,7 @@ final class UpdateWithdrawalSettlementRequest extends FormRequest
 {
     public function authorize(): bool
     {
-        return $this->user('admin')?->hasPermission('withdrawals.approve') ?? false;
+        return $this->user('admin')?->hasPermission('withdrawals.execute') ?? false;
     }
 
     /** "utr 123-456" and "UTR123456" are the same bank reference: store and compare one canonical form. */
@@ -21,6 +21,11 @@ final class UpdateWithdrawalSettlementRequest extends FormRequest
         }
     }
 
+    public function messages(): array
+    {
+        return ['payment_proof_id.required' => 'Upload the payment proof before marking this payout paid.'];
+    }
+
     public function rules(): array
     {
         return [
@@ -28,6 +33,8 @@ final class UpdateWithdrawalSettlementRequest extends FormRequest
             'status' => ['required', 'in:completed,failed'],
             'settlement_reference' => ['nullable', 'required_if:status,completed', 'string', 'min:4', 'max:120', 'regex:/^[A-Za-z0-9][A-Za-z0-9._\\-\\/ ]*$/'],
             'reason' => ['required', 'string', 'max:1000'],
+            // A paid payout needs one of the proofs uploaded to this withdrawal; the service checks that under lock.
+            'payment_proof_id' => ['exclude_unless:status,completed', 'required', 'integer'],
             // Optional note shown to the host; only a failed payout can carry one.
             'host_message' => ['exclude_unless:status,failed', 'nullable', 'string', 'max:500'],
             // Required in practice only while the host is age-locked; the service enforces it under lock.

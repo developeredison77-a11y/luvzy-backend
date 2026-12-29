@@ -23,6 +23,7 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Inertia\Testing\AssertableInertia as Assert;
+use Tests\Feature\Concerns\WithdrawalProofFixtures;
 use Tests\Feature\Referrals\Concerns\ReferralHoldFixtures;
 use Tests\TestCase;
 
@@ -31,6 +32,7 @@ final class AdminWithdrawalFraudRound3Test extends TestCase
 {
     use ReferralHoldFixtures;
     use RefreshDatabase;
+    use WithdrawalProofFixtures;
 
     private const REASON = 'Eligibility reviewed against current approved evidence.';
 
@@ -296,6 +298,7 @@ final class AdminWithdrawalFraudRound3Test extends TestCase
         $this->approve($withdrawal)->assertRedirect()->assertSessionHasNoErrors();
         $hold = $this->makeHold($host, 65_000);
         $paid = ['status' => 'completed', 'settlement_reference' => 'UTRREF0301', 'reason' => 'Transferred through the bank portal.', 'acknowledge_referral_hold' => true];
+        $paid['payment_proof_id'] = $this->paymentProof($withdrawal)->id;
         $position = app(HostWithdrawalService::class)->referralHoldPosition($host->fresh(), $withdrawal->fresh());
         $this->assertGreaterThan(0, $position['blocking']);
         $held = $position['held'];

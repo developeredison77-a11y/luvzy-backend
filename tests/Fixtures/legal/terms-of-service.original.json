@@ -1,7 +1,7 @@
 {
     "lastUpdated": "28 December 2026",
-    "hostTermsVersion": "2026-12-29",
-    "hostTermsSha256": "9182895a007943dded20326a6812c716eebf7ed9420c858c35ad0869d61c4012",
+    "hostTermsVersion": "2026-12-30",
+    "hostTermsSha256": "725d8445b88bd653ad9f3a2527cd26c801ac3b4da4af056a4dda73372d08f380",
     "sections": [
         {
             "id": "agreement",
@@ -144,7 +144,7 @@
             "title": "Host Terms & Conditions",
             "paragraphs": [
                 "This section applies in addition to the rest of these Terms if you take part in LUVZY as a host, meaning a member whose account can receive a share of the Coins other members spend on paid chats and calls with you, and on gifts sent to you during calls (a “Host”). If this section conflicts with another part of these Terms, this section applies to your hosting.",
-                "Host Terms version 2026-12-29. Before your profile can be verified as a Host, you must accept this version in the Service. We record the version you accepted, the date and time, and the IP address and device or browser details used, as described in the Privacy Policy."
+                "Host Terms version 2026-12-30. Before your profile can be verified as a Host, you must accept this version in the Service. We record the version you accepted, the date and time, and the IP address and device or browser details used, as described in the Privacy Policy."
             ],
             "subsections": [
                 {
@@ -212,7 +212,8 @@
                         "Your earnings are the Host share (commission) of your plan applied to the rupee value of the Coins charged for your chats and calls and for gifts sent to you during calls. For a call and the gifts sent during it, the Host share and the Coin value are those that applied when the call was placed. The rupee value of a Coin is set by LUVZY. At the date of this version, one Coin is valued at ₹0.20 and every plan pays a 30% Host share; LUVZY keeps the remaining 70%. Amounts are rounded to the nearest paisa. Example: a one-minute video call on the Friendly plan is 40 Coins × ₹0.20 = ₹8.00, of which your share is ₹2.40.",
                         "The plan prices, the Coin value and the Host share may change. Changes apply only to charges made after they take effect, never to earnings already credited, and the current figures are shown in the Service.",
                         "Earnings are recorded in your earnings wallet, separately from purchased Coins, and cannot be spent as Coins. To request a withdrawal, your account must be verified, your balance must reach the minimum withdrawal amount shown on your Earnings page, you must add a bank account and our team must verify it, and your earnings must not be paused for a review. Withdrawal requests are reviewed by our team, and approved amounts are paid by bank transfer to that account. While a request is pending you can cancel it, and the reserved amount returns to your balance. If a request is rejected or fails, our team may send you a message explaining why.",
-                        "Withdrawals may be subject to taxes or statutory deductions (such as tax deducted at source) where the law requires them. LUVZY does not charge a fee for withdrawals. You are responsible for declaring your own income as the law requires.",
+                        "LUVZY charges a service fee of 5% of the gross amount of each withdrawal request (the amount you ask to withdraw). There is no handling charge (₹0, free). The net amount paid to your bank account is the gross amount minus the service fee. The service fee is calculated in paise and rounded to the nearest paisa, with half a paisa rounded up. The minimum withdrawal amount applies to the gross amount. Before you submit a request, the Service shows you the gross amount, the service fee and the net amount payable. These amounts are fixed when you submit the request and do not change afterwards. The full gross amount is reserved from your balance when you submit; if the request is cancelled, rejected or fails, the full gross amount returns to your balance and no service fee is charged. Example: for a withdrawal of ₹4,363.23, the service fee is ₹218.16 and the net amount payable is ₹4,145.07.",
+                        "Withdrawals may be subject to taxes or statutory deductions (such as tax deducted at source) where the law requires them. You are responsible for declaring your own income as the law requires.",
                         "If a member's payment is refunded, reversed or charged back, your withdrawals may be paused while we review the earnings that payment paid you. If a referral reward is reversed, only the earnings that can be traced to that reward are held, and your other earnings remain withdrawable. Held amounts are released after review. Before approving a withdrawal, our team can review where a Host's earnings came from. Earnings credited because of an error, fraud or a breach of these Terms may be reversed. To dispute an earnings amount, a hold or a withdrawal decision, contact support with the details; we will review it and tell you the outcome."
                     ]
                 },

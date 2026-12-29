@@ -33,7 +33,7 @@ final class HostTermsReacceptanceTest extends TestCase
     use CallFixtures;
     use RefreshDatabase;
 
-    private const VERSION = '2026-12-29';
+    private const VERSION = '2026-12-30';
 
     protected function setUp(): void
     {

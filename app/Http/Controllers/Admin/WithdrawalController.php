@@ -7,6 +7,7 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Admin\Concerns\RefusesDeletedMembers;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\AdminWithdrawalIndexRequest;
+use App\Http\Requests\Admin\StoreWithdrawalPaymentProofRequest;
 use App\Http\Requests\Admin\UpdatePayoutAccountVerificationRequest;
 use App\Http\Requests\Admin\UpdateWithdrawalSettlementRequest;
 use App\Http\Requests\Admin\UpdateWithdrawalStatusRequest;
@@ -14,10 +15,12 @@ use App\Models\HostPayoutAccount;
 use App\Models\ReferralEarningHold;
 use App\Models\User;
 use App\Models\WalletAccount;
+use App\Models\WithdrawalPaymentProof;
 use App\Models\WithdrawalPayoutDetails;
 use App\Models\WithdrawalRequest as Withdrawal;
 use App\Services\Admin\AdminAuditService;
 use App\Services\Admin\ReferralHoldPresenter;
+use App\Services\Admin\WithdrawalPaymentProofService;
 use App\Services\Admin\WithdrawalReviewService;
 use App\Services\Admin\WithdrawalRiskPresenter;
 use App\Services\HostWithdrawalService;
@@ -30,6 +33,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 final class WithdrawalController extends Controller
 {
@@ -55,7 +59,7 @@ final class WithdrawalController extends Controller
 
         $sorts = ['requested_at' => 'requested_at', 'amount_minor' => 'amount_minor', 'status' => 'status'];
         $payoutDays = app(EarningsMaturationService::class)->holdDays();
-        $page = (clone $query)->orderBy($sorts[$filters['sort'] ?? 'requested_at'], $filters['direction'] ?? 'desc')
+        $page = (clone $query)->with('user:id,name')->withExists('paymentProofs')->orderBy($sorts[$filters['sort'] ?? 'requested_at'], $filters['direction'] ?? 'desc')
             ->paginate((int) ($filters['per_page'] ?? 10))->withQueryString();
         // One grouped query per page: paise of each host's earnings held for referral cases.
         $hostIds = $page->getCollection()->pluck('user_id')->filter()->unique()->values()->all();
@@ -77,9 +81,11 @@ final class WithdrawalController extends Controller
                 'status' => $withdrawal->status,
                 'requestedAt' => $withdrawal->requested_at?->toISOString(),
                 'suggestedPayoutAt' => ($withdrawal->suggested_payout_at ?? $withdrawal->requested_at?->copy()->addDays($payoutDays))?->toISOString(),
+                'hasPaymentProof' => (bool) $withdrawal->payment_proofs_exists,
+                ...$this->payoutBreakdown($withdrawal),
             ]);
 
-        $summary = Withdrawal::query()->selectRaw('status, COUNT(*) as requests, SUM(amount_minor) as amount_minor')->groupBy('status')->get();
+        $summary = Withdrawal::query()->selectRaw('status, COUNT(*) as requests, SUM(amount_minor) as amount_minor, SUM(COALESCE(net_payable_minor, amount_minor)) as net_minor')->groupBy('status')->get();
         $from = Carbon::parse($filters['from'] ?? now()->subDays(13)->toDateString())->startOfDay();
         $to = Carbon::parse($filters['to'] ?? now()->toDateString())->endOfDay();
         $daily = Withdrawal::query()->selectRaw('DATE(requested_at) as day, status, COUNT(*) as requests')
@@ -96,7 +102,7 @@ final class WithdrawalController extends Controller
             'payoutTargetDays' => $payoutDays,
             'filters' => $filters,
             'analytics' => [
-                'summary' => $summary->map(static fn ($row): array => ['status' => $row->status, 'requests' => (int) $row->requests, 'amountMinor' => (int) $row->amount_minor]),
+                'summary' => $summary->map(static fn ($row): array => ['status' => $row->status, 'requests' => (int) $row->requests, 'amountMinor' => (int) $row->amount_minor, 'netMinor' => (int) $row->net_minor]),
                 'trend' => $trend,
                 'range' => ['from' => $from->toDateString(), 'to' => $to->toDateString()],
             ],
@@ -109,7 +115,9 @@ final class WithdrawalController extends Controller
     public function show(AdminWithdrawalIndexRequest $request, Withdrawal $withdrawal, ReferralHoldPresenter $holdPresenter, WithdrawalRiskPresenter $risk, HostWithdrawalService $hostWithdrawals): Response
     {
         $admin = $request->user('admin');
-        $withdrawal->load(['reviewer:id,name', 'histories.actor:id,name', 'payoutAccount']);
+        $withdrawal->load(['user:id,name', 'reviewer:id,name', 'histories.actor:id,name', 'payoutAccount', 'paymentProofs' => static fn ($proofs) => $proofs->orderBy('id'), 'paymentProofs.uploader:id,name']);
+        // The files are only offered to an admin who may pay; others see that a proof exists.
+        $canPay = $admin->hasPermission('withdrawals.execute');
         // A refund or chargeback that paid this host puts her earnings on hold: warn before anyone pays her.
         $host = $withdrawal->user_id !== null ? User::query()->with('profile')->find($withdrawal->user_id, ['id', 'earnings_held_at', 'earnings_hold_reason']) : null;
 
@@ -163,6 +171,25 @@ final class WithdrawalController extends Controller
                 'settlementReference' => $withdrawal->settlement_reference,
                 'hostMessage' => $withdrawal->host_message,
                 'cancelledAt' => $withdrawal->cancelled_at?->toISOString(),
+                ...$this->payoutBreakdown($withdrawal),
+                'hasPaymentProof' => $withdrawal->paymentProofs->isNotEmpty(),
+                'paymentProofId' => $withdrawal->payment_proof_id,
+                'paymentProofs' => $withdrawal->paymentProofs->map(static function (WithdrawalPaymentProof $proof) use ($withdrawal, $canPay): array {
+                    $parameters = ['withdrawal' => $withdrawal->getKey(), 'proof' => $proof->getKey()];
+
+                    return [
+                        'id' => $proof->getKey(),
+                        'uploadedAt' => $proof->created_at?->toISOString(),
+                        'uploadedBy' => $proof->uploader?->name ?? 'Removed administrator',
+                        'sizeBytes' => $proof->size_bytes,
+                        'mime' => $proof->mime,
+                        'note' => $proof->note,
+                        'isSettlementProof' => $withdrawal->payment_proof_id === $proof->getKey(),
+                    ] + ($canPay ? [
+                        'viewUrl' => route('admin.withdrawals.payment-proofs.show', $parameters, false),
+                        'downloadUrl' => route('admin.withdrawals.payment-proofs.download', $parameters, false),
+                    ] : []);
+                })->values(),
                 'hostCancelledLast30Days' => $withdrawal->user_id !== null ? ($this->cancelledCounts([(int) $withdrawal->user_id])[(int) $withdrawal->user_id] ?? 0) : 0,
                 'hostAgeHold' => $host !== null && ! $host->meetsAgeRule(),
                 'hostEarningsHeldAt' => $host?->earnings_held_at?->toISOString(),
@@ -187,7 +214,7 @@ final class WithdrawalController extends Controller
                 ]),
             ],
             'filters' => $request->filters(),
-            'can' => ['review' => $request->user('admin')->hasPermission('withdrawals.review'), 'approve' => $request->user('admin')->hasPermission('withdrawals.approve')],
+            'can' => ['review' => $request->user('admin')->hasPermission('withdrawals.review'), 'approve' => $request->user('admin')->hasPermission('withdrawals.approve'), 'execute' => $canPay],
         ]);
     }
 
@@ -287,11 +314,47 @@ final class WithdrawalController extends Controller
             $request->validated('expected_referral_held_minor') === null ? null : (int) $request->validated('expected_referral_held_minor'),
             $request->validated('expected_referral_hold_ids_hash'),
             $request->boolean('acknowledge_age_hold'),
+            $request->validated('payment_proof_id') === null ? null : (int) $request->validated('payment_proof_id'),
         );
 
         return back()->with('success', $settled->status === 'completed'
             ? 'Payout recorded as paid. The reference is stored on the request.'
             : 'Payout recorded as failed. The held amount is back in the host\'s available balance.');
+    }
+
+    public function storePaymentProof(StoreWithdrawalPaymentProofRequest $request, Withdrawal $withdrawal, WithdrawalPaymentProofService $proofs): RedirectResponse
+    {
+        $proofs->upload($request, $request->user('admin'), $withdrawal, $request->file('proof'), $request->string('note')->trim()->toString());
+
+        return back()->with('success', 'Payment proof uploaded. The withdrawal is not marked paid yet.');
+    }
+
+    public function showPaymentProof(Request $request, Withdrawal $withdrawal, WithdrawalPaymentProof $proof, WithdrawalPaymentProofService $proofs): BinaryFileResponse
+    {
+        return $proofs->serve($request, $request->user('admin'), $withdrawal, $proof, false);
+    }
+
+    public function downloadPaymentProof(Request $request, Withdrawal $withdrawal, WithdrawalPaymentProof $proof, WithdrawalPaymentProofService $proofs): BinaryFileResponse
+    {
+        return $proofs->serve($request, $request->user('admin'), $withdrawal, $proof, true);
+    }
+
+    /**
+     * Gross, fee and net of a request, for the list and the detail page.
+     *
+     * @return array<string, mixed>
+     */
+    private function payoutBreakdown(Withdrawal $withdrawal): array
+    {
+        return [
+            'hostName' => $withdrawal->user?->name,
+            'grossMinor' => $withdrawal->amount_minor,
+            'serviceFeeBps' => (int) $withdrawal->service_fee_bps,
+            'serviceFeeMinor' => $withdrawal->serviceFeeMinor(),
+            'handlingChargeMinor' => $withdrawal->handlingChargeMinor(),
+            'netPayableMinor' => $withdrawal->netPayableMinor(),
+            'feeRecorded' => $withdrawal->feeRecorded(),
+        ];
     }
 
     /**

@@ -15,6 +15,7 @@ use Database\Seeders\AdminAccessSeeder;
 use Database\Seeders\HostCallPlanSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Hash;
@@ -52,7 +53,7 @@ final class AdminUserDetailsTest extends TestCase
             'answered_at' => now()->subMinutes(5), 'ended_at' => now(), 'created_at' => now()->subMinutes(6), 'updated_at' => now(),
         ]);
         DB::table('user_reports')->insert(['reporter_user_id' => $this->boy->id, 'reported_user_id' => $this->girl->id, 'category' => 'spam', 'description' => 'Test report', 'status' => 'open', 'priority' => 'normal', 'created_at' => now(), 'updated_at' => now()]);
-        DB::table('host_payout_accounts')->insert(['user_id' => $this->girl->id, 'account_holder_name' => 'Asha Menon', 'bank_name' => 'Test Bank', 'account_number' => 'FULL-ACCOUNT-123456789', 'account_number_last4' => '6789', 'ifsc_code' => 'TEST0000001', 'verification_status' => 'verified', 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('host_payout_accounts')->insert(['user_id' => $this->girl->id, 'account_holder_name' => 'Asha Menon', 'bank_name' => Crypt::encryptString('Test Bank'), 'account_number' => 'FULL-ACCOUNT-123456789', 'account_number_last4' => '6789', 'ifsc_code' => 'TEST0000001', 'verification_status' => 'verified', 'created_at' => now(), 'updated_at' => now()]);
     }
 
     public function test_a_super_admin_sees_every_section_for_a_girl(): void
@@ -75,6 +76,7 @@ final class AdminUserDetailsTest extends TestCase
             ->where('details.wallet.coins.balance', 0)
             ->where('details.payments', null)
             ->where('details.withdrawals.payoutAccount.last4', '6789')
+            ->where('details.withdrawals.payoutAccount.bankName', 'Test Bank')
             ->where('details.calls.count', 1)
             ->where('details.calls.earningsPaise', 1680)
             ->where('details.calls.recent.0.direction', 'incoming')
@@ -88,6 +90,18 @@ final class AdminUserDetailsTest extends TestCase
         // Message text and full bank account numbers never reach the page.
         $this->assertStringNotContainsString('SECRET-MESSAGE-TEXT', $response->getContent());
         $this->assertStringNotContainsString('FULL-ACCOUNT-123456789', $response->getContent());
+    }
+
+    public function test_paid_out_is_the_net_amount_and_the_withdrawal_summary_carries_both(): void
+    {
+        $row = ['user_id' => $this->girl->id, 'currency' => 'INR', 'status' => 'completed', 'requested_at' => now(), 'completed_at' => now(), 'created_at' => now(), 'updated_at' => now()];
+        DB::table('withdrawal_requests')->insert($row + ['request_reference' => 'fee-applied', 'amount_minor' => 50_000, 'net_payable_minor' => 47_500]);
+        DB::table('withdrawal_requests')->insert($row + ['request_reference' => 'before-the-fee', 'amount_minor' => 10_000]);
+        $this->loginAs('super-admin');
+
+        $this->get('/admin/users/'.$this->girl->id)->assertOk()->assertInertia(fn ($page) => $page->where('details.withdrawals.paidMinor', 57_500));
+        $this->get('/admin/withdrawals')->assertOk()->assertInertia(fn ($page) => $page
+            ->where('analytics.summary.0.amountMinor', 60_000)->where('analytics.summary.0.netMinor', 57_500));
     }
 
     public function test_sections_follow_the_admin_permissions(): void

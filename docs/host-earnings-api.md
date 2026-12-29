@@ -60,9 +60,15 @@ Content-Type: application/json
 {
   "amount": "500.00",
   "payout_account_id": 12,
-  "idempotency_key": "host-withdrawal:client-request-identifier"
+  "idempotency_key": "host-withdrawal:client-request-identifier",
+  "expected_service_fee_basis_points": 500,
+  "expected_handling_charge": "0.00"
 }
 ```
+
+`expected_service_fee_basis_points` (integer 0 to 10000) and `expected_handling_charge` (decimal string, same format as `withdrawal_fee.handling_charge`) are optional. Send the values shown to the host. If either differs from the server's rates for this host at creation time, the request returns 422 `errors.amount` (`The withdrawal fee has changed. Review the new amount and submit again.`) and nothing is created or reserved. They are only compared, never used in the calculation. Omit them to skip the check. A replay of an already created request with the same idempotency key returns the original request.
+
+**Service fee fields.** `GET /api/v1/host/withdrawals/eligibility` returns `withdrawal_fee`: `service_fee_basis_points`, `service_fee_percent`, `handling_charge` and `rounding` (`half_up_paise`); all zero when no fee applies. Every withdrawal resource returns `gross_amount` (same as `amount`, reserved from the balance), `service_fee_percent`, `service_fee_amount`, `handling_charge_amount`, `net_amount` (transferred to the host) and `fee_applied`. These are fixed at creation. Overview returns `total_paid_out`: the net amounts of `completed` requests (`total_withdrawn` stays gross).
 
 The account must belong to the authenticated host and be verified by an authorized manual process. `pending`, `under_review`, and `approved` requests remain reserved. Existing admin review may approve or reject. Rejection releases the reservation once. Approval does not initiate payout. This deployment has no payout transfer or verified completion workflow; completed status and settlement references are therefore not exposed as a host action.
 

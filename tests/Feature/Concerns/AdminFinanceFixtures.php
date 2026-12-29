@@ -19,6 +19,8 @@ use Illuminate\Support\Str;
 /** Shared setup for admin payments, calls and finance-analytics tests. Requires AdminAccessSeeder to have run. */
 trait AdminFinanceFixtures
 {
+    use WithdrawalProofFixtures;
+
     protected function loginAs(string $roleSlug): AdminUser
     {
         $admin = AdminUser::query()->create([

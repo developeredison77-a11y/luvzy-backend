@@ -51,7 +51,7 @@ final class AdminWithdrawalHoldRegressionTest extends TestCase
         $ledger = DB::table('wallet_ledger_entries')->count();
         $audit = AdminAuditLog::query()->count();
 
-        $this->patch('/admin/withdrawals/'.$withdrawal->id.'/settlement', ['status' => 'completed', 'settlement_reference' => 'UTRNOACK01', 'reason' => 'Transferred through the bank portal.', 'acknowledge_earnings_hold' => 'no'])
+        $this->patch('/admin/withdrawals/'.$withdrawal->id.'/settlement', ['status' => 'completed', 'payment_proof_id' => $this->paymentProof($withdrawal)->id, 'settlement_reference' => 'UTRNOACK01', 'reason' => 'Transferred through the bank portal.', 'acknowledge_earnings_hold' => 'no'])
             ->assertSessionHasErrors('acknowledge_earnings_hold');
 
         $this->assertSame($balance, $wallet->fresh()->balance_units);

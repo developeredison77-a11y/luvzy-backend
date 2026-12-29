@@ -36,6 +36,8 @@ final class HostEarningsController extends Controller
         $reserved = (int) WithdrawalRequest::query()->where('user_id', $host->getKey())
             ->whereIn('status', HostWithdrawalService::RESERVED_STATUSES)->sum('amount_minor');
         $completed = (int) WithdrawalRequest::query()->where('user_id', $host->getKey())->where('status', 'completed')->sum('amount_minor');
+        // What was transferred to her: the net after any service fee (older rows have no fee recorded).
+        $paidOut = (int) WithdrawalRequest::query()->where('user_id', $host->getKey())->where('status', 'completed')->sum(DB::raw('COALESCE(net_payable_minor, amount_minor)'));
 
         $eligibility = $withdrawals->eligibility($host);
 
@@ -51,6 +53,7 @@ final class HostEarningsController extends Controller
             'reserved_withdrawals' => $earnings->balanceRupees($reserved),
             'lifetime_earnings' => $earnings->balanceRupees($earnings->interactionPaise($host)),
             'total_withdrawn' => $earnings->balanceRupees($completed),
+            'total_paid_out' => $earnings->balanceRupees($paidOut),
             'earnings_data_available' => true,
             'coin_display' => null,
             'withdrawal' => [
@@ -203,6 +206,8 @@ final class HostEarningsController extends Controller
             $request->validated('amount'),
             (int) $request->validated('payout_account_id'),
             $request->validated('idempotency_key'),
+            $request->validated('expected_service_fee_basis_points') === null ? null : (int) $request->validated('expected_service_fee_basis_points'),
+            $request->validated('expected_handling_charge'),
         );
 
         return $this->privateJson($this->withdrawalResource($withdrawal), 201);
@@ -470,10 +475,20 @@ final class HostEarningsController extends Controller
 
     private function withdrawalResource(WithdrawalRequest $withdrawal): array
     {
+        $money = static fn (int $paise): string => intdiv($paise, 100).'.'.str_pad((string) ($paise % 100), 2, '0', STR_PAD_LEFT);
+        $bps = (int) $withdrawal->service_fee_bps;
+
         return [
             'id' => $withdrawal->getKey(),
             'reference' => $withdrawal->request_reference,
-            'amount' => intdiv((int) $withdrawal->amount_minor, 100).'.'.str_pad((string) ((int) $withdrawal->amount_minor % 100), 2, '0', STR_PAD_LEFT),
+            // `amount` is the gross amount taken from her balance; `net_amount` is what is transferred to her.
+            'amount' => $money((int) $withdrawal->amount_minor),
+            'gross_amount' => $money((int) $withdrawal->amount_minor),
+            'service_fee_percent' => sprintf('%d.%02d', intdiv($bps, 100), $bps % 100),
+            'service_fee_amount' => $money($withdrawal->serviceFeeMinor()),
+            'handling_charge_amount' => $money($withdrawal->handlingChargeMinor()),
+            'net_amount' => $money($withdrawal->netPayableMinor()),
+            'fee_applied' => $withdrawal->serviceFeeMinor() + $withdrawal->handlingChargeMinor() > 0,
             'currency' => $withdrawal->currency,
             'status' => $withdrawal->status,
             'requested_at' => $withdrawal->requested_at?->toIso8601String(),

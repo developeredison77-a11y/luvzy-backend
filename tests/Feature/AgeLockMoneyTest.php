@@ -105,7 +105,7 @@ final class AgeLockMoneyTest extends TestCase
         DB::table('user_profiles')->where('user_id', $host->id)->update(['date_of_birth_confirmed_at' => null]);
         $this->loginAs('finance-manager');
 
-        $this->patch("/admin/withdrawals/{$withdrawal->id}/settlement", ['status' => 'completed', 'settlement_reference' => 'UTR123456', 'reason' => 'Transferred through the bank portal.'])
+        $this->patch("/admin/withdrawals/{$withdrawal->id}/settlement", ['status' => 'completed', 'payment_proof_id' => $this->paymentProof($withdrawal)->id, 'settlement_reference' => 'UTR123456', 'reason' => 'Transferred through the bank portal.'])
             ->assertSessionHasErrors('acknowledge_age_hold');
         $this->assertSame('approved', $withdrawal->fresh()->status);
         $this->assertSame(50_000, $wallet->fresh()->balance_units);
@@ -124,7 +124,7 @@ final class AgeLockMoneyTest extends TestCase
         $this->loginAs('finance-manager');
 
         $this->get("/admin/withdrawals/{$withdrawal->id}")->assertInertia(fn ($page) => $page->where('withdrawal.hostAgeHold', true));
-        $this->patch("/admin/withdrawals/{$withdrawal->id}/settlement", ['status' => 'completed', 'settlement_reference' => 'UTR123456', 'reason' => 'Transferred through the bank portal.', 'acknowledge_age_hold' => true])
+        $this->patch("/admin/withdrawals/{$withdrawal->id}/settlement", ['status' => 'completed', 'payment_proof_id' => $this->paymentProof($withdrawal)->id, 'settlement_reference' => 'UTR123456', 'reason' => 'Transferred through the bank portal.', 'acknowledge_age_hold' => true])
             ->assertSessionHasNoErrors();
 
         $this->assertSame('completed', $withdrawal->fresh()->status);

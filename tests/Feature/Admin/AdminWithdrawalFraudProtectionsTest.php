@@ -271,7 +271,12 @@ final class AdminWithdrawalFraudProtectionsTest extends TestCase
         $this->callSession($payer, $host, ['created_at' => now()->subDay()]);
         WithdrawalRequest::query()->forceCreate([
             'request_reference' => 'paid-after', 'user_id' => $host->id, 'amount_minor' => 30_000, 'currency' => 'INR', 'status' => 'completed',
-            'idempotency_key' => 'paid-after-key-01', 'completed_at' => now()->subHours(3),
+            'idempotency_key' => 'paid-after-key-01', 'completed_at' => now()->subHours(3), 'net_payable_minor' => 28_500,
+        ]);
+        // A row from before the fee has no net amount: the gross counts.
+        WithdrawalRequest::query()->forceCreate([
+            'request_reference' => 'paid-after-legacy', 'user_id' => $host->id, 'amount_minor' => 1_000, 'currency' => 'INR', 'status' => 'completed',
+            'idempotency_key' => 'paid-after-key-02', 'completed_at' => now()->subHours(2),
         ]);
         // Paid out before the purchase: not a realized loss for it.
         $before = $this->girl('Earlier Host');
@@ -290,7 +295,7 @@ final class AdminWithdrawalFraudProtectionsTest extends TestCase
         $alert = PaymentAlert::query()->where('rule', 'reversal_after_payout')->sole();
         $this->assertSame($host->id, (int) $alert->user_id);
         $this->assertSame($purchase->id, (int) $alert->coin_purchase_id);
-        $this->assertSame(30_000, (int) $alert->count);
+        $this->assertSame(29_500, (int) $alert->count);
         $this->assertSame(PaymentAlert::OPEN, $alert->status);
     }
 

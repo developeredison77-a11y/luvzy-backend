@@ -14,6 +14,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia;
+use Tests\Feature\Concerns\WithdrawalProofFixtures;
 use Tests\Support\PayoutAccountFixture;
 use Tests\TestCase;
 
@@ -21,6 +22,7 @@ use Tests\TestCase;
 final class AdminWithdrawalHostMessageTest extends TestCase
 {
     use RefreshDatabase;
+    use WithdrawalProofFixtures;
 
     protected function setUp(): void
     {
@@ -80,7 +82,7 @@ final class AdminWithdrawalHostMessageTest extends TestCase
         $paid = $this->withdrawal('approved');
 
         $this->patch('/admin/withdrawals/'.$failed->id.'/settlement', ['status' => 'failed', 'reason' => 'Bounced.', 'host_message' => 'The bank rejected the transfer.'])->assertRedirect();
-        $this->patch('/admin/withdrawals/'.$paid->id.'/settlement', ['status' => 'completed', 'settlement_reference' => 'UTR999888777', 'reason' => 'Paid.', 'host_message' => 'Should not be kept.'])->assertRedirect();
+        $this->patch('/admin/withdrawals/'.$paid->id.'/settlement', ['status' => 'completed', 'payment_proof_id' => $this->paymentProof($paid)->id, 'settlement_reference' => 'UTR999888777', 'reason' => 'Paid.', 'host_message' => 'Should not be kept.'])->assertRedirect();
 
         $this->assertSame('The bank rejected the transfer.', $failed->fresh()->host_message);
         $this->assertSame('completed', $paid->fresh()->status);

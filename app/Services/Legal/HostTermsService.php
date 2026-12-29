@@ -46,6 +46,16 @@ final class HostTermsService
             ->exists();
     }
 
+    /** Whether she ever accepted `$version` or a later one; versions are 'YYYY-MM-DD', so they sort as strings. */
+    public function hasAcceptedVersionAtLeast(User $user, string $version): bool
+    {
+        return UserAgreementAcceptance::query()
+            ->where('user_id', $user->getKey())
+            ->where('agreement', self::AGREEMENT)
+            ->where('version', '>=', $version)
+            ->exists();
+    }
+
     /** A host who has not accepted the current version: locked out of the member features until she does. */
     public function requiresAcceptance(User $user): bool
     {

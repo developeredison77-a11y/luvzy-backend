@@ -17,8 +17,8 @@
  */
 return [
     'host_terms' => [
-        'version' => '2026-12-29',
-        'sha256' => '9182895a007943dded20326a6812c716eebf7ed9420c858c35ad0869d61c4012',
+        'version' => '2026-12-30',
+        'sha256' => '725d8445b88bd653ad9f3a2527cd26c801ac3b4da4af056a4dda73372d08f380',
     ],
     'member_terms' => [
         'enforce' => (bool) env('LEGAL_MEMBER_TERMS_ENFORCE', true),

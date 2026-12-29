@@ -236,5 +236,6 @@ return [
         'exceeds_balance' => 'The requested amount exceeds the available withdrawal balance.',
         'idempotency_key_reused' => 'This key already belongs to a different withdrawal request.',
         'payout_not_verified' => 'The payout account must be verified before requesting a withdrawal.',
+        'fee_changed' => 'The withdrawal fee has changed. Review the new amount and submit again.',
     ],
 ];

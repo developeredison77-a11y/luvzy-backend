@@ -84,9 +84,9 @@ final class AdminWithdrawalSettlementTest extends TestCase
         $withdrawal = $this->approvedWithdrawal($host, $payout, 'norm-flow-00000001');
         $this->loginAs('finance-manager');
 
-        $this->patch('/admin/withdrawals/'.$other->id.'/settlement', ['status' => 'completed', 'settlement_reference' => 'utr 123-456', 'reason' => 'Transferred through the bank portal.'])->assertRedirect();
+        $this->patch('/admin/withdrawals/'.$other->id.'/settlement', ['status' => 'completed', 'payment_proof_id' => $this->paymentProof($other)->id, 'settlement_reference' => 'utr 123-456', 'reason' => 'Transferred through the bank portal.'])->assertRedirect();
         $this->assertSame('UTR123456', $other->fresh()->settlement_reference);
-        $this->patch('/admin/withdrawals/'.$withdrawal->id.'/settlement', ['status' => 'completed', 'settlement_reference' => 'UTR123456', 'reason' => 'Second operator reusing the reference.'])->assertSessionHasErrors('settlement_reference');
+        $this->patch('/admin/withdrawals/'.$withdrawal->id.'/settlement', ['status' => 'completed', 'payment_proof_id' => $this->paymentProof($withdrawal)->id, 'settlement_reference' => 'UTR123456', 'reason' => 'Second operator reusing the reference.'])->assertSessionHasErrors('settlement_reference');
         $this->assertSame('approved', $withdrawal->fresh()->status);
     }
 
@@ -140,7 +140,7 @@ final class AdminWithdrawalSettlementTest extends TestCase
 
         $this->patch('/admin/withdrawals/'.$withdrawal->id.'/settlement', ['status' => 'completed', 'reason' => 'Transferred through the bank portal.'])
             ->assertSessionHasErrors('settlement_reference');
-        $this->patch('/admin/withdrawals/'.$withdrawal->id.'/settlement', ['status' => 'completed', 'settlement_reference' => 'UTR1234567890', 'reason' => 'Transferred through the bank portal.'])->assertRedirect();
+        $this->patch('/admin/withdrawals/'.$withdrawal->id.'/settlement', ['status' => 'completed', 'payment_proof_id' => $this->paymentProof($withdrawal)->id, 'settlement_reference' => 'UTR1234567890', 'reason' => 'Transferred through the bank portal.'])->assertRedirect();
 
         $fresh = $withdrawal->fresh();
         $this->assertSame('completed', $fresh->status);
@@ -152,9 +152,9 @@ final class AdminWithdrawalSettlementTest extends TestCase
         $this->assertSame(0, WalletLedgerEntry::query()->where('reference_type', 'withdrawal_release')->count());
 
         // Second payout or failure of the same request is refused, and the reference cannot be reused.
-        $this->patch('/admin/withdrawals/'.$withdrawal->id.'/settlement', ['status' => 'completed', 'settlement_reference' => 'UTR1234567891', 'reason' => 'A second operator paid it again.'])->assertSessionHasErrors('status');
+        $this->patch('/admin/withdrawals/'.$withdrawal->id.'/settlement', ['status' => 'completed', 'payment_proof_id' => $this->paymentProof($withdrawal)->id, 'settlement_reference' => 'UTR1234567891', 'reason' => 'A second operator paid it again.'])->assertSessionHasErrors('status');
         $this->patch('/admin/withdrawals/'.$withdrawal->id.'/settlement', ['status' => 'failed', 'reason' => 'Trying to fail a paid withdrawal.'])->assertSessionHasErrors('status');
-        $this->patch('/admin/withdrawals/'.$other->id.'/settlement', ['status' => 'completed', 'settlement_reference' => 'UTR1234567890', 'reason' => 'Reusing the same bank reference.'])->assertSessionHasErrors('settlement_reference');
+        $this->patch('/admin/withdrawals/'.$other->id.'/settlement', ['status' => 'completed', 'payment_proof_id' => $this->paymentProof($other)->id, 'settlement_reference' => 'UTR1234567890', 'reason' => 'Reusing the same bank reference.'])->assertSessionHasErrors('settlement_reference');
         $this->assertSame('approved', $other->fresh()->status);
 
         // The host sees it as paid and total_withdrawn counts it.
@@ -178,7 +178,7 @@ final class AdminWithdrawalSettlementTest extends TestCase
             }
         });
 
-        $this->patch('/admin/withdrawals/'.$withdrawal->id.'/settlement', ['status' => 'completed', 'settlement_reference' => 'UTRRACE0001', 'reason' => 'Two operators paid with one reference.'])
+        $this->patch('/admin/withdrawals/'.$withdrawal->id.'/settlement', ['status' => 'completed', 'payment_proof_id' => $this->paymentProof($withdrawal)->id, 'settlement_reference' => 'UTRRACE0001', 'reason' => 'Two operators paid with one reference.'])
             ->assertSessionHasErrors('settlement_reference');
         $this->assertTrue($fired);
         $this->assertSame('approved', $withdrawal->fresh()->status);
@@ -219,7 +219,7 @@ final class AdminWithdrawalSettlementTest extends TestCase
         $this->assertDatabaseHas('admin_audit_logs', ['action' => 'withdrawals.payout_failed', 'subject_id' => (string) $withdrawal->id]);
 
         $this->patch('/admin/withdrawals/'.$withdrawal->id.'/settlement', ['status' => 'failed', 'reason' => 'Trying to release the funds twice.'])->assertSessionHasErrors('status');
-        $this->patch('/admin/withdrawals/'.$withdrawal->id.'/settlement', ['status' => 'completed', 'settlement_reference' => 'UTR99999999', 'reason' => 'Trying to pay a failed payout.'])->assertSessionHasErrors('status');
+        $this->patch('/admin/withdrawals/'.$withdrawal->id.'/settlement', ['status' => 'completed', 'payment_proof_id' => $this->paymentProof($withdrawal)->id, 'settlement_reference' => 'UTR99999999', 'reason' => 'Trying to pay a failed payout.'])->assertSessionHasErrors('status');
         $this->assertSame(100_000, $wallet->fresh()->balance_units);
         $this->assertSame(1, WalletLedgerEntry::query()->where('reference_type', 'withdrawal_release')->count());
     }
