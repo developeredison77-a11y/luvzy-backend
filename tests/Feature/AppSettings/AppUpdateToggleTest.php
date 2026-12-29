@@ -91,14 +91,55 @@ final class AppUpdateToggleTest extends TestCase
         }
     }
 
-    public function test_on_keeps_the_426(): void
+    public function test_on_the_update_type_decides_the_426(): void
     {
+        // Optional never blocks, not even below the minimum version.
         $this->gate('optional', true);
-        $this->withHeader('X-App-Version', '1.4.0')->getJson(self::MOBILE.'/documents/terms')->assertStatus(426);
+        $this->withHeader('X-App-Version', '1.4.0')->getJson(self::MOBILE.'/documents/terms')->assertStatus(404);
         $this->withHeader('X-App-Version', '1.6.0')->getJson(self::MOBILE.'/documents/terms')->assertStatus(404);
 
         $this->gate('mandatory', true);
+        $this->withHeader('X-App-Version', '1.4.0')->getJson(self::MOBILE.'/documents/terms')->assertStatus(426);
         $this->withHeader('X-App-Version', '1.9.9')->getJson(self::MOBILE.'/documents/terms')->assertStatus(426);
+        $this->withHeader('X-App-Version', '2.0.0')->getJson(self::MOBILE.'/documents/terms')->assertStatus(404);
+    }
+
+    public function test_optional_payload_offers_one_version_and_no_minimum(): void
+    {
+        $this->gate('optional', true);
+        $update = $this->getJson(self::MOBILE.'/app-status')->assertOk()->json('data.android.update');
+        self::assertSame(['enabled' => true, 'latest_version' => '2.0.0', 'minimum_version' => null, 'mode' => 'optional', 'store_url' => 'https://play.google.com/store/apps/details?id=in.luvzy.app', 'message' => 'Please update'], $update);
+
+        // Only a minimum version saved: it becomes the offered version, still without a block.
+        $this->settings(['android_latest_version' => null]);
+        $update = $this->getJson(self::MOBILE.'/app-status')->assertOk()->json('data.android.update');
+        self::assertSame('1.5.0', $update['latest_version']);
+        self::assertNull($update['minimum_version']);
+        $this->withHeader('X-App-Version', '1.0.0')->getJson(self::MOBILE.'/documents/terms')->assertStatus(404);
+
+        // The saved values themselves are kept as entered.
+        self::assertSame('1.5.0', AppSetting::current()->android_min_version);
+    }
+
+    public function test_mandatory_with_only_a_minimum_version_blocks_below_it(): void
+    {
+        $this->gate('mandatory', true);
+        $this->settings(['android_latest_version' => null]);
+
+        $update = $this->getJson(self::MOBILE.'/app-status')->assertOk()->json('data.android.update');
+        self::assertNull($update['latest_version']);
+        self::assertSame('1.5.0', $update['minimum_version']);
+        $this->withHeader('X-App-Version', '1.4.9')->getJson(self::MOBILE.'/documents/terms')->assertStatus(426)->assertJsonPath('update.mode', 'mandatory');
+        $this->withHeader('X-App-Version', '1.5.0')->getJson(self::MOBILE.'/documents/terms')->assertStatus(404);
+    }
+
+    public function test_an_unknown_saved_mode_is_treated_as_optional(): void
+    {
+        $this->gate('optional', true);
+        $this->settings(['android_update_mode' => 'weird']);
+
+        self::assertSame('optional', $this->getJson(self::MOBILE.'/app-status')->assertOk()->json('data.android.update.mode'));
+        $this->withHeader('X-App-Version', '0.1.0')->getJson(self::MOBILE.'/documents/terms')->assertStatus(404);
     }
 
     public function test_the_toggle_does_not_touch_maintenance(): void

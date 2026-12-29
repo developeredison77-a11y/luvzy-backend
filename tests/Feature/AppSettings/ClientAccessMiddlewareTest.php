@@ -56,9 +56,10 @@ final class ClientAccessMiddlewareTest extends TestCase
         self::assertNotContains($response->getStatusCode(), [426, 503]);
     }
 
-    private function versionGate(string $mode = 'optional'): void
+    /** A blocking gate by default: mandatory with only a minimum version, so the floor is 1.5.0. */
+    private function versionGate(string $mode = 'mandatory', ?string $latest = null): void
     {
-        $this->settings(['android_latest_version' => '2.0.0', 'android_min_version' => '1.5.0', 'android_update_mode' => $mode, 'android_update_message' => 'Please update', 'android_update_url' => 'https://play.google.com/store/apps/details?id=in.luvzy.app']);
+        $this->settings(['android_latest_version' => $latest, 'android_min_version' => '1.5.0', 'android_update_mode' => $mode, 'android_update_message' => 'Please update', 'android_update_url' => 'https://play.google.com/store/apps/details?id=in.luvzy.app']);
     }
 
     private function appMaintenance(): void
@@ -73,7 +74,7 @@ final class ClientAccessMiddlewareTest extends TestCase
 
     // ---------------------------------------------------------------- version gate
 
-    public function test_below_the_minimum_is_426_with_the_update_details(): void
+    public function test_mandatory_below_the_minimum_is_426_with_the_update_details(): void
     {
         $this->versionGate();
 
@@ -81,9 +82,9 @@ final class ClientAccessMiddlewareTest extends TestCase
             ->assertStatus(426)
             ->assertJsonPath('code', 'app_update_required')
             ->assertJsonPath('message', 'Please update')
-            ->assertJsonPath('update.latest_version', '2.0.0')
+            ->assertJsonPath('update.latest_version', null)
             ->assertJsonPath('update.minimum_version', '1.5.0')
-            ->assertJsonPath('update.mode', 'optional')
+            ->assertJsonPath('update.mode', 'mandatory')
             ->assertJsonPath('update.store_url', 'https://play.google.com/store/apps/details?id=in.luvzy.app');
     }
 
@@ -98,9 +99,19 @@ final class ClientAccessMiddlewareTest extends TestCase
         $this->withHeader('X-App-Version', 'garbage')->getJson(self::MOBILE.'/documents/terms')->assertStatus(404);
     }
 
+    public function test_optional_mode_never_answers_426_even_below_the_minimum(): void
+    {
+        $this->versionGate('optional', '2.0.0');
+
+        foreach (['0.0.1', '1.0.0', '1.4.9', '1.9.9'] as $version) {
+            $this->withHeader('X-App-Version', $version)->getJson(self::MOBILE.'/documents/terms')->assertStatus(404);
+        }
+        $this->assertNotGated($this->withHeader('X-App-Version', '1.0.0')->postJson(self::MOBILE.'/auth/otp/request', ['phone' => '+919876543210']));
+    }
+
     public function test_mandatory_mode_uses_the_latest_version_as_the_floor(): void
     {
-        $this->versionGate('mandatory');
+        $this->versionGate('mandatory', '2.0.0');
 
         $this->withHeader('X-App-Version', '1.9.9')->getJson(self::MOBILE.'/documents/terms')->assertStatus(426)->assertJsonPath('update.mode', 'mandatory');
         $this->withHeader('X-App-Version', '2.0.0')->getJson(self::MOBILE.'/documents/terms')->assertStatus(404);

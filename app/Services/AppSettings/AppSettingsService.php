@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\Cache;
  */
 final class AppSettingsService
 {
-    public const CACHE_KEY = 'app-settings:public:v1';
+    public const CACHE_KEY = 'app-settings:public:v2';
 
     /** Finite so a read racing a save cannot keep a stale payload; save still forgets it after commit. */
     public const CACHE_TTL_SECONDS = 60;
@@ -44,20 +44,34 @@ final class AppSettingsService
         Cache::forget(self::CACHE_KEY);
     }
 
-    /** The version below which the app is blocked: the latest one for a mandatory update, else the minimum. Null when there is no floor. */
+    /**
+     * The version below which the app is blocked (426 and the update screen). The update type decides:
+     * - switched off: null, no version checking at all;
+     * - optional: null, nobody is blocked (older apps only get the Update / Later prompt);
+     * - mandatory: the latest version, or the minimum one when no latest version is set.
+     */
     public static function effectiveMinimum(array $update): ?string
     {
-        // Switched off: no version checking at all.
         if (array_key_exists('enabled', $update) && $update['enabled'] === false) {
             return null;
         }
-        $latest = $update['latest_version'] ?? null;
-        if (($update['mode'] ?? null) === AppSetting::UPDATE_MANDATORY && is_string($latest) && $latest !== '') {
-            return $latest;
+        if (($update['mode'] ?? null) !== AppSetting::UPDATE_MANDATORY) {
+            return null;
         }
-        $minimum = $update['minimum_version'] ?? null;
 
-        return is_string($minimum) && $minimum !== '' ? $minimum : null;
+        return self::targetVersion($update['latest_version'] ?? null, $update['minimum_version'] ?? null);
+    }
+
+    /** The version an older app is asked to update to: the latest one, else the minimum one. Null when neither is set. */
+    public static function targetVersion(mixed $latest, mixed $minimum): ?string
+    {
+        foreach ([$latest, $minimum] as $version) {
+            if (is_string($version) && $version !== '') {
+                return $version;
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -109,6 +123,7 @@ final class AppSettingsService
         ];
 
         $updateEnabled = (bool) $row->android_update_enabled;
+        $mode = $row->android_update_mode === AppSetting::UPDATE_MANDATORY ? AppSetting::UPDATE_MANDATORY : AppSetting::UPDATE_OPTIONAL;
 
         return [
             'android' => [
@@ -124,9 +139,15 @@ final class AppSettingsService
                 'update' => [
                     'enabled' => $updateEnabled,
                     // Nulled when switched off so older app builds, which do not know `enabled`, show nothing either.
-                    'latest_version' => $updateEnabled ? $row->android_latest_version : null,
-                    'minimum_version' => $updateEnabled ? $row->android_min_version : null,
-                    'mode' => $row->android_update_mode ?: AppSetting::UPDATE_OPTIONAL,
+                    // Optional: latest_version is the version offered (latest, else minimum) and minimum_version is null,
+                    // because an optional update never blocks; older builds read it the same way.
+                    'latest_version' => match (true) {
+                        ! $updateEnabled => null,
+                        $mode === AppSetting::UPDATE_MANDATORY => $row->android_latest_version,
+                        default => self::targetVersion($row->android_latest_version, $row->android_min_version),
+                    },
+                    'minimum_version' => $updateEnabled && $mode === AppSetting::UPDATE_MANDATORY ? $row->android_min_version : null,
+                    'mode' => $mode,
                     'store_url' => $row->android_update_url,
                     'message' => $row->android_update_message,
                 ],

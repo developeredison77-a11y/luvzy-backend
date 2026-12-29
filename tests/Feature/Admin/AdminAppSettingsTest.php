@@ -201,6 +201,34 @@ final class AdminAppSettingsTest extends TestCase
         self::assertTrue(AppSetting::current()->android_update_enabled);
     }
 
+    public function test_toggle_and_update_type_survive_a_reload_and_leave_the_other_settings_alone(): void
+    {
+        $this->admin(['app_settings.view', 'app_settings.manage']);
+        $payload = self::validPayloads()['version'][1];
+        $this->put('/admin/app-settings/maintenance', [...self::validPayloads()['maintenance'][1]])->assertSessionHasNoErrors();
+        $maintenanceBefore = AppSetting::current()->only(['android_maintenance_enabled', 'maintenance_title']);
+
+        foreach ([[false, 'optional'], [true, 'optional'], [false, 'mandatory'], [true, 'mandatory']] as [$enabled, $mode]) {
+            $this->put('/admin/app-settings/version', [...$payload, 'android_update_enabled' => $enabled, 'android_update_mode' => $mode])->assertRedirect()->assertSessionHasNoErrors();
+
+            $this->get('/admin/app-settings')->assertOk()->assertInertia(fn ($page) => $page
+                ->where('settings.android_update_enabled', $enabled)
+                ->where('settings.android_update_mode', $mode)
+                // Switching off keeps the saved versions and link.
+                ->where('settings.android_latest_version', '1.4.0')
+                ->where('settings.android_min_version', '1.2.0')
+                ->where('settings.android_update_url', $payload['android_update_url']));
+
+            $update = $this->getJson('/api/v1/app-status')->json('data.android.update');
+            self::assertSame($enabled, $update['enabled']);
+            self::assertSame($mode, $update['mode']);
+            self::assertSame($enabled ? '1.4.0' : null, $update['latest_version']);
+            self::assertSame($enabled && $mode === 'mandatory' ? '1.2.0' : null, $update['minimum_version']);
+        }
+
+        self::assertSame($maintenanceBefore, AppSetting::current()->only(['android_maintenance_enabled', 'maintenance_title']));
+    }
+
     public function test_the_page_suggests_the_newest_installed_version_without_replacing_a_saved_one(): void
     {
         $this->admin(['app_settings.view']);

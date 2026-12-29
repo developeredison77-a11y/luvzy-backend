@@ -1,3 +1,13 @@
+## 2026-12-29 — Update type decides the app update behaviour
+
+- **Owner decision:** the update type alone decides what an older app gets. Supersedes "versions below the minimum are always blocked" (2026-12-26).
+- **Update version:** `android_latest_version`, or `android_min_version` when no latest version is saved.
+- **Off** (`android_update_enabled = false`): nothing, in either type (unchanged).
+- **Optional:** apps below the update version see Update now / Later and keep working. Nobody is blocked and the server never answers 426. Later postpones that version for the app process. The public payload sends `latest_version` = the update version and `minimum_version` = null, so older app builds, which still block below `minimum_version`, read it the same way.
+- **Mandatory:** apps below the update version get the blocking update screen (no Later; Back does not leave) and 426 on the app API. The payload keeps both saved versions.
+- **Admin page:** a live "what members see" line. Version, type, link and message are greyed out while updates are off; their saved values are kept.
+- **No migration:** the existing `android_update_enabled` and `android_update_mode` columns are used. The payload cache key moved to `app-settings:public:v2`, so no pre-change payload is served after a deploy.
+
 ## 2026-12-26 — App update ON/OFF toggle
 
 - **Owner decision:** the App version section has an ON/OFF switch (`app_settings.android_update_enabled`, default on). Off = no version checking and no update prompts: `/app-status` returns `android.update.enabled: false` with `latest_version` and `minimum_version` null (so old app builds that ignore `enabled` also show nothing), and the version gate (`effectiveMinimum`) returns no floor, so no 426. Maintenance and migration are not affected. Saved versions are kept while off.

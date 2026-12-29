@@ -42,6 +42,19 @@ function Toggle({ label, hint, checked, disabled, onChange }: { label: string; h
     return <label className="flex items-start justify-between gap-4 rounded-xl border border-slate-100 p-4"><span><strong className="block text-sm text-slate-800">{label}</strong><small className="mt-1 block text-xs text-slate-500">{hint}</small></span><input type="checkbox" disabled={disabled} checked={checked} onChange={(event) => onChange(event.target.checked)} className="mt-1 size-5 shrink-0 accent-violet-700" /></label>;
 }
 
+/** What members see with the current (unsaved) App version values. The update version is the latest one, else the minimum one. */
+function UpdateSummary({ enabled, mode, target }: { enabled: boolean; mode: string; target: string }) {
+    const [tone, text] = !enabled
+        ? ['border-slate-200 bg-slate-50 text-slate-600', 'Updates off: no update screen or prompt is shown to anyone.']
+        : target === ''
+          ? ['border-slate-200 bg-slate-50 text-slate-600', 'No version set: nobody is prompted or blocked.']
+          : mode === 'mandatory'
+            ? ['border-rose-200 bg-rose-50 text-rose-800', `Mandatory: apps below ${target} are blocked until they update.`]
+            : ['border-violet-200 bg-violet-50 text-violet-800', `Optional: apps below ${target} are offered the update and can choose Later.`];
+
+    return <p role="status" className={`rounded-xl border px-4 py-3 text-sm font-medium ${tone}`}>{text}</p>;
+}
+
 /** One card, one form, one required reason, one Save. */
 type Values = Record<string, string | boolean>;
 
@@ -73,18 +86,21 @@ export default function AppSettingsPage({ settings, suggestedLatestVersion, sugg
     return <AdminLayout><Head title="App settings" /><div className="w-full min-w-0 space-y-6">
         <div><p className="text-sm font-medium text-[#705caa]">Administration</p><h1 className="mt-1 text-2xl font-semibold sm:text-3xl tracking-[-.035em] text-[#24134b]">App settings</h1><p className="mt-2 text-sm text-slate-500">Control the Android app version gate, the move to a new Play Store app, maintenance mode and the website Play Store banner. Changes reach open apps and the website within seconds.{updatedAt && <> Last changed {new Date(updatedAt).toLocaleString()}.</>}</p></div>
         <div className="grid gap-6 xl:grid-cols-2">
-            <Section title="App version" description="Versions are the app's versionName (x.y.z). Apps below the minimum are blocked until they update. A missing version header is never blocked." path="/admin/app-settings/version" canManage={can.manage}
+            <Section title="App version" description="Versions are the app's versionName (x.y.z). The update type decides whether older apps are only prompted or blocked. A missing version header is never blocked." path="/admin/app-settings/version" canManage={can.manage}
                 initial={{ ...pick(settings, ['android_latest_version', 'android_min_version', 'android_update_url', 'android_update_message', 'android_update_mode', 'android_update_enabled'] as const), android_latest_version: settings.android_latest_version ?? suggestedLatestVersion ?? '' }}>
-                {({ data, setData, errors, disabled }) => <>
-                    <Toggle label="App update checks" hint="On: apps below the latest or minimum version are prompted or blocked. Off: no version checking and no update prompts. The values below are kept." checked={data.android_update_enabled} disabled={disabled} onChange={(value) => setData('android_update_enabled', value)} />
+                {({ data, setData, errors, disabled }) => { const off = disabled || !data.android_update_enabled;
+                    // Greyed out while updates are off, but a field with an error stays editable so the save can be fixed.
+                    const locked = (field: string) => disabled || (off && !errors[field]); return <>
+                    <Toggle label="App update checks" hint="On: the update type below applies. Off: no update screen and no update prompt for anyone, whatever the type. The values below are kept." checked={data.android_update_enabled} disabled={disabled} onChange={(value) => setData('android_update_enabled', value)} />
+                    <UpdateSummary enabled={data.android_update_enabled} mode={data.android_update_mode} target={data.android_latest_version.trim() || data.android_min_version.trim()} />
                     <div className="grid gap-4 sm:grid-cols-2">
-                        <Field label="Latest version" hint={suggestedLatestVersion ? `Newest installed version: ${suggestedLatestVersion}` : undefined} warning={!settings.android_latest_version && suggestedLatestVersion && data.android_latest_version === suggestedLatestVersion ? `Suggested from installed apps (${suggestedLatestVersionMembers} members) — not saved yet. Check it before saving.` : undefined} error={errors.android_latest_version}><input disabled={disabled} value={data.android_latest_version} onChange={(event) => setData('android_latest_version', event.target.value)} placeholder="1.2.0" className={input} /></Field>
-                        <Field label="Minimum supported version" error={errors.android_min_version}><input disabled={disabled} value={data.android_min_version} onChange={(event) => setData('android_min_version', event.target.value)} placeholder="1.0.0" className={input} /></Field>
+                        <Field label="Latest version" hint={suggestedLatestVersion ? `Newest installed version: ${suggestedLatestVersion}` : undefined} warning={!settings.android_latest_version && suggestedLatestVersion && data.android_latest_version === suggestedLatestVersion ? `Suggested from installed apps (${suggestedLatestVersionMembers} members) — not saved yet. Check it before saving.` : undefined} error={errors.android_latest_version}><input disabled={locked('android_latest_version')} value={data.android_latest_version} onChange={(event) => setData('android_latest_version', event.target.value)} placeholder="1.2.0" className={input} /></Field>
+                        <Field label="Minimum supported version" hint="Used as the update version when Latest version is empty." error={errors.android_min_version}><input disabled={locked('android_min_version')} value={data.android_min_version} onChange={(event) => setData('android_min_version', event.target.value)} placeholder="1.0.0" className={input} /></Field>
                     </div>
-                    <Field label="Update type" hint={data.android_update_mode === 'mandatory' ? 'Every version below the latest is blocked with an update screen.' : 'Members below the latest see Update now / Skip; versions below the minimum are still blocked.'} error={errors.android_update_mode}><select disabled={disabled} value={data.android_update_mode} onChange={(event) => setData('android_update_mode', event.target.value)} className={input}><option value="optional">Optional</option><option value="mandatory">Mandatory</option></select></Field>
-                    <Field label="Play Store link" hint="https://play.google.com/store/apps/details?id=your.package.id" error={errors.android_update_url}><input disabled={disabled} value={data.android_update_url} onChange={(event) => setData('android_update_url', event.target.value)} className={input} /></Field>
-                    <Field label="Update message" error={errors.android_update_message}><textarea disabled={disabled} rows={3} maxLength={500} value={data.android_update_message} onChange={(event) => setData('android_update_message', event.target.value)} className={textarea} /></Field>
-                </>}
+                    <Field label="Update type" hint={data.android_update_mode === 'mandatory' ? 'Apps below the update version are blocked by an update screen until they update. It cannot be skipped.' : 'Apps below the update version see Update now / Later and can keep using the app. Nobody is blocked.'} error={errors.android_update_mode}><select disabled={locked('android_update_mode')} value={data.android_update_mode} onChange={(event) => setData('android_update_mode', event.target.value)} className={input}><option value="optional">Optional</option><option value="mandatory">Mandatory</option></select></Field>
+                    <Field label="Play Store link" hint="https://play.google.com/store/apps/details?id=your.package.id" error={errors.android_update_url}><input disabled={locked('android_update_url')} value={data.android_update_url} onChange={(event) => setData('android_update_url', event.target.value)} className={input} /></Field>
+                    <Field label="Update message" error={errors.android_update_message}><textarea disabled={locked('android_update_message')} rows={3} maxLength={500} value={data.android_update_message} onChange={(event) => setData('android_update_message', event.target.value)} className={textarea} /></Field>
+                </>; }}
             </Section>
             <Section title="App migration" description="Tell app users to move to a new Play Store app. Clients show the screen; the server does not block anything for this." path="/admin/app-settings/migration" canManage={can.manage}
                 initial={pick(settings, ['migration_enabled', 'migration_app_name', 'migration_package_id', 'migration_store_url', 'migration_title', 'migration_description'] as const)}>
