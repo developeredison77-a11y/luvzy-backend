@@ -1,5 +1,5 @@
 import { Link, router, usePage } from '@inertiajs/react';
-import { BanknoteArrowDown, Bell, BellRing, Camera, ChevronDown, ClipboardList, Coins, FileWarning, LayoutDashboard, LayoutGrid, KeyRound, LogOut, Menu, Moon, Search, Settings, Shield, ShieldAlert, UserRound, Users, WalletCards, type LucideIcon, X, BadgeDollarSign, ChartLine, Sparkles, PhoneCall, ReceiptText, Mail, Webhook, Gift, Zap, MessagesSquare, MessageCircle, UserPlus, Smartphone } from 'lucide-react';
+import { BanknoteArrowDown, Bell, BellRing, Camera, ChevronDown, ClipboardList, Coins, FileWarning, LayoutDashboard, LayoutGrid, KeyRound, LogOut, Menu, Moon, Search, Settings, Shield, ShieldAlert, UserRound, Users, WalletCards, type LucideIcon, X, BadgeDollarSign, ChartLine, Sparkles, PhoneCall, ReceiptText, Mail, Webhook, Gift, Landmark, Zap, MessagesSquare, MessageCircle, UserPlus, Smartphone } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import ChildSafetyAlerts from '@/components/admin/ChildSafetyAlerts';
 import FlashToast from '@/components/admin/FlashToast';
@@ -19,6 +19,7 @@ const navigationGroups: NavigationGroup[] = [
     ] },
     { label: 'Host Management', Icon: UserRound, collapsible: true, items: [
         { label: 'Hosts', href: '/admin/hosts', Icon: UserRound, permission: 'users.view', badge: 'pendingHostVerifications' },
+        { label: 'Bank Account Submissions', href: '/admin/payout-accounts', Icon: Landmark, permission: 'withdrawals.review' },
         { label: 'Host Plans', href: '/admin/host-plans', Icon: BadgeDollarSign, permission: 'host_plans.manage' },
         { label: 'Calls', href: '/admin/calls', Icon: PhoneCall, permission: 'calls.view' },
     ] },

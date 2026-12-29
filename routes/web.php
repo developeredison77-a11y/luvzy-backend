@@ -25,6 +25,7 @@ use App\Http\Controllers\Admin\NotificationCampaignController;
 use App\Http\Controllers\Admin\NotificationTemplateController;
 use App\Http\Controllers\Admin\PaymentReviewController;
 use App\Http\Controllers\Admin\PaymentWebhookController;
+use App\Http\Controllers\Admin\PayoutAccountController;
 use App\Http\Controllers\Admin\ProfileImageReviewController;
 use App\Http\Controllers\Admin\ReferralController;
 use App\Http\Controllers\Admin\SpotlightController;
@@ -116,6 +117,11 @@ Route::prefix('admin')->name('admin.')->group(function (): void {
                 ->whereNumber('user')
                 ->middleware('admin.permission:users.profile.view')
                 ->name('users.profile-image');
+        });
+        // Host bank account submissions, unmasked: the same protection as a withdrawal's payout details.
+        Route::middleware(['admin.permission:withdrawals.review', 'admin.permission:withdrawals.approve', 'admin.mfa.recent', 'admin.no-store', 'throttle:60,1,admin-payout-accounts'])->prefix('payout-accounts')->name('payout-accounts.')->group(function (): void {
+            Route::get('/', [PayoutAccountController::class, 'index'])->name('index');
+            Route::get('/{payoutAccount}', [PayoutAccountController::class, 'show'])->whereNumber('payoutAccount')->name('show');
         });
         Route::middleware('admin.permission:spotlight.view')->prefix('spotlight')->name('spotlight.')->group(function (): void {
             Route::get('/', [SpotlightController::class, 'index'])->name('index');
