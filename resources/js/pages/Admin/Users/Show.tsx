@@ -399,7 +399,7 @@ export default function UserShow({ user, details, ratingList, filters, can }: Pr
                 {account.deletion && <>
                     <AdminDetailField label="Deletion requested">{formatDate(account.deletion.requestedAt)} <span className="text-xs font-normal text-slate-400">· {account.deletion.source}</span></AdminDetailField>
                     <AdminDetailField label="Data erasure"><span className="capitalize">{account.deletion.status}</span>{account.deletion.erasedAt && <span className="block text-xs font-normal text-slate-400">{formatDate(account.deletion.erasedAt)}</span>}{account.deletion.lastErrorCode && <span className="block text-xs font-normal text-rose-600">{account.deletion.lastErrorCode}</span>}</AdminDetailField>
-                    <AdminDetailField label="Records kept until">{formatDate(account.deletion.retainUntil)}{account.deletion.violation && <span className="block text-xs font-normal text-rose-600">Suspended for violations: number blocked from registering</span>}</AdminDetailField>
+                    <AdminDetailField label="Records kept until">{formatDate(account.deletion.retainUntil)}{account.deletion.violation && <span className="block text-xs font-normal text-rose-600">Safety evidence retained (suspension, open serious report or held report)</span>}</AdminDetailField>
                 </>}
                 <AdminDetailField label="Website listing position">{account.orderNumber || '—'}</AdminDetailField>
                 <AdminDetailField label="Registered">{formatDate(user.createdAt)}</AdminDetailField>

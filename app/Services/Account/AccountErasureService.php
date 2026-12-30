@@ -15,6 +15,7 @@ use App\Services\Auth\MemberSessionTerminator;
 use App\Services\Notifications\NotificationPeople;
 use App\Services\Safety\UserBlockService;
 use App\Services\Stories\StoryPurger;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
@@ -92,13 +93,23 @@ final class AccountErasureService
             'support' => DB::table('support_conversations')->where('user_id', $id)->delete(),
             'notifications' => $this->notifications($id),
             'profile' => $this->profile($id),
-            'financial_pii' => $this->financialPii($id, $deletion->violation),
+            'financial_pii' => $this->financialPii($id, $this->keepsEvidence($deletion)),
             'referrals' => DB::table('referral_codes')->where('user_id', $id)
                 ->update(['is_active' => false, 'disabled_reason' => 'account_deleted', 'updated_at' => now()]),
-            'identity' => $this->identity($user, $deletion->violation),
+            'identity' => $this->identity($user, $this->keepsEvidence($deletion)),
             'files' => $this->files($id),
             'complete' => $deletion->forceFill(['reason' => null, 'erased_at' => now()])->save(),
         };
+    }
+
+    /** A hold or escalation placed after the deletion request, before this step runs, still keeps the fingerprints and risk signals. */
+    private function keepsEvidence(AccountDeletion $deletion): bool
+    {
+        if (! $deletion->violation && DeletionEvidence::hasHold((int) $deletion->user_id)) {
+            $deletion->forceFill(['violation' => true])->save();
+        }
+
+        return $deletion->violation;
     }
 
     private function tokens(User $user): void
@@ -137,9 +148,10 @@ final class AccountErasureService
 
     private function chat(int $id): void
     {
-        // Evidence for an unresolved serious report: the text of the chats with those reporters stays. It is marked
-        // removed, so members see "Message removed"; the retention purge erases it.
-        $reporters = $this->openSevereReporterIds($id);
+        // Evidence: the text of the chats with the reporters of an unresolved serious, held or escalated report stays, and
+        // for a member deleted while suspended by an administrator, with the reporters of every report not dismissed.
+        // It is marked removed, so members see "Message removed"; the retention purge erases it.
+        $reporters = $this->evidenceReporterIds($id);
         if ($reporters !== []) {
             DB::table('chat_messages')->where('sender_id', $id)->whereNull('removed_at')
                 ->whereIn('conversation_id', DB::table('chat_conversations')
@@ -156,10 +168,15 @@ final class AccountErasureService
     }
 
     /** @return list<int> */
-    private function openSevereReporterIds(int $id): array
+    private function evidenceReporterIds(int $id): array
     {
-        return UserReport::query()->openSevere()->where('reported_user_id', $id)->pluck('reporter_user_id')
-            ->concat(StoryReport::query()->openSevere()->whereHas('story', fn ($story) => $story->where('user_id', $id))->pluck('reporter_user_id'))
+        $suspended = DeletionEvidence::suspendedAtDeletion($id);
+        $kept = static fn (Builder $report) => $suspended
+            ? $report->where(fn (Builder $any) => $any->where('status', '!=', 'dismissed')->orWhere(fn (Builder $held) => $held->evidenceHold()))
+            : $report->evidenceHold();
+
+        return UserReport::query()->where($kept)->where('reported_user_id', $id)->pluck('reporter_user_id')
+            ->concat(StoryReport::query()->where($kept)->whereHas('story', fn ($story) => $story->where('user_id', $id))->pluck('reporter_user_id'))
             ->filter()->map(static fn ($reporter): int => (int) $reporter)->unique()->values()->all();
     }
 
@@ -202,7 +219,7 @@ final class AccountErasureService
         // Encrypted through the model casts; written with the query builder because withdrawal snapshots are immutable
         // through Eloquent and an Eloquent update would reset the payout account's verification status.
         $fields = ['account_holder_name' => self::ERASED, 'bank_name' => self::ERASED, 'account_number' => self::ERASED, 'ifsc_code' => self::ERASED];
-        // Fraud fingerprints of a member banned for violations stay until the retention purge.
+        // Fraud fingerprints of a member banned for violations, or with held report evidence, stay until the retention purge.
         $fingerprints = $violation ? [] : ['account_fingerprint' => null, 'bank_fingerprint' => null];
 
         DB::table('withdrawal_payout_details')

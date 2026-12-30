@@ -9,10 +9,8 @@ use App\Jobs\EraseDeletedAccount;
 use App\Models\AccountDeletion;
 use App\Models\AccountReregistrationBlock;
 use App\Models\CallSession;
-use App\Models\StoryReport;
 use App\Models\User;
 use App\Models\UserProfile;
-use App\Models\UserReport;
 use App\Models\UserStatusHistory;
 use App\Models\WithdrawalRequest;
 use App\Services\Admin\AdminMemberPageUpdates;
@@ -74,8 +72,10 @@ final class AccountDeletionService
                 throw ValidationException::withMessages(['account' => __('errors.account.close_withdrawal_pending')]);
             }
 
-            // Deleting must not escape a ban or evidence: an unresolved serious report counts like an admin suspension.
-            $violation = $this->suspendedByAdmin($locked) || $this->hasOpenSevereReport($locked);
+            // Deleting must not escape a ban or evidence: a suspension or a held report keeps the evidence, but only an
+            // administrator's suspension blocks the number from registering again.
+            $suspended = $this->suspendedByAdmin($locked);
+            $violation = $suspended || DeletionEvidence::hasHold((int) $locked->getKey());
             $deletion = AccountDeletion::query()->create([
                 'user_id' => $locked->getKey(),
                 'source' => $source,
@@ -96,7 +96,7 @@ final class AccountDeletionService
 
             // Everything keyed by the phone or email has to go while they are still known.
             $phone = $locked->phone_number;
-            if ($violation && $phone !== null) {
+            if ($suspended && $phone !== null) {
                 AccountReregistrationBlock::query()->create([
                     'phone_hash' => PhoneNumber::fingerprint($phone),
                     'account_deletion_id' => $deletion->getKey(),
@@ -165,23 +165,9 @@ final class AccountDeletionService
             && $profile->date_of_birth->toDateString() > UserProfile::adultCutoff();
     }
 
-    private function hasOpenSevereReport(User $user): bool
-    {
-        return UserReport::query()->openSevere()->where('reported_user_id', $user->getKey())->exists()
-            || StoryReport::query()->openSevere()->whereHas('story', fn ($story) => $story->where('user_id', $user->getKey()))->exists();
-    }
-
     /** Suspended now, and the latest suspension was an administrator's decision. */
     private function suspendedByAdmin(User $user): bool
     {
-        if ($user->status !== 'suspended') {
-            return false;
-        }
-
-        return UserStatusHistory::query()
-            ->where('user_id', $user->getKey())
-            ->where('to_status', 'suspended')
-            ->orderByDesc('created_at')->orderByDesc('id')
-            ->value('admin_user_id') !== null;
+        return $user->status === 'suspended' && DeletionEvidence::lastSuspensionByAdmin((int) $user->getKey());
     }
 }

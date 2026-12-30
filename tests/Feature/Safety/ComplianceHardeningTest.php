@@ -76,7 +76,7 @@ final class ComplianceHardeningTest extends TestCase
         }
     }
 
-    public function test_deleting_with_an_open_serious_report_blocks_the_phone_and_keeps_that_chat_until_the_purge(): void
+    public function test_deleting_with_an_open_serious_report_keeps_that_chat_until_the_purge_without_blocking_the_phone(): void
     {
         $girl = $this->member('girl', ['phone_number' => '+919800000001']);
         [$reporter, $other] = [$this->member('boy'), $this->member('boy')];
@@ -87,7 +87,7 @@ final class ComplianceHardeningTest extends TestCase
         $this->deleteAccount($girl);
 
         $this->assertTrue(AccountDeletion::query()->sole()->violation);
-        $this->assertTrue(AccountReregistrationBlock::blocksPhone('+919800000001'));
+        $this->assertFalse(AccountReregistrationBlock::blocksPhone('+919800000001'));
         $this->assertSame('Her words', DB::table('chat_messages')->where('id', $reported)->value('body'));
         $this->assertNotNull(DB::table('chat_messages')->where('id', $reported)->value('removed_at'));
         $this->assertSame('', DB::table('chat_messages')->where('id', $unrelated)->value('body'));

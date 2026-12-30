@@ -100,6 +100,20 @@ final class UserReport extends Model
                 ->orWhere($query->qualifyColumn('priority'), 'urgent'));
     }
 
+    /**
+     * Reports whose evidence outlives a self-deletion: unresolved serious ones, and, whatever their status, those on
+     * legal hold or escalated.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeEvidenceHold(Builder $query): void
+    {
+        $query->where(fn (Builder $held) => $held
+            ->where(fn (Builder $open) => $open->openSevere())
+            ->orWhere($query->qualifyColumn('legal_hold'), true)
+            ->orWhereIn($query->qualifyColumn('escalation_status'), [self::ESCALATION_ESCALATED, self::ESCALATION_AUTHORITY_REPORTED]));
+    }
+
     public function callSession(): BelongsTo
     {
         return $this->belongsTo(CallSession::class);

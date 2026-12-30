@@ -81,10 +81,11 @@ the changed text again on next open. Host terms moved to 2026-12-29 as well (sec
 - Spotlight and gifts are described in Terms `coins` (from `SpotlightBookingService` and `config/call_gifts.php`).
 - Offline-meeting advice was replaced with online safety guidance (Terms `offline-safety`, Guidelines `offline-meetings`, FAQ faq-39; ids unchanged). The ban on
   paid offline meetings stays.
-- Deletion: erasure runs as an automatic process. Chat text that is evidence for an open serious report is
-  hidden by that process and kept until the retention purge.
+- Deletion: erasure runs as an automatic process. Chat text that is evidence for an open serious report, a held or
+  escalated report, or an admin suspension is hidden by that process and kept until the retention purge.
 - Retention: fraud signals and payout fingerprints are erased at deletion, or kept for the moderation period after
-  a violation or open serious report (longer under a legal hold or an unresolved safety review). Agreement records lose IP and device details at deletion.
+  an admin suspension, an open serious report, or a held or escalated report (longer under a legal hold or an
+  unresolved safety review). Agreement records lose IP and device details at deletion.
 - FAQ: signed-out deletion by SMS code; Google Play refunds.
 
 ## 5. Data Safety form: draft mapping (owner verifies before submitting)
@@ -97,7 +98,7 @@ production configuration.
 |---|---|---|---|
 | Name (display name), phone number, date of birth, gender, user-entered city | Yes, required | Account management, app functionality, fraud prevention | City is typed by the user, not device location |
 | Photos and videos (profile photos, stories) | Yes, optional | App functionality | Stories expire |
-| Messages (in-app chat) | Yes | App functionality, safety review | Erased at deletion, except evidence for open serious reports |
+| Messages (in-app chat) | Yes | App functionality, safety review | Erased at deletion, except evidence for open serious, held or escalated reports and admin suspensions |
 | Audio and video (calls) | Processed ephemerally | App functionality | Carried by Agora; LUVZY does not record calls |
 | Purchase history (Coins) | Yes | App functionality, fraud prevention | Card details stay with Google Play or Razorpay |
 | Other financial info (host payout bank details) | Yes, hosts only | Payouts | Stored encrypted |

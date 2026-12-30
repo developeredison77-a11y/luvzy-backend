@@ -44,6 +44,18 @@ final class StoryReport extends Model
                 ->orWhere($query->qualifyColumn('priority'), 'urgent'));
     }
 
+    /**
+     * Reports whose evidence outlives a self-deletion: unresolved serious ones, and those on legal hold whatever their status.
+     *
+     * @param  Builder<self>  $query
+     */
+    public function scopeEvidenceHold(Builder $query): void
+    {
+        $query->where(fn (Builder $held) => $held
+            ->where(fn (Builder $open) => $open->openSevere())
+            ->orWhere($query->qualifyColumn('legal_hold'), true));
+    }
+
     public function story(): BelongsTo
     {
         return $this->belongsTo(Story::class)->withTrashed();
