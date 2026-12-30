@@ -88,6 +88,7 @@ final class GooglePlayVoidedPurchaseService
         if ($row === null) {
             $counts['unmatched']++;
             logger()->warning('Google Play voided purchase matches no local purchase.', ['order_id' => $orderId]);
+            PlayAlerts::unmatchedVoid($orderId !== '' ? 'order:'.$orderId : ($hash !== null ? 'token:'.$hash : ''));
 
             return;
         }

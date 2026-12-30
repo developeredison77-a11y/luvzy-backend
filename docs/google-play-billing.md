@@ -236,6 +236,7 @@ credit in progress, or pending at Google), `paid` (credited), `failed` (cancelle
 | `play_order_closed` | Verify or reconcile refused a closed order (repeat welcome pack, a row older than 3 days without this token, or an untouched order whose package was switched off or changed). | One open or acknowledged alert per purchase. |
 | `play_api_auth` | Google answered 401 or 403, or the access token could not be obtained (unreadable or invalid service account file, `invalid_grant`; a plain network error does not count): the service account or its permissions are wrong. Operator problem, not a purchase problem. | One open or acknowledged alert at a time (no member, no purchase). |
 | `play_void_sweep_failed` | The voided-purchases report could not be read. | One open or acknowledged alert at a time. |
+| `play_void_unmatched` | A Google Play refund (void) matches no local purchase. Balances and refunds are not touched; the order id is in the log line. | One open or acknowledged alert at a time (no member, no purchase); each new void raises its `count` once. A void is remembered for 31 days by a cache key holding only a SHA-256 hash of its order id (or of its token hash), so the daily 30-day sweep does not count it again or reopen a resolved alert. Limits: clearing the cache counts voids still in the window once more; a void with neither order id nor token counts on every sweep. |
 
 ## 6. Idempotency and consume order
 
@@ -322,7 +323,7 @@ see them (section 16).
   A re-run therefore never claws back twice (reported as "already applied"). Coins are clawed back proportionally by the
   existing refund service. Every Play order is quantity 1, so every void is a full refund of `amount_minor`.
 - If the row is not credited yet, the refund is deferred, not lost.
-- A void with no matching row is logged (order id only) and counted as `unmatched`. It raises no alert.
+- A void with no matching row is logged (order id only), counted as `unmatched` and raises the deduplicated `play_void_unmatched` alert (section 5.3). Nothing is clawed back.
 - If the report cannot be read (any API error), the sweep stops, raises one deduplicated `play_void_sweep_failed` alert and the
   command exits with failure.
 - Play refunds are **not** started from LUVZY. Refund in Play Console. The sweep brings the result back.
