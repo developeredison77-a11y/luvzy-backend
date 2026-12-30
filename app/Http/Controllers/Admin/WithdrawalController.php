@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Admin;
 
+use App\Events\MemberPageUpdated;
 use App\Http\Controllers\Admin\Concerns\RefusesDeletedMembers;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\AdminWithdrawalIndexRequest;
@@ -34,6 +35,7 @@ use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Throwable;
 
 final class WithdrawalController extends Controller
 {
@@ -294,6 +296,7 @@ final class WithdrawalController extends Controller
                 ['verification_status' => $status, 'verified_by_admin_id' => $account->verified_by_admin_id],
             );
         });
+        $this->refreshHostPages((int) $user->getKey());
 
         return back()->with('success', $status === 'verified' ? 'Payout account verified. The host can now request withdrawals to it.' : 'Payout account verification withdrawn.');
     }
@@ -316,6 +319,7 @@ final class WithdrawalController extends Controller
             $request->boolean('acknowledge_age_hold'),
             $request->validated('payment_proof_id') === null ? null : (int) $request->validated('payment_proof_id'),
         );
+        $this->refreshHostPages($settled->user_id === null ? null : (int) $settled->user_id);
 
         return back()->with('success', $settled->status === 'completed'
             ? 'Payout recorded as paid. The reference is stored on the request.'
@@ -337,6 +341,20 @@ final class WithdrawalController extends Controller
     public function downloadPaymentProof(Request $request, Withdrawal $withdrawal, WithdrawalPaymentProof $proof, WithdrawalPaymentProofService $proofs): BinaryFileResponse
     {
         return $proofs->serve($request, $request->user('admin'), $withdrawal, $proof, true);
+    }
+
+    /** The host's open app and website refetch these; a broadcast failure never fails the admin action. */
+    private function refreshHostPages(?int $hostId): void
+    {
+        if ($hostId === null) {
+            return;
+        }
+
+        try {
+            event(new MemberPageUpdated($hostId, ['earnings', 'wallet', 'home', 'notifications']));
+        } catch (Throwable $exception) {
+            report($exception);
+        }
     }
 
     /**
@@ -384,7 +402,8 @@ final class WithdrawalController extends Controller
 
     public function updateStatus(UpdateWithdrawalStatusRequest $request, Withdrawal $withdrawal, WithdrawalReviewService $service): RedirectResponse
     {
-        $service->transition($request, $request->user('admin'), $withdrawal, $request->string('status')->toString(), $request->string('reason')->trim()->toString(), $this->hostMessage($request->validated('host_message')), $request->boolean('acknowledge_funding_risk'), $request->boolean('acknowledge_payout_mismatch'), $request->validated('seen_funding_flags'));
+        $reviewed = $service->transition($request, $request->user('admin'), $withdrawal, $request->string('status')->toString(), $request->string('reason')->trim()->toString(), $this->hostMessage($request->validated('host_message')), $request->boolean('acknowledge_funding_risk'), $request->boolean('acknowledge_payout_mismatch'), $request->validated('seen_funding_flags'));
+        $this->refreshHostPages($reviewed->user_id === null ? null : (int) $reviewed->user_id);
 
         return back()->with('success', 'Withdrawal request review recorded. No payout was initiated.');
     }
