@@ -136,7 +136,7 @@ final class WalletController extends Controller
             $request->user('admin'),
             $wallet,
             $request->string('direction')->toString(),
-            $request->integer('units'),
+            $request->units(),
             $request->string('idempotency_key')->toString(),
             $request->string('reason')->trim()->toString(),
         );
